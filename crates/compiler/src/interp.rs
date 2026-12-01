@@ -107,6 +107,28 @@ fn cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
     }
 }
 
+/// TOPN's ascending sort. A number blank sits between the negatives and zero, so it
+/// does not tie with zero (DuckDB orders NaN after every finite number). Text still
+/// compares blank as empty.
+fn topn_asc(a: &Value, b: &Value, like: &Value) -> std::cmp::Ordering {
+    if !matches!(like, Value::Num(_)) {
+        return cmp(&coerced(a, like), &coerced(b, like));
+    }
+    fn key(v: &Value) -> (u8, u8, f64) {
+        match v.num() {
+            Some(n) if n.is_nan() => (2, 1, 0.0),
+            Some(n) if n < 0.0 => (0, 0, n),
+            Some(n) => (2, 0, n),
+            None => (1, 0, 0.0),
+        }
+    }
+    let (ga, na, va) = key(a);
+    let (gb, nb, vb) = key(b);
+    ga.cmp(&gb)
+        .then(na.cmp(&nb))
+        .then_with(|| va.partial_cmp(&vb).unwrap_or(std::cmp::Ordering::Equal))
+}
+
 /// Blank compared as zero, empty text or false (DAX's `=`, `<`…).
 fn coerced(v: &Value, like: &Value) -> Value {
     match (v, like) {
@@ -759,7 +781,9 @@ impl<'a> Interp<'a> {
                         .collect::<Result<Vec<_>>>()?;
                     keyed.push((r, keys));
                 }
-                // Blank orders as zero (or empty text); ties at the cut are all kept.
+                // Ties at the cut are all kept. A blank number sorts between zero and
+                // the negatives (it does not tie with zero); text still treats blank
+                // as empty.
                 let likes: Vec<Value> = (0..order.len())
                     .map(|i| {
                         keyed
@@ -772,7 +796,7 @@ impl<'a> Interp<'a> {
                     .collect();
                 let before = |a: &[Value], b: &[Value]| {
                     for (i, (_, asc)) in order.iter().enumerate() {
-                        let o = cmp(&coerced(&a[i], &likes[i]), &coerced(&b[i], &likes[i]));
+                        let o = topn_asc(&a[i], &b[i], &likes[i]);
                         let o = if *asc { o } else { o.reverse() };
                         if !o.is_eq() {
                             return o.is_lt();
