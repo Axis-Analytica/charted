@@ -592,6 +592,27 @@ fn bool_of(x: &(String, ValueType)) -> String {
     }
 }
 
+/// One TOPN order key. Numbers follow Power BI: negatives, then blank, then zero
+/// and positives, so a blank does not tie with zero. `expr` is used more than once
+/// and must be a plain column reference.
+fn topn_order(expr: &str, ty: ValueType, asc: bool) -> String {
+    if ty == ValueType::Number {
+        let group = format!("(CASE WHEN {expr} IS NULL THEN 1 WHEN {expr} < 0 THEN 0 ELSE 2 END)");
+        return if asc {
+            format!("{group} ASC, {expr} ASC")
+        } else {
+            format!("{group} DESC, {expr} DESC")
+        };
+    }
+    let x = blank_as(&(expr.to_string(), ty), ty);
+    let x = if ty == ValueType::Text {
+        format!("lower({x})")
+    } else {
+        x
+    };
+    format!("{x} {}", if asc { "ASC" } else { "DESC" })
+}
+
 /// Blank compared as zero, empty text or false.
 fn blank_as(x: &(String, ValueType), like: ValueType) -> String {
     match like {
@@ -3258,7 +3279,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// TOPN's rows: the source's frame rows ranked by the order values within each outer
-    /// frame row (blank as zero), the first `n` kept with their ties.
+    /// frame row, the first `n` kept with their ties. A blank number sorts between zero
+    /// and the negatives, so it does not tie with zero.
     #[allow(clippy::too_many_arguments)]
     fn top_rows(
         &mut self,
@@ -3289,18 +3311,16 @@ impl<'a> Compiler<'a> {
             ty: ValueType::Number,
         };
         let (_, from) = self.render(&combined, &rel);
+        let (n_sql, _) = self.render(&count, &rel);
+        let mut ord_cols = Vec::new();
         let mut by = Vec::new();
         for (p, (_, asc)) in parts.iter().zip(order) {
             let (x, _) = self.render(p, &rel);
-            let x = blank_as(&(x, p.ty), p.ty);
-            let x = if p.ty == ValueType::Text {
-                format!("lower({x})")
-            } else {
-                x
-            };
-            by.push(format!("{x} {}", if *asc { "ASC" } else { "DESC" }));
+            // Bound once: a number's sort key reads the value twice.
+            let name = self.fresh("ord");
+            ord_cols.push(format!("({x}) AS {name}"));
+            by.push(topn_order(&name, p.ty, *asc));
         }
-        let (n_sql, _) = self.render(&count, &rel);
         let inner_conds: Vec<String> = rf
             .conds
             .iter()
@@ -3349,8 +3369,18 @@ impl<'a> Compiler<'a> {
             .map(|c| format!("f.{c} AS {c}"))
             .collect();
         let rows_name = self.fresh("rows");
+        let ranked = if ord_cols.is_empty() {
+            format!(
+                "SELECT f.*, rank() OVER ({partition}ORDER BY {order_by}) AS rk, {n_sql} AS n FROM {from}{wh}"
+            )
+        } else {
+            format!(
+                "SELECT f.*, rank() OVER ({partition}ORDER BY {order_by}) AS rk FROM (SELECT f.*, {}, {n_sql} AS n FROM {from}{wh}) AS f",
+                ord_cols.join(", ")
+            )
+        };
         let sql = format!(
-            "SELECT {} FROM (SELECT f.*, rank() OVER ({partition}ORDER BY {order_by}) AS rk, {n_sql} AS n FROM {from}{wh}) AS f WHERE f.rk <= f.n",
+            "SELECT {} FROM ({ranked}) AS f WHERE f.rk <= f.n",
             if select.is_empty() {
                 "1 AS one".to_string()
             } else {

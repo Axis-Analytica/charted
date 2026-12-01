@@ -328,9 +328,10 @@ pub fn support_markdown() -> String {
          - **RANKX** ranks with blank as zero (or empty text), descending by default; ties \
            share a rank and skip the next ones unless DENSE. The value argument may be left \
            out (`RANKX ( T, e, , ASC )`).\n\
-         - **TOPN** keeps the rows tied at the cut (so it can return more than N), orders \
-           descending by default with blank as zero, and works as a CALCULATE filter or an \
-           iterated table. **CONCATENATEX** takes its delimiter as text and orders by its \
+         - **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders \
+           descending by default. A blank order value sorts between zero and the negatives, \
+           so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a \
+           CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text and orders by its \
            order expression, then by the text.\n\
          - **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated \
            where it is called), ignoring the filter context, and returns the result column's value; \

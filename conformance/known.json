@@ -41,8 +41,6 @@
   "Running Qty / by region in 2025": "ALLSELECTED ( Date[Date] ) ignores the filter table on Date[Year] in Power BI (ALLSELECTED ( Date ) doesn't)",
   "Sales LY / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
   "Target LY / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
-  "Top 2 Products Qty / by month in 2025, camping": "TOPN ties: Power BI keeps every tied row",
-  "Top Tens Count / by month in 2025, camping": "TOPN over rows with no data: ties among blanks",
-  "Top Tens Count / by year and month": "TOPN over rows with no data: ties among blanks",
+  "Top 2 Products Qty / by month in 2025, camping": "July 2025 camping is 11 in Power BI and 10 in charted (Lamp 8, Stove 2, Tent 1). Those values are not tied, and blank-versus-zero sort does not apply",
   "YoY % / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it"
 }

@@ -995,3 +995,122 @@ fn calculated_tables_agree_with_the_reference_interpreter() {
         failures.join("\n\n")
     );
 }
+
+/// Power BI's TOPN sort puts a blank number between zero and the negatives, so a
+/// blank does not tie with zero. Ties at the cut are still all kept, including an
+/// all-blank group.
+#[test]
+fn topn_blank_sorts_between_zero_and_negatives() {
+    let f = fixture();
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let mut model = f.model.clone();
+    let add = |model: &mut Model, id: &str, name: &str, expression: &str| {
+        model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: id.into(),
+            name: name.into(),
+            expression: expression.into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    };
+    add(
+        &mut model,
+        "m:Signed Top",
+        "Signed Top",
+        "COUNTROWS ( TOPN ( 1, FILTER ( VALUES ( Product[Product] ), Product[Product] IN { \"Tent\", \"Stove\", \"Lamp\" } ), SWITCH ( Product[Product], \"Tent\", -1, \"Stove\", 0, BLANK () ) ) )",
+    );
+    add(
+        &mut model,
+        "m:Signed Top Asc",
+        "Signed Top Asc",
+        "COUNTROWS ( TOPN ( 2, FILTER ( VALUES ( Product[Product] ), Product[Product] IN { \"Tent\", \"Stove\", \"Lamp\" } ), SWITCH ( Product[Product], \"Tent\", -1, \"Stove\", 0, BLANK () ), ASC ) )",
+    );
+
+    let eval = |model: &Model, name: &str, shape_name: &str| -> Vec<Vec<Value>> {
+        let value = Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: format!("m:{name}"),
+            },
+            aggregation: None,
+            display_name: None,
+        };
+        let (_, base) = shapes(model)
+            .into_iter()
+            .find(|(s, _)| *s == shape_name)
+            .unwrap();
+        let q = VisualQuery {
+            values: vec![value],
+            order: (0..base.groups.len())
+                .map(|i| OrderBy {
+                    target: OrderTarget::Group(i),
+                    descending: false,
+                })
+                .collect(),
+            ..base
+        };
+        let interp_rows = canonical(interp::run(model, &f.data, &q).unwrap());
+        let compiled = visual::compile(model, &schema, &q).unwrap();
+        let sql_rows = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap()));
+        assert!(
+            interp_rows.len() == sql_rows.len()
+                && interp_rows.iter().zip(&sql_rows).all(|(a, b)| {
+                    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
+                }),
+            "{name} / {shape_name}:\n  interpreter:\n{}\n  sql:\n{}",
+            show(&interp_rows),
+            show(&sql_rows)
+        );
+        sql_rows
+    };
+    let num = |rows: &[Vec<Value>], at: &[f64]| -> f64 {
+        rows.iter()
+            .find(|r| {
+                at.iter().zip(r.iter()).all(|(want, got)| match got {
+                    Value::Num(n) => n == want,
+                    _ => false,
+                })
+            })
+            .map(|r| match r.last() {
+                Some(Value::Num(n)) => *n,
+                _ => panic!("no number"),
+            })
+            .unwrap_or_else(|| panic!("missing {at:?} in\n{}", show(rows)))
+    };
+
+    // Descending: 0 beats blank, which beats -1. Only Stove (0) is kept.
+    assert_eq!(num(&eval(&model, "Signed Top", "card"), &[]), 1.0);
+    // Ascending top 2: Tent (-1) and Lamp (blank). Stove (0) is strictly worse.
+    assert_eq!(num(&eval(&model, "Signed Top Asc", "card"), &[]), 2.0);
+
+    let tens = eval(&f.model, "Top Tens Count", "by year and month");
+    // A real zero does not tie with blanks (2024-08 has one small quantity).
+    assert_eq!(num(&tens, &[2024.0, 8.0]), 1.0);
+    assert_eq!(num(&tens, &[2024.0, 2.0]), 2.0);
+    assert_eq!(num(&tens, &[2025.0, 10.0]), 6.0);
+    // Every row blank: the tie is kept, including the blank product row.
+    assert_eq!(num(&tens, &[2024.0, 11.0]), 9.0);
+    assert_eq!(num(&tens, &[2025.0, 12.0]), 9.0);
+    let camp = eval(&f.model, "Top Tens Count", "by month in 2025, camping");
+    assert_eq!(num(&camp, &[1.0]), 1.0);
+    assert_eq!(num(&camp, &[9.0]), 2.0);
+    assert_eq!(num(&camp, &[2.0]), 3.0);
+
+    // Numeric ties at the cut are still all kept (Jan 2025 is three products, not two).
+    let top2 = eval(&f.model, "Top 2 Products Qty", "by year and month");
+    assert_eq!(num(&top2, &[2025.0, 1.0]), 22.0);
+    assert_eq!(num(&top2, &[2025.0, 8.0]), 21.0);
+    assert_eq!(num(&top2, &[2025.0, 10.0]), 12.0);
+}
