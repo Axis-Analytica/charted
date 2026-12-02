@@ -57,6 +57,7 @@ fn queries(f: &Fixture) -> Vec<Query> {
                         .map(|v| match v {
                             Value::Blank => None,
                             Value::Num(x) => Some(format!("{x}")),
+                            Value::Int(n) => Some(n.to_string()),
                             Value::Text(s) => Some(s.clone()),
                             Value::Bool(b) => Some(b.to_string()),
                         })
@@ -320,6 +321,7 @@ fn agree(a: &Value, b: &Value) -> bool {
         (Value::Bool(x), Value::Num(y)) | (Value::Num(y), Value::Bool(x)) => {
             f64::from(u8::from(*x)) == *y
         }
+        (Value::Int(n), Value::Num(y)) | (Value::Num(y), Value::Int(n)) => *n as f64 == *y,
         (Value::Text(x), Value::Text(y)) => x == y || date_text(x) == date_text(y),
         _ => a == b,
     }
@@ -332,6 +334,7 @@ fn show(rows: &[Vec<Value>]) -> String {
                 .map(|v| match v {
                     Value::Blank => "∅".into(),
                     Value::Num(x) => format!("{x}"),
+                    Value::Int(n) => n.to_string(),
                     Value::Text(s) => format!("{s:?}"),
                     Value::Bool(b) => b.to_string(),
                 })

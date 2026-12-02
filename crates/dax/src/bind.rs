@@ -423,6 +423,9 @@ pub enum FilterArg {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Bound {
     Number(f64),
+    /// A whole number kept as a 64-bit integer (a literal, or `+` `-` `*` of those).
+    /// Division and any non-integer promote to [`Bound::Number`].
+    Whole(i64),
     Text(String),
     Bool(bool),
     Blank,
@@ -917,6 +920,7 @@ impl<'a> Binder<'a> {
     fn expr(&mut self, e: &Expr, rows: Rows<'a, '_>) -> Option<Bound> {
         match &e.kind {
             ExprKind::Number(n) => Some(Bound::Number(*n)),
+            ExprKind::Whole(n) => Some(Bound::Whole(*n)),
             ExprKind::Text(s) => Some(Bound::Text(s.clone())),
             ExprKind::Bool(v) => Some(Bound::Bool(*v)),
             ExprKind::Error => None,
@@ -1185,11 +1189,13 @@ impl<'a> Binder<'a> {
     fn whole(&mut self, e: &Expr) -> Option<i32> {
         let v = match &e.kind {
             ExprKind::Number(n) => Some(*n),
+            ExprKind::Whole(n) => Some(*n as f64),
             ExprKind::Unary {
                 op: UnaryOp::Neg,
                 expr,
-            } => match expr.kind {
+            } => match &expr.kind {
                 ExprKind::Number(n) => Some(-n),
+                ExprKind::Whole(n) => Some(-(*n as f64)),
                 _ => None,
             },
             _ => None,
@@ -1328,11 +1334,11 @@ impl<'a> Binder<'a> {
         rows: Rows<'a, '_>,
     ) -> Option<Anchor> {
         let number = |e: &Expr| match &e.kind {
-            ExprKind::Number(_) => true,
+            ExprKind::Number(_) | ExprKind::Whole(_) => true,
             ExprKind::Unary {
                 op: UnaryOp::Neg,
                 expr,
-            } => matches!(expr.kind, ExprKind::Number(_)),
+            } => matches!(expr.kind, ExprKind::Number(_) | ExprKind::Whole(_)),
             _ => false,
         };
         if let ExprKind::Call { name, args } = &e.kind {
@@ -2053,6 +2059,7 @@ impl<'a> Binder<'a> {
                 let keyword = |e: Option<&Expr>| match e.map(|e| &e.kind) {
                     Some(ExprKind::Table(n) | ExprKind::Ref { table: None, name: n }) => Some(n.to_ascii_uppercase()),
                     Some(ExprKind::Number(n)) => Some(if *n == 0.0 { "DESC".into() } else { "ASC".into() }),
+                    Some(ExprKind::Whole(n)) => Some(if *n == 0 { "DESC".into() } else { "ASC".into() }),
                     Some(ExprKind::Bool(b)) => Some(if *b { "ASC".into() } else { "DESC".into() }),
                     Some(ExprKind::Omitted) | None => Some(String::new()),
                     _ => None,
@@ -2660,6 +2667,7 @@ fn order_keyword(e: &Expr) -> Option<bool> {
             _ => None,
         },
         ExprKind::Number(n) => Some(*n != 0.0),
+        ExprKind::Whole(n) => Some(*n != 0),
         ExprKind::Bool(b) => Some(*b),
         _ => None,
     }

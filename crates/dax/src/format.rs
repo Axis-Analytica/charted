@@ -2,10 +2,12 @@
 //! string into a `FormatSpec`; the SQL compiler and the interpreter each render it, so
 //! anything outside this small, well-defined subset is refused instead of guessed.
 
-/// A number as DAX writes it as text (`"" & x`, FORMAT's "General Number"), as the
-/// Power BI Service answered: rounded to 15 significant digits, in fixed notation
-/// unless that needs more than 15 digits before the point or after it, then as
-/// `3.33333333333333E-05`. The SQL compiler's `general_number_sql` is the same rule.
+/// A double as DAX writes it as text (`"" & x` when `x` is not an integer, and
+/// FORMAT's "General Number"), as the Power BI Service answered: rounded to 15
+/// significant digits, in fixed notation unless that needs more than 15 digits
+/// before the point or after it, then as `3.33333333333333E-05`. A 64-bit integer
+/// is written in full instead (`1000000000000000`, not `1E+15`). The SQL compiler's
+/// `general_number_sql` is the same rule for doubles.
 pub fn general_number(x: f64) -> String {
     if x == 0.0 {
         return "0".into();

@@ -139,6 +139,10 @@ type Result<T> = std::result::Result<T, CompileError>;
 #[ts(export)]
 pub enum ValueType {
     Number,
+    /// A 64-bit integer: a whole-number literal, or `+` `-` `*` of those. Division
+    /// and any non-integer promote to [`ValueType::Number`]. Written in full when
+    /// it becomes text (`1000000000000000`, not `1E+15`).
+    Integer,
     Text,
     Bool,
     Date,
@@ -532,6 +536,28 @@ fn unify(parts: &[(String, ValueType)]) -> (Vec<String>, ValueType) {
     if kinds.iter().all(|t| *t == ty) {
         return (parts.iter().map(|(s, _)| s.clone()).collect(), ty);
     }
+    // Integers and doubles unify to a double, unless every value is an integer.
+    let numeric = |t: ValueType| matches!(t, ValueType::Number | ValueType::Integer);
+    if kinds.iter().all(|t| numeric(*t)) {
+        let ty = if kinds.contains(&ValueType::Number) {
+            ValueType::Number
+        } else {
+            ValueType::Integer
+        };
+        return (
+            parts
+                .iter()
+                .map(|(s, t)| {
+                    if s == "NULL" || *t == ty {
+                        s.clone()
+                    } else {
+                        format!("CAST({s} AS DOUBLE)")
+                    }
+                })
+                .collect(),
+            ty,
+        );
+    }
     // Dates and date/times: all date/times.
     if kinds.iter().all(|t| t.is_date()) {
         return (
@@ -587,7 +613,7 @@ fn micros_sql(x: &(String, ValueType)) -> String {
 fn bool_of(x: &(String, ValueType)) -> String {
     match x.1 {
         ValueType::Bool => x.0.clone(),
-        ValueType::Number => format!("(({}) <> 0)", x.0),
+        ValueType::Number | ValueType::Integer => format!("(({}) <> 0)", x.0),
         _ => format!("(({}) IS NOT NULL)", x.0),
     }
 }
@@ -596,6 +622,7 @@ fn bool_of(x: &(String, ValueType)) -> String {
 fn blank_as(x: &(String, ValueType), like: ValueType) -> String {
     match like {
         ValueType::Number => format!("coalesce({}, 0)", x.0),
+        ValueType::Integer => format!("coalesce(CAST({} AS BIGINT), 0)", x.0),
         ValueType::Text => format!("coalesce(CAST({} AS VARCHAR), '')", x.0),
         ValueType::Bool => format!("coalesce({}, FALSE)", x.0),
         // Blank is day 0, 1899-12-30, before any real date.
@@ -607,6 +634,12 @@ fn blank_as(x: &(String, ValueType), like: ValueType) -> String {
 fn eq_sql(a: &(String, ValueType), b: &(String, ValueType)) -> String {
     let like = if a.1 == ValueType::Text || b.1 == ValueType::Text {
         ValueType::Text
+    } else if a.1 == ValueType::Integer && b.1 == ValueType::Integer {
+        ValueType::Integer
+    } else if (a.1 == ValueType::Integer && b.1 == ValueType::Number)
+        || (b.1 == ValueType::Integer && a.1 == ValueType::Number)
+    {
+        ValueType::Number
     } else {
         a.1
     };
@@ -643,6 +676,8 @@ fn text_or_null(x: &(String, ValueType)) -> String {
     match x.1 {
         ValueType::Text => x.0.clone(),
         ValueType::Number => general_number_sql(&x.0),
+        // An integer's own text is the full decimal, not general-number E-notation.
+        ValueType::Integer => format!("CAST({} AS VARCHAR)", x.0),
         // TRUE and FALSE in capitals, as Power BI writes them.
         ValueType::Bool => format!("upper(CAST({} AS VARCHAR))", x.0),
         ValueType::Date | ValueType::DateTime => format!("CAST({} AS VARCHAR)", x.0),
@@ -669,6 +704,15 @@ fn date_sql(x: &(String, ValueType)) -> String {
 
 /// FORMAT's text for a value, or an error when the value and the format don't match.
 fn format_sql(spec: &FormatSpec, x: &(String, ValueType)) -> Result<String> {
+    // FORMAT's "General Number" follows the double rule even for an integer.
+    // Only `&` prints an integer in full.
+    let widened;
+    let x = if x.1 == ValueType::Integer {
+        widened = (format!("CAST({} AS DOUBLE)", x.0), ValueType::Number);
+        &widened
+    } else {
+        x
+    };
     let body = match (spec, x.1) {
         (FormatSpec::General, ValueType::Number) => text_or_null(x),
         (
@@ -751,7 +795,9 @@ fn lib_arg(kind: ArgKind, x: &(String, ValueType)) -> String {
             x.0,
             match x.1 {
                 // A date is a number to ISNUMBER, as in Power BI.
-                ValueType::Number | ValueType::Date | ValueType::DateTime => "number",
+                ValueType::Number | ValueType::Integer | ValueType::Date | ValueType::DateTime => {
+                    "number"
+                }
                 ValueType::Text => "text",
                 ValueType::Bool => "logical",
             }
@@ -776,6 +822,25 @@ fn lib_arg(kind: ArgKind, x: &(String, ValueType)) -> String {
     }
 }
 
+/// `CAST(n AS BIGINT)` and `(-CAST(n AS BIGINT))`: constants, so a library template
+/// may inline them. A lambda around them is illegal when the body has a subquery
+/// (PATHITEM).
+fn integer_const(x: &str) -> bool {
+    let x = x.trim();
+    if let Some(n) = x.strip_prefix("(-").and_then(|s| s.strip_suffix(')')) {
+        return integer_const(n.trim());
+    }
+    if let Some(n) = x
+        .strip_prefix("CAST(")
+        .and_then(|s| s.strip_suffix(" AS BIGINT)"))
+    {
+        let n = n.trim();
+        let digits = n.strip_prefix('-').unwrap_or(n);
+        return !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit());
+    }
+    false
+}
+
 /// SQL that is cheap and safe to write more than once: a literal or a column.
 fn trivial_sql(x: &str) -> bool {
     let x = x.trim();
@@ -786,6 +851,9 @@ fn trivial_sql(x: &str) -> bool {
         || x == "TRUE"
         || x == "FALSE"
         || x.parse::<f64>().is_ok()
+        // `CAST(2 AS BIGINT)` and `(-CAST(2 AS BIGINT))` are constants too. Wrapping
+        // one in a lambda is illegal when the function body has a subquery (PATHITEM).
+        || integer_const(x)
         || quoted('\'')
         || x.split('.').all(|p| {
             p.len() >= 2
@@ -1430,7 +1498,9 @@ fn call_sql(func: &ScalarFunc, a: &[(String, ValueType)]) -> Result<(String, Val
             } else {
                 "greatest"
             };
-            let numeric = |t: ValueType| matches!(t, ValueType::Number | ValueType::Bool);
+            let numeric = |t: ValueType| {
+                matches!(t, ValueType::Number | ValueType::Integer | ValueType::Bool)
+            };
             if numeric(a[0].1) && numeric(a[1].1) {
                 // Numbers: blank compares as zero but comes back as blank when it wins;
                 // on a tie the other one does (as interp's scalar). Each argument is
@@ -1546,6 +1616,11 @@ fn call_sql(func: &ScalarFunc, a: &[(String, ValueType)]) -> Result<(String, Val
 
 fn unary_sql(op: UnaryOp, x: &(String, ValueType)) -> (String, ValueType) {
     match op {
+        // Negating an integer stays an integer. CAST first so a 32-bit literal
+        // doesn't overflow on the way there; i64::MIN is not a DAX literal.
+        UnaryOp::Neg if x.1 == ValueType::Integer => {
+            (format!("(-CAST({} AS BIGINT))", x.0), ValueType::Integer)
+        }
         UnaryOp::Neg => (format!("(-({}))", serial_sql(x)), ValueType::Number),
         UnaryOp::Plus => x.clone(),
         UnaryOp::Not => (
@@ -1576,6 +1651,13 @@ fn binary_sql(
     } else if l.1.is_date() && r.1.is_date() {
         ValueType::DateTime
     } else if dated {
+        ValueType::Number
+    } else if l.1 == ValueType::Integer && r.1 == ValueType::Integer {
+        ValueType::Integer
+    } else if (l.1 == ValueType::Integer && r.1 == ValueType::Number)
+        || (r.1 == ValueType::Integer && l.1 == ValueType::Number)
+    {
+        // 1 = 1.5 stays a double comparison (casting 1.5 to bigint would truncate).
         ValueType::Number
     } else {
         l.1
@@ -1627,6 +1709,17 @@ fn binary_sql(
                 ValueType::DateTime,
             )
         }
+        BinaryOp::Add | BinaryOp::Sub if l.1 == ValueType::Integer && r.1 == ValueType::Integer => {
+            let sym = if op == BinaryOp::Add { "+" } else { "-" };
+            // BIGINT, not DuckDB's default INT32: 1000000 * 1000000 overflows INT32
+            // and still fits in DAX's 64-bit integers. Overflow errors, as in Power BI.
+            (
+                format!(
+                    "(CASE WHEN ({a}) IS NULL AND ({b}) IS NULL THEN NULL ELSE coalesce(CAST({a} AS BIGINT), 0) {sym} coalesce(CAST({b} AS BIGINT), 0) END)"
+                ),
+                ValueType::Integer,
+            )
+        }
         BinaryOp::Add | BinaryOp::Sub => {
             let sym = if op == BinaryOp::Add { "+" } else { "-" };
             (
@@ -1636,9 +1729,16 @@ fn binary_sql(
                 ValueType::Number,
             )
         }
-        // In doubles, as the interpreter: DuckDB's integer types overflow (1000000 *
-        // 1000000 is past INT32) where DAX's 64-bit integers don't.
-        BinaryOp::Mul => (format!("(CAST({a} AS DOUBLE) * ({b}))"), ValueType::Number),
+        // Two integers stay 64-bit. Anything else is a double (and a blank factor
+        // stays blank: NULL times a number is NULL).
+        BinaryOp::Mul if l.1 == ValueType::Integer && r.1 == ValueType::Integer => (
+            format!("(CAST({a} AS BIGINT) * CAST({b} AS BIGINT))"),
+            ValueType::Integer,
+        ),
+        BinaryOp::Mul => (
+            format!("(CAST({a} AS DOUBLE) * CAST({b} AS DOUBLE))"),
+            ValueType::Number,
+        ),
         // A blank numerator gives blank (NULL / x); a blank divisor is 0, and DuckDB's
         // IEEE division gives inf and nan as Power BI does.
         BinaryOp::Div => (
@@ -2328,6 +2428,7 @@ impl<'a> Compiler<'a> {
     fn row(&mut self, b: &Bound, names: Option<&[(Id, String)]>) -> Result<(String, ValueType)> {
         Ok(match b {
             Bound::Number(n) => (number(*n), ValueType::Number),
+            Bound::Whole(n) => (format!("CAST({n} AS BIGINT)"), ValueType::Integer),
             Bound::Text(s) => (string(s), ValueType::Text),
             Bound::Bool(v) => (v.to_string().to_uppercase(), ValueType::Bool),
             Bound::Blank => ("NULL".into(), ValueType::Number),
@@ -3821,12 +3922,32 @@ impl<'a> Compiler<'a> {
                 }
                 let mut types = Vec::new();
                 for i in 0..names.len() {
-                    let ty = cells.first().map_or(ValueType::Number, |r| r[i].ty);
-                    if cells.iter().any(|r| r[i].ty != ty) {
-                        return Err(CompileError::Unsupported(format!(
-                            "a table column of values of different types ({})",
-                            names[i]
-                        )));
+                    // An integer literal and a double (a measure, a blank) share a
+                    // column as doubles. Anything else mixed is still rejected.
+                    let numeric = |t: ValueType| t == ValueType::Number || t == ValueType::Integer;
+                    let ty = if cells.iter().all(|r| numeric(r[i].ty)) {
+                        if cells.iter().any(|r| r[i].ty == ValueType::Number) {
+                            ValueType::Number
+                        } else {
+                            ValueType::Integer
+                        }
+                    } else {
+                        let ty = cells.first().map_or(ValueType::Number, |r| r[i].ty);
+                        if cells.iter().any(|r| r[i].ty != ty) {
+                            return Err(CompileError::Unsupported(format!(
+                                "a table column of values of different types ({})",
+                                names[i]
+                            )));
+                        }
+                        ty
+                    };
+                    if ty == ValueType::Number {
+                        for r in &mut cells {
+                            if r[i].ty == ValueType::Integer {
+                                r[i].sql = format!("CAST({} AS DOUBLE)", r[i].sql);
+                                r[i].ty = ValueType::Number;
+                            }
+                        }
                     }
                     types.push(ty);
                 }
@@ -4268,6 +4389,7 @@ impl<'a> Compiler<'a> {
         let lit = |sql: String, ty| Ok(Scalar { sql, ty });
         match b {
             Bound::Number(n) => lit(number(*n), ValueType::Number),
+            Bound::Whole(n) => lit(format!("CAST({n} AS BIGINT)"), ValueType::Integer),
             Bound::Text(s) => lit(string(s), ValueType::Text),
             Bound::Bool(v) => lit(v.to_string().to_uppercase(), ValueType::Bool),
             Bound::Blank => lit("NULL".into(), ValueType::Number),
@@ -4854,7 +4976,9 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
         let (sql, _) = c.render(v, "k");
         value_types.push(v.ty);
         value_names.push(format!("v{i}"));
-        select.push(if v.ty == ValueType::Number {
+        // An integer result is published as a double, the same number the
+        // interpreter returns. Text of an integer was already decided inside `&`.
+        select.push(if v.ty == ValueType::Number || v.ty == ValueType::Integer {
             format!("CAST({sql} AS DOUBLE) AS v{i}")
         } else {
             format!("{sql} AS v{i}")
@@ -5177,7 +5301,7 @@ pub fn calculated_table(
 /// The model type a calculated column's values get.
 pub fn value_type_to_data_type(t: ValueType) -> DataType {
     match t {
-        ValueType::Number => DataType::Double,
+        ValueType::Number | ValueType::Integer => DataType::Double,
         ValueType::Text => DataType::String,
         ValueType::Bool => DataType::Boolean,
         ValueType::Date => DataType::Date,

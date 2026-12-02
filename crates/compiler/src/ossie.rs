@@ -37,6 +37,7 @@ fn column(model: &Model, table: &str, column: &str) -> Option<String> {
 fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
     Some(match b {
         Bound::Number(n) => n.to_string(),
+        Bound::Whole(n) => n.to_string(),
         Bound::Text(s) => string(s),
         Bound::Bool(v) => v.to_string().to_uppercase(),
         Bound::Blank => "NULL".into(),

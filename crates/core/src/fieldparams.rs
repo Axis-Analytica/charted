@@ -46,6 +46,7 @@ pub fn items(model: &Model, table: &Table) -> Option<Vec<Item>> {
         let (home, field) = resolve(model, tn.as_deref(), name)?;
         let order = match cells.get(2).map(|c| &c.kind) {
             Some(ExprKind::Number(n)) => *n,
+            Some(ExprKind::Whole(n)) => *n as f64,
             _ => i as f64,
         };
         let shown = match &field {

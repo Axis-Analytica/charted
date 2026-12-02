@@ -5,7 +5,12 @@ use crate::Span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tok {
+    /// A number that is not a 64-bit integer (`1.5`, `.5`, `1e2`, or a whole
+    /// number that does not fit in i64).
     Number(f64),
+    /// A whole-number literal that fits in a 64-bit integer. DAX keeps these in
+    /// integer arithmetic; a double would print 10^15 as `1E+15`.
+    Whole(i64),
     /// A string literal, unescaped.
     Text(String),
     /// A bare name: a function, table or keyword (TRUE, FALSE, NOT, IN, VAR, RETURN).
@@ -182,9 +187,22 @@ fn lex_inner(src: &str, comments: &mut Vec<Span>) -> Vec<Token> {
                     }
                 }
                 let text = &src[start..i];
-                text.parse::<f64>()
-                    .map(Tok::Number)
-                    .unwrap_or_else(|_| Tok::Unknown(text.to_string()))
+                // No decimal point and no exponent: a whole number. Those that fit
+                // in i64 stay integers (Power BI's 64-bit arithmetic).
+                let integer = !text.bytes().any(|c| matches!(c, b'.' | b'e' | b'E'));
+                if integer {
+                    if let Ok(n) = text.parse::<i64>() {
+                        Tok::Whole(n)
+                    } else {
+                        text.parse::<f64>()
+                            .map(Tok::Number)
+                            .unwrap_or_else(|_| Tok::Unknown(text.to_string()))
+                    }
+                } else {
+                    text.parse::<f64>()
+                        .map(Tok::Number)
+                        .unwrap_or_else(|_| Tok::Unknown(text.to_string()))
+                }
             }
             _ if c.is_ascii_alphabetic() || c == b'_' || c >= 0x80 => {
                 while i < b.len() {
@@ -297,7 +315,7 @@ mod tests {
     fn comments_and_unterminated_literals() {
         assert_eq!(
             toks("1 // one\n-- two\n/* three */ + 2"),
-            vec![Tok::Number(1.0), Tok::Plus, Tok::Number(2.0), Tok::Eof]
+            vec![Tok::Whole(1), Tok::Plus, Tok::Whole(2), Tok::Eof]
         );
         assert!(matches!(toks("[Amount")[0], Tok::Unknown(_)));
     }

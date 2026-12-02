@@ -297,6 +297,7 @@ pub fn fixture() -> Fixture {
                 .map(|v| match v {
                     Value::Blank => "NULL".into(),
                     Value::Num(x) => format!("{x}"),
+                    Value::Int(n) => n.to_string(),
                     Value::Text(s) => sql::string(s),
                     Value::Bool(b) => b.to_string(),
                 })
@@ -1521,6 +1522,9 @@ pub fn same(a: &Value, b: &Value) -> bool {
         (Value::Bool(x), Value::Num(y)) | (Value::Num(y), Value::Bool(x)) => {
             (*x as i32 as f64 - y).abs() < 1e-9
         }
+        (Value::Int(n), Value::Num(y)) | (Value::Num(y), Value::Int(n)) => {
+            (*n as f64 - y).abs() <= 1e-6 * (1.0 + y.abs())
+        }
         _ => a == b,
     }
 }
@@ -1535,6 +1539,7 @@ pub fn show(rows: &[Vec<Value>]) -> String {
                         let s = format!("{:.4}", x);
                         s.trim_end_matches('0').trim_end_matches('.').to_string()
                     }
+                    Value::Int(n) => n.to_string(),
                     Value::Text(s) => format!("{s:?}"),
                     Value::Bool(b) => b.to_string(),
                 })
