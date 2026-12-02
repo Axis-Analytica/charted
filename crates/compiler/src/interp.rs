@@ -32,6 +32,11 @@ pub enum Value {
     Blank,
     Bool(bool),
     Num(f64),
+    /// A 64-bit integer from a whole-number literal or `+` `-` `*` of those.
+    /// Division and any non-integer promote to [`Value::Num`]. Its text is the
+    /// full decimal (`1000000000000000`), not general-number `1E+15`. Query
+    /// results publish this as [`Value::Num`].
+    Int(i64),
     Text(String),
 }
 
@@ -50,6 +55,7 @@ impl Value {
             } else {
                 n.to_string()
             }),
+            Value::Int(n) => Some(n.to_string()),
             Value::Text(s) => Some(s.clone()),
         }
     }
@@ -57,6 +63,7 @@ impl Value {
     fn num(&self) -> Option<f64> {
         match self {
             Value::Num(n) => Some(*n),
+            Value::Int(n) => Some(*n as f64),
             Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
             _ => None,
         }
@@ -81,6 +88,7 @@ impl Value {
             Value::Blank => false,
             Value::Bool(b) => *b,
             Value::Num(n) => *n != 0.0,
+            Value::Int(n) => *n != 0,
             Value::Text(s) => s.eq_ignore_ascii_case("true"),
         }
     }
@@ -1369,6 +1377,7 @@ impl<'a> Interp<'a> {
     fn eval(&mut self, b: &Bound, ctx: &Ctx, rows: &[Row]) -> Result<Value> {
         Ok(match b {
             Bound::Number(n) => Value::Num(*n),
+            Bound::Whole(n) => Value::Int(*n),
             Bound::Text(s) => Value::Text(s.clone()),
             Bound::Bool(v) => Value::Bool(*v),
             Bound::Blank => Value::Blank,
@@ -1569,7 +1578,7 @@ impl<'a> Interp<'a> {
                             Value::Blank => "blank",
                             // A date is a number to ISNUMBER, as in Power BI.
                             _ if self.dated(&args[0]) => "number",
-                            Value::Num(_) => "number",
+                            Value::Num(_) | Value::Int(_) => "number",
                             Value::Bool(_) => "logical",
                             _ => "text",
                         }
@@ -1698,7 +1707,14 @@ impl<'a> Interp<'a> {
             Bound::Unary { op, expr } => {
                 let v = self.eval(expr, ctx, rows)?;
                 match op {
-                    UnaryOp::Neg => v.numeric().map(|x| Value::Num(-x)).unwrap_or(Value::Blank),
+                    UnaryOp::Neg => match v {
+                        Value::Int(n) => match n.checked_neg() {
+                            Some(c) => Value::Int(c),
+                            // Only i64::MIN, which is not a DAX literal.
+                            None => Value::Num(-(n as f64)),
+                        },
+                        _ => v.numeric().map(|x| Value::Num(-x)).unwrap_or(Value::Blank),
+                    },
                     UnaryOp::Plus => v,
                     UnaryOp::Not => Value::Bool(!v.truthy()),
                 }
@@ -1710,6 +1726,8 @@ impl<'a> Interp<'a> {
                     && (self.dated(left) || self.dated(right))
                 {
                     date_add(*op, &l, &r)
+                } else if let Some(v) = int_binop(*op, &l, &r) {
+                    v?
                 } else {
                     binary(*op, &l, &r)
                 }
@@ -1733,6 +1751,25 @@ fn date_add(op: BinaryOp, l: &Value, r: &Value) -> Value {
     } else {
         us(l) - us(r)
     }))
+}
+
+/// `+` `-` `*` of two integers, staying in i64. Overflow is an error, as in Power
+/// BI (and as DuckDB's BIGINT arithmetic). A blank or a double is not an integer,
+/// so `BLANK() + n` stays the double path both engines already share.
+fn int_binop(op: BinaryOp, l: &Value, r: &Value) -> Option<Result<Value>> {
+    let (Value::Int(a), Value::Int(b)) = (l, r) else {
+        return None;
+    };
+    let c = match op {
+        BinaryOp::Add => a.checked_add(*b),
+        BinaryOp::Sub => a.checked_sub(*b),
+        BinaryOp::Mul => a.checked_mul(*b),
+        _ => return None,
+    };
+    Some(match c {
+        Some(n) => Ok(Value::Int(n)),
+        None => Err("An arithmetic operation overflowed a 64-bit integer".into()),
+    })
 }
 
 fn binary(op: BinaryOp, l: &Value, r: &Value) -> Value {
@@ -1774,7 +1811,14 @@ fn binary(op: BinaryOp, l: &Value, r: &Value) -> Value {
             }
         }
         BinaryOp::Concat => Value::Text(format!("{}{}", text(l), text(r))),
-        BinaryOp::StrictEq => Value::Bool(l == r),
+        // 1 == 1.0 is true. Blank stays unequal to 0, which `==` (not `=`) means.
+        BinaryOp::StrictEq => match (l, r) {
+            (Value::Int(a), Value::Int(b)) => Value::Bool(a == b),
+            (Value::Int(a), Value::Num(b)) | (Value::Num(b), Value::Int(a)) => {
+                Value::Bool(*a as f64 == *b)
+            }
+            _ => Value::Bool(l == r),
+        },
         BinaryOp::And => Value::Bool(l.truthy() && r.truthy()),
         BinaryOp::Or => Value::Bool(l.truthy() || r.truthy()),
         BinaryOp::In => Value::Blank,
@@ -2668,24 +2712,34 @@ fn scalar(func: &ScalarFunc, a: &[Value]) -> Result<Value> {
                 }
             })
         }
-        ScalarFunc::Format(spec) => match (&a[0], spec) {
-            (Value::Blank, _) => Value::Text(String::new()),
-            (Value::Num(x), FormatSpec::General) => Value::Text(text(&Value::Num(*x))),
-            (
-                Value::Num(x),
-                FormatSpec::Number {
-                    decimals,
-                    thousands,
-                    percent,
-                    prefix,
+        ScalarFunc::Format(spec) => {
+            let widened;
+            let a0 = match &a[0] {
+                Value::Int(n) => {
+                    widened = Value::Num(*n as f64);
+                    &widened
+                }
+                other => other,
+            };
+            match (a0, spec) {
+                (Value::Blank, _) => Value::Text(String::new()),
+                (Value::Num(x), FormatSpec::General) => Value::Text(text(&Value::Num(*x))),
+                (
+                    Value::Num(x),
+                    FormatSpec::Number {
+                        decimals,
+                        thousands,
+                        percent,
+                        prefix,
+                    },
+                ) => Value::Text(format_number(*x, *decimals, *thousands, *percent, prefix)),
+                (v @ Value::Text(_), FormatSpec::Date(parts)) => match day(v) {
+                    Some(z) => Value::Text(format_date(z, parts)),
+                    None => return Err("FORMAT with a date format needs a date".into()),
                 },
-            ) => Value::Text(format_number(*x, *decimals, *thousands, *percent, prefix)),
-            (v @ Value::Text(_), FormatSpec::Date(parts)) => match day(v) {
-                Some(z) => Value::Text(format_date(z, parts)),
-                None => return Err("FORMAT with a date format needs a date".into()),
-            },
-            _ => return Err("FORMAT's value doesn't match its format string".into()),
-        },
+                _ => return Err("FORMAT's value doesn't match its format string".into()),
+            }
+        }
         ScalarFunc::Date => {
             // As Power BI: the parts are rounded, months and days roll over, but a day
             // of 0 or a year outside 1–9999 is an error.
@@ -2885,6 +2939,15 @@ fn kind_holds(v: &Value, kind: &FilterKind, text: bool) -> bool {
     }
 }
 
+/// Integers leave the engine as doubles. The digits were already chosen when an
+/// integer became text; a numeric result matches the SQL, which casts to DOUBLE.
+fn publish(v: Value) -> Value {
+    match v {
+        Value::Int(n) => Value::Num(n as f64),
+        other => other,
+    }
+}
+
 /// Evaluates a visual query. Rows hold the groups then the values; they come back in
 /// the order requested (by default, ascending by the groups).
 pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>>> {
@@ -3054,7 +3117,7 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
         it.touched = false;
         let vals = values
             .iter()
-            .map(|v| it.eval(v, &ctx, &[]))
+            .map(|v| it.eval(v, &ctx, &[]).map(publish))
             .collect::<Result<Vec<_>>>()?;
         // Rows where every value is blank are left out, as SUMMARIZECOLUMNS does; a
         // row with no data stays when a value isn't blank there (IF ( [Qty] > 10,
@@ -3068,7 +3131,7 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
             if matches!(f.field.field, FieldRef::Column { .. }) && f.field.aggregation.is_none() {
                 continue;
             }
-            let v = it.eval(&projection_bound(model, f.field)?, &ctx, &[])?;
+            let v = publish(it.eval(&projection_bound(model, f.field)?, &ctx, &[])?);
             keep &= kind_holds(&v, f.kind, false);
         }
         if keep {
@@ -3128,7 +3191,7 @@ pub fn calculated_column(
     let mut out = Vec::new();
     for r in &td.rows {
         let row = it.to_row(table, r, None)?;
-        out.push(it.eval(&b, &Ctx::default(), &[row])?);
+        out.push(publish(it.eval(&b, &Ctx::default(), &[row])?));
     }
     Ok(out)
 }
@@ -3164,7 +3227,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
             .map(|r| {
                 shape
                     .iter()
-                    .map(|(k, _)| r.values.get(k).cloned().unwrap_or(Value::Blank))
+                    .map(|(k, _)| publish(r.values.get(k).cloned().unwrap_or(Value::Blank)))
                     .collect()
             })
             .collect(),

@@ -569,6 +569,135 @@ fn lookupvalue_with_several_values_is_an_error() {
     );
 }
 
+/// Whole-number literals and `+` `-` `*` of them stay 64-bit integers. `&` then
+/// writes the full decimal, which is what Power BI does for `Number Texts`
+/// (`1000000000000000`, not the double's `1E+15`). A decimal point or an exponent
+/// is a double, and so is division.
+#[test]
+fn integer_arithmetic_concatenates_in_full() {
+    let mut f = fixture();
+    let want = [
+        ("1000000 * 1000000 * 1000 & \"\"", "1000000000000000"),
+        ("1000000000000000.0 & \"\"", "1E+15"),
+        ("1E+15 & \"\"", "1E+15"),
+        ("FORMAT ( 1000000000000000, \"General Number\" )", "1E+15"),
+        (
+            "FORMAT ( 1000000 * 1000000 * 1000, \"General Number\" )",
+            "1E+15",
+        ),
+        ("-1000000000000000 & \"\"", "-1000000000000000"),
+        ("1 / 2 & \"\"", "0.5"),
+        ("2 + 2 & \"\"", "4"),
+        (
+            "VAR n = 1000000 * 1000000 RETURN n * 1000 & \"\"",
+            "1000000000000000",
+        ),
+        ("IF ( 0, \"y\", \"n\" )", "n"),
+        ("IF ( 1, \"y\", \"n\" )", "y"),
+        ("IF ( 1 = 1.0, \"y\", \"n\" )", "y"),
+        ("IF ( 1 == 1.0, \"y\", \"n\" )", "y"),
+        (
+            "1 / 3 & \"|\" & 1000000 * 1000000 * 1000 & \"|\" & 10 / 3 * 1000000000000000000",
+            "0.333333333333333|1000000000000000|3.33333333333333E+18",
+        ),
+    ];
+    for (i, (expr, _)) in want.iter().enumerate() {
+        let id = format!("m:int-{i}");
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: id.clone(),
+            name: id.clone(),
+            expression: (*expr).into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let overflow = ["9223372036854775807 + 1", "10000000000 * 10000000000"];
+    for (i, expr) in overflow.iter().enumerate() {
+        let id = format!("m:int-overflow-{i}");
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: id.clone(),
+            name: id.clone(),
+            expression: (*expr).into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    for (i, (expr, text)) in want.iter().enumerate() {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:int-{i}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..Default::default()
+        };
+        let interp = interp::run(&f.model, &f.data, &q).unwrap();
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        let got = arrow_values(f.db.arrow(&sql).unwrap());
+        assert_eq!(interp, vec![vec![t(text)]], "{expr}");
+        assert_eq!(got, vec![vec![t(text)]], "{expr}\n{sql}");
+    }
+    // The conformance card, quantity included: Power BI's recorded answer.
+    let q = VisualQuery {
+        values: vec![Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: "m:Number Texts".into(),
+            },
+            aggregation: None,
+            display_name: None,
+        }],
+        ..Default::default()
+    };
+    let power_bi = "0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|38.4285714285714";
+    assert_eq!(
+        interp::run(&f.model, &f.data, &q).unwrap(),
+        vec![vec![t(power_bi)]]
+    );
+    let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+    assert_eq!(
+        arrow_values(f.db.arrow(&sql).unwrap()),
+        vec![vec![t(power_bi)]]
+    );
+    // Past i64 is an error in both engines, which is what Power BI does.
+    for (i, expr) in overflow.iter().enumerate() {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:int-overflow-{i}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..Default::default()
+        };
+        assert!(interp::run(&f.model, &f.data, &q).is_err(), "{expr}");
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        assert!(f.db.arrow(&sql).is_err(), "{expr}\n{sql}");
+    }
+}
+
 /// Row-level security: with role filters on Store and Product, every measure agrees,
 /// and ALL inside a measure doesn't see past them.
 #[test]
