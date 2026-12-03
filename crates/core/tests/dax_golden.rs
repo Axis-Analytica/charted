@@ -103,6 +103,107 @@ fn compiler_agrees_with_the_reference_interpreter() {
     );
 }
 
+/// DATEADD and SAMEPERIODLASTYEAR error when the visible dates are not one contiguous
+/// block of the date column (a month name across years). A branch that does not use
+/// the shift does not error. A single year is one block, so the shift is defined.
+#[test]
+fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
+    let mut f = fixture();
+    // Iterating the shift is not the filter, so a gap is an empty set, not an error.
+    f.model.table_mut("Sales").unwrap().measures.push(Measure {
+        id: "m:Shift Rows".into(),
+        name: "Shift Rows".into(),
+        expression: "SUMX ( DATEADD ( Date[Date], -1, YEAR ), 1 )".into(),
+        language: ExpressionLanguage::Dax,
+        description: None,
+        format_string: None,
+        display_folder: None,
+        hidden: false,
+        extras: Default::default(),
+    });
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let shape = |name: &str| {
+        shapes(&f.model)
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .unwrap()
+            .1
+    };
+    let run = |measure: &str, base: &VisualQuery| {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:{measure}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..base.clone()
+        };
+        let interpreted = interp::run(&f.model, &f.data, &q).map_err(|e| e.to_string());
+        let sql = visual::compile(&f.model, &schema, &q)
+            .map_err(|e| e.to_string())
+            .and_then(|c| f.db.arrow(&c.sql).map(|_| ()).map_err(|e| e.to_string()));
+        (interpreted, sql)
+    };
+    let month = shape("by month name");
+    for measure in [
+        "Sales LY",
+        "YoY %",
+        "Qty Prev Month",
+        "Qty Next Quarter",
+        "Keep LY",
+        "Target LY",
+    ] {
+        let (interpreted, sql) = run(measure, &month);
+        assert!(
+            interpreted
+                .as_ref()
+                .is_err_and(|e| e.contains("contiguous")),
+            "{measure} interpreter: {interpreted:?}"
+        );
+        assert!(
+            sql.as_ref().is_err_and(|e| e.contains("contiguous")),
+            "{measure} SQL should raise the contiguous-selection error: {sql:?}"
+        );
+    }
+    let (interpreted, sql) = run("Sales LY", &shape("by year"));
+    assert!(
+        interpreted.is_ok() && sql.is_ok(),
+        "a year is contiguous: {interpreted:?} {sql:?}"
+    );
+    let (interpreted, sql) = run("Calc Item Switch", &month);
+    assert!(
+        interpreted.is_ok() && sql.is_ok(),
+        "the shift is in a branch this shape does not take: {interpreted:?} {sql:?}"
+    );
+    // The taken result is the default branch, the quantity, not an error and not blank.
+    let got = interpreted.unwrap();
+    assert!(
+        got.iter()
+            .any(|r| matches!(r.last(), Some(Value::Num(n)) if *n != 0.0)),
+        "Calc Item Switch by month name returned no quantities:\n{}",
+        show(&got)
+    );
+    // The shift as a table is empty where it has gaps, and defined for one year.
+    for (shape, name) in [(&month, "by month name"), (&shape("by year"), "by year")] {
+        let (interpreted, sql) = run("Shift Rows", shape);
+        assert!(
+            interpreted.is_ok() && sql.is_ok(),
+            "iterating the shift on {name} is not an error: {interpreted:?} {sql:?}"
+        );
+    }
+}
+
 /// A small deterministic generator (no external crates needed).
 struct Rng(u64);
 
@@ -300,8 +401,23 @@ fn random_measures_agree_with_the_reference_interpreter() {
         };
         let expected = match interp::run(&f.model, &f.data, &q) {
             Ok(rows) => canonical(rows),
+            // A gapped DATEADD errors on both sides. Any other interpreter error is a
+            // failure, including one the SQL happens to reject for a different reason.
             Err(e) => {
-                failures.push(format!("{expr} / {shape}: the interpreter failed: {e}"));
+                let sql = visual::compile(&f.model, &schema, &q)
+                    .map_err(|err| err.to_string())
+                    .and_then(|c| {
+                        f.db.arrow(&c.sql)
+                            .map(|_| ())
+                            .map_err(|err| err.to_string())
+                    });
+                let gap = e.contains("contiguous");
+                let sql_gap = sql.as_ref().is_err_and(|err| err.contains("contiguous"));
+                if !gap || !sql_gap {
+                    failures.push(format!(
+                        "{expr} / {shape}: the interpreter failed ({e}) but the SQL didn't ({sql:?})"
+                    ));
+                }
                 continue;
             }
         };
@@ -902,9 +1018,11 @@ fn random_calculated_columns_agree_with_the_reference_interpreter() {
             (Ok(e), Ok(g)) => failures.push(format!(
                 "#{i} {table}: {expr}\n  expected: {e:?}\n  got:      {g:?}"
             )),
-            (Err(e), _) => {
-                failures.push(format!("#{i} {table}: {expr}: the interpreter failed: {e}"))
-            }
+            // A gapped DATEADD errors on both sides. Any other interpreter error is a failure.
+            (Err(e), Err(g)) if e.contains("contiguous") && g.contains("contiguous") => {}
+            (Err(e), got) => failures.push(format!(
+                "#{i} {table}: {expr}: the interpreter failed ({e}) but the SQL didn't ({got:?})"
+            )),
             (_, Err(e)) => failures.push(format!("#{i} {table}: {expr}: {e}")),
         }
     }
