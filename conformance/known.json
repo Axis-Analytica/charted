@@ -10,7 +10,6 @@
   "General Text / by month in 2025, camping": "floating-point summation order: Power BI's average differs in the last bit",
   "General Text / by month name": "floating-point summation order: Power BI's average differs in the last bit",
   "General Text / by year": "floating-point summation order: Power BI's average differs in the last bit",
-  "Keep LY / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
   "Number Texts / by category": "integer arithmetic stays 64-bit integer in Power BI (1000000000000000, not 1E+15)",
   "Number Texts / by category and year": "integer arithmetic stays 64-bit integer in Power BI (1000000000000000, not 1E+15)",
   "Number Texts / by color, apparel and camping": "integer arithmetic stays 64-bit integer in Power BI (1000000000000000, not 1E+15)",
@@ -26,8 +25,6 @@
   "Products By Qty / by region in 2025": "CONCATENATEX ties: Power BI keeps storage order",
   "Products By Qty / by year and month": "CONCATENATEX ties: Power BI keeps storage order",
   "Products By Qty / card": "CONCATENATEX ties: Power BI keeps storage order",
-  "Qty Next Quarter / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
-  "Qty Prev Month / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
   "Region Quantities / by category": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
   "Region Quantities / by category and year": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
   "Region Quantities / by color, apparel and camping": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
@@ -39,10 +36,7 @@
   "Region Quantities / card": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
   "Running Qty / by month in 2025, camping": "ALLSELECTED ( Date[Date] ) ignores the filter table on Date[Year] in Power BI (ALLSELECTED ( Date ) doesn't)",
   "Running Qty / by region in 2025": "ALLSELECTED ( Date[Date] ) ignores the filter table on Date[Year] in Power BI (ALLSELECTED ( Date ) doesn't)",
-  "Sales LY / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
-  "Target LY / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it",
   "Top 2 Products Qty / by month in 2025, camping": "TOPN ties: Power BI keeps every tied row",
   "Top Tens Count / by month in 2025, camping": "TOPN over rows with no data: ties among blanks",
-  "Top Tens Count / by year and month": "TOPN over rows with no data: ties among blanks",
-  "YoY % / by month name": "a selection of dates with gaps (a month name across years): Power BI's DATEADD and SAMEPERIODLASTYEAR error; charted gives no dates, since its SQL computes the set whether or not a branch uses it"
+  "Top Tens Count / by year and month": "TOPN over rows with no data: ties among blanks"
 }

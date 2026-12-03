@@ -196,8 +196,17 @@ enum Pred {
         set: usize,
         columns: Vec<Id>,
         keys: Vec<Key>,
+        /// Groups where DATEADD or SAMEPERIODLASTYEAR saw a selection with gaps.
+        /// The set of dates is empty for those groups; the expression that uses the
+        /// filter raises [`DATE_SHIFT_GAP`] when its group is in this CTE.
+        gap: Option<usize>,
     },
 }
+
+/// Power BI's error when DATEADD or SAMEPERIODLASTYEAR is given a selection that is
+/// not one contiguous block of the date column. Raised by the expression that uses
+/// the set, not by the set itself, so a branch that is not taken stays quiet.
+pub(crate) const DATE_SHIFT_GAP: &str = "DATEADD and SAMEPERIODLASTYEAR expect a contiguous selection when the date column is not unique, has gaps or it contains a time portion.";
 
 #[derive(Debug, Clone, PartialEq)]
 struct CFilter {
@@ -1880,7 +1889,9 @@ impl<'a> Compiler<'a> {
                 let (e, _) = self.column_sql(&f.table, col)?;
                 Some(template.replace('\u{7}', &e))
             }
-            Pred::InSet { set, columns, keys } => {
+            Pred::InSet {
+                set, columns, keys, ..
+            } => {
                 let mut conds = Vec::new();
                 for (i, c) in columns.iter().enumerate() {
                     conds.push(format!(
@@ -2117,6 +2128,7 @@ impl<'a> Compiler<'a> {
                 set,
                 columns,
                 keys: set_keys,
+                ..
             } = &f.pred
                 && !set_keys.is_empty()
             {
@@ -2585,6 +2597,7 @@ impl<'a> Compiler<'a> {
                 set,
                 columns: columns.to_vec(),
                 keys,
+                gap: None,
             },
         })
     }
@@ -2741,12 +2754,15 @@ impl<'a> Compiler<'a> {
                 by("s")
             )
         };
+        // A selection with gaps (dates of the column missing between the first and
+        // the last visible date) is not a shift Power BI will compute. The set stays
+        // empty; the gap rows are recorded so the expression that uses the set can
+        // error. The error is not raised here: this set is built for every branch.
+        let mut gap_sql = None;
         let sql = match op.clone() {
             // The visible range moves: its first date by `n` units (the day clamped to
             // the target month), its last too, or to the target month's last day when
-            // the range ends on a month's last day and has more than one date. Dates
-            // missing from the range (a selection with gaps) give no dates: Power BI
-            // errors, but this set is computed whether or not the value is used.
+            // the range ends on a month's last day and has more than one date.
             DateOp::Shift(n, p) => {
                 let lo = date(format!("s.lo + {}", iv(n, p)));
                 let moved = date(format!("s.hi + {}", iv(n, p)));
@@ -2757,9 +2773,23 @@ impl<'a> Compiler<'a> {
                         "(CASE WHEN s.lo < s.hi AND s.hi = last_day(s.hi) THEN last_day({moved}) ELSE {moved} END)"
                     )
                 };
+                let contiguous = format!(
+                    "(SELECT count(*) FROM ({all}) AS x WHERE x.d BETWEEN s.lo AND s.hi) = s.n"
+                );
+                let cols = if names.is_empty() {
+                    "1 AS one".to_string()
+                } else {
+                    names
+                        .iter()
+                        .map(|k| format!("s.{k}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                gap_sql = Some(format!(
+                    "SELECT DISTINCT {cols} FROM {span} AS s WHERE NOT ({contiguous})"
+                ));
                 format!(
-                    "SELECT DISTINCT {}a.d AS v0 FROM {span} AS s JOIN ({all}) AS a ON a.d BETWEEN {lo} AND {hi} \
-                     WHERE (SELECT count(*) FROM ({all}) AS x WHERE x.d BETWEEN s.lo AND s.hi) = s.n",
+                    "SELECT DISTINCT {}a.d AS v0 FROM {span} AS s JOIN ({all}) AS a ON a.d BETWEEN {lo} AND {hi} WHERE {contiguous}",
                     by("s")
                 )
             }
@@ -2821,6 +2851,7 @@ impl<'a> Compiler<'a> {
             ),
         };
         let set = self.add_cte(sql, Vec::new());
+        let gap = gap_sql.map(|sql| self.add_cte(sql, Vec::new()));
         Ok(CFilter {
             table: table_id.to_string(),
             columns: vec![column.to_string()],
@@ -2828,8 +2859,59 @@ impl<'a> Compiler<'a> {
                 set,
                 columns: vec![column.to_string()],
                 keys: keys.into_iter().map(|(k, _)| k).collect(),
+                gap,
             },
         })
+    }
+
+    /// DATEADD and SAMEPERIODLASTYEAR error on a gapped selection only in the
+    /// expression that uses them. The check is a CASE around that expression, so a
+    /// SWITCH or IF branch that is not taken does not raise it.
+    fn guard_date_gaps(&self, scalar: Scalar, before: &Ctx, after: &Ctx) -> Scalar {
+        let seen: BTreeSet<usize> = before
+            .filters
+            .iter()
+            .filter_map(|f| match &f.pred {
+                Pred::InSet { gap: Some(g), .. } => Some(*g),
+                _ => None,
+            })
+            .collect();
+        let mut preds = Vec::new();
+        let mut added = BTreeSet::new();
+        for f in &after.filters {
+            let Pred::InSet {
+                gap: Some(g), keys, ..
+            } = &f.pred
+            else {
+                continue;
+            };
+            if seen.contains(g) || !added.insert(*g) {
+                continue;
+            }
+            let name = &self.ctes[*g].name;
+            preds.push(if keys.is_empty() {
+                format!("EXISTS (SELECT 1 FROM {name})")
+            } else {
+                let on = keys
+                    .iter()
+                    .map(|k| format!("g.{0} IS NOT DISTINCT FROM f.{0}", k.name))
+                    .collect::<Vec<_>>()
+                    .join(" AND ");
+                format!("EXISTS (SELECT 1 FROM {name} AS g WHERE {on})")
+            });
+        }
+        if preds.is_empty() {
+            return scalar;
+        }
+        Scalar {
+            sql: format!(
+                "(CASE WHEN {} THEN error({}) ELSE {} END)",
+                preds.join(" OR "),
+                string(DATE_SHIFT_GAP),
+                scalar.sql
+            ),
+            ty: scalar.ty,
+        }
     }
 
     /// ALL / REMOVEFILTERS / ALLEXCEPT.
@@ -3593,6 +3675,7 @@ impl<'a> Compiler<'a> {
                 set,
                 columns,
                 keys: frame.keys.clone(),
+                gap: None,
             },
         })
     }
@@ -4463,7 +4546,8 @@ impl<'a> Compiler<'a> {
             }
             Bound::Calculate { expr, filters } => {
                 let c = self.calculate_ctx(ctx, filters, frame, rows)?;
-                self.scalar(expr, &c, frame, rows)
+                let scalar = self.scalar(expr, &c, frame, rows)?;
+                Ok(self.guard_date_gaps(scalar, ctx, &c))
             }
             Bound::Call { func, args } => {
                 let a = args

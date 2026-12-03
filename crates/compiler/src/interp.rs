@@ -166,6 +166,10 @@ struct Interp<'a> {
     dated_vars: Vec<(String, bool)>,
     /// Some aggregate of the current visual row saw rows (the row has data).
     touched: bool,
+    /// The last table evaluated was a DATEADD or SAMEPERIODLASTYEAR whose visible
+    /// dates were not one contiguous block. CALCULATE rejects that filter; iterating
+    /// the table does not, matching the SQL, which leaves the set empty.
+    shift_gap: bool,
 }
 
 /// One hop along a relationship.
@@ -488,6 +492,8 @@ impl<'a> Interp<'a> {
     }
 
     fn eval_table(&mut self, t: &TableExpr, ctx: &Ctx, rows: &[Row]) -> Result<Vec<Row>> {
+        // A gap flag belongs to this table. A nested table sets its own.
+        self.shift_gap = false;
         match t {
             TableExpr::Table(id) => self
                 .visible_rows(ctx, id)?
@@ -850,11 +856,14 @@ impl<'a> Interp<'a> {
                     // The visible range moves: its first date by `n` units (the day
                     // clamped), its last too, or to the target month's last day when the
                     // range ends on a month's last day and has more than one date. A
-                    // selection with gaps gives no dates (Power BI's error, which the SQL
-                    // can't raise only where the value is used).
+                    // selection with gaps is an error, as in Power BI. Callers evaluate
+                    // only the branch they take, so an unused shift does not raise it.
                     DateOp::Shift(n, p) => {
-                        if all.range(lo..=hi).count() > visible.iter().collect::<HashSet<_>>().len()
+                        if all.range(lo..=hi).count()
+                            != visible.iter().collect::<HashSet<_>>().len()
                         {
+                            // Empty, like the SQL set. CALCULATE turns the flag into the error.
+                            self.shift_gap = true;
                             return Ok(Vec::new());
                         }
                         let moved = cal::add(hi, n, p);
@@ -1021,8 +1030,13 @@ impl<'a> Interp<'a> {
                 if !keep && crate::replaces_date_table(self.model, &table, &columns) {
                     date_tables.push(table.clone());
                 }
-                let tuples = self
-                    .eval_table(t, ctx, rows)?
+                let tuples = self.eval_table(t, ctx, rows)?;
+                // A gapped DATEADD filter errors here, where the filter is applied.
+                // The table itself stays empty so an iteration of it does not error.
+                if self.shift_gap {
+                    return Err(crate::visual::DATE_SHIFT_GAP.into());
+                }
+                let tuples = tuples
                     .into_iter()
                     .map(|r| {
                         columns
@@ -1554,6 +1568,22 @@ impl<'a> Interp<'a> {
                 Value::Num(1.0 + beating.len() as f64)
             }
             Bound::Calculate { expr, filters } => self.calculate(expr, filters, ctx, rows)?,
+            // IF takes one branch. The other is not evaluated, so a DATEADD there
+            // does not error when this condition does not choose it.
+            Bound::Call {
+                func: ScalarFunc::If,
+                args,
+            } => {
+                let cond = self.eval(&args[0], ctx, rows)?;
+                if cond.truthy() {
+                    self.eval(&args[1], ctx, rows)?
+                } else {
+                    match args.get(2) {
+                        Some(e) => self.eval(e, ctx, rows)?,
+                        None => Value::Blank,
+                    }
+                }
+            }
             Bound::Call { func, args } => {
                 let mut a = args
                     .iter()
@@ -1577,19 +1607,13 @@ impl<'a> Interp<'a> {
                     );
                 }
                 match func {
+                    ScalarFunc::If => unreachable!("IF is evaluated as one branch"),
                     ScalarFunc::Lib(f) => lib_fn(*f, &a)?,
                     ScalarFunc::Divide => match (a[0].numeric(), a[1].numeric()) {
                         (_, None) | (_, Some(0.0)) => a.get(2).cloned().unwrap_or(Value::Blank),
                         (None, _) => Value::Blank,
                         (Some(x), Some(y)) => Value::Num(x / y),
                     },
-                    ScalarFunc::If => {
-                        if a[0].truthy() {
-                            a[1].clone()
-                        } else {
-                            a.get(2).cloned().unwrap_or(Value::Blank)
-                        }
-                    }
                     ScalarFunc::Coalesce => a
                         .into_iter()
                         .find(|v| !v.is_blank())
@@ -1664,25 +1688,28 @@ impl<'a> Interp<'a> {
                 cases,
                 default,
             } => {
-                // Every branch is evaluated, as the compiler computes them all.
+                // Only the taken branch runs. The SQL CASE does the same, so a DATEADD
+                // on a gapped selection errors only in the branch that uses it.
                 let v = self.eval(value, ctx, rows)?;
-                let mut hit: Option<Value> = None;
+                let mut result = None;
                 for (w, then) in cases {
                     let wv = self.eval(w, ctx, rows)?;
-                    let tv = self.eval(then, ctx, rows)?;
                     let matched = match &v {
                         Value::Bool(true) => wv.truthy(),
                         _ => cmp(&coerced(&v, &wv), &coerced(&wv, &v)).is_eq(),
                     };
-                    if hit.is_none() && matched {
-                        hit = Some(tv);
+                    if matched {
+                        result = Some(self.eval(then, ctx, rows)?);
+                        break;
                     }
                 }
-                let d = match default {
-                    Some(d) => self.eval(d, ctx, rows)?,
-                    None => Value::Blank,
-                };
-                hit.unwrap_or(d)
+                match result {
+                    Some(v) => v,
+                    None => match default {
+                        Some(d) => self.eval(d, ctx, rows)?,
+                        None => Value::Blank,
+                    },
+                }
             }
             Bound::In { value, list } => {
                 let v = self.eval(value, ctx, rows)?;
@@ -2903,6 +2930,7 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let mut groups: Vec<(Id, Id)> = Vec::new();
     for p in &q.groups {
@@ -3123,6 +3151,7 @@ pub fn calculated_column(
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let td = it.table(table)?;
     let mut out = Vec::new();
@@ -3144,6 +3173,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let rows = it.eval_table(&t, &Ctx::default(), &[])?;
     let shape = t.shape(model);
@@ -3181,6 +3211,7 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let mut conds = Vec::new();
     for f in filters {
