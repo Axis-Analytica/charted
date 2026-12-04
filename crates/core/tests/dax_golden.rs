@@ -103,6 +103,256 @@ fn compiler_agrees_with_the_reference_interpreter() {
     );
 }
 
+/// CONCATENATEX with no order expression follows the column dictionary: a blank
+/// stored in the column is first, then first appearance, and the relationship's
+/// blank row is last when the column itself has no blank. An order expression
+/// still breaks ties by the text.
+#[test]
+fn concatenatex_without_order_follows_column_dictionary() {
+    let mut f = fixture();
+    // One text column, loaded out of alphabetical order. VALUES of the table must
+    // stay with ALL of the table; VALUES of the column keeps storage order.
+    let tags = ["zeta", "alpha", "mu"];
+    f.db.execute("CREATE TABLE \"tag\" (\"Tag\" VARCHAR)")
+        .unwrap();
+    for name in tags {
+        f.db.execute(&format!(
+            "INSERT INTO \"tag\" VALUES ({})",
+            charted_engine::sql::string(name)
+        ))
+        .unwrap();
+    }
+    f.model.tables.push(Table {
+        id: "Tag".into(),
+        name: "Tag".into(),
+        description: None,
+        source: "tag".into(),
+        columns: vec![col("Tag", "Tag", DataType::String)],
+        measures: vec![],
+        hidden: false,
+        hierarchies: Vec::new(),
+        is_date_table: false,
+        calculation_group: None,
+        calculated: None,
+        extras: Default::default(),
+    });
+    f.data.tables.insert(
+        "Tag".into(),
+        charted_compiler::interp::TableData {
+            columns: vec!["Tag.Tag".into()],
+            rows: tags.iter().map(|s| vec![t(s)]).collect(),
+        },
+    );
+    for (name, expr) in [
+        (
+            "Categories List",
+            "CONCATENATEX ( VALUES ( Product[Category] ), Product[Category], \"|\" )",
+        ),
+        (
+            "Filtered Colors",
+            "CONCATENATEX ( FILTER ( VALUES ( Product[Color] ), Product[Color] <> \"Black\" ), Product[Color], \", \" )",
+        ),
+        (
+            "All Colors",
+            "CONCATENATEX ( ALL ( Product[Color] ), Product[Color], \", \" )",
+        ),
+        (
+            "Product Names",
+            "CONCATENATEX ( VALUES ( Product ), Product[Product], \", \" )",
+        ),
+        (
+            "All Product Names",
+            "CONCATENATEX ( ALL ( Product ), Product[Product], \", \" )",
+        ),
+        (
+            "Prices List",
+            "CONCATENATEX ( VALUES ( Product[ListPrice] ), Product[ListPrice], \", \" )",
+        ),
+        (
+            "Tag Values",
+            "CONCATENATEX ( VALUES ( Tag ), Tag[Tag], \", \" )",
+        ),
+        ("Tag All", "CONCATENATEX ( ALL ( Tag ), Tag[Tag], \", \" )"),
+        (
+            "Tag AllSelected",
+            "CONCATENATEX ( ALLSELECTED ( Tag ), Tag[Tag], \", \" )",
+        ),
+        (
+            "Tag Column",
+            "CONCATENATEX ( VALUES ( Tag[Tag] ), Tag[Tag], \", \" )",
+        ),
+    ] {
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: format!("m:{name}"),
+            name: name.into(),
+            expression: expr.into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let both = |measure: &str, shape: &str| -> Vec<Vec<Value>> {
+        let value = Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: format!("m:{measure}"),
+            },
+            aggregation: None,
+            display_name: None,
+        };
+        let (_, base) = shapes(&f.model)
+            .into_iter()
+            .find(|(s, _)| *s == shape)
+            .unwrap_or_else(|| panic!("no shape {shape}"));
+        let q = VisualQuery {
+            values: vec![value],
+            order: (0..base.groups.len())
+                .map(|i| OrderBy {
+                    target: OrderTarget::Group(i),
+                    descending: false,
+                })
+                .collect(),
+            ..base
+        };
+        let expected = canonical(interp::run(&f.model, &f.data, &q).unwrap());
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        let got = canonical(arrow_values(f.db.arrow(&sql).unwrap()));
+        assert_eq!(
+            show(&got),
+            show(&expected),
+            "{measure} / {shape}\nSQL:\n{sql}"
+        );
+        expected
+    };
+    let text = |rows: &[Vec<Value>], groups: &str| -> String {
+        let row = rows
+            .iter()
+            .find(|r| {
+                let g = r[..r.len() - 1]
+                    .iter()
+                    .map(|v| match v {
+                        Value::Blank => "∅".into(),
+                        Value::Num(x) => format!("{x}"),
+                        Value::Text(s) => s.clone(),
+                        Value::Bool(b) => b.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|");
+                g == groups
+            })
+            .unwrap_or_else(|| panic!("no row {groups:?}\n{}", show(rows)));
+        match row.last().unwrap() {
+            Value::Text(s) => s.clone(),
+            other => panic!("measure was {other:?}"),
+        }
+    };
+
+    let colors = both("Colors List", "card");
+    assert_eq!(text(&colors, ""), ", Green, Black, Brown, Red");
+    let colors = both("Colors List", "by category");
+    assert_eq!(text(&colors, "Apparel"), ", Red");
+    assert_eq!(text(&colors, "Camping"), "Green, Black");
+    assert_eq!(text(&colors, "Footwear"), "Black, Brown");
+    assert_eq!(text(&colors, "∅"), "");
+
+    let regions = both("Region Quantities", "card");
+    assert_eq!(text(&regions, ""), "71|86|112");
+    let regions = both("Region Quantities", "by category");
+    assert_eq!(text(&regions, "Camping"), "24|37|21");
+    assert_eq!(text(&regions, "Footwear"), "17|23|33");
+    assert_eq!(text(&regions, "Apparel"), "27|26|58");
+    assert_eq!(text(&regions, "∅"), "3||");
+    let regions = both("Region Quantities", "by year");
+    assert_eq!(text(&regions, "2024"), "23|35|24");
+    assert_eq!(text(&regions, "2025"), "48|51|88");
+
+    // No blank stored in Category: the relationship blank row is last, not first.
+    let categories = both("Categories List", "card");
+    assert_eq!(text(&categories, ""), "Camping|Footwear|Apparel|");
+
+    // FILTER keeps the dictionary order of the values that remain.
+    let filtered = both("Filtered Colors", "card");
+    assert_eq!(text(&filtered, ""), ", Green, Brown, Red");
+
+    // ALL ( column ) ignores the category filter and still uses dictionary order.
+    let all = both("All Colors", "by category");
+    assert_eq!(text(&all, "Camping"), ", Green, Black, Brown, Red");
+    assert_eq!(text(&all, "Footwear"), ", Green, Black, Brown, Red");
+
+    // Ties in an explicit order still break by the text (Jacket before Stove).
+    let products = both("Products By Qty", "card");
+    assert_eq!(
+        text(&products, ""),
+        "Cap, Scarf, Boots, Sandals, Jacket, Stove, Lamp, Tent, "
+    );
+
+    // A whole table is not a column dictionary, so VALUES and ALL stay on text order.
+    let names = both("Product Names", "card");
+    assert_eq!(
+        text(&names, ""),
+        ", Boots, Cap, Jacket, Lamp, Sandals, Scarf, Stove, Tent"
+    );
+    let names = both("All Product Names", "card");
+    assert_eq!(
+        text(&names, ""),
+        ", Boots, Cap, Jacket, Lamp, Sandals, Scarf, Stove, Tent"
+    );
+
+    // A number column stays on text order. First appearance would be 300, 120, 40, …
+    let prices = both("Prices List", "card");
+    assert_eq!(text(&prices, ""), ", 120, 150, 200, 25, 30, 300, 40, 60");
+
+    // Hiding the first row of a still-visible value does not move its data id.
+    // SQL and the interpreter both rank the whole column, role filters included.
+    let role = |expr: &str| {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: "m:Colors List".into(),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            security: vec![visual::RowFilter {
+                table: "Product".into(),
+                expression: expr.into(),
+            }],
+            ..VisualQuery::default()
+        };
+        let expected = canonical(interp::run(&f.model, &f.data, &q).unwrap());
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        let got = canonical(arrow_values(f.db.arrow(&sql).unwrap()));
+        assert_eq!(show(&got), show(&expected), "role {expr}\nSQL:\n{sql}");
+        text(&expected, "")
+    };
+    // Tent is the first Green. Hiding it leaves Green visible; its data id stays.
+    assert_eq!(
+        role("Product[Product] <> \"Tent\""),
+        ", Green, Black, Brown, Red"
+    );
+
+    // A one-column text table: the whole table stays on text order, the column does not.
+    for measure in ["Tag Values", "Tag All", "Tag AllSelected"] {
+        let rows = both(measure, "card");
+        assert_eq!(text(&rows, ""), "alpha, mu, zeta");
+    }
+    let rows = both("Tag Column", "card");
+    assert_eq!(text(&rows, ""), "zeta, alpha, mu");
+}
+
 /// A small deterministic generator (no external crates needed).
 struct Rng(u64);
 

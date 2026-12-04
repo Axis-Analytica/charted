@@ -161,6 +161,9 @@ struct Row {
 struct Interp<'a> {
     model: &'a Model,
     data: &'a Data,
+    /// The table before row-level security. Dictionary ranks use this: Power BI's
+    /// data ids come from the whole column, including rows a role hides.
+    full: &'a Data,
     vars: Vec<(String, Value)>,
     /// Which variables hold dates (by their expression's type), as `vars`.
     dated_vars: Vec<(String, bool)>,
@@ -184,6 +187,28 @@ impl<'a> Interp<'a> {
             .tables
             .get(id)
             .ok_or_else(|| format!("no data for table {id}"))
+    }
+
+    /// Dictionary position of this row's column values, matching `storage_rank_sql`.
+    ///
+    /// Ranked on `full`, not the role-filtered rows. `-1` is a blank stored in a
+    /// single column (data id 0). `i64::MAX` is the relationship blank row when that
+    /// column has no blank of its own. Other values are the index of the first
+    /// physical row that holds them.
+    fn storage_rank(&self, table: &str, column: &Id, row: &Row) -> Option<i64> {
+        let td = self.full.tables.get(table)?;
+        let idx = td.col(column)?;
+        let blank = row.values.get(column).is_none_or(|v| v.is_blank());
+        if blank && td.rows.iter().any(|r| r[idx].is_blank()) {
+            return Some(-1);
+        }
+        Some(
+            td.rows
+                .iter()
+                .position(|r| &r[idx] == row.values.get(column).unwrap_or(&Value::Blank))
+                .map(|n| n as i64)
+                .unwrap_or(i64::MAX),
+        )
     }
 
     /// Relationships in force: the active ones, with USERELATIONSHIP overrides.
@@ -495,13 +520,14 @@ impl<'a> Interp<'a> {
                 .map(|r| self.to_row(id, r, None))
                 .collect(),
             TableExpr::Values { table, columns } => {
+                let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
                 let mut rs = self
                     .visible_rows(ctx, table)?
                     .into_iter()
-                    .map(|r| self.to_row(table, r, Some(columns)))
+                    .map(|r| self.to_row(table, r, Some(&cols)))
                     .collect::<Result<Vec<_>>>()?;
                 if let Some(b) = self.blank_member(Some(ctx), table)? {
-                    rs.push(self.to_row(table, &b, Some(columns))?);
+                    rs.push(self.to_row(table, &b, Some(&cols))?);
                 }
                 Ok(self.distinct(rs))
             }
@@ -1486,8 +1512,15 @@ impl<'a> Interp<'a> {
                 delimiter,
                 order,
             } => {
+                // No order expression on one text column: storage order, not the text.
+                let dict = if order.is_none() {
+                    source.text_column_dictionary(self.model)
+                } else {
+                    None
+                };
                 let mut parts = Vec::new();
                 for r in self.eval_table(source, ctx, rows)? {
+                    let rank = dict.and_then(|(t, col)| self.storage_rank(t, col, &r));
                     let mut stack = rows.to_vec();
                     stack.push(r);
                     let v = self.eval(expr, ctx, &stack)?;
@@ -1495,30 +1528,35 @@ impl<'a> Interp<'a> {
                         Some((o, _)) => self.eval(o, ctx, &stack)?,
                         None => Value::Blank,
                     };
-                    parts.push((o, text(&v)));
+                    parts.push((o, text(&v), rank));
                 }
                 if parts.is_empty() {
                     Value::Blank
                 } else {
                     // The iterated rows are data (the visual shows the row).
                     self.touched = true;
-                    let like = parts
-                        .iter()
-                        .map(|(o, _)| o)
-                        .find(|o| !o.is_blank())
-                        .cloned()
-                        .unwrap_or(Value::Num(0.0));
-                    let asc = order.as_ref().is_none_or(|(_, a)| *a);
-                    parts.sort_by(|(oa, ta), (ob, tb)| {
-                        let o = cmp(&coerced(oa, &like), &coerced(ob, &like));
-                        (if asc { o } else { o.reverse() })
-                            .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
-                            .then_with(|| ta.cmp(tb))
-                    });
+                    let storage = dict.is_some() && parts.iter().all(|(_, _, r)| r.is_some());
+                    if storage {
+                        parts.sort_by_key(|(_, _, r)| r.unwrap_or(i64::MAX));
+                    } else {
+                        let like = parts
+                            .iter()
+                            .map(|(o, _, _)| o)
+                            .find(|o| !o.is_blank())
+                            .cloned()
+                            .unwrap_or(Value::Num(0.0));
+                        let asc = order.as_ref().is_none_or(|(_, a)| *a);
+                        parts.sort_by(|(oa, ta, _), (ob, tb, _)| {
+                            let o = cmp(&coerced(oa, &like), &coerced(ob, &like));
+                            (if asc { o } else { o.reverse() })
+                                .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
+                                .then_with(|| ta.cmp(tb))
+                        });
+                    }
                     Value::Text(
                         parts
                             .into_iter()
-                            .map(|(_, t)| t)
+                            .map(|(_, t, _)| t)
                             .collect::<Vec<_>>()
                             .join(delimiter),
                     )
@@ -2888,18 +2926,24 @@ fn kind_holds(v: &Value, kind: &FilterKind, text: bool) -> bool {
 /// Evaluates a visual query. Rows hold the groups then the values; they come back in
 /// the order requested (by default, ascending by the groups).
 pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>>> {
-    // Row-level security restricts the data itself.
+    run_ranked(model, data, data, q)
+}
+
+fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>>> {
+    // Row-level security restricts the rows a query can see. Dictionary ranks stay
+    // on `full`: data ids are assigned from the whole column.
     if !q.security.is_empty() {
         let secured = secure(model, data, &q.security)?;
         let open = VisualQuery {
             security: Vec::new(),
             ..q.clone()
         };
-        return run(model, &secured, &open);
+        return run_ranked(model, &secured, full, &open);
     }
     let mut it = Interp {
         model,
         data,
+        full,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
@@ -2968,9 +3012,10 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
             .filter(|(j, _)| *j != i)
             .map(|(_, f)| f.clone())
             .collect();
-        let sub = run(
+        let sub = run_ranked(
             model,
             data,
+            full,
             &VisualQuery {
                 groups: vec![f.field.clone()],
                 values: vec![by.clone()],
@@ -3120,6 +3165,7 @@ pub fn calculated_column(
     let mut it = Interp {
         model,
         data,
+        full: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
@@ -3141,6 +3187,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
     let mut it = Interp {
         model,
         data,
+        full: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
@@ -3178,6 +3225,7 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
     let mut it = Interp {
         model,
         data,
+        full: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,

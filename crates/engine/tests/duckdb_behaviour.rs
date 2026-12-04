@@ -42,9 +42,17 @@ fn float_division_by_zero_follows_ieee() {
     );
     assert_eq!(val(&c, "1/0"), Ok(Some("inf".into())));
     assert_eq!(val(&c, "-1.0/0"), Ok(Some("-inf".into())));
-    assert_eq!(val(&c, "0.0/0"), Ok(Some("nan".into())));
+    // DuckDB prints -nan on some machines and nan on others; both are the IEEE value.
+    let nan = |sql| {
+        let got = val(&c, sql);
+        assert!(
+            matches!(got, Ok(Some(ref s)) if s == "nan" || s == "-nan"),
+            "{sql}: {got:?}"
+        );
+    };
+    nan("0.0/0");
     assert_eq!(val(&c, "ln(0)"), Ok(Some("-inf".into())));
-    assert_eq!(val(&c, "sqrt(-1)"), Ok(Some("nan".into())));
+    nan("sqrt(-1)");
     // Integer division still errors.
     assert!(val(&c, "1 // 0").is_err());
 }

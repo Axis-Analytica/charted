@@ -1851,6 +1851,35 @@ impl<'a> Compiler<'a> {
         Ok((sql, ValueType::of(c.data_type)))
     }
 
+    /// `column_sql` over `as_alias` instead of the table's usual alias.
+    fn column_as(&self, table_id: &str, column: &str, as_alias: &str) -> Result<String> {
+        let (sql, _) = self.column_sql(table_id, column)?;
+        let prefix = format!("{}.", alias(self.model, table_id));
+        Ok(sql.replacen(&prefix, &format!("{as_alias}."), 1))
+    }
+
+    /// Sort key for CONCATENATEX with no order expression: the column dictionary.
+    ///
+    /// A blank stored in a single column is data id 0, so it sorts first. Any other
+    /// value sorts by the first physical row that holds it. A blank that exists only
+    /// as the relationship's blank row is not in the dictionary and sorts last.
+    fn storage_rank_sql(
+        &self,
+        table_id: &str,
+        column: &Id,
+        row: &RowBinding,
+    ) -> Result<Option<String>> {
+        let Some((_, frame)) = row.columns.iter().find(|(id, _)| id == column) else {
+            return Ok(None);
+        };
+        let phys = self.column_as(table_id, column, "sord")?;
+        let tab = table(self.model, table_id)?;
+        Ok(Some(format!(
+            "COALESCE((SELECT MIN(CASE WHEN {phys} IS NULL THEN -1 ELSE sord.rowid END) FROM {} AS sord WHERE {phys} IS NOT DISTINCT FROM f.{frame}), 9223372036854775807)",
+            ident(&tab.source)
+        )))
+    }
+
     /// The table a column belongs to (ids are unique across tables).
     fn table_of(&self, column: &str) -> Option<Id> {
         self.model
@@ -2184,7 +2213,13 @@ impl<'a> Compiler<'a> {
         };
         let (base, distinct, apply_ctx) = match cur {
             TableExpr::Table(t) => (t.clone(), None, true),
-            TableExpr::Values { table, columns } => (table.clone(), Some(columns.clone()), true),
+            TableExpr::Values { table, columns } => (
+                table.clone(),
+                Some(charted_dax::bind::whole_table_columns(
+                    self.model, table, columns,
+                )),
+                true,
+            ),
             TableExpr::All { table, columns } => (
                 table.clone(),
                 if columns.is_empty() {
@@ -2946,7 +2981,8 @@ impl<'a> Compiler<'a> {
                 added.push((f, keep || !replaces));
             }
             TableExpr::Values { table, columns } => {
-                added.push((self.value_set(table, columns, outer)?, keep))
+                let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
+                added.push((self.value_set(table, &cols, outer)?, keep))
             }
             TableExpr::AllSelected { .. } => {
                 let (t, c) = unselect(self.model, t, outer).expect("ALLSELECTED");
@@ -3399,6 +3435,23 @@ impl<'a> Compiler<'a> {
         let (_, from) = self.render(&combined, &rel);
         let (v, _) = self.render(&value, &rel);
         let t = text_sql(&(v, value.ty));
+        // No order expression on one text column: dictionary order (blank data id 0,
+        // then first appearance in the whole table, role filters included). An order
+        // expression still breaks ties by the text. Numbers and whole tables stay on
+        // that text order.
+        let storage = if ord.is_none() {
+            match source.text_column_dictionary(self.model) {
+                Some((table_id, column)) => {
+                    let row = rf.rows.last().ok_or_else(|| {
+                        CompileError::Unsupported("CONCATENATEX has no row to order".into())
+                    })?;
+                    self.storage_rank_sql(table_id, column, row)?
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         let mut by = Vec::new();
         if let Some((o, asc)) = &ord {
             let (x, _) = self.render(o, &rel);
@@ -3409,9 +3462,14 @@ impl<'a> Compiler<'a> {
                 x
             };
             by.push(format!("{x} {}", if *asc { "ASC" } else { "DESC" }));
+            by.push(format!("lower({t})"));
+            by.push(t.clone());
+        } else if let Some(storage) = storage {
+            by.push(storage);
+        } else {
+            by.push(format!("lower({t})"));
+            by.push(t.clone());
         }
-        by.push(format!("lower({t})"));
-        by.push(t.clone());
         let conds: Vec<String> = rf
             .conds
             .iter()
@@ -4016,7 +4074,13 @@ impl<'a> Compiler<'a> {
         }
         let (t, cols, apply_ctx) = match cur {
             TableExpr::Table(t) => (t.clone(), None, true),
-            TableExpr::Values { table, columns } => (table.clone(), Some(columns.clone()), true),
+            TableExpr::Values { table, columns } => (
+                table.clone(),
+                Some(charted_dax::bind::whole_table_columns(
+                    self.model, table, columns,
+                )),
+                true,
+            ),
             TableExpr::All { table, columns } => (
                 table.clone(),
                 if columns.is_empty() {
