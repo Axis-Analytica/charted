@@ -520,13 +520,14 @@ impl<'a> Interp<'a> {
                 .map(|r| self.to_row(id, r, None))
                 .collect(),
             TableExpr::Values { table, columns } => {
+                let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
                 let mut rs = self
                     .visible_rows(ctx, table)?
                     .into_iter()
-                    .map(|r| self.to_row(table, r, Some(columns)))
+                    .map(|r| self.to_row(table, r, Some(&cols)))
                     .collect::<Result<Vec<_>>>()?;
                 if let Some(b) = self.blank_member(Some(ctx), table)? {
-                    rs.push(self.to_row(table, &b, Some(columns))?);
+                    rs.push(self.to_row(table, &b, Some(&cols))?);
                 }
                 Ok(self.distinct(rs))
             }

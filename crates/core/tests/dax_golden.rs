@@ -110,6 +110,39 @@ fn compiler_agrees_with_the_reference_interpreter() {
 #[test]
 fn concatenatex_without_order_follows_column_dictionary() {
     let mut f = fixture();
+    // One text column, loaded out of alphabetical order. VALUES of the table must
+    // stay with ALL of the table; VALUES of the column keeps storage order.
+    let tags = ["zeta", "alpha", "mu"];
+    f.db.execute("CREATE TABLE \"tag\" (\"Tag\" VARCHAR)")
+        .unwrap();
+    for name in tags {
+        f.db.execute(&format!(
+            "INSERT INTO \"tag\" VALUES ({})",
+            charted_engine::sql::string(name)
+        ))
+        .unwrap();
+    }
+    f.model.tables.push(Table {
+        id: "Tag".into(),
+        name: "Tag".into(),
+        description: None,
+        source: "tag".into(),
+        columns: vec![col("Tag", "Tag", DataType::String)],
+        measures: vec![],
+        hidden: false,
+        hierarchies: Vec::new(),
+        is_date_table: false,
+        calculation_group: None,
+        calculated: None,
+        extras: Default::default(),
+    });
+    f.data.tables.insert(
+        "Tag".into(),
+        charted_compiler::interp::TableData {
+            columns: vec!["Tag.Tag".into()],
+            rows: tags.iter().map(|s| vec![t(s)]).collect(),
+        },
+    );
     for (name, expr) in [
         (
             "Categories List",
@@ -134,6 +167,19 @@ fn concatenatex_without_order_follows_column_dictionary() {
         (
             "Prices List",
             "CONCATENATEX ( VALUES ( Product[ListPrice] ), Product[ListPrice], \", \" )",
+        ),
+        (
+            "Tag Values",
+            "CONCATENATEX ( VALUES ( Tag ), Tag[Tag], \", \" )",
+        ),
+        ("Tag All", "CONCATENATEX ( ALL ( Tag ), Tag[Tag], \", \" )"),
+        (
+            "Tag AllSelected",
+            "CONCATENATEX ( ALLSELECTED ( Tag ), Tag[Tag], \", \" )",
+        ),
+        (
+            "Tag Column",
+            "CONCATENATEX ( VALUES ( Tag[Tag] ), Tag[Tag], \", \" )",
         ),
     ] {
         f.model.table_mut("Sales").unwrap().measures.push(Measure {
@@ -297,6 +343,14 @@ fn concatenatex_without_order_follows_column_dictionary() {
         role("Product[Product] <> \"Tent\""),
         ", Green, Black, Brown, Red"
     );
+
+    // A one-column text table: the whole table stays on text order, the column does not.
+    for measure in ["Tag Values", "Tag All", "Tag AllSelected"] {
+        let rows = both(measure, "card");
+        assert_eq!(text(&rows, ""), "alpha, mu, zeta");
+    }
+    let rows = both("Tag Column", "card");
+    assert_eq!(text(&rows, ""), "zeta, alpha, mu");
 }
 
 /// A small deterministic generator (no external crates needed).

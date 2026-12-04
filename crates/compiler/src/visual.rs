@@ -2213,7 +2213,13 @@ impl<'a> Compiler<'a> {
         };
         let (base, distinct, apply_ctx) = match cur {
             TableExpr::Table(t) => (t.clone(), None, true),
-            TableExpr::Values { table, columns } => (table.clone(), Some(columns.clone()), true),
+            TableExpr::Values { table, columns } => (
+                table.clone(),
+                Some(charted_dax::bind::whole_table_columns(
+                    self.model, table, columns,
+                )),
+                true,
+            ),
             TableExpr::All { table, columns } => (
                 table.clone(),
                 if columns.is_empty() {
@@ -2975,7 +2981,8 @@ impl<'a> Compiler<'a> {
                 added.push((f, keep || !replaces));
             }
             TableExpr::Values { table, columns } => {
-                added.push((self.value_set(table, columns, outer)?, keep))
+                let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
+                added.push((self.value_set(table, &cols, outer)?, keep))
             }
             TableExpr::AllSelected { .. } => {
                 let (t, c) = unselect(self.model, t, outer).expect("ALLSELECTED");
@@ -4067,7 +4074,13 @@ impl<'a> Compiler<'a> {
         }
         let (t, cols, apply_ctx) = match cur {
             TableExpr::Table(t) => (t.clone(), None, true),
-            TableExpr::Values { table, columns } => (table.clone(), Some(columns.clone()), true),
+            TableExpr::Values { table, columns } => (
+                table.clone(),
+                Some(charted_dax::bind::whole_table_columns(
+                    self.model, table, columns,
+                )),
+                true,
+            ),
             TableExpr::All { table, columns } => (
                 table.clone(),
                 if columns.is_empty() {

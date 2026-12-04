@@ -326,6 +326,17 @@ impl TableExpr {
     }
 }
 
+/// Columns named by `VALUES`, `ALL` or `ALLSELECTED`. An empty list is the whole table.
+pub fn whole_table_columns(model: &Model, table: &Id, columns: &[Id]) -> Vec<Id> {
+    if !columns.is_empty() {
+        return columns.to_vec();
+    }
+    model
+        .table(table)
+        .map(|t| t.columns.iter().map(|c| c.id.clone()).collect())
+        .unwrap_or_default()
+}
+
 /// The key under which a row holds an added column (`[Name]`): not a model id.
 pub fn ext_key(name: &str) -> Id {
     format!("\u{0}{}", name.to_lowercase())
@@ -1528,9 +1539,11 @@ impl<'a> Binder<'a> {
                             if upper == "DISTINCT" {
                                 return Some(TableExpr::Table(t.id.clone()));
                             }
+                            // Empty columns means the whole table, as `ALL ( table )` does. A
+                            // one-column table must not look like `VALUES` of that column.
                             return Some(TableExpr::Values {
                                 table: t.id.clone(),
-                                columns: t.columns.iter().map(|c| c.id.clone()).collect(),
+                                columns: Vec::new(),
                             });
                         }
                         let (t, c) = self.column_arg(&args[0])?;
