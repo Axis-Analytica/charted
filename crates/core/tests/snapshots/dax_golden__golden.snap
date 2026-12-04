@@ -1926,12 +1926,12 @@ error: Cannot convert value 'a' of type Text to type Number.
 "Footwear" | 210
 
 ## Colors List — card
-", Black, Brown, Green, Red"
+", Green, Black, Brown, Red"
 
 ## Colors List — by category
 ∅ | ""
 "Apparel" | ", Red"
-"Camping" | "Black, Green"
+"Camping" | "Green, Black"
 "Footwear" | "Black, Brown"
 
 ## Products By Qty — card
@@ -1944,12 +1944,12 @@ error: Cannot convert value 'a' of type Text to type Number.
 "Footwear" | "Boots, Sandals"
 
 ## Region Quantities — card
-"112|71|86"
+"71|86|112"
 
 ## Region Quantities — by category
-∅ | "||3"
-"Apparel" | "26|27|58"
-"Camping" | "21|24|37"
+∅ | "3||"
+"Apparel" | "27|26|58"
+"Camping" | "24|37|21"
 "Footwear" | "17|23|33"
 
 ## Red Sales Rows — card

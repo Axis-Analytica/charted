@@ -291,6 +291,39 @@ impl TableExpr {
             | TableExpr::GenerateSeries { .. } => Some(&[]),
         }
     }
+
+    /// `VALUES`, `ALL` or `ALLSELECTED` of one table's columns, through `FILTER` and
+    /// `CALCULATETABLE`. Distinct values of those columns follow the column dictionary.
+    pub fn dictionary(&self) -> Option<(&Id, &[Id])> {
+        let mut cur = self;
+        loop {
+            match cur {
+                TableExpr::Filter { source, .. } | TableExpr::CalculateTable { source, .. } => {
+                    cur = source.as_ref();
+                }
+                TableExpr::Values { table, columns }
+                | TableExpr::All { table, columns }
+                | TableExpr::AllSelected { table, columns }
+                    if !columns.is_empty() =>
+                {
+                    return Some((table, columns));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// A single text column's dictionary (`VALUES` / `ALL` / `ALLSELECTED` of that
+    /// column). Number columns are not included: Power BI sorts those, and a whole
+    /// table is not a column dictionary.
+    pub fn text_column_dictionary<'a>(&'a self, model: &Model) -> Option<(&'a Id, &'a Id)> {
+        let (table, columns) = self.dictionary()?;
+        let [column] = columns else {
+            return None;
+        };
+        let text = model.table(table)?.column(column)?.data_type == DataType::String;
+        text.then_some((table, column))
+    }
 }
 
 /// The key under which a row holds an added column (`[Name]`): not a model id.
@@ -474,8 +507,9 @@ pub enum Bound {
         /// PERCENTILE's k, evaluated in the outer context.
         param: Option<Box<Bound>>,
     },
-    /// CONCATENATEX: `expr` per row of `source` as text, joined by `delimiter`, in the
-    /// order of `order` (`true` ascending) or else of the text.
+    /// CONCATENATEX: `expr` per row of `source` as text, joined by `delimiter`. With
+    /// `order` (`true` ascending), ties break by the text. Without it, one text
+    /// column keeps storage order (see `TableExpr::text_column_dictionary`).
     ConcatX {
         source: TableExpr,
         expr: Box<Bound>,
