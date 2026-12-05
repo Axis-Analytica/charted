@@ -1,4 +1,8 @@
 use duckdb::Connection;
+use duckdb::arrow::array::{Array, Float64Array, StringArray};
+use duckdb::arrow::datatypes::DataType;
+use duckdb::arrow::record_batch::RecordBatch;
+use duckdb::vscalar::{ArrowFunctionSignature, VArrowScalar};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -34,6 +38,37 @@ pub struct DbOptions {
 pub struct ColumnInfo {
     pub name: String,
     pub duckdb_type: String,
+}
+
+/// `dax_general_number(DOUBLE) -> VARCHAR`. NULL stays NULL; every other value is
+/// `charted_dax::format::general_number`.
+struct GeneralNumber;
+
+impl VArrowScalar for GeneralNumber {
+    type State = ();
+
+    fn invoke(
+        _: &Self::State,
+        input: RecordBatch,
+    ) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+        let values = input
+            .column(0)
+            .as_any()
+            .downcast_ref::<Float64Array>()
+            .ok_or("dax_general_number expected DOUBLE")?;
+        let out: StringArray = values
+            .iter()
+            .map(|v| v.map(charted_dax::format::general_number))
+            .collect();
+        Ok(Arc::new(out))
+    }
+
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        vec![ArrowFunctionSignature::exact(
+            vec![DataType::Float64],
+            DataType::Utf8,
+        )]
+    }
 }
 
 /// The project's analytical database. Cheap to clone; each clone shares the database.
@@ -77,6 +112,9 @@ impl Database {
             setup.push_str(&format!("SET threads = {n};"));
         }
         conn.execute_batch(&setup)?;
+        // FORMAT "General Number" and `"" & number`. The compiler emits this name;
+        // the body is the same function the interpreter calls.
+        conn.register_scalar_function::<GeneralNumber>("dax_general_number")?;
         Ok(Self {
             conn: Arc::new(std::sync::Mutex::new(conn)),
         })
@@ -217,6 +255,48 @@ mod tests {
             )
             .unwrap();
         assert_eq!(v, "false");
+    }
+
+    #[test]
+    fn general_number_udf_matches_the_formatter() {
+        let db = Database::open(None, &DbOptions::default()).unwrap();
+        let conn = db.connection().unwrap();
+        let cases = [
+            "4010.0/27",
+            "1409.0/22",
+            "776.0/11",
+            "1.0/3",
+            "0.1+0.2",
+            "100000000000000.5",
+            "1e20/3",
+            "1e-10/3",
+            "-2.5",
+            "0.0",
+            "CAST(NULL AS DOUBLE)",
+            "1.0/0",
+            "-1.0/0",
+            "0.0/0",
+        ];
+        for expr in cases {
+            let sql: Option<String> = conn
+                .query_row(
+                    &format!("SELECT dax_general_number(CAST(({expr}) AS DOUBLE))"),
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let want = if expr.contains("NULL") {
+                None
+            } else {
+                let x: f64 = conn
+                    .query_row(&format!("SELECT CAST(({expr}) AS DOUBLE)"), [], |r| {
+                        r.get(0)
+                    })
+                    .unwrap();
+                Some(charted_dax::format::general_number(x))
+            };
+            assert_eq!(sql.as_deref(), want.as_deref(), "{expr}");
+        }
     }
 }
 

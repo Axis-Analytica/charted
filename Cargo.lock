@@ -1002,6 +1002,7 @@ name = "charted-engine"
 version = "1.7.0"
 dependencies = [
  "arrow-ipc",
+ "charted-dax",
  "duckdb",
  "thiserror 2.0.21",
  "tracing",
