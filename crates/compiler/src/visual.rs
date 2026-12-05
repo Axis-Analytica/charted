@@ -615,28 +615,11 @@ fn eq_sql(a: &(String, ValueType), b: &(String, ValueType)) -> String {
 
 /// A value as text, as the interpreter's `Value::key` writes it (whole numbers without
 /// decimals), or NULL when it is blank.
-/// A number as DAX writes it as text: `charted_dax::format::general_number`'s rule
-/// (15 significant digits, E-notation past 15 digits either side of the point), from
-/// printf's `%.14e`. The number is computed once, through lambdas.
+/// A number as DAX writes it as text: `charted_dax::format::general_number`, through
+/// the `dax_general_number` scalar `Database::open` registers. One function, so the
+/// SQL and the interpreter cannot drift on the last significant digit.
 fn general_number_sql(x: &str) -> String {
-    let body = "(CASE WHEN _h.neg THEN '-' ELSE '' END) || CASE \
-        WHEN _h.e < 15 AND (_h.e >= 0 OR -_h.e - 1 + length(_h.d) <= 15) THEN \
-            CASE WHEN _h.e < 0 THEN '0.' || repeat('0', -_h.e - 1) || _h.d \
-            WHEN length(_h.d) <= _h.e + 1 THEN _h.d || repeat('0', _h.e + 1 - length(_h.d)) \
-            ELSE left(_h.d, _h.e + 1) || '.' || substr(_h.d, _h.e + 2) END \
-        ELSE left(_h.d, 1) || CASE WHEN length(_h.d) > 1 THEN '.' || substr(_h.d, 2) ELSE '' END \
-            || 'E' || CASE WHEN _h.e < 0 THEN '-' ELSE '+' END || lpad(CAST(abs(_h.e) AS VARCHAR), 2, '0') END";
-    // Rounded to 15 significant digits first, halves away from zero (printf alone
-    // rounds a tie to even), as general_number does.
-    let s = "printf('%.14e', CASE WHEN 14 - floor(log10(abs(_g.x))) BETWEEN -300 AND 300 THEN round(abs(_g.x), CAST(14 - floor(log10(abs(_g.x))) AS INTEGER)) ELSE abs(_g.x) END)";
-    format!(
-        "list_transform([struct_pack(x := CAST({x} AS DOUBLE))], lambda _g: CASE WHEN _g.x IS NULL THEN NULL \
-        WHEN _g.x = 0 THEN '0' WHEN isnan(_g.x) THEN '-nan(ind)' \
-        WHEN isinf(_g.x) THEN CASE WHEN _g.x > 0 THEN 'inf' ELSE '-inf' END \
-        ELSE list_transform([struct_pack(d := rtrim(replace(split_part({s}, 'e', 1), '.', ''), '0'), \
-            e := CAST(replace(split_part({s}, 'e', 2), '+', '') AS INTEGER), neg := _g.x < 0)], \
-            lambda _h: {body})[1] END)[1]"
-    )
+    format!("dax_general_number(CAST({x} AS DOUBLE))")
 }
 
 fn text_or_null(x: &(String, ValueType)) -> String {
