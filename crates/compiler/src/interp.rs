@@ -160,7 +160,11 @@ struct Row {
 
 struct Interp<'a> {
     model: &'a Model,
+    /// Rows the query sees. A role has already removed the ones it hides.
     data: &'a Data,
+    /// Rows as stored, before that role. CONCATENATEX tie-breaks use this order:
+    /// hiding an earlier row must not renumber a value that is still visible.
+    physical: &'a Data,
     vars: Vec<(String, Value)>,
     /// Which variables hold dates (by their expression's type), as `vars`.
     dated_vars: Vec<(String, bool)>,
@@ -184,6 +188,28 @@ impl<'a> Interp<'a> {
             .tables
             .get(id)
             .ok_or_else(|| format!("no data for table {id}"))
+    }
+
+    /// Dictionary position of this row's column value, matching `storage_rank_sql`.
+    ///
+    /// `-1` is a blank stored in the column (data id 0). `i64::MAX` is the relationship
+    /// blank row when the column has no blank of its own. Other values are the index of
+    /// the first physical row that holds them, so a role that hides an earlier row does
+    /// not renumber a value that is still visible.
+    fn storage_rank(&self, table: &str, column: &Id, row: &Row) -> Option<i64> {
+        let td = self.physical.tables.get(table)?;
+        let idx = td.col(column)?;
+        let value = row.values.get(column).cloned().unwrap_or(Value::Blank);
+        if value.is_blank() && td.rows.iter().any(|r| r[idx].is_blank()) {
+            return Some(-1);
+        }
+        Some(
+            td.rows
+                .iter()
+                .position(|r| r[idx] == value)
+                .map(|n| n as i64)
+                .unwrap_or(i64::MAX),
+        )
     }
 
     /// Relationships in force: the active ones, with USERELATIONSHIP overrides.
@@ -1486,8 +1512,17 @@ impl<'a> Interp<'a> {
                 delimiter,
                 order,
             } => {
+                // An order expression on one text column breaks ties by storage order.
+                // With no order expression the text order stays: unordered CONCATENATEX
+                // is a separate gap.
+                let dict = if order.is_some() {
+                    source.text_column_dictionary(self.model)
+                } else {
+                    None
+                };
                 let mut parts = Vec::new();
                 for r in self.eval_table(source, ctx, rows)? {
+                    let rank = dict.and_then(|(t, col)| self.storage_rank(t, col, &r));
                     let mut stack = rows.to_vec();
                     stack.push(r);
                     let v = self.eval(expr, ctx, &stack)?;
@@ -1495,7 +1530,7 @@ impl<'a> Interp<'a> {
                         Some((o, _)) => self.eval(o, ctx, &stack)?,
                         None => Value::Blank,
                     };
-                    parts.push((o, text(&v)));
+                    parts.push((o, text(&v), rank));
                 }
                 if parts.is_empty() {
                     Value::Blank
@@ -1504,21 +1539,27 @@ impl<'a> Interp<'a> {
                     self.touched = true;
                     let like = parts
                         .iter()
-                        .map(|(o, _)| o)
+                        .map(|(o, _, _)| o)
                         .find(|o| !o.is_blank())
                         .cloned()
                         .unwrap_or(Value::Num(0.0));
                     let asc = order.as_ref().is_none_or(|(_, a)| *a);
-                    parts.sort_by(|(oa, ta), (ob, tb)| {
+                    let storage = dict.is_some() && parts.iter().all(|(_, _, r)| r.is_some());
+                    parts.sort_by(|(oa, ta, ra), (ob, tb, rb)| {
                         let o = cmp(&coerced(oa, &like), &coerced(ob, &like));
-                        (if asc { o } else { o.reverse() })
-                            .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
-                            .then_with(|| ta.cmp(tb))
+                        let primary = if asc { o } else { o.reverse() };
+                        if storage {
+                            primary.then(ra.cmp(rb))
+                        } else {
+                            primary
+                                .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
+                                .then_with(|| ta.cmp(tb))
+                        }
                     });
                     Value::Text(
                         parts
                             .into_iter()
-                            .map(|(_, t)| t)
+                            .map(|(_, t, _)| t)
                             .collect::<Vec<_>>()
                             .join(delimiter),
                     )
@@ -2888,18 +2929,30 @@ fn kind_holds(v: &Value, kind: &FilterKind, text: bool) -> bool {
 /// Evaluates a visual query. Rows hold the groups then the values; they come back in
 /// the order requested (by default, ascending by the groups).
 pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>>> {
-    // Row-level security restricts the data itself.
+    evaluate(model, data, data, q)
+}
+
+/// `data` is what the query reads. `physical` is the stored tables, kept across a role
+/// so a tie-break can rank a value by the row it was loaded in.
+fn evaluate(
+    model: &Model,
+    data: &Data,
+    physical: &Data,
+    q: &VisualQuery,
+) -> Result<Vec<Vec<Value>>> {
+    // Row-level security restricts the data itself, not the stored order.
     if !q.security.is_empty() {
         let secured = secure(model, data, &q.security)?;
         let open = VisualQuery {
             security: Vec::new(),
             ..q.clone()
         };
-        return run(model, &secured, &open);
+        return evaluate(model, &secured, physical, &open);
     }
     let mut it = Interp {
         model,
         data,
+        physical,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
@@ -3120,6 +3173,7 @@ pub fn calculated_column(
     let mut it = Interp {
         model,
         data,
+        physical: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
@@ -3141,6 +3195,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
     let mut it = Interp {
         model,
         data,
+        physical: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,
@@ -3178,6 +3233,7 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
     let mut it = Interp {
         model,
         data,
+        physical: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
         touched: false,

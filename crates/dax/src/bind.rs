@@ -299,6 +299,40 @@ pub fn ext_key(name: &str) -> Id {
 }
 
 impl TableExpr {
+    /// `VALUES` / `ALL` / `ALLSELECTED` of columns, looking through `FILTER` and
+    /// `CALCULATETABLE`. An empty column list is the whole table, not a dictionary.
+    fn dictionary(&self) -> Option<(&Id, &[Id])> {
+        let mut cur = self;
+        loop {
+            match cur {
+                TableExpr::Filter { source, .. } | TableExpr::CalculateTable { source, .. } => {
+                    cur = source.as_ref();
+                }
+                TableExpr::Values { table, columns }
+                | TableExpr::All { table, columns }
+                | TableExpr::AllSelected { table, columns }
+                    if !columns.is_empty() =>
+                {
+                    return Some((table, columns));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// One text column's dictionary. Number columns are sorted by Power BI, and a whole
+    /// table is not a column dictionary, so neither is included.
+    pub fn text_column_dictionary<'a>(&'a self, model: &Model) -> Option<(&'a Id, &'a Id)> {
+        let (table, columns) = self.dictionary()?;
+        let [column] = columns else {
+            return None;
+        };
+        let text = model.table(table)?.column(column)?.data_type == DataType::String;
+        text.then_some((table, column))
+    }
+}
+
+impl TableExpr {
     /// The columns of the table's rows, in order: each one's key (a model column's id,
     /// or `ext_key` of an added column) and its name.
     pub fn shape(&self, model: &Model) -> Vec<(Id, String)> {
