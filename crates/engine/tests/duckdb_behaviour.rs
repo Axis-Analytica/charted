@@ -42,9 +42,14 @@ fn float_division_by_zero_follows_ieee() {
     );
     assert_eq!(val(&c, "1/0"), Ok(Some("inf".into())));
     assert_eq!(val(&c, "-1.0/0"), Ok(Some("-inf".into())));
-    assert_eq!(val(&c, "0.0/0"), Ok(Some("nan".into())));
+    // x86_64 prints the indeterminate as `-nan`; aarch64 prints `nan`.
+    for expr in ["0.0/0", "sqrt(-1)"] {
+        match val(&c, expr) {
+            Ok(Some(s)) if s == "nan" || s == "-nan" => {}
+            got => panic!("{expr} = {got:?}"),
+        }
+    }
     assert_eq!(val(&c, "ln(0)"), Ok(Some("-inf".into())));
-    assert_eq!(val(&c, "sqrt(-1)"), Ok(Some("nan".into())));
     // Integer division still errors.
     assert!(val(&c, "1 // 0").is_err());
 }

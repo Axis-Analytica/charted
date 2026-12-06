@@ -1851,6 +1851,37 @@ impl<'a> Compiler<'a> {
         Ok((sql, ValueType::of(c.data_type)))
     }
 
+    /// `column_sql` over `as_alias` instead of the table's usual alias.
+    fn column_as(&self, table_id: &str, column: &str, as_alias: &str) -> Result<String> {
+        let (sql, _) = self.column_sql(table_id, column)?;
+        let prefix = format!("{}.", alias(self.model, table_id));
+        Ok(sql.replacen(&prefix, &format!("{as_alias}."), 1))
+    }
+
+    /// Tie-break for an ordered CONCATENATEX of one text column: the column dictionary.
+    ///
+    /// A blank stored in the column is data id 0, so it sorts first. Any other value
+    /// sorts by the first physical row that holds it. A blank that exists only as the
+    /// relationship's blank row is not in the dictionary and sorts last. The primary
+    /// order expression is applied separately; this rank is not reversed when that
+    /// expression is descending.
+    fn storage_rank_sql(
+        &self,
+        table_id: &str,
+        column: &Id,
+        row: &RowBinding,
+    ) -> Result<Option<String>> {
+        let Some((_, frame)) = row.columns.iter().find(|(id, _)| id == column) else {
+            return Ok(None);
+        };
+        let phys = self.column_as(table_id, column, "sord")?;
+        let tab = table(self.model, table_id)?;
+        Ok(Some(format!(
+            "COALESCE((SELECT MIN(CASE WHEN {phys} IS NULL THEN -1 ELSE sord.rowid END) FROM {} AS sord WHERE {phys} IS NOT DISTINCT FROM f.{frame}), 9223372036854775807)",
+            ident(&tab.source)
+        )))
+    }
+
     /// The table a column belongs to (ids are unique across tables).
     fn table_of(&self, column: &str) -> Option<Id> {
         self.model
@@ -3399,6 +3430,22 @@ impl<'a> Compiler<'a> {
         let (_, from) = self.render(&combined, &rel);
         let (v, _) = self.render(&value, &rel);
         let t = text_sql(&(v, value.ty));
+        // An order expression on one text column breaks ties by the column dictionary,
+        // not by the joined text. No order expression still sorts by the text: that
+        // path is a separate gap (unordered CONCATENATEX).
+        let storage = if ord.is_some() {
+            match source.text_column_dictionary(self.model) {
+                Some((table_id, column)) => {
+                    let row = rf.rows.last().ok_or_else(|| {
+                        CompileError::Unsupported("CONCATENATEX has no row to order".into())
+                    })?;
+                    self.storage_rank_sql(table_id, column, row)?
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         let mut by = Vec::new();
         if let Some((o, asc)) = &ord {
             let (x, _) = self.render(o, &rel);
@@ -3410,8 +3457,12 @@ impl<'a> Compiler<'a> {
             };
             by.push(format!("{x} {}", if *asc { "ASC" } else { "DESC" }));
         }
-        by.push(format!("lower({t})"));
-        by.push(t.clone());
+        if let Some(storage) = storage {
+            by.push(storage);
+        } else {
+            by.push(format!("lower({t})"));
+            by.push(t.clone());
+        }
         let conds: Vec<String> = rf
             .conds
             .iter()

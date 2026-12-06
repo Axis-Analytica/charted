@@ -5,8 +5,9 @@
 
 mod golden;
 
-use charted_compiler::interp::{self, Value};
+use charted_compiler::interp::{self, Data, TableData, Value};
 use charted_compiler::visual::{self, OrderBy, OrderTarget, VisualQuery};
+use charted_engine::{Database, DbOptions, sql};
 use charted_model::*;
 use golden::*;
 use std::collections::HashMap;
@@ -994,4 +995,266 @@ fn calculated_tables_agree_with_the_reference_interpreter() {
         TABLES.len(),
         failures.join("\n\n")
     );
+}
+
+/// Power BI breaks an ordered CONCATENATEX tie on one text column by that column's
+/// storage order (first appearance; the relationship blank row last), not by the text.
+/// Stove and Jacket both sell 30 on the card; storage order lists Stove first.
+#[test]
+fn concatenatex_ties_follow_column_storage_order() {
+    let f = fixture();
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+            .map(|c| c.data_type)
+    };
+    let value = Projection {
+        field: FieldRef::Measure {
+            table: "Sales".into(),
+            measure: "m:Products By Qty".into(),
+        },
+        aggregation: None,
+        display_name: None,
+    };
+    let check = |shape: &str, key: &[Value], want: &str| {
+        let (_, base) = shapes(&f.model)
+            .into_iter()
+            .find(|(n, _)| *n == shape)
+            .unwrap_or_else(|| panic!("no shape {shape}"));
+        let q = VisualQuery {
+            values: vec![value.clone()],
+            order: (0..base.groups.len())
+                .map(|i| OrderBy {
+                    target: OrderTarget::Group(i),
+                    descending: false,
+                })
+                .collect(),
+            ..base
+        };
+        let interp_rows = canonical(interp::run(&f.model, &f.data, &q).unwrap());
+        let compiled = visual::compile(&f.model, &schema, &q).unwrap();
+        let sql_rows = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap()));
+        assert_eq!(
+            interp_rows, sql_rows,
+            "{shape}: SQL and the interpreter differ\n{}",
+            compiled.sql
+        );
+        let got = interp_rows
+            .iter()
+            .find(|r| {
+                r.len() == key.len() + 1 && r[..key.len()].iter().zip(key).all(|(a, b)| same(a, b))
+            })
+            .unwrap_or_else(|| panic!("{shape} has no row {key:?}\n{}", show(&interp_rows)));
+        let text = match got.last().unwrap() {
+            Value::Text(s) => s.as_str(),
+            Value::Blank => "",
+            other => panic!("{shape} measure is {other:?}"),
+        };
+        assert_eq!(text, want, "{shape} {key:?}");
+    };
+
+    check(
+        "card",
+        &[],
+        "Cap, Scarf, Boots, Sandals, Stove, Jacket, Lamp, Tent, ",
+    );
+    // Month 6 ties Stove and Lamp at 5. Text order would list Lamp first.
+    for (month, want) in [
+        (1.0, "Stove, Tent, Lamp"),
+        (2.0, "Tent, Stove, Lamp"),
+        (3.0, "Tent, Stove, Lamp"),
+        (4.0, "Stove, Tent, Lamp"),
+        (5.0, "Tent, Stove, Lamp"),
+        (6.0, "Stove, Lamp, Tent"),
+        (7.0, "Lamp, Stove, Tent"),
+        (8.0, "Tent, Stove, Lamp"),
+        (9.0, "Lamp, Stove, Tent"),
+        (10.0, "Stove, Tent, Lamp"),
+        (11.0, "Tent, Stove, Lamp"),
+        (12.0, "Tent, Stove, Lamp"),
+    ] {
+        check("by month in 2025, camping", &[Value::Num(month)], want);
+    }
+    // These already agreed with Power BI. Storage order must leave them there.
+    check(
+        "by year",
+        &[Value::Num(2024.0)],
+        "Cap, Tent, Scarf, Boots, Lamp, Jacket, Stove, Sandals, ",
+    );
+    check(
+        "by year",
+        &[Value::Num(2025.0)],
+        "Sandals, Scarf, Boots, Stove, Cap, Jacket, Lamp, Tent, ",
+    );
+    check(
+        "by category",
+        &[Value::Text("Camping".into())],
+        "Stove, Lamp, Tent",
+    );
+    check(
+        "by category",
+        &[Value::Text("Apparel".into())],
+        "Cap, Scarf, Jacket",
+    );
+    check(
+        "by category",
+        &[Value::Text("Footwear".into())],
+        "Boots, Sandals",
+    );
+}
+
+/// Hiding the earliest stored row of a text value must not change its tie-break.
+/// The rank is that row's place in the stored table. The SQL compiler reads it
+/// with `rowid`; the interpreter must use the same rows, not the role's view.
+#[test]
+fn concatenatex_tie_break_keeps_stored_order_under_a_role() {
+    let db = Database::open(None, &DbOptions::default()).unwrap();
+    let mut model = Model {
+        name: "ties".into(),
+        ..Default::default()
+    };
+    let mut data = Data {
+        tables: HashMap::new(),
+    };
+    // Stored order is A, B, A. The first A is hidden by the role; the later A is not.
+    // Both visible names sell 5, so only the tie-break decides the text.
+    let tables = [
+        (
+            "Product",
+            vec![
+                ("ProductKey", DataType::Int64),
+                ("Name", DataType::String),
+                ("Category", DataType::String),
+            ],
+            vec![
+                vec![n(1.0), t("A"), t("Hide")],
+                vec![n(2.0), t("B"), t("Keep")],
+                vec![n(3.0), t("A"), t("Keep")],
+            ],
+        ),
+        (
+            "Sales",
+            vec![("ProductKey", DataType::Int64), ("Qty", DataType::Int64)],
+            vec![vec![n(2.0), n(5.0)], vec![n(3.0), n(5.0)]],
+        ),
+    ];
+    for (name, cols, rows) in tables {
+        let defs: Vec<String> = cols
+            .iter()
+            .map(|(c, d)| {
+                let ty = match d {
+                    DataType::Int64 => "BIGINT",
+                    _ => "VARCHAR",
+                };
+                format!("{} {ty}", sql::ident(c))
+            })
+            .collect();
+        db.execute(&format!(
+            "CREATE TABLE {} ({})",
+            sql::ident(&name.to_lowercase()),
+            defs.join(", ")
+        ))
+        .unwrap();
+        for r in &rows {
+            let vals: Vec<String> = r
+                .iter()
+                .map(|v| match v {
+                    Value::Num(x) => format!("{x}"),
+                    Value::Text(s) => sql::string(s),
+                    _ => "NULL".into(),
+                })
+                .collect();
+            db.execute(&format!(
+                "INSERT INTO {} VALUES ({})",
+                sql::ident(&name.to_lowercase()),
+                vals.join(", ")
+            ))
+            .unwrap();
+        }
+        let columns: Vec<Column> = cols.iter().map(|(c, d)| col(name, c, *d)).collect();
+        data.tables.insert(
+            name.into(),
+            TableData {
+                columns: columns.iter().map(|c| c.id.clone()).collect(),
+                rows,
+            },
+        );
+        model.tables.push(Table {
+            id: name.into(),
+            name: name.into(),
+            description: None,
+            source: name.to_lowercase(),
+            columns,
+            measures: vec![],
+            hidden: false,
+            hierarchies: Vec::new(),
+            is_date_table: false,
+            calculation_group: None,
+            calculated: None,
+            extras: Default::default(),
+        });
+    }
+    model
+        .table_mut("Product")
+        .unwrap()
+        .column_mut("Product.ProductKey")
+        .unwrap()
+        .is_key = true;
+    model.relationships = vec![rel(
+        "r-product",
+        ("Sales", "ProductKey"),
+        ("Product", "ProductKey"),
+        true,
+    )];
+    model.table_mut("Sales").unwrap().measures.push(Measure {
+        id: "m:Ties".into(),
+        name: "Ties".into(),
+        expression: "CONCATENATEX ( VALUES ( Product[Name] ), Product[Name], \", \", SUM ( Sales[Qty] ), DESC )".into(),
+        language: ExpressionLanguage::Dax,
+        description: None,
+        format_string: None,
+        display_folder: None,
+        hidden: false,
+        extras: Default::default(),
+    });
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+            .map(|c| c.data_type)
+    };
+    let query = |security: Vec<visual::RowFilter>| VisualQuery {
+        values: vec![Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: "m:Ties".into(),
+            },
+            aggregation: None,
+            display_name: None,
+        }],
+        security,
+        ..Default::default()
+    };
+    let text_of = |rows: Vec<Vec<Value>>| match rows[0][0] {
+        Value::Text(ref s) => s.clone(),
+        ref other => panic!("measure is {other:?}"),
+    };
+    for security in [
+        Vec::new(),
+        vec![visual::RowFilter {
+            table: "Product".into(),
+            expression: "Product[Category] <> \"Hide\"".into(),
+        }],
+    ] {
+        let q = query(security);
+        let interp_text = text_of(interp::run(&model, &data, &q).unwrap());
+        let compiled = visual::compile(&model, &schema, &q).unwrap();
+        let sql_text = text_of(arrow_values(db.arrow(&compiled.sql).unwrap()));
+        assert_eq!(interp_text, sql_text, "{}", compiled.sql);
+        // First stored A is row 0, B is row 1, even when the role hides row 0.
+        assert_eq!(interp_text, "A, B");
+    }
 }
