@@ -995,3 +995,147 @@ fn calculated_tables_agree_with_the_reference_interpreter() {
         failures.join("\n\n")
     );
 }
+
+/// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` under a
+/// slicer on Product[Category]. Power BI ranks the bare measure in the outer filter,
+/// so the products tie and July 2025 camping is 11 (Lamp 8 + Stove 2 + Tent 1), not
+/// the textbook top two. A group-by, a filter on another table, a column order-by and
+/// `ROUND ( [Quantity] / 10, 0 )` still rank per row.
+#[test]
+fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
+    let f = fixture();
+    let shapes = shapes(&f.model);
+    let base = |name: &str| -> VisualQuery {
+        shapes
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("missing shape {name}"))
+            .1
+            .clone()
+    };
+    let rows = |measure: &str, shape: &str| -> Vec<Vec<Value>> {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:{measure}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..base(shape)
+        };
+        let schema = |source: &str, column: &str| -> Option<DataType> {
+            let t = f.model.tables.iter().find(|t| t.source == source)?;
+            t.columns
+                .iter()
+                .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+                .map(|c| c.data_type)
+        };
+        let expected = canonical(interp::run(&f.model, &f.data, &q).expect(measure));
+        let compiled = visual::compile(&f.model, &schema, &q).unwrap_or_else(|e| {
+            panic!("{measure} / {shape}: {e}");
+        });
+        let got = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap_or_else(
+            |e| {
+                panic!("{measure} / {shape}: {e}\n{}", compiled.sql);
+            },
+        )));
+        assert!(
+            got.len() == expected.len()
+                && got.iter().zip(&expected).all(|(a, b)| {
+                    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
+                }),
+            "{measure} / {shape}:\n  interpreter:\n{}\n  sql:\n{}",
+            show(&expected),
+            show(&got)
+        );
+        expected
+    };
+    let at = |rows: &[Vec<Value>], keys: &[Value]| -> f64 {
+        let row = rows
+            .iter()
+            .find(|r| {
+                r.len() == keys.len() + 1
+                    && r[..keys.len()].iter().zip(keys).all(|(a, b)| same(a, b))
+            })
+            .unwrap_or_else(|| panic!("no row {keys:?} in {}", show(rows)));
+        match row.last() {
+            Some(Value::Num(n)) => *n,
+            other => panic!("value {other:?} for {keys:?}"),
+        }
+    };
+    let month = |m: f64| Value::Num(m);
+
+    let camping = rows("Top 2 Products Qty", "by month in 2025, camping");
+    let want = [
+        (1.0, 3.0),
+        (3.0, 8.0),
+        (4.0, 10.0),
+        (6.0, 10.0),
+        (7.0, 11.0),
+        (9.0, 6.0),
+        (10.0, 4.0),
+    ];
+    assert_eq!(camping.len(), want.len(), "{}", show(&camping));
+    for (m, qty) in want {
+        assert_eq!(at(&camping, &[month(m)]), qty, "month {m}");
+    }
+
+    // No filter on Product, a group-by (the category filter is grouping) and a
+    // filter on another table still rank each product.
+    assert_eq!(at(&rows("Top 2 Products Qty", "card"), &[]), 81.0);
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by category"),
+            &[Value::Text("Camping".into())]
+        ),
+        57.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by year and month"),
+            &[month(2025.0), month(7.0)]
+        ),
+        12.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by year and month"),
+            &[month(2025.0), month(1.0)]
+        ),
+        22.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by region in 2025"),
+            &[Value::Text("North".into())]
+        ),
+        18.0
+    );
+
+    // The category slicer does make the products tie, but the group-by is Product, so
+    // VALUES sees one product and the sum is that product's quantity.
+    let by_product = rows("Top 2 Products Qty", "by product, camping");
+    let quantity = rows("Quantity", "by product, camping");
+    assert_eq!(by_product.len(), quantity.len());
+    for (a, b) in by_product.iter().zip(&quantity) {
+        assert!(a.iter().zip(b).all(|(x, y)| same(x, y)), "{a:?} vs {b:?}");
+    }
+
+    // A column order-by and an expression around the measure still see the row.
+    assert_eq!(
+        at(
+            &rows("Cheapest Two", "by month in 2025, camping"),
+            &[month(7.0)]
+        ),
+        160.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top Tens Count", "by month in 2025, camping"),
+            &[month(7.0)]
+        ),
+        1.0
+    );
+}

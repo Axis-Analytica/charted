@@ -3257,8 +3257,32 @@ impl<'a> Compiler<'a> {
         self.join_rows(&rows_name, &keys, binding, conds, ctx, frame, rows)
     }
 
+    /// See the comment on [`Compiler::top_rows`]. Group-by columns are keys, so a
+    /// filter here is a slicer or a CALCULATE filter, not the visual's grouping.
+    fn topn_bare_measure_ties(expr: &Bound, ctx: &Ctx, row: &RowBinding) -> bool {
+        if !matches!(expr, Bound::Measure { .. }) {
+            return false;
+        }
+        ctx.filters.iter().any(|f| {
+            f.table == row.table
+                && !f.columns.is_empty()
+                && f.columns.iter().all(|c| !row.covers.contains(c))
+        })
+    }
+
     /// TOPN's rows: the source's frame rows ranked by the order values within each outer
     /// frame row (blank as zero), the first `n` kept with their ties.
+    ///
+    /// A bare measure used as the whole order argument is the value in the outer filter
+    /// context — the iterated row is not context-transitioned — when that context
+    /// already filters a different column of the same table (a slicer or a CALCULATE
+    /// filter; a group-by is a key, not a filter). Every row then shares one order
+    /// value, so the ties at the cut are the whole table and TOPN keeps them all.
+    /// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` under
+    /// a Category slicer is therefore the quantity of every visible product: July 2025
+    /// camping is Lamp 8 + Stove 2 + Tent 1 = 11, not the textbook top two (10). An
+    /// expression still sees the row (`ROUND ( [Quantity] / 10, 0 )` in Top Tens Count
+    /// ranks per product and keeps one).
     #[allow(clippy::too_many_arguments)]
     fn top_rows(
         &mut self,
@@ -3275,7 +3299,12 @@ impl<'a> Compiler<'a> {
         let binding = rf.rows.last().cloned().expect("the iterated row");
         let mut parts = Vec::new();
         for (o, _) in order {
-            parts.push(self.scalar(o, ctx, &rf.frame, &rf.rows)?);
+            let (order_frame, order_rows) = if Self::topn_bare_measure_ties(o, ctx, &binding) {
+                (frame, rows)
+            } else {
+                (&rf.frame, rf.rows.as_slice())
+            };
+            parts.push(self.scalar(o, ctx, order_frame, order_rows)?);
         }
         let count = self.scalar(n, ctx, frame, rows)?;
         let rel = rf.frame.rel.clone();
