@@ -178,6 +178,24 @@ struct Hop {
 
 pub type Result<T> = std::result::Result<T, String>;
 
+/// Power BI evaluates a bare measure used as TOPN's whole order argument in the outer
+/// filter context when that context already has a non-grouping filter on a different
+/// column of the same table. The iterated row is not context-transitioned, every row
+/// shares one order value, and TOPN keeps the ties (the whole visible table when they
+/// all tie). An expression, a column, and a group-by on the table still see the row.
+/// The SQL compiler applies the same rule in `top_rows`.
+fn topn_bare_measure_ties(expr: &Bound, ctx: &Ctx, row: &Row) -> bool {
+    if !matches!(expr, Bound::Measure { .. }) {
+        return false;
+    }
+    ctx.filters.iter().any(|f| {
+        !f.grouping
+            && f.table == row.table
+            && !f.columns.is_empty()
+            && f.columns.iter().all(|c| !row.values.contains_key(c))
+    })
+}
+
 impl<'a> Interp<'a> {
     fn table(&self, id: &str) -> Result<&'a TableData> {
         self.data
@@ -753,10 +771,18 @@ impl<'a> Interp<'a> {
                 for r in self.eval_table(source, ctx, rows)? {
                     let mut stack = rows.to_vec();
                     stack.push(r.clone());
-                    let keys = order
-                        .iter()
-                        .map(|(o, _)| self.eval(o, ctx, &stack))
-                        .collect::<Result<Vec<_>>>()?;
+                    // A bare measure, under a non-grouping filter on another column of
+                    // this table, is the outer value: Power BI does not context-transition
+                    // the row for it, so every row ties (see `topn_bare_measure_ties`).
+                    let mut keys = Vec::with_capacity(order.len());
+                    for (o, _) in order {
+                        let at = if topn_bare_measure_ties(o, ctx, &r) {
+                            rows
+                        } else {
+                            stack.as_slice()
+                        };
+                        keys.push(self.eval(o, ctx, at)?);
+                    }
                     keyed.push((r, keys));
                 }
                 // Blank orders as zero (or empty text); ties at the cut are all kept.
