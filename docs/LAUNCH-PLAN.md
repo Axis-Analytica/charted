@@ -5,27 +5,39 @@ seven weeks away from the project, from five research passes: an engineering aud
 UI audit, AI sign-in research, distribution and competitor research, and Power BI
 community pain points. This is the design and planning phase; nothing here is built yet.
 
+*Updated later on 2026-12-21:* stages 1 and 2 are done and stage 3 is in progress.
+Section 1 and the stage list say what changed.
+
 The launch headline: **edit Power BI projects on a Mac, natively, locally, with the AI
 subscription you already have.**
 
 ## 1. Where things stand
 
-### The code is ahead of `main`
+### One trunk
 
-| Branch | What it holds | State |
-|---|---|---|
-| `main` | v1.7.0, Linux only | Released 2026-10-31 |
-| `m10` (PR #1) | Mac and Windows: universal `.dmg`, `.msi`, native title bars, system theme, keychain | Green on three systems on 2026-11-01. Never merged: it waited for the owner to try the builds |
-| `m11` (no PR) | Conformance against the real Power BI Service, 212 DAX functions evaluated | 3,504 of 3,550 queries agree. Never ran in CI. One test fails on x86 Linux and Windows (`nan` against `-nan`) |
-| `forge/m11-*` (PRs #2 to #9) | Eight conformance fixes by an automated agent | 26 of 28 pairs conflict with each other. Four green, two cancelled on macOS, two fail the same end-to-end test |
+When this plan was written the code was ahead of `main` on three sets of branches.
+All of it is now merged, and `main` is the only trunk.
 
-If the eight fixes land, conformance reaches 3,547 of 3,550. That number, measured
-against Microsoft's own engine, is the strongest credibility claim the project has.
+| What | State |
+|---|---|
+| v1.7.0, Linux only | Released 2026-10-31. Still the latest release |
+| M10 (PR #1): Mac and Windows, universal `.dmg`, `.msi`, native title bars, system theme, keychain | Merged 2026-12-21. Not in a release |
+| M11 (PR #10): conformance against the real Power BI Service, 212 DAX functions evaluated | Merged 2026-12-21. The `nan` against `-nan` test failure on x86 Linux and Windows is fixed |
+| Eight conformance fixes (PRs #2 to #9) | Landed through M11. #8 was rewritten on top of #6 |
+| JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
+
+Conformance is 3,547 of 3,550 queries. The three known differences are CONCATENATEX
+tie orders (`conformance/known.json`). That number, measured against Microsoft's own
+engine, is the strongest credibility claim the project has.
+
+Found and fixed on the way: the Mac preview crashed at launch. The hardened runtime
+refused the bundled DuckDB library, because an ad-hoc signature has no team. The
+preview now builds without the hardened runtime; it comes back with Developer ID
+signing (stage 6). Installers built before that fix do not open on a Mac.
 
 Still open from the old plan: M11.7 (IFERROR and DAX errors), M11.8 (one FORMAT engine),
 M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
-(formatting depth). The installers from the last `m10` run are downloadable until
-2027-01-30.
+(formatting depth). Their specs are in [PLAN.md](PLAN.md).
 
 ### What is strong
 
@@ -36,7 +48,7 @@ M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
 - Tight security basics: minimal Tauri capabilities, a strict content policy, no
   telemetry, no HTTP client in the app.
 - Clean code hygiene: one TODO, almost no panics on request paths, 3,550 conformance
-  queries, 51 end-to-end tests on three systems.
+  queries, 53 end-to-end tests on three systems.
 
 ### What blocks a public launch
 
@@ -55,14 +67,18 @@ M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
 5. **The agent assumes a terminal.** With no CLI found, the pane shows one sentence. No
    install help, no sign-in status, no API key, no local model.
 6. **The repo says "for Omarchy".** README, description, topics, screenshots and the
-   theme menu all say so. The README's Mac download link points at a release with no
-   Mac file.
+   theme menu all say so. (The README's Mac download link pointed at a release with no
+   Mac file; stage 3 corrected the text. There is still no release with a Mac file.)
 7. **`.pbix` is not handled at all.** An analyst on a Mac has only `.pbix` files, and
    converting to PBIP needs Power BI Desktop on Windows. This undercuts the headline
    more than anything else on this list.
 8. **Real projects lose their look.** Formatting from Power BI is dropped on import
    apart from titles and text boxes; area charts become lines; tables fed by a database
    arrive with columns and no data.
+9. **Large slicers are slow.** A slicer with thousands of values takes about 4 s to
+   draw, because its list is not virtualised. Committing or clearing a large selection
+   took 4 to 6 s in the core on a debug build. Real models have such columns
+   (stage 19a).
 
 ## 2. What the research says
 
@@ -134,9 +150,9 @@ owed (stage 0).
 
 ## 3. The plan
 
-Twenty-two stages in seven phases. Each stage ends green on `bin/test` on all three
-systems and is committed. **Launch** marks what must be done before the public post;
-the rest can follow it.
+Twenty-two stages in seven phases, plus two added since (18a and 19a). Each stage ends
+green on `bin/test` on all three systems and is committed. **Launch** marks what must
+be done before the public post; the rest can follow it.
 
 Suggested agent strength per stage: **strong** for compiler, DAX, architecture and
 design direction; **standard** for well-scoped UI, CI and platform work; **light** for
@@ -149,8 +165,9 @@ docs and mechanical changes. Size: S is a day or less, M a few days, L a week or
   as an organisation.
 - Open an Azure Artifact Signing account and start organisation validation. Check the
   eligibility page for Australia before paying.
-- Install the `m10` builds on the Mac and on Windows before 2027-01-30: the sample, a
-  PBIP import, the agent, PDF export. Note everything that feels wrong.
+- Install the Mac and Windows builds: the sample, a PBIP import, the agent, PDF
+  export. Note everything that feels wrong. Use installers from a workflow run that
+  includes the Mac launch fix; older ones do not open on a Mac.
 - Decide the `.pbix` position (stage 17).
 - Allow `www.reddit.com` in the cloud environment's network settings, or run the
   r/PowerBI pass from a local session, so the pain-point list rests on real threads.
@@ -158,22 +175,23 @@ docs and mechanical changes. Size: S is a day or less, M a few days, L a week or
 
 ### Phase A: one trunk
 
-**Stage 1. Merge the stack.** *Launch. S. Standard. Needs go-ahead to merge.*
+**Stage 1. Merge the stack.** *Done 2026-12-21.*
 - Put the `nan`/`-nan` fix on `m11` alone and open a PR so it runs in CI.
 - Merge PR #1 (`m10`), then `m11`.
 
-**Stage 2. Land the conformance fixes.** *Launch. M. Strong.*
+**Stage 2. Land the conformance fixes.** *Done 2026-12-21: 3,547 of 3,550.*
 - Order: #2, #5, #3 (rerun macOS), #9, #7, #4 (careful review: it touches the lexer and
   parser), then #6 once its failing end-to-end test is explained, then #8 rewritten on
   top of #6.
 - Rebase each after the last; regenerate the golden snapshot and `docs/dax-support.md`.
 - Target: 3,547 of 3,550.
 
-**Stage 3. Docs an agent can start from.** *Launch. S. Light.*
+**Stage 3. Docs an agent can start from.** *In progress. Launch. S. Light.*
 - Replace `docs/HANDOFF.md` (944 lines, opens with "v1.0 candidate") with a short
   current-state page plus an architecture and gotchas reference.
 - Refresh `docs/powerbi.md`, `GAPS.md` and `ROADMAP.md` to match `m11`.
-- Mac developer scripts: `bin/dev`, `bin/build` and `bin/setup` assume Linux.
+- Mac developer scripts: `bin/dev`, `bin/build` and `bin/setup` assume Linux. They are
+  changed to run on macOS too, but the owner still has to try them on a Mac.
 
 ### Phase B: at home on Mac and Windows
 
@@ -193,13 +211,13 @@ docs and mechanical changes. Size: S is a day or less, M a few days, L a week or
 **Stage 6. Signed releases and updates.** *Launch. M. Standard for CI; owner for
 certificates.*
 - Developer ID signing and notarisation; sign the bundled DuckDB library with the same
-  identity.
+  identity, and turn the hardened runtime back on (it is off for the ad-hoc preview).
 - Windows: a signed NSIS installer as the main download, the MSI kept for IT teams.
 - An updater (Tauri's plugin with GitHub Releases); package-manager installs show a
   notice instead.
 - Generate and bundle `THIRD_PARTY_LICENSES` (fonts, DuckDB, crates, npm).
 - A Homebrew tap, a winget manifest, an AppImage and `.deb`.
-- Release v1.8.0 with installers attached; fix the README link.
+- Release v1.8.0 with installers attached; update the README's install section.
 
 **Stage 7. Loose platform ends.** *Should. S to M. Standard.*
 - `charted` on the PATH on macOS; console output for the CLI on Windows.
@@ -291,6 +309,15 @@ L. Strong for the mapping, standard for settings.*
 - PostgreSQL checked against a real server; MySQL; SQL Server through a Rust driver.
 - M parameters, since server and database names live there.
 
+**Stage 18a. JSON columns, the follow-ups.** *Should; the Power BI check is launch. M.
+Standard. The check needs the owner and Power BI Desktop.*
+- Open an export with the two JSON steps in Power BI Desktop. The M is tested by
+  reading it back into charted, but it has never run in Power Query.
+- XML in a column: parse it with a Rust parser and convert it to the same shape, so the
+  JSON steps and dialog are reused.
+- Split a column into rows by a delimiter.
+- Key-value text (`a=1; b=2`) into columns.
+
 ### Phase F: answers to community pain
 
 **Stage 19. Small wins.** *Launch for the first three; the rest should. S each.
@@ -302,6 +329,13 @@ Standard.*
 - Drag to reorder a custom sort, with no helper column.
 - A readable "what changed since the last save" view with restore.
 - Stretch: a self-contained HTML export for sharing without a service.
+
+**Stage 19a. Large slicers.** *Launch. M. Standard for the list, strong for the core.*
+- Virtualise the slicer's list, so thousands of values draw at once instead of in
+  about 4 s.
+- Find out why committing or clearing a large selection takes 4 to 6 s in the core
+  (measured on a debug build), measure it on a release build, and fix what remains.
+- The end-to-end tests that wait for these redraws then lose their long timeouts.
 
 ### Phase G: launch
 
@@ -329,18 +363,18 @@ Standard.*
 
 ## 4. Order and what can run side by side
 
-- **Start today:** stage 0 (lead times) and stage 1.
-- **After stage 1, in parallel:** stages 2 and 15 (DAX, one after the other since they
-  share the compiler), stages 4 to 7 (platform), stage 8 (design direction), stage 12
-  (agent setup), stage 20 (hygiene).
+- **Start today:** stage 0 (lead times). Stages 1 and 2 are done; stage 3 is in
+  progress.
+- **Now, in parallel:** stage 15 (DAX), stages 4 to 7 (platform), stage 8 (design
+  direction), stage 12 (agent setup), stage 20 (hygiene).
 - **After stage 8:** stages 9, 10, 11 and 21 depend on the new look.
 - **After stage 6:** stage 22 needs signed builds.
-- Stages 2, 15 and 16 all edit the same two large compiler files, so they should not
-  run at the same time as each other.
+- Stages 15 and 16 edit the same two large compiler files, so they should not run at
+  the same time as each other. Stage 19a's core part touches the same area.
 
 **The smallest launch that keeps the headline honest:** stages 0 to 6, 8, 9, 12, the
-launch-marked parts of 10, 11, 15, 16, 17 and 19, then 20 to 22. Stage 13 is the first
-thing to add if there is room.
+launch-marked parts of 10, 11, 15, 16, 17, 18a and 19, stage 19a, then 20 to 22.
+Stage 13 is the first thing to add if there is room.
 
 ## 5. What is not verified
 
@@ -351,5 +385,8 @@ thing to add if there is room.
 - Which local models handle charted's roughly 35 tools.
 - Whether the default macOS menu intercepts ⌘ shortcuts, and how light mode, fonts and
   drag and drop behave in the Mac and Windows web views. These need a real Mac.
-- The forge PRs' conformance counts are their authors' claims.
-- Nothing was built or run in this review.
+- The M that charted exports for the JSON column steps has not been run in Power BI.
+- The slicer timings are from one debug build; nothing was profiled.
+- The Mac changes to `bin/dev`, `bin/build` and `bin/setup` have not been run on a Mac.
+- Nothing was built or run in the review itself. The conformance count has since been
+  checked by the conformance test in CI.
