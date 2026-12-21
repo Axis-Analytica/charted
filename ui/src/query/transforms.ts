@@ -10,7 +10,9 @@ import type { DataType } from "../bridge/generated/DataType";
 import type { Query } from "../bridge/generated/Query";
 import type { Rule } from "../bridge/generated/Rule";
 import type { Step } from "../bridge/generated/Step";
+import type { StructureInfo } from "../bridge/generated/StructureInfo";
 import { msg } from "../i18n";
+import { chosenFields, type Extraction, extractJsonTable, type FieldRow, fieldProblem } from "./json";
 
 export type Field =
   | { key: string; label: string; type: "column" }
@@ -24,7 +26,9 @@ export type Field =
   | { key: string; label: string; type: "rules" }
   | { key: string; label: string; type: "aggregates" }
   | { key: string; label: string; type: "query"; multi?: boolean }
-  | { key: string; label: string; type: "otherColumns"; of: string };
+  | { key: string; label: string; type: "otherColumns"; of: string }
+  /** What the column named by `of` holds (asked of the core) and the fields to take from it. */
+  | { key: string; label: string; type: "structure"; of: string };
 
 export type Values = Record<string, unknown>;
 
@@ -33,7 +37,11 @@ export interface BuildContext {
   columns: string[];
   query: Query;
   queries: Query[];
+  /** Steps applied before the new one (where it goes). */
+  upto: number;
   analyze(a: Analysis): Promise<unknown>;
+  /** An id for a query the transform makes. */
+  newId(): string;
 }
 
 export interface Transform {
@@ -47,6 +55,12 @@ export interface Transform {
   build(v: Values, ctx: BuildContext): Promise<Step> | Step;
   /** Applies without a dialog when it has no fields to fill. */
   direct?: boolean;
+  /** Only reached from a step's gear, not from the menus. */
+  hidden?: boolean;
+  /** Why the values can't be built yet (a message), instead of the check for unfilled fields. */
+  check?(v: Values): string | null;
+  /** Instead of a step: other changes to the queries (a new query), or null for the step. */
+  extract?(v: Values, ctx: BuildContext): Extraction | null;
 }
 
 export const TYPES: { value: DataType; label: string }[] = [
@@ -406,6 +420,66 @@ export const TRANSFORMS: Transform[] = [
     init: (s, c) => (s?.op === "groupBy" ? { keys: s.keys, aggregates: s.aggregates } : { keys: one(c), aggregates: [{ name: "Count", op: "countRows", column: null }] }),
     build: (v) => step<"groupBy">({ op: "groupBy", keys: list(v.keys), aggregates: (v.aggregates as Aggregate[]) ?? [] }),
   },
+  {
+    id: "parseJson",
+    label: msg("Parse JSON"),
+    group: msg("Transform"),
+    op: "expandJsonColumns",
+    fields: [
+      { key: "column", label: msg("Column"), type: "column" },
+      { key: "rows", label: msg("Fields"), type: "structure", of: "column" },
+      { key: "keep", label: msg("Keep the original column"), type: "bool" },
+      { key: "extract", label: msg("Extract to a new table"), type: "bool" },
+      { key: "keys", label: msg("Columns to keep with it (the keys that link the two tables)"), type: "columns" },
+      { key: "remove", label: msg("Remove the column from this query"), type: "bool" },
+    ],
+    // `info` and `rows` are filled in by the dialog once the core has read the column.
+    init: (s, c) =>
+      s?.op === "expandJsonColumns"
+        ? { column: s.column, step: s, keep: s.keep, info: null, rows: [], all: false, extract: false, keys: [], remove: true }
+        : { column: c, step: null, keep: false, info: null, rows: [], all: false, extract: false, keys: [], remove: true },
+    check: (v) => {
+      if (!str(v.column)) return msg("Choose a column");
+      const info = v.info as StructureInfo | null;
+      if (!info) return msg("Reading the column…");
+      // A step being edited keeps its fields whatever the data holds now.
+      if (!v.step && info.shape !== "objects" && info.shape !== "arrays") return msg("There is nothing to expand in this column.");
+      if (v.extract && list(v.keys).filter((k) => k !== v.column).length === 0) return msg("Choose at least one column to keep with it.");
+      if (v.step || info.shape === "objects" || (v.extract && info.itemObjects > 0)) return fieldProblem(v.rows as FieldRow[]);
+      return null;
+    },
+    build: (v) => {
+      const column = str(v.column);
+      if (!v.step && (v.info as StructureInfo | null)?.shape === "arrays") return step<"expandJsonRows">({ op: "expandJsonRows", column });
+      return step<"expandJsonColumns">({ op: "expandJsonColumns", column, fields: chosenFields(v.rows as FieldRow[]), keep: !!v.keep });
+    },
+    extract: (v, ctx) => {
+      const info = v.info as StructureInfo | null;
+      if (!v.extract || v.step || !info) return null;
+      const rows = info.shape === "arrays";
+      return extractJsonTable({
+        query: ctx.query,
+        queries: ctx.queries,
+        upto: ctx.upto,
+        column: str(v.column),
+        keys: list(v.keys),
+        rows,
+        fields: rows && info.itemObjects === 0 ? [] : chosenFields(v.rows as FieldRow[]),
+        remove: !!v.remove,
+        id: ctx.newId(),
+      });
+    },
+  },
+  {
+    id: "expandJsonRows",
+    label: msg("Expand JSON lists to rows"),
+    group: msg("Transform"),
+    op: "expandJsonRows",
+    hidden: true,
+    fields: [{ key: "column", label: msg("Column"), type: "column" }],
+    init: (s, c) => ({ column: s?.op === "expandJsonRows" ? s.column : c }),
+    build: (v) => step<"expandJsonRows">({ op: "expandJsonRows", column: str(v.column) }),
+  },
   // Add column
   {
     id: "customColumn",
@@ -524,6 +598,7 @@ export function missing(t: Transform, v: Values): string | null {
     const x = v[f.key];
     if ("optional" in f && f.optional) continue;
     if ((f.type === "columns" || f.type === "otherColumns" || (f.type === "query" && f.multi)) && list(x).length === 0) return f.label;
+    if (f.type === "structure") continue;
     if ((f.type === "column" || f.type === "query") && !x) return f.label;
     if ((f.type === "text" || f.type === "formula") && !str(x).trim() && !(f.key === "delimiter" && t.id !== "splitColumn")) return f.label;
   }
@@ -558,6 +633,8 @@ const STEP_NAMES: Record<Step["op"], string> = {
   sortRows: "Sorted Rows",
   mergeQueries: "Merged Queries",
   appendQueries: "Appended Query",
+  expandJsonColumns: "Expanded JSON",
+  expandJsonRows: "Expanded JSON to Rows",
 };
 
 /** Display names of the source and each step, unique as Power Query makes them (as
