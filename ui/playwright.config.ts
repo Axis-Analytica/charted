@@ -38,7 +38,9 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `npx vite --port ${web} --strictPort`,
+      // Vite's own script, not `npx vite`: on CI's Windows machines npx's shim resolved it
+      // to a path that doesn't exist, and the server never started.
+      command: `node node_modules/vite/bin/vite.js --port ${web} --strictPort`,
       env: { VITE_CHARTED_WS: `ws://127.0.0.1:${core}` },
       port: web,
       reuseExistingServer: false,
