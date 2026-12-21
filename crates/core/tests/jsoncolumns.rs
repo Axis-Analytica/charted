@@ -673,14 +673,14 @@ fn each_step_exports_as_m_that_parses_expands_and_writes_text_back() {
     #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
     #"Expanded JSON to Rows" = let
         ToText = each if _ is null or _ is text then _ else Text.FromBinary(Json.FromValue(_)),
-        Parsed = Table.TransformColumns(#"Promoted Headers", {{"items", each let v = if _ is text then try Json.Document(_) otherwise null else _ in if v is list and not List.IsEmpty(v) then List.Transform(v, ToText) else null}}),
+        Parsed = Table.TransformColumns(#"Promoted Headers", {{"items", each let v = if _ is text then (try Json.Document(_) otherwise null) else _ in if v is list and not List.IsEmpty(v) then List.Transform(v, ToText) else null}}),
         Expanded = Table.ExpandListColumn(Parsed, "items"),
         Typed = Table.TransformColumnTypes(Expanded, {{"items", type text}})
     in
         Typed,
     #"Expanded JSON" = let
         ToText = each if _ is null or _ is text then _ else Text.FromBinary(Json.FromValue(_)),
-        Parsed = Table.TransformColumns(#"Expanded JSON to Rows", {{"items", each let v = if _ is text then try Json.Document(_) otherwise null else _ in if v is record then v else null}}),
+        Parsed = Table.TransformColumns(#"Expanded JSON to Rows", {{"items", each let v = if _ is text then (try Json.Document(_) otherwise null) else _ in if v is record then v else null}}),
         Expanded = Table.ExpandRecordColumn(Parsed, "items", {"sku", "q""ty"}, {"items.sku", "Qty"}),
         AsText = Table.TransformColumns(Expanded, {{"items.sku", ToText}, {"Qty", ToText}}),
         Typed = Table.TransformColumnTypes(AsText, {{"items.sku", type text}, {"Qty", Int64.Type}}, "en-US"),
@@ -690,7 +690,7 @@ fn each_step_exports_as_m_that_parses_expands_and_writes_text_back() {
     #"Expanded JSON 2" = let
         ToText = each if _ is null or _ is text then _ else Text.FromBinary(Json.FromValue(_)),
         Copied = Table.DuplicateColumn(#"Expanded JSON", "items", "__json"),
-        Parsed = Table.TransformColumns(Copied, {{"__json", each let v = if _ is text then try Json.Document(_) otherwise null else _ in if v is record then v else null}}),
+        Parsed = Table.TransformColumns(Copied, {{"__json", each let v = if _ is text then (try Json.Document(_) otherwise null) else _ in if v is record then v else null}}),
         Expanded = Table.ExpandRecordColumn(Parsed, "__json", {"sku", "q""ty"}, {"items.sku", "Qty"}),
         AsText = Table.TransformColumns(Expanded, {{"items.sku", ToText}, {"Qty", ToText}}),
         Typed = Table.TransformColumnTypes(AsText, {{"items.sku", type text}, {"Qty", Int64.Type}}, "en-US")

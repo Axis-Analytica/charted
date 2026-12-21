@@ -2240,7 +2240,7 @@ pub fn json_step_m(step: &Step, prev: &str) -> Option<String> {
         "each if _ is null or _ is text then _ else Text.FromBinary(Json.FromValue(_))";
     let parsed = |kind: &str, then: &str| {
         format!(
-            "each let v = if _ is text then try Json.Document(_) otherwise null else _ in if v is {kind} then {then} else null"
+            "each let v = if _ is text then (try Json.Document(_) otherwise null) else _ in if v is {kind} then {then} else null"
         )
     };
     let body = |steps: Vec<(&str, String)>| {
