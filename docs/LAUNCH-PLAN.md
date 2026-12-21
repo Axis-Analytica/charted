@@ -1,0 +1,352 @@
+# Launch plan: charted for Mac, Windows and Linux (2026-12-21)
+
+A review of where charted stands and a staged plan to a public launch. Written after
+seven weeks away from the project, from five research passes: an engineering audit, a
+UI audit, AI sign-in research, distribution and competitor research, and Power BI
+community pain points. This is the design and planning phase; nothing here is built yet.
+
+The launch headline: **edit Power BI projects on a Mac, natively, locally, with the AI
+subscription you already have.**
+
+## 1. Where things stand
+
+### The code is ahead of `main`
+
+| Branch | What it holds | State |
+|---|---|---|
+| `main` | v1.7.0, Linux only | Released 2026-10-31 |
+| `m10` (PR #1) | Mac and Windows: universal `.dmg`, `.msi`, native title bars, system theme, keychain | Green on three systems on 2026-11-01. Never merged: it waited for the owner to try the builds |
+| `m11` (no PR) | Conformance against the real Power BI Service, 212 DAX functions evaluated | 3,504 of 3,550 queries agree. Never ran in CI. One test fails on x86 Linux and Windows (`nan` against `-nan`) |
+| `forge/m11-*` (PRs #2 to #9) | Eight conformance fixes by an automated agent | 26 of 28 pairs conflict with each other. Four green, two cancelled on macOS, two fail the same end-to-end test |
+
+If the eight fixes land, conformance reaches 3,547 of 3,550. That number, measured
+against Microsoft's own engine, is the strongest credibility claim the project has.
+
+Still open from the old plan: M11.7 (IFERROR and DAX errors), M11.8 (one FORMAT engine),
+M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
+(formatting depth). The installers from the last `m10` run are downloadable until
+2027-01-30.
+
+### What is strong
+
+- A real DAX engine on DuckDB, checked against Power BI itself.
+- PBIP, TMDL and PBIR import and export, with an honest import report.
+- The agent: one request builds a page, undoes in one step, and it is restricted to
+  charted's own tools (no shell, no file writes).
+- Tight security basics: minimal Tauri capabilities, a strict content policy, no
+  telemetry, no HTTP client in the app.
+- Clean code hygiene: one TODO, almost no panics on request paths, 3,550 conformance
+  queries, 51 end-to-end tests on three systems.
+
+### What blocks a public launch
+
+1. **Trust on first run.** Builds are unsigned. On macOS 15 and later the user must go
+   into System Settings to open the app, and some see "damaged". The README tells Mac
+   users to run a Terminal command.
+2. **It looks like a Linux tiling-desktop tool.** Corner radius comes from Hyprland, so
+   on Mac and Windows every corner is square. The default palette is a fallback, not a
+   design. New reports are dark with orange bars; Power BI users expect a white page.
+3. **Mac basics are wrong.** The Mac delete key does nothing. A bare `Q` quits the app.
+   There is no native menu bar. The title bar is doubled. Closing a changed project
+   shows a toast, not a Save prompt. There is no zoom, and no right-click menu on a
+   visual.
+4. **First chart takes about nine steps** through the query editor. Power BI takes
+   three.
+5. **The agent assumes a terminal.** With no CLI found, the pane shows one sentence. No
+   install help, no sign-in status, no API key, no local model.
+6. **The repo says "for Omarchy".** README, description, topics, screenshots and the
+   theme menu all say so. The README's Mac download link points at a release with no
+   Mac file.
+7. **`.pbix` is not handled at all.** An analyst on a Mac has only `.pbix` files, and
+   converting to PBIP needs Power BI Desktop on Windows. This undercuts the headline
+   more than anything else on this list.
+8. **Real projects lose their look.** Formatting from Power BI is dropped on import
+   apart from titles and text boxes; area charts become lines; tables fed by a database
+   arrive with columns and no data.
+
+## 2. What the research says
+
+### The Mac position is open, with one caution
+
+- Microsoft has declined a native Mac client. Its answer is the browser: web modelling
+  went generally available in September 2025, and it needs a work account, a tenant, a
+  workspace and a licence. It cannot open a local project folder or work offline.
+- A September 2026 preview adds a hosted authoring service for AI agents that works
+  from a Mac, again tied to a tenant.
+- No Mac-native editor with a report canvas and a DAX engine was found.
+- **Do not claim** "the only way to use Power BI on a Mac", "Power BI Desktop for Mac",
+  "full compatibility" or anything implying Microsoft's endorsement.
+- **Do claim:** native, local, offline, no account, no licence, open formats that round
+  trip through git to Power BI, a published function-by-function DAX table, and your
+  own AI.
+
+### AI sign-in: charted already does what T3 Code does
+
+- T3 Code has no Claude sign-in of its own. It drives the Claude Code and Codex CLIs
+  the user installed and uses their sign-in. charted does the same today.
+- Anthropic's terms forbid third-party apps offering Claude.ai login or handling
+  subscription tokens. A user signing in to the unmodified Claude Code binary is
+  allowed. OpenCode removed its built-in Claude subscription sign-in in March 2026 after
+  a legal request. charted must never touch a token or label anything "Sign in with
+  Claude".
+- Google moved consumer Gemini plans to a different CLI in June 2026, and the terms for
+  third-party use are unclear. A Gemini API key is the safe route.
+- The Agent Client Protocol cannot stop an agent using its own shell and file tools, so
+  it cannot be the core without giving up charted's tools-only guarantee.
+- **Conclusion:** keep the CLI routes, add a setup screen, and add a small built-in
+  agent loop that takes an API key. That one loop covers Anthropic, OpenAI, Gemini,
+  OpenRouter, Ollama and LM Studio, needs no CLI, and is a hedge against subscription
+  policy changes (Anthropic changed billing for this kind of use twice in 2026).
+
+### Signing has lead time
+
+- Apple organisation enrolment needs a D-U-N-S number: up to about four weeks end to
+  end. US$99 a year.
+- Windows: Azure Artifact Signing, organisation validation, 1 to 30 business days,
+  about US$10 a month. Fallbacks: an OV certificate, SignPath Foundation, or the
+  Microsoft Store.
+- Both use the legal company name (the Pty Ltd), not a trading name.
+- Total running cost is roughly A$350 a year.
+
+### What Power BI users complain about
+
+Evidence caveat: Reddit was blocked in this session, so this list rests on search
+snippets, Microsoft's community forum and trade press. A proper r/PowerBI pass is still
+owed (stage 0).
+
+| Pain | charted today | Cheap win |
+|---|---|---|
+| No Mac or Linux client | Solved once signed builds ship | The headline |
+| Copilot needs paid capacity and disappoints | Solved: your own subscription | Second headline |
+| Price rises in 2025, sign-in friction | Solved for authoring: free, no account | Positioning |
+| Desktop is slow and freezes | Fast on DuckDB | Publish benchmarks |
+| Binary files, no version history | Text files that diff | A "what changed" view |
+| Format pane: too many clicks | Thin but simple | Search, pinned, format painter (exists) |
+| Alignment: no equal spacing, no guides | Align and distribute exist | Smart guides, exact size fields |
+| Matrix widths reset | Widths are not saved | Save them |
+| Custom sort needs a helper column | Same | Drag to reorder |
+| DAX is hard to debug | Compiles to SQL | "Show SQL" and variable values |
+| Export capped at 150,000 rows | CSV export exists | Uncapped CSV, Excel, Parquet |
+| Sharing needs a licence per viewer | No sharing | Static HTML export (stretch) |
+
+## 3. The plan
+
+Twenty-two stages in seven phases. Each stage ends green on `bin/test` on all three
+systems and is committed. **Launch** marks what must be done before the public post;
+the rest can follow it.
+
+Suggested agent strength per stage: **strong** for compiler, DAX, architecture and
+design direction; **standard** for well-scoped UI, CI and platform work; **light** for
+docs and mechanical changes. Size: S is a day or less, M a few days, L a week or more.
+
+### Phase 0: owner actions, start now (they have lead time)
+
+**Stage 0. Accounts, checks and decisions.** *Launch. Owner only.*
+- Request a D-U-N-S number for the Pty Ltd, then enrol in the Apple Developer Program
+  as an organisation.
+- Open an Azure Artifact Signing account and start organisation validation. Check the
+  eligibility page for Australia before paying.
+- Install the `m10` builds on the Mac and on Windows before 2027-01-30: the sample, a
+  PBIP import, the agent, PDF export. Note everything that feels wrong.
+- Decide the `.pbix` position (stage 17).
+- Allow `www.reddit.com` in the cloud environment's network settings, or run the
+  r/PowerBI pass from a local session, so the pain-point list rests on real threads.
+- List the issues raised in earlier sessions that are not in the repo's docs.
+
+### Phase A: one trunk
+
+**Stage 1. Merge the stack.** *Launch. S. Standard. Needs go-ahead to merge.*
+- Put the `nan`/`-nan` fix on `m11` alone and open a PR so it runs in CI.
+- Merge PR #1 (`m10`), then `m11`.
+
+**Stage 2. Land the conformance fixes.** *Launch. M. Strong.*
+- Order: #2, #5, #3 (rerun macOS), #9, #7, #4 (careful review: it touches the lexer and
+  parser), then #6 once its failing end-to-end test is explained, then #8 rewritten on
+  top of #6.
+- Rebase each after the last; regenerate the golden snapshot and `docs/dax-support.md`.
+- Target: 3,547 of 3,550.
+
+**Stage 3. Docs an agent can start from.** *Launch. S. Light.*
+- Replace `docs/HANDOFF.md` (944 lines, opens with "v1.0 candidate") with a short
+  current-state page plus an architecture and gotchas reference.
+- Refresh `docs/powerbi.md`, `GAPS.md` and `ROADMAP.md` to match `m11`.
+- Mac developer scripts: `bin/dev`, `bin/build` and `bin/setup` assume Linux.
+
+### Phase B: at home on Mac and Windows
+
+**Stage 4. Platform basics.** *Launch. M. Standard.*
+- Backspace deletes; remove the bare `Q` quit; add Ctrl+Y; honour ⌘ on the canvas.
+- Save / Don't save / Cancel when closing a changed project.
+- Window title is the project name; window size and position are restored; a default
+  size that fits a 13-inch screen.
+- An app-level error boundary; fix the re-render on every pointer move.
+- Remove "Omarchy" from the UI, the agent's tool text and "Ctrl" inside sentences.
+
+**Stage 5. Native chrome.** *Launch. M. Standard. Verify on a real Mac.*
+- A native macOS menu bar (File, Edit, View, Window, Help) driven by the command
+  registry; check ⌘Z, C, V, W and Q end to end.
+- One title bar: an overlay title bar on Mac, and no second close button on Windows.
+
+**Stage 6. Signed releases and updates.** *Launch. M. Standard for CI; owner for
+certificates.*
+- Developer ID signing and notarisation; sign the bundled DuckDB library with the same
+  identity.
+- Windows: a signed NSIS installer as the main download, the MSI kept for IT teams.
+- An updater (Tauri's plugin with GitHub Releases); package-manager installs show a
+  notice instead.
+- Generate and bundle `THIRD_PARTY_LICENSES` (fonts, DuckDB, crates, npm).
+- A Homebrew tap, a winget manifest, an AppImage and `.deb`.
+- Release v1.8.0 with installers attached; fix the README link.
+
+**Stage 7. Loose platform ends.** *Should. S to M. Standard.*
+- `charted` on the PATH on macOS; console output for the CLI on Windows.
+- Native PDF export through WKWebView and WebView2 instead of the print dialog.
+
+### Phase C: beautiful
+
+**Stage 8. A designed default look.** *Launch. M. Strong for direction, standard to
+build. Owner signs off the direction.*
+- Two or three mock-up directions first, then pick one.
+- Light and dark themes for Mac and Windows: rounded corners, a surface hierarchy, a
+  neutral accent option. Omarchy keeps following its desktop.
+- New reports off Omarchy start on a light page; "Match system" replaces the Omarchy
+  item.
+- A labelled, grouped toolbar in place of twenty bare icons.
+- Chart defaults worth screenshotting: titles, subtitles, spacing, palette.
+
+**Stage 9. First five minutes.** *Launch. L. Standard.*
+- Welcome: "Open a Power BI project" as the main action, sample thumbnails, an agent
+  callout, a docs link.
+- Drag a `.pbip`, `.csv` or `.xlsx` onto the window.
+- One Get Data dialog: drop zone, recent files, searchable sources, a live preview, and
+  "Load" or "Transform first". A simple file reaches the canvas in three steps.
+- The import report says what to do next for each line.
+
+**Stage 10. Pickers that beat Power BI's.** *Launch for colour and theme; the rest
+should. M to L. Standard.*
+- Colour: theme tints, hex, recents, eyedropper, contrast warning.
+- Theme gallery with live preview; fonts drawn in their own typeface, with search.
+- Visual gallery with names, previews from the selected fields and a suggested row.
+- A "+" on each field well with field search; a chip menu for aggregation and rename.
+- Command palette: fuzzy match over commands, fields, measures, pages and recent files.
+- Database navigator: list tables, test the connection.
+
+**Stage 11. A canvas that feels like a design tool.** *Launch for zoom and context
+menus; the rest should. M to L. Standard.*
+- Zoom and pan (⌘+, ⌘−, pinch, space-drag).
+- Right-click menus on visuals, the canvas and page tabs; drag page tabs to reorder.
+- Smart guides with equal spacing; exact position and size fields.
+- Multi-select resize, Alt-drag duplicate, groups and lock, rename in the Selection
+  pane.
+
+### Phase D: AI for everyone
+
+**Stage 12. AI setup screen.** *Launch. M. Standard.*
+- A provider registry in `crates/agent` replacing the hard-wired Claude and Codex
+  branches.
+- Cards for each provider: not installed, installed but not signed in, signed in,
+  update available. Passive checks only (`claude auth status`, the Codex equivalent).
+- "Set up" runs the vendor's installer and the vendor's own sign-in; charted never sees
+  a credential. "Check again" and a Test button.
+- Visible entry points: Welcome, the empty canvas, the toolbar.
+
+**Stage 13. Built-in agent with an API key.** *Launch if time allows; otherwise first
+after. L. Strong.*
+- A small agent loop in Rust calling charted's tools in process: Anthropic and
+  OpenAI-compatible formats first, then Gemini.
+- Keys in the system keychain; a model picker; the same consent and data switch.
+- Run the existing evaluations (`bin/eval`) against each provider.
+
+**Stage 14. Local models.** *After launch. M. Standard.*
+- Detect Ollama and LM Studio, list only models that support tools.
+- A reduced tool set and larger context for small models; publish which models pass
+  the evaluations. Promise nothing before testing.
+
+### Phase E: real projects come across
+
+**Stage 15. Finish M11.** *Launch for FORMAT and IFERROR; the rest should. L. Strong.
+Conformance runs need the owner's Power BI sign-in.*
+- M11.8: one FORMAT engine (the most used function in real projects).
+- M11.7: IFERROR, ISERROR, ERROR. M11.9: dynamic format strings. M11.10: DATATABLE,
+  CROSSJOIN. Many-to-many filtering, or a clear warning where it is ignored.
+
+**Stage 16. Formatting that survives import (M12).** *Should; area charts are launch.
+L. Strong for the mapping, standard for settings.*
+- Area and stacked area charts.
+- One mapping file, both directions, so Power BI formatting is kept on import and
+  written on export; anything unmapped is listed in the import report.
+- Axes, labels, legend, title and effects settings; per-series colours; a search box in
+  the Format pane.
+
+**Stage 17. The `.pbix` question.** *Launch for the minimum. Strong for the spike.*
+- Minimum: opening a `.pbix` gives a clear message and a short guide to saving as PBIP.
+- Spike (two days): what can be read from a `.pbix` without Microsoft's engine. The
+  report layout is likely reachable; the compressed data model is the hard part. Decide
+  after the spike whether "open the report and model, reload the data" is feasible.
+
+**Stage 18. Data sources.** *After launch, unless testers hit it. L. Standard.*
+- PostgreSQL checked against a real server; MySQL; SQL Server through a Rust driver.
+- M parameters, since server and database names live there.
+
+### Phase F: answers to community pain
+
+**Stage 19. Small wins.** *Launch for the first three; the rest should. S each.
+Standard.*
+- Uncapped export of any visual to CSV, Excel and Parquet.
+- Matrix and table column widths saved with the report.
+- "Show SQL": the generated query and variable values for a measure, as a lightweight
+  DAX debugger.
+- Drag to reorder a custom sort, with no helper column.
+- A readable "what changed since the last save" view with restore.
+- Stretch: a self-contained HTML export for sharing without a service.
+
+### Phase G: launch
+
+**Stage 20. Security and hygiene.** *Launch. S to M. Standard.*
+- `SECURITY.md`, a code of conduct, a privacy statement saying exactly what each AI
+  provider receives, a changelog, a PR template.
+- Dependency checks in CI (cargo-deny, pnpm audit, dependabot).
+- Strip `.cache` when unpacking a bundle and bound the copy; audit whether an agent's
+  query draft can read arbitrary paths or URLs; check token file permissions on Windows;
+  audit path handling in the PBIP readers.
+
+**Stage 21. The front door.** *Launch. M. Light for docs; owner for recordings.*
+- README rewritten Mac-first; repo description and topics updated.
+- Screenshots and a 60 to 90 second demo recorded on a Mac, in the new look.
+- A small site: install per system, "coming from Power BI", the compatibility and DAX
+  tables with the conformance number, agent setup per provider, known limits.
+- The trademark footer: works with Power BI project files; not affiliated with
+  Microsoft.
+
+**Stage 22. Beta, then the post.** *Launch. Owner.*
+- Five to ten Power BI analysts on Macs use a signed build for a week on their own
+  projects. Fix what they hit.
+- The LinkedIn post and a follow-up series: the Mac story, the conformance number, the
+  agent on your own subscription, how it was built.
+
+## 4. Order and what can run side by side
+
+- **Start today:** stage 0 (lead times) and stage 1.
+- **After stage 1, in parallel:** stages 2 and 15 (DAX, one after the other since they
+  share the compiler), stages 4 to 7 (platform), stage 8 (design direction), stage 12
+  (agent setup), stage 20 (hygiene).
+- **After stage 8:** stages 9, 10, 11 and 21 depend on the new look.
+- **After stage 6:** stage 22 needs signed builds.
+- Stages 2, 15 and 16 all edit the same two large compiler files, so they should not
+  run at the same time as each other.
+
+**The smallest launch that keeps the headline honest:** stages 0 to 6, 8, 9, 12, the
+launch-marked parts of 10, 11, 15, 16, 17 and 19, then 20 to 22. Stage 13 is the first
+thing to add if there is room.
+
+## 5. What is not verified
+
+- Reddit threads (blocked). The pain-point ranking is a judgement from snippets and
+  Microsoft's forum.
+- Signing prices and eligibility came from search extracts; vendor pages were blocked.
+- OpenAI's terms for third-party sign-in and the Antigravity CLI's terms.
+- Which local models handle charted's roughly 35 tools.
+- Whether the default macOS menu intercepts ⌘ shortcuts, and how light mode, fonts and
+  drag and drop behave in the Mac and Windows web views. These need a real Mac.
+- The forge PRs' conformance counts are their authors' claims.
+- Nothing was built or run in this review.
