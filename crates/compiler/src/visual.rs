@@ -638,7 +638,7 @@ fn bool_of(x: &(String, ValueType)) -> String {
 /// and positives, so a blank does not tie with zero. `expr` is used more than once
 /// and must be a plain column reference.
 fn topn_order(expr: &str, ty: ValueType, asc: bool) -> String {
-    if ty == ValueType::Number {
+    if matches!(ty, ValueType::Number | ValueType::Integer) {
         let group = format!("(CASE WHEN {expr} IS NULL THEN 1 WHEN {expr} < 0 THEN 0 ELSE 2 END)");
         return if asc {
             format!("{group} ASC, {expr} ASC")

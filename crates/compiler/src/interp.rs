@@ -119,7 +119,7 @@ fn cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
 /// does not tie with zero (DuckDB orders NaN after every finite number). Text still
 /// compares blank as empty.
 fn topn_asc(a: &Value, b: &Value, like: &Value) -> std::cmp::Ordering {
-    if !matches!(like, Value::Num(_)) {
+    if !matches!(like, Value::Num(_) | Value::Int(_)) {
         return cmp(&coerced(a, like), &coerced(b, like));
     }
     fn key(v: &Value) -> (u8, u8, f64) {
