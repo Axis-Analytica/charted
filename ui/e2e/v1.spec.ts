@@ -103,7 +103,9 @@ test("search visuals and slicers, and the Fields pane's menu: quick measures, re
   // Wait for the core's answer (and the visual's reload): until then only matches among
   // the first 5,000 are listed.
   await expect(slicer.locator("[data-search-pending]")).toHaveCount(0);
-  await expect(slicer).not.toHaveAttribute("data-loading");
+  // The core answers in a fraction of a second; drawing the thousands of matches is what
+  // takes time (about 4 s here, more on a slow machine).
+  await expect(slicer).not.toHaveAttribute("data-loading", /.*/, { timeout: 30_000 });
   await expect.poll(async () => (await items.allTextContents()).every((x) => x.includes("77"))).toBe(true);
   const found = await items.count();
   await slicer.getByText("Select all results").click();
