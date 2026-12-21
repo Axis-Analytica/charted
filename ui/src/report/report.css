@@ -282,6 +282,8 @@
 .slicer-list { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; }
 .slicer-item { display: flex; align-items: center; gap: 8px; min-height: 24px; padding-inline: 4px; border-radius: var(--radius-sm); color: var(--fg); cursor: default; }
 .slicer-item:hover { background: var(--bg-hover); }
+/* A long list draws only the rows in view (Slicer.tsx), which takes rows of one height (ROW). */
+.slicer-list[data-windowed] .slicer-item { height: 24px; }
 .slicer-item input { accent-color: var(--accent); margin: 0; pointer-events: none; }
 .slicer-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slicer-empty { color: var(--fg-faint); padding: 4px; }

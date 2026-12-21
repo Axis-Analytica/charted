@@ -97,20 +97,30 @@ test("search visuals and slicers, and the Fields pane's menu: quick measures, re
   const box = slicer.getByRole("textbox", { name: /^Search/ });
   await expect(box).toBeVisible();
   await box.fill("77");
+  // A list this long holds only the rows in view; data-count says how many it lists.
+  const list = slicer.locator(".slicer-list");
   const items = slicer.locator(".slicer-item[role=option] span");
   await expect(items.first()).toBeVisible();
   await expect.poll(async () => (await items.allTextContents()).every((x) => x.includes("77"))).toBe(true);
   // Wait for the core's answer (and the visual's reload): until then only matches among
   // the first 5,000 are listed.
   await expect(slicer.locator("[data-search-pending]")).toHaveCount(0);
-  // The core answers in a fraction of a second; drawing the thousands of matches is what
-  // takes time (about 4 s here, more on a slow machine).
-  await expect(slicer).not.toHaveAttribute("data-loading", /.*/, { timeout: 30_000 });
+  await expect(slicer).not.toHaveAttribute("data-loading");
   await expect.poll(async () => (await items.allTextContents()).every((x) => x.includes("77"))).toBe(true);
-  const found = await items.count();
+  const found = Number(await list.getAttribute("data-count"));
+  // Thousands of order numbers hold 77.
+  expect(found).toBeGreaterThan(1000);
+  expect(await items.count()).toBeLessThan(100);
+  // Scrolled to its end, it shows its last rows.
+  await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(slicer.locator(".slicer-item[role=option]").last()).toHaveAttribute("aria-posinset", String(found));
+  await expect(slicer.locator(".slicer-item[role=option]").last()).toBeInViewport();
+  expect((await items.allTextContents()).every((x) => x.includes("77"))).toBe(true);
+  await list.evaluate((el) => el.scrollTo(0, 0));
   await slicer.getByText("Select all results").click();
-  // Selecting thousands of values redraws the whole list: slow on a slow machine.
-  await expect(slicer.locator(".slicer-item.is-on")).toHaveCount(found, { timeout: 30_000 });
+  await expect(list).toHaveAttribute("data-chosen", String(found));
+  await expect(slicer.locator(".slicer-item.is-on").first()).toBeVisible();
+  await expect(slicer.locator(".slicer-item[role=option]:not(.is-on)")).toHaveCount(0);
   await expect(slicer.getByRole("button", { name: "Clear selections" })).toBeVisible();
   await shot(page, "v1-01-slicer-search");
   await box.fill("");

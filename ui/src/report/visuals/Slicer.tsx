@@ -4,7 +4,7 @@
 // saved with the report and is one undoable step.
 import { fontStack } from "../../design/fontNames";
 import { ChevronDown, Eraser, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DateUnit } from "../../bridge/generated/DateUnit";
 import type { FilterKind } from "../../bridge/generated/FilterKind";
 import type { Model } from "../../bridge/generated/Model";
@@ -67,6 +67,43 @@ export function Slicer({ visual, page, model, data }: { visual: Visual; page: Pa
   );
 }
 
+/** The height of a `.slicer-item` in a windowed list (report.css). */
+const ROW = 24;
+/** Lists longer than this draw only the rows in view (and a few either side). */
+const WINDOW_FROM = 200;
+const OVERSCAN = 10;
+
+/**
+ * Which of a long list's `count` rows to draw: those in view in the scrolling element
+ * `el`, whose first `lead` rows are something else ("Select all"). Thousands of rows cost
+ * seconds to draw; a short list is drawn whole.
+ */
+function useWindow(el: HTMLElement | null, count: number, lead: number): { windowed: boolean; start: number; end: number; update?: () => void } {
+  const windowed = count > WINDOW_FROM;
+  const [range, setRange] = useState<[number, number]>([0, 2 * OVERSCAN]);
+  const update = useCallback(() => {
+    if (!el) return;
+    const top = el.scrollTop - lead * ROW;
+    // Not laid out (a test without a layout engine): a screenful.
+    const height = el.clientHeight || 600;
+    const start = Math.max(0, Math.floor(top / ROW) - OVERSCAN);
+    const end = Math.ceil((top + height) / ROW) + OVERSCAN;
+    setRange((r) => (r[0] === start && r[1] === end ? r : [start, end]));
+  }, [el, lead]);
+  useLayoutEffect(() => {
+    if (!windowed || !el) return;
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const sized = new ResizeObserver(update);
+    sized.observe(el);
+    return () => sized.disconnect();
+    // `count`: a shorter list may have pulled the scroll position up.
+  }, [windowed, el, update, count]);
+  if (!windowed) return { windowed, start: 0, end: count };
+  const start = Math.min(range[0], Math.max(0, count - 1));
+  return { windowed, start, end: Math.min(Math.max(range[1], start + 1), count), update };
+}
+
 function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; page: Page; model: Model; data: VisualData | null; dropdown: boolean }) {
   const { t } = useT();
   const locale = useLanguage((s) => s.locale);
@@ -88,8 +125,12 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
       return { key, label: raw === null || raw === undefined ? t("(Blank)") : fmt(raw, f, locale) };
     });
   }, [data, f, locale, t]);
-  const chosen = visual.selection?.kind === "basic" && !visual.selection.exclude ? visual.selection.values : [];
-  const isChosen = (k: string | null) => chosen.some((c) => c === k);
+  const selection = visual.selection;
+  const chosen = useMemo(() => (selection?.kind === "basic" && !selection.exclude ? selection.values : []), [selection]);
+  // A set: a selection can hold thousands of values, each row asks, and so does every
+  // "are all of these chosen".
+  const chosenSet = useMemo(() => new Set(chosen), [chosen]);
+  const isChosen = (k: string | null) => chosenSet.has(k);
   const q = search.trim();
   // A field with more values than the slicer lists is searched in the core.
   const coreSearch = useSlicerSearch((s) => s.byVisual[visual.id] ?? "");
@@ -104,8 +145,12 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
     return () => window.clearTimeout(id);
   }, [q, truncated, visual.id]);
   useEffect(() => () => useSlicerSearch.getState().set(visual.id, ""), [visual.id]);
-  const shown = q && !(truncated && coreSearch) ? items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase())) : items;
-  const allShown = shown.length > 0 && shown.every((i) => isChosen(i.key));
+  const here = q && !(truncated && coreSearch) ? q.toLowerCase() : "";
+  const shown = useMemo(() => (here ? items.filter((i) => i.label.toLowerCase().includes(here)) : items), [items, here]);
+  const shownChosen = useMemo(() => shown.reduce((n, i) => n + (chosenSet.has(i.key) ? 1 : 0), 0), [shown, chosenSet]);
+  const allShown = shown.length > 0 && shownChosen === shown.length;
+  const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
+  const win = useWindow(listEl, shown.length, selectAll && (!q || shown.length > 0) ? 1 : 0);
 
   useEffect(() => {
     if (!open) return;
@@ -123,8 +168,21 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
 
   const list = (
     // data-search-pending: the core hasn't answered this search yet, so the values shown
-    // are only those among the first SLICER_LIMIT.
-    <div className="slicer-list" role="listbox" aria-multiselectable={multi} aria-label={projectionName(model, field, t)} data-search-pending={q && truncated && coreSearch !== q ? "" : undefined}>
+    // are only those among the first SLICER_LIMIT. A long list holds only the rows in
+    // view, so data-count and data-chosen say how many values it lists and how many of
+    // them are selected.
+    <div
+      ref={setListEl}
+      className="slicer-list"
+      role="listbox"
+      aria-multiselectable={multi}
+      aria-label={projectionName(model, field, t)}
+      data-search-pending={q && truncated && coreSearch !== q ? "" : undefined}
+      data-count={shown.length}
+      data-chosen={shownChosen}
+      data-windowed={win.windowed ? "" : undefined}
+      onScroll={win.update}
+    >
       {selectAll && !q && (
         <label className="slicer-item">
           <input type="checkbox" checked={chosen.length === 0} onChange={() => setSelection(page, visual, null, "Clear slicer")} />
@@ -140,19 +198,22 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
             checked={allShown}
             onChange={() => {
               const found = new Set(shown.map((i) => i.key));
-              const next = allShown ? chosen.filter((c) => !found.has(c)) : [...chosen, ...shown.map((i) => i.key).filter((k) => !isChosen(k))];
+              const next = allShown ? chosen.filter((c) => !found.has(c)) : [...chosen, ...shown.filter((i) => !isChosen(i.key)).map((i) => i.key)];
               setSelection(page, visual, next.length ? { kind: "basic", values: next, exclude: false } : null);
             }}
           />
           <span>{t("Select all results")}</span>
         </label>
       )}
-      {shown.map((i) => (
+      {win.start > 0 && <div className="slicer-gap" aria-hidden style={{ height: win.start * ROW }} />}
+      {(win.windowed ? shown.slice(win.start, win.end) : shown).map((i, n) => (
         <label
           key={String(i.key)}
           className={`slicer-item ${isChosen(i.key) ? "is-on" : ""}`}
           role="option"
           aria-selected={isChosen(i.key)}
+          aria-setsize={win.windowed ? shown.length : undefined}
+          aria-posinset={win.windowed ? win.start + n + 1 : undefined}
           onClick={(e) => {
             e.preventDefault();
             pick(i.key, e.ctrlKey || e.metaKey);
@@ -162,6 +223,7 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
           <span>{i.label}</span>
         </label>
       ))}
+      {win.end < shown.length && <div className="slicer-gap" aria-hidden style={{ height: (shown.length - win.end) * ROW }} />}
       {data && !shown.length && <div className="slicer-empty">{t("No values")}</div>}
     </div>
   );

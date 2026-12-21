@@ -176,6 +176,14 @@ From the user's first real use of the agent (docs/PLAN.md "v1.7.0: feedback batc
   header text (`Slicer.tsx`). Header round-trips with PBIR (`visual.objects.header`).
   `arrange_page` makes list slicers dropdowns (the slicer band is 72 px) and puts them
   on top; an open dropdown lies over everything (`report.css`).
+- **Long slicer lists are windowed (2026-12-21).** A list of more than 200 values draws
+  only the rows in view (`useWindow` in `Slicer.tsx`; rows are 24 px, `report.css`), and
+  the selection is looked up in a set. Tests read `data-count` and `data-chosen` on
+  `.slicer-list` rather than counting `.slicer-item`s. Drawing was the whole cost: the
+  core commits a 4,500-value selection in about 30 ms even in a debug build
+  (`cargo run -p charted-core --example commitbench`). **Trap:** Playwright reports a
+  WebSocket frame when the page's main thread gets to it, so a reply that "took 4 s" in
+  a frame log may be 30 ms of core and 4 s of React; time the core on its side.
 - **Layer order for the agent.** `update_visual layer: front|back|forward|backward`;
   `describe_report` prints each visual's layer.
 - **Markdown.** `ui/src/kit/Markdown.tsx`: a small parser that builds React nodes (no
