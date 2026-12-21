@@ -1,0 +1,343 @@
+# Architecture
+
+How charted is put together: the crates, the UI folders, how a request flows, the
+decisions that are settled, and what each milestone added. For the current state and
+what is next, read [HANDOFF.md](HANDOFF.md). For traps, read [GOTCHAS.md](GOTCHAS.md).
+
+charted is a Tauri 2 app. A Rust core holds the semantic model, compiles DAX and Power
+Query steps to SQL, and runs them on an embedded DuckDB 2.0. A React 19 UI draws it in
+the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows).
+
+## Request flow
+
+1. The UI sends a `Request` through `transport.rpc` (`ui/src/bridge/transport.ts`). The
+   transport is Tauri's IPC in the desktop app, or a WebSocket to
+   `charted-headless serve` in a browser (development and end-to-end tests).
+2. `App::handle` (`crates/core/src/api.rs`) applies it and returns the whole `AppState`.
+   Rust is the source of truth; the UI replaces its mirror. `AppState.revision` lets
+   the UI keep the newer of a reply and a pushed state.
+3. Data travels separately: `transport.data(DataRequest)` returns Arrow IPC bytes (rows)
+   or JSON bytes. Data jobs are resolved under the `App` lock and run without it
+   (`App::data_job`, then `DataJob::run`), so pages load in parallel. A newer visual
+   query with the same tag interrupts the running one.
+4. Every change to the model or the report is a typed `Change` committed through
+   `Session::commit`. Each has an exact inverse, so undo and redo come for free. The
+   report lives in `Model.report`, so the model and the report share one history.
+5. TypeScript types in `ui/src/bridge/generated/` are written by ts-rs when `cargo test`
+   runs. They are committed.
+
+## Crates
+
+| Crate | What it does |
+|---|---|
+| `crates/model` | Model and report types (`types.rs`, `report.rs`), `Change` with its inverse (`change.rs`), `History` with undo, redo, grouped commits and a saved marker (`history.rs`). Builds for wasm. |
+| `crates/ossie` | Apache Ossie document types, the model to Ossie mapping, the `POWER_BI` and `CHARTED` vendor blobs (`stash.rs`), schema validation. Builds for wasm. |
+| `crates/dax` | Lexer, error-tolerant Pratt parser, binder (`bind.rs`: names to ids, table expressions, filter arguments, row contexts), the shared library-function table (`library.rs`), the catalog that generates `docs/dax-support.md` (`catalog.rs`), calculation-item substitution (`calcitem.rs`), FORMAT and number-to-text rules (`format.rs`), and the editor services (`ide.rs`). Builds for wasm. |
+| `crates/compiler` | `steps.rs`: a `Query {source, steps}` to one SELECT with a CTE per step, and to Power Query M. `mformula.rs`: custom-column formulas. `visual.rs`: a visual's measures to one SQL query. `interp.rs`: the reference interpreter used as the test oracle. `graph.rs`: relationship paths and ambiguity. `ossie.rs`: portable SQL written on save. `clock.rs`: a clock tests can fix. Builds for wasm. |
+| `crates/engine` | The DuckDB wrapper (`db.rs`), Arrow IPC encoding, JSON and CSV output, SQL quoting. `tests/duckdb_behaviour.rs` pins the DuckDB behaviour the DAX work relies on. |
+| `crates/tmdl` | Power BI formats. `lib.rs` writes PBIP and TMDL. `read.rs` reads TMDL and `model.bim`. `mquery.rs` recognises the M charted can load. `pbir.rs` exports and imports PBIR and reads the legacy `report.json`. Microsoft's PBIR schemas are vendored in `schema/pbir`. |
+| `crates/core` | Everything with state. The project folder format (`project.rs`, `reportfile.rs`, `atomic.rs`), `Session` (history, recovery, lock, apply and refresh), the `App` and its request API (`api.rs`), and the feature modules listed below. |
+| `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
+| `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
+| `crates/samplegen` | The deterministic "Harbor & Pine" sample (ChaCha8, seed 42), CC0. |
+| `crates/wasm` | A wasm-bindgen wrapper around `crates/dax` for the editor. Built by `bin/wasm` into `ui/src/dax/pkg` (not tracked). |
+| `src-tauri` | The `charted` desktop binary: commands, file pickers (`pick.rs`: the portal on Linux, Tauri's dialog plugin elsewhere), PDF and screenshots on Linux (`pdf.rs`, `screenshot.rs`), the close guard, and per-system bundle settings (`tauri.macos.conf.json`, `tauri.windows.conf.json`). |
+
+### Modules of `crates/core`
+
+| Module | What it does |
+|---|---|
+| `api.rs` | `Request`, `DataRequest`, `AppState`, tagged and interruptible data jobs, `shutdown`. |
+| `session.rs` | Open, commit (type inference and model checks), undo and redo, calculated columns (`__calc_<id>` columns), apply queries, refresh, the date table wizard. |
+| `dataview.rs` | The Data view: pages by rowid range, sorted or filtered order as an index table, distinct values, statistics, find. |
+| `visualq.rs` | A report visual to a query: roles to groups and values, filters from the report, page, visual and slicers, highlight, matrix levels, drill. |
+| `queryedit.rs` | Query editor previews, step info (SQL and M), profiles, and analyses (first row, split parts, types, JSON structure). |
+| `sources.rs` | Excel to cached CSV, CSV detection, extension consent, PostgreSQL passwords in the system keyring, source stamps. |
+| `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project; `.chartedz` bundles. |
+| `calcgraph.rs`, `calcgroups.rs`, `fieldparams.rs`, `roles.rs` | The calculated-item dependency graph; calculation groups; field parameters; roles and *View as*. |
+| `workspace.rs` | Layout profiles, kept per user in `<state dir>/workspace.json`, with their own undo. |
+| `fonts.rs` | The user's font library, copied into a project when the report uses a font. |
+| `os.rs` | Per-system helpers: home and state folders, canonical paths, program lookup with PATHEXT, npm shim to `node script` on Windows, process checks. |
+| `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
+| `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation. |
+
+## The UI (`ui/src`)
+
+| Folder | What it holds |
+|---|---|
+| `bridge/` | The transport (Tauri or WebSocket) and the generated types. |
+| `state/` | zustand stores: the app mirror and `edit()` (`app.ts`), report view state (`report.ts`), the data selection for cross-filtering (`selection.ts`), drill, drill-through, slicer search, the agent, the theme draft, *View as*. |
+| `app/` | The shell: `App.tsx`, the shortcuts and command registries, the layout model (`layout.ts`, `layoutModel.ts`, `LayoutMenu.tsx`), the File menu, import report, crash notice, F6 regions. |
+| `views/` | Welcome, `ProjectView` (the views and the split), the tables panel, the status bar, and `data/` (the Data view on Glide Data Grid). |
+| `report/` | The report view: canvas (Moveable and Selecto), `VisualContainer`, the visual registry (`registry.ts`, `moreVisuals.ts`), the Fields, Visualizations, Filters, Bookmarks, Selection and Sync slicers panes, `PaneHost`, the formula bar, quick measures, themes and the theme editor, conditional formatting, parameters, calculation groups, roles, and `visuals/`. |
+| `report/visuals/` | Card, multi-row card, Cartesian charts (ECharts), pie, scatter, waterfall, funnel, treemap, gauge, KPI, table, matrix, slicer, buttons, and text box, image and shape (`Decor.tsx`). |
+| `model/` | The model view: pan and zoom canvas, elkjs layout in a worker, relationship and date table dialogs. |
+| `query/` | The query editor: `QueryEditor`, `transforms.ts` (every transform's fields and step), `StepDialog`, `PreviewTable`, Get Data (`NewSource.tsx`), *Enter data*, CSV options, JSON columns (`json.ts`), the source banner. |
+| `dax/` | The Monaco DAX editor and the wasm language service in a worker. Loaded lazily. |
+| `agent/` | The Agent pane, consent, and the off-screen page snapshot. |
+| `design/`, `kit/`, `format/`, `i18n/` | Theme tokens and fonts; shared components (dialogs, menus, markdown); the display format-string engine; translations. |
+
+End-to-end specs are in `ui/e2e/` (Playwright, Chromium against the real core). The demo
+recording script is in `ui/demo/`.
+
+## A project on disk
+
+A project is a plain folder:
+
+- `model.ossie.yaml`: the semantic model as Apache Ossie.
+- `queries/`: one load query per table (source and steps).
+- `report/`: `report.json`, then `pages/<id>/page.json` and `visuals/<id>.json`, so
+  changes diff well in git.
+- `fonts/`: the user's fonts the report uses.
+- `agent.md`: the project's instructions for the agent.
+- `.cache/`: the DuckDB database, the lock, recovery, source stamps and the agent's
+  chat. Never shared; a `.chartedz` bundle leaves it out.
+
+## Decisions already made
+
+Do not reopen these without the owner.
+
+- The name is `charted`. Apache-2.0. The repository is
+  `github.com/Axis-Analytica/charted`, public, with `main` as the only trunk.
+- Tauri 2, a Rust core, a React 19 UI in the system web view, DuckDB 2.0 embedded.
+- The model on disk is Apache Ossie YAML (`model.ossie.yaml`, spec `0.2.0.dev0`). The
+  schema is vendored at `crates/ossie/schema/` with the upstream commit in `UPSTREAM`.
+- Power BI properties go in `POWER_BI` `_v:2` blobs exactly as the official converter
+  (`apache/ossie-converters/microsoft`) writes them. Measures are root-level metrics
+  with the home table in the blob. charted-only data goes in a `CHARTED` vendor blob.
+  Unknown content is kept in each model object's `extras`.
+- DuckDB is linked as the official prebuilt library (feature `duckdb-download`), not
+  built from source.
+- DAX semantics are pinned twice: by the reference interpreter (`interp.rs`) for the
+  golden and random tests, and by Power BI itself through `conformance/`. When the two
+  disagree, Power BI wins and the interpreter is fixed first.
+- Errors abort by default: a measure that errors fails its visual, as in Power BI.
+- On Linux under Omarchy, report pages follow the desktop theme live by default. On
+  macOS and Windows the default theme follows the system's light or dark setting.
+- Network: only opt-in, consented DuckDB extension downloads (SQLite, PostgreSQL,
+  httpfs for web files) and what the user's own agent does. No telemetry, ever.
+- The agent works only through charted's own tools. It gets no shell and no file
+  access. charted never handles an AI provider's credentials.
+- Layouts are per user, as named profiles. There are no per-project layouts. Floating
+  panes stay inside the window.
+- Linux distribution: GitHub release tarballs, AUR (`charted`, `charted-bin`) and
+  omarchy-pkgs. Mac and Windows: a universal `.dmg` and an `.msi` from the release
+  workflow.
+- Pushing, tagging and publishing need the owner's go-ahead. Commit messages are short
+  and imperative, with the `Co-Authored-By` and `Claude-Session` trailer lines when an
+  agent writes them.
+
+## What exists, by milestone
+
+Condensed. File names were checked against the tree on 2026-12-21.
+
+### M0: the spine
+
+The shell, the project folder format, Ossie reading and writing, the sample, the CLI,
+desktop integration (`crates/core/src/env/`), i18n (`i18n/da.json`, `i18n/ar.json`,
+checked by `tools/i18n-strings.mjs`), and CI.
+
+### M1: the Data view
+
+- `crates/core/src/dataview.rs`: `ViewSpec {table, sort, filters}` to rows, count,
+  distinct values, column statistics and find.
+- Paging uses no OFFSET. An unsorted, unfiltered table is read by rowid range. A sort or
+  filter materialises the row order once as an index table of source rowids in an
+  attached in-memory database (`charted_view`, an LRU of 8). A page is a rowid range of
+  the index joined back to the source.
+- `ui/src/views/data/`: `DataView`, `DataGrid` (Glide), `blocks.ts` (a block LRU), the
+  filter menu, column properties, statistics drawer and find bar.
+- `crates/engine/examples/sqltime.rs` times SQL on a database.
+
+### M2: the first report
+
+- `crates/model/src/report.rs`: Report, Page, Visual (roles of projections by model id,
+  filters, sort, format objects) and the report changes.
+- `crates/dax`: lexer, parser, binder.
+- `crates/compiler/src/visual.rs`: one CTE per aggregated table, null-safe key joins,
+  DAX blank rules, Top N by subquery, sort-by columns as hidden keys.
+- `crates/core/src/visualq.rs` and `reportfile.rs`.
+- `ui/src/report/`: the canvas, containers, registry, panes and formula bar.
+- `crates/core/examples/visualbench.rs` and `calcbench.rs` time visual queries and
+  calculated columns.
+
+### M3: real modelling
+
+- The full binder (VAR and RETURN, SWITCH, IN, row contexts, calculated columns).
+- `crates/dax/src/catalog.rs` generates `docs/dax-support.md`; a test keeps it current.
+- `crates/dax/src/ide.rs` and `crates/wasm`: completion, signature help, hover and a
+  formatter in the editor.
+- The compiler gained filter context per aggregate, context transition, VALUES sets,
+  the blank member and both-direction hops. `interp.rs` is the reference interpreter.
+- `crates/tmdl` writes PBIP and TMDL. `crates/core/src/interop.rs` and `relcheck.rs`.
+- `crates/core/tests/dax_golden.rs`: golden measures in several shapes, plus random
+  differential tests (`CHARTED_DAX_CASES`, `CHARTED_DAX_SEED`).
+- `ui/src/model/` and `ui/src/dax/`.
+
+### M4: interactivity
+
+- Page interactions, slicer selections, relative dates and the report theme in
+  `report.rs`.
+- `visualq.rs`: slicer filters, highlight, matrix, key columns.
+- Highlight is the same compiled query with the selection's filters added, LEFT JOINed
+  to the full result on the groups, in one statement. `agg FILTER (WHERE …)` would only
+  work for plain aggregates, not for measures with their own filter context.
+- Matrix subtotals are one compiled query per level stacked with UNION ALL, not
+  GROUPING SETS, so every level gets DAX semantics (a distinct count or a ratio is
+  recomputed, never summed).
+- Line charts are filtered by a selection, not highlighted, as in Power BI.
+- `ui/src/state/selection.ts`, the M4 visuals, `themes.ts`, focus mode, show as a
+  table, CSV export. `crates/core/tests/interactivity.rs`.
+
+### M5: the query editor
+
+- `steps.rs`: sources (CSV, Parquet, JSON, Excel, Folder, SQLite, PostgreSQL, Calendar,
+  Reference, typed-in Table) and 27 steps, each with SQL and M.
+- `mformula.rs`, `sources.rs`, `queryedit.rs`; `Session::apply_queries` (staging
+  tables, swap, model sync) and refresh.
+- Requests `ApplyQueries`, `Refresh`, `AllowExtension`, `SetPassword`; data requests
+  `QueryPreview`, `QueryInfo`, `QueryProfile`, `QueryAnalyze`, `ExcelSheets`,
+  `SourceStatus`. `ApiError.detail` names the extension or connection a fix needs.
+- `ui/src/query/`. `crates/core/tests/queries.rs`.
+
+### M6: interop and the first release
+
+- Time intelligence: `TableExpr::Dates` with shift, parallel, previous, next and
+  to-date operations; date sets as value-set CTEs.
+- Drill, drill-through and bookmarks in `report.rs`; `ui/src/state/drill.ts`,
+  `drillthrough.ts`, `ui/src/report/BookmarksPane.tsx`.
+- `crates/tmdl/src/read.rs`, `mquery.rs`, `pbir.rs`; `crates/core/src/pbimport.rs`,
+  `bundle.rs`, `crash.rs`. The `chartedVisual`, `chartedPage` and `chartedReport`
+  annotations make charted's own exports import back exactly.
+- Packaging: `bin/build`, `bin/install`, `bin/release`, `pkgbuild/`,
+  `.github/workflows/release.yml`.
+
+### v1.1 to v1.5
+
+- DAX: ALLSELECTED, running totals, iterated date sets, RANKX, TOPN, CONCATENATEX,
+  CALCULATETABLE, RELATEDTABLE, LOOKUPVALUE, ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE,
+  SUMMARIZECOLUMNS, CALENDAR, GENERATESERIES, table variables, calculated tables, and
+  calculated columns that aggregate.
+- Visuals (v1.2): combo, waterfall, treemap, gauge, KPI, funnel, 100% stacked, the
+  multi-row card, conditional formatting, report-page tooltips, analytics lines.
+- Report building (v1.3): format painter, selection pane, copy and paste, sync
+  slicers, buttons, a page navigator, PDF export.
+- Model (v1.1, v1.4): hierarchies, groups and bins, display folders, reference queries,
+  *Enter data*, roles with *View as*, the theme editor, what-if and field parameters
+  (`fieldparams.rs`), calculation groups (`calcgroups.rs`, `charted_dax::calcitem`).
+
+### M7: the in-app agent (v1.5.0)
+
+- `crates/agent` as in the crate table. The tools are served on a control socket in the
+  running app; `charted mcp` is a stateless stdio proxy to it.
+- One undo step per request: `History::commit_grouped` merges an agent request's
+  commits, and `Request::UndoGroup` takes them back together.
+- Claude Code and Codex run headless with their own tools switched off and only
+  charted's MCP tools allowed. A turn stops if the agent offers any tool of its own.
+  Inherited `CLAUDE_CODE_*` variables are removed before either starts.
+- Other agents (OpenCode, Cursor CLI, GitHub Copilot, Gemini CLI) open in a terminal
+  with the same tools. None of these has been run end to end.
+- Tests: `cargo test -p charted-agent`; `crates/cli/tests/agent.rs` with the stand-in
+  agent `ui/e2e/fake-agent.mjs`; `ui/e2e/m7agent.spec.ts`. Playwright sets
+  `CHARTED_AGENT_CMD`, so only the stand-in is offered.
+
+### M8: reshape the tool (v1.6.0)
+
+- `crates/core/src/workspace.rs`: profiles in `<state dir>/workspace.json`, changed
+  through `SetLayout`, `UndoLayout`, `RedoLayout` and the profile requests.
+- `ui/src/report/PaneHost.tsx` docks or floats each pane. The second report view is
+  `ReportSlot` 1 (`ui/src/report/slot.ts`) with its own page.
+- Everything hideable is listed in `ui/src/app/commands.ts`. Toolbar buttons are
+  wrapped in `[data-command]`.
+- Profiles export and import as `.charted-workspace` files. The agent has layout tools
+  (`crates/agent/src/tools/workspace.rs`).
+
+### M9 and the v1.7.0 batch
+
+- `screenshot_page`: the host emits a snapshot event, `ui/src/agent/PageSnapshot.tsx`
+  draws the page off screen and captures it with `html-to-image`. It needs *Let the
+  agent see data*.
+- `agent.md` project instructions, the `remember` and `format_visuals` tools,
+  `charted mcp --project DIR` (the tools with no window), and `bin/eval`.
+- Slicer names shown once (`objects.header.text`), layer order for the agent, markdown
+  (`ui/src/kit/Markdown.tsx`, React nodes and no HTML), fifteen bundled fonts
+  (`ui/src/design/fonts.ts`, `fontNames.ts`) and the user's own (`fonts.rs`).
+- `bin/demo` records `ui/demo/agent.demo.ts` and `bin/demo-cut.mjs` cuts it.
+
+### M10: Mac and Windows (merged, not released)
+
+- `crates/core/src/os.rs`: home and state folders (XDG on Linux, the local app data
+  folder elsewhere), canonical paths without Windows' `\\?\` prefix, program lookup
+  with PATHEXT, process checks for the project lock.
+- `steps::is_absolute_path` treats `C:\data` as absolute. The UI splits paths on either
+  slash. Relative source paths are stored with forward slashes.
+- The agent's control socket goes through a transport (`crates/agent/src/transport.rs`):
+  a Unix socket, or loopback TCP with the per-request token on Windows. Stop kills the
+  process tree on Windows. Agents installed with npm run as `node <script>` there,
+  skipping the `.cmd` shim.
+- On macOS the app reads the login shell's PATH to find agents, opens Terminal.app for
+  terminal agents, and takes Finder's "open with" (`RunEvent::Opened`, then an
+  `open-file` event).
+- Native title bars, the system's light or dark theme and language
+  (`followsSystem()` in `ui/src/design/theme.ts`), ⌘ labels, and PDF through the
+  system print dialog off Linux.
+- Keyrings per system (Secret Service, Apple, Windows).
+- Packaging: the release workflow builds a universal (Apple silicon and Intel) ad-hoc
+  signed `.dmg` and an `.msi`, with DuckDB's library inside (copied to `src-tauri/lib/`;
+  `Contents/Frameworks` on macOS, next to `charted.exe` on Windows).
+- CI runs the Rust tests and the end-to-end tests on Linux, macOS 15 and Windows. On
+  macOS and Windows a failing end-to-end test gets one retry; Linux is strict.
+  `bin/wasm.mjs` is the portable wasm build (`pnpm build:any`), and the end-to-end
+  tests start the core through `ui/e2e/server.mjs`.
+
+### M11: DAX checked against Power BI (merged, not released; M11.0 to M11.6)
+
+- `conformance/`: the golden fixture as a PBIP, every golden measure in every shape as
+  a DAX query (`queries.json`), Power BI's answers (`expected.json`, recorded by
+  `service.py` through the Power BI Service or `run.ps1` on Windows), and
+  `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
+  shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
+  `bin/pbi` signs in.
+- 3,547 of 3,550 queries agree. The three in `known.json` are CONCATENATEX tie orders.
+- `crates/dax/src/library.rs`: one table of plain functions (name, argument kinds,
+  return type) shared by the binder, the SQL compiler (`lib_template` in `visual.rs`),
+  the interpreter (`lib_fn`) and the Ossie SQL (`lib` in `ossie.rs`).
+- DateTime (`ValueType::DateTime`), date arithmetic in whole microseconds, a fixable
+  clock (`clock.rs`).
+- Statistical aggregates (MEDIAN, PERCENTILE, STDEV, VAR, GEOMEAN, PRODUCT and their X
+  forms), and batches of math, text, date and time, information and bit functions.
+- From a real model: PATH and its kin, TREATAS as a CALCULATE filter, and
+  `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
+- x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
+  the blank row match Power BI. 64-bit integer arithmetic keeps its text.
+- 212 functions are evaluated and 6 more are recognised ([dax-support.md](dax-support.md)).
+- Not done: M11.7 to M11.10 (see [PLAN.md](PLAN.md)).
+
+### JSON columns (merged, not released)
+
+- `Step::ExpandJsonColumns {column, fields, keep}` and `Step::ExpandJsonRows {column}`
+  expand JSON held as text, with DuckDB's built-in JSON functions. Fields are read by
+  JSON Pointer, so any key works. Text that is not JSON gives blanks, never an error.
+- JSON stays text between steps. Each step's M (`steps::json_step_m`, a nested `let`)
+  parses, expands and writes nested values back as text. `mquery.rs` reads that shape
+  back, and Power BI's own `Json.Document` with `Table.ExpandRecordColumn` or
+  `Table.ExpandListColumn`.
+- `Analysis::Structure {column, format, all}` returns what a column holds; the *Parse
+  JSON* dialog shows it (`ui/src/query/json.ts`). `format` is there for a second
+  format.
+- *Extract to a new table* copies the source and the steps up to the selected one into
+  a new query. A reference could not see a column the first query then removes.
+- Tests: `crates/core/tests/jsoncolumns.rs`, `ui/src/query/json.test.ts`,
+  `ui/e2e/jsoncolumns.spec.ts`. Demo: [demos/json-columns.md](demos/json-columns.md).
+
+## Performance numbers
+
+Measured on an aarch64 Linux VM, release builds, on the 10-million-row sample. More in
+[perf.md](perf.md).
+
+- Data view: index build 60 to 360 ms, any page about 10 ms at any offset, 60 fps
+  scroll.
+- Visual queries: p95 17 to 43 ms (a distinct count by Product: 386 ms). A matrix of
+  Category and Subcategory by Year with all subtotals: 131 ms p50.
+- A 20,000-row EARLIER rank in a calculated column: 564 ms.
+- Initial JavaScript: 473 KB; Monaco and the Data, Model and Query views load lazily.
