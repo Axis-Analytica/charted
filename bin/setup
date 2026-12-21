@@ -1,10 +1,25 @@
 #!/bin/bash
-# One-time developer setup: user-level toolchains via mise (no sudo needed).
+# One-time developer setup: user-level toolchains (no sudo needed). With mise they are
+# installed for you; without it, install them yourself first (the list is below).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command -v mise >/dev/null || { echo "mise is required (Omarchy ships it)"; exit 1; }
-mise use -g rust@stable pnpm@latest
+if command -v mise >/dev/null; then
+  mise use -g rust@stable pnpm@latest
+fi
 . bin/env
+missing=""
+for tool in rustup cargo node pnpm; do
+  command -v "$tool" >/dev/null || missing="$missing $tool"
+done
+if [ -n "$missing" ]; then
+  echo "bin/setup: not found:$missing" >&2
+  echo "Install mise (https://mise.jdx.dev) and run bin/setup again, or install these yourself:" >&2
+  echo "  - Rust (stable) with rustup: https://rustup.rs" >&2
+  echo "  - Node.js (CI uses version 24)" >&2
+  echo "  - pnpm" >&2
+  echo "On macOS you also need the Xcode command line tools: xcode-select --install" >&2
+  exit 1
+fi
 rustup target add wasm32-unknown-unknown
 # The DAX editor's language service; the version must match wasm-bindgen in Cargo.lock.
 wasm-bindgen --version 2>/dev/null | grep -q 0.2.129 || cargo install wasm-bindgen-cli --version 0.2.129 --locked

@@ -5,10 +5,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . bin/env
 # Shared folders (e.g. a VM host mount) deliver no file-change events; poll there.
-case "$(stat -f -c %T .)" in
-  ext2/ext3|ext4|btrfs|xfs|tmpfs|zfs|f2fs) ;;
-  *) export CHARTED_POLL=1 ;;
-esac
+# The check uses GNU stat, so it runs on Linux only: elsewhere set CHARTED_POLL=1 by hand
+# if the checkout is on such a folder.
+if [ -z "${CHARTED_POLL:-}" ] && [ "$(uname -s)" = Linux ]; then
+  case "$(stat -f -c %T . 2>/dev/null || echo unknown)" in
+    ext2/ext3|ext4|btrfs|xfs|tmpfs|zfs|f2fs) ;;
+    *) export CHARTED_POLL=1 ;;
+  esac
+fi
+# macOS: the app's bundle settings name DuckDB's library (src-tauri/lib), and Tauri's
+# build checks the file is there. The engine's build downloads it.
+if [ "$(uname -s)" = Darwin ]; then
+  host="$(rustc -vV | sed -n 's/^host: //p')"
+  bin/heavy cargo build -p charted-engine
+  mkdir -p src-tauri/lib
+  cp "target/duckdb-download/$host/v2.0.0/libduckdb.dylib" src-tauri/lib/
+fi
 bin/heavy cargo build -p charted
 bin/wasm
 (cd ui && exec pnpm exec vite --port 1420 --strictPort) &
