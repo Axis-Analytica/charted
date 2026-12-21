@@ -68,9 +68,13 @@ are on the [releases page](https://github.com/Axis-Analytica/charted/releases).
 
 ### macOS and Windows (preview)
 
-charted also runs on macOS (Apple silicon and Intel) and Windows 10/11. Download the
-`.dmg` or the `.msi` from the [latest release](https://github.com/Axis-Analytica/charted/releases/latest).
-These builds aren't signed yet, so the system warns the first time:
+charted also runs on macOS (Apple silicon and Intel) and Windows 10/11, but **these
+builds are not in a release yet**: the latest release, v1.7.0, has Linux files only. A
+`.dmg` and an `.msi` will be attached to the next release. Until then the only way to
+get them is to build them; the release workflow (`.github/workflows/release.yml`) shows
+how.
+
+The builds aren't signed yet, so the system will warn the first time:
 
 - **macOS:** open the `.dmg` and drag charted into Applications. If macOS says it
   can't verify the developer, open System Settings → Privacy & Security and choose
@@ -211,7 +215,8 @@ bin/build          # release build; bin/install packages and installs it
 
 charted is a Tauri 2 app: a Rust core (DuckDB, the semantic model, the DAX compiler) and
 a React UI rendered by WebKitGTK. See `docs/` for the milestone demos, performance notes
-and the DAX support list, and `docs/HANDOFF.md` for the architecture. To contribute, see
+and the DAX support list, `docs/HANDOFF.md` for the current state and
+`docs/ARCHITECTURE.md` for the architecture. To contribute, see
 [CONTRIBUTING.md](CONTRIBUTING.md) (and [AGENTS.md](AGENTS.md) if you work with a coding
 agent). Problems go in [issues](https://github.com/Axis-Analytica/charted/issues/new/choose);
 ideas and questions in [Discussions](https://github.com/Axis-Analytica/charted/discussions).

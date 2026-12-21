@@ -1,17 +1,24 @@
 # Working on charted (for coding agents)
 
-Read [docs/HANDOFF.md](docs/HANDOFF.md) first: the architecture, the state, and the
-traps. [CONTRIBUTING.md](CONTRIBUTING.md) has the layout and conventions; this file has
-the rules agents most often break.
+Read [docs/HANDOFF.md](docs/HANDOFF.md) first: the current state, what is next, and a
+map of the docs. Then, as the task needs them:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the crates, the request flow and the
+decisions already made, [docs/GOTCHAS.md](docs/GOTCHAS.md) for the traps in the area
+you are changing, and [docs/LAUNCH-PLAN.md](docs/LAUNCH-PLAN.md) for the plan.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the layout and conventions; this file has the
+rules agents most often break.
 
 ## Running things
 
 - **New shells:** run `. bin/env` before any cargo or pnpm command.
 - **Use `bin/heavy` for anything heavy.** Every `cargo build/test/clippy/check/run`,
   Playwright and Vitest run goes through it: `bin/heavy cargo test -p charted-core`. A
-  bare cargo run can get the user's terminal killed by systemd-oomd on small machines.
-- **Full suite:** `bin/test` (it wraps itself in `bin/heavy`). Playwright needs
-  `CHROMIUM_PATH=$(command -v chromium)`.
+  bare cargo run can get the user's terminal killed by systemd-oomd on small Linux
+  machines. Where there is no systemd (macOS, CI) `bin/heavy` just runs the command, so
+  use it everywhere.
+- **Full suite:** `bin/test` (it wraps itself in `bin/heavy`). Playwright uses the
+  system's Chromium when `CHROMIUM_PATH` is set (`CHROMIUM_PATH=$(command -v chromium)`
+  on Linux), and otherwise its own (`pnpm -C ui exec playwright install chromium`).
 - **Disk:** if a link fails or the disk is nearly full, run `bin/clean`.
 - **Killing processes:** never `pkill -f` or `pgrep -f` with a pattern that also appears
   in your own command line; it kills your shell. Use pid files or `fuser -k PORT/tcp`.
