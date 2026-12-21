@@ -443,6 +443,71 @@ fn query_changes_are_drafted_and_checked() {
 }
 
 #[test]
+fn json_columns_are_expanded_through_drafted_steps() {
+    let (_d, app) = sample();
+    let turn = Fake::new("j");
+    // The tool says how, so the agent doesn't have to guess the steps' shape.
+    let def = tools::list()
+        .into_iter()
+        .find(|d| d.name == "draft_query")
+        .unwrap();
+    assert!(def.description.contains("expandJsonRows"));
+    assert!(def.description.contains("expandJsonColumns"));
+    let o = ok(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Store", "step": { "op": "expandJsonRows", "column": "Region" } }),
+    );
+    assert!(o.text.contains("Region String"), "{}", o.text);
+    let o = ok(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Store", "step": {
+            "op": "expandJsonColumns",
+            "column": "Region",
+            "fields": [{ "key": "code", "name": "Region.code", "dataType": "Int64" }, { "key": "name", "name": "Region.name" }]
+        } }),
+    );
+    // The column goes, its fields come with their types (text unless told otherwise).
+    assert!(
+        o.text.contains("Region.code Int64, Region.name String")
+            && !o.text.contains("Region String"),
+        "{}",
+        o.text
+    );
+    // No fields, or a column that isn't there: refused, with the reason.
+    let e = err(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Store", "step": { "op": "expandJsonColumns", "column": "Region.name", "fields": [] } }),
+    );
+    assert!(e.contains("at least one field"), "{e}");
+    err(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Store", "step": { "op": "expandJsonRows", "column": "Nope" } }),
+    );
+    let steps = turn
+        .draft()
+        .unwrap()
+        .into_iter()
+        .find(|q| q.name == "Store")
+        .unwrap()
+        .steps;
+    assert!(matches!(
+        &steps[steps.len() - 2..],
+        [
+            charted_compiler::steps::Step::ExpandJsonRows { .. },
+            charted_compiler::steps::Step::ExpandJsonColumns { keep: false, .. }
+        ]
+    ));
+}
+
+#[test]
 fn the_agent_reshapes_the_layout_and_it_undoes_as_one() {
     let (_d, app) = sample();
     let turn = Fake::new("l");

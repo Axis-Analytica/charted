@@ -15,7 +15,7 @@ import { ConfirmDialog } from "../kit/Dialog";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { Banner, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
-import { useReport } from "../state/report";
+import { newId, useReport } from "../state/report";
 import { toast } from "../state/toasts";
 import { analyze, useProfile, usePreview, useQueryInfo } from "./data";
 import { ConsentDialog, newQuery, PasswordDialog, pickSource, projectPath, SourceDialog, type SourceDialogState, type SourceKind } from "./NewSource";
@@ -106,11 +106,15 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
       queries.map((x) => (x.id === q.id ? q : x)),
       { query: q.id, upto: select },
     );
-  const ctx = (): BuildContext => ({
+  /** For a new step after the selected one, or for editing the step at `index` (which
+   * reads what the steps before it give). */
+  const ctx = (index: number | null = null): BuildContext => ({
     columns,
     query: query!,
     queries,
-    analyze: (a) => analyze(query!, queries, upto, a),
+    upto: index ?? upto,
+    analyze: (a) => analyze(query!, queries, index ?? upto, a),
+    newId,
   });
   /** Adds a step after the selected one (Power Query inserts there too). */
   const addStep = (s: Step, label = "Add step") => {
@@ -137,6 +141,8 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
       const tr = transformById(id)!;
       return { id, label: `${t(tr.label)}…`, run: () => run(tr, c) };
     };
+    // JSON is text (or, from a JSON file, a nested value charted shows as text).
+    const type = info.data?.columns.find((x) => x.name === c)?.dataType;
     return [
       direct("remove", msg("Remove"), { op: "removeColumns", columns: [c] }),
       direct("removeOthers", msg("Remove other columns"), { op: "selectColumns", columns: [c] }),
@@ -149,6 +155,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
       null,
       open("replaceValues"),
       open("splitColumn"),
+      { ...open("parseJson"), disabled: type !== undefined && type !== "String" && type !== "Unknown" },
       open("formatText"),
       open("extractText"),
       direct("fillDown", msg("Fill down"), { op: "fillDown", columns: [c] }),
@@ -208,7 +215,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
           <Menu
             label={t(g)}
             trigger={<span className="qe-ribbon-btn">{t(g)} <ChevronDown size={12} /></span>}
-            items={TRANSFORMS.filter((x) => x.group === g).map((x) => ({ id: x.id, label: x.direct ? t(x.label) : `${t(x.label)}…`, disabled: !query || (!columns.length && x.id !== "promoteHeaders"), run: () => run(x, null) }))}
+            items={TRANSFORMS.filter((x) => x.group === g && !x.hidden).map((x) => ({ id: x.id, label: x.direct ? t(x.label) : `${t(x.label)}…`, disabled: !query || (!columns.length && x.id !== "promoteHeaders"), run: () => run(x, null) }))}
           />
           </Hideable>
         ))}
@@ -495,7 +502,11 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
           transform={dialog.transform}
           step={dialog.step}
           column={dialog.column}
-          ctx={ctx()}
+          ctx={ctx(dialog.index)}
+          onExtract={(x) => {
+            setDialog(null);
+            draft.change("Extract to new table", x.queries, { query: x.created.id });
+          }}
           onDone={(s) => {
             const d = dialog;
             setDialog(null);

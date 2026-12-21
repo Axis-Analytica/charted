@@ -85,6 +85,15 @@
 .qe-columns-list { display: grid; gap: 2px; max-height: 180px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); }
 .link-btn { padding: 0; border: 0; background: transparent; color: var(--accent-text); font: inherit; font-size: var(--text-xs); cursor: pointer; }
 .link-btn:hover { text-decoration: underline; }
+.qe-structure { display: grid; gap: 8px; }
+.qe-structure-status { margin: 0; font-size: var(--text-sm); color: var(--fg-muted); }
+.qe-fields { display: grid; gap: 4px; max-height: 300px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); }
+.qe-fields-head, .qe-field-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 150px minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 8px; }
+.qe-fields-head { color: var(--fg-faint); font-size: var(--text-xs); }
+.qe-field-row .check { min-width: 0; }
+.qe-field-key, .qe-field-sample { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qe-field-sample { color: var(--fg-muted); font-size: var(--text-xs); }
+.qe-field-sample em { font-style: normal; color: var(--fg-faint); }
 .qe-rules { display: grid; gap: 6px; justify-items: start; }
 .qe-rule { display: flex; align-items: center; gap: 6px; width: 100%; }
 .qe-rule > .select, .qe-rule > .input { flex: 1; min-width: 0; }

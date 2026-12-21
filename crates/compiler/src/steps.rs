@@ -245,6 +245,20 @@ pub enum JoinKind {
     LeftAnti,
 }
 
+/// One field taken out of a column's JSON objects: its key, the column it becomes and
+/// that column's type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct JsonField {
+    /// The key, as written in the JSON (any characters).
+    pub key: String,
+    /// The new column's name.
+    pub name: String,
+    #[serde(default = "text")]
+    pub data_type: DataType,
+}
+
 /// One applied step.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -381,6 +395,26 @@ pub enum Step {
     AppendQueries {
         queries: Vec<String>,
     },
+    /// Spreads the fields of a column's JSON objects into columns (Power Query's Parse
+    /// JSON, then expanding the records). The column holds JSON as text; each field
+    /// becomes a column of its type, at the end. A nested object or list stays JSON text,
+    /// so another step can expand it. Rows whose value is blank, isn't JSON or isn't an
+    /// object get blanks, as does a field a row doesn't have or that doesn't convert.
+    /// The column itself goes unless `keep`.
+    ExpandJsonColumns {
+        column: String,
+        fields: Vec<JsonField>,
+        #[serde(default)]
+        keep: bool,
+    },
+    /// One row per item of a column's JSON arrays (Power Query's expand to new rows),
+    /// the other columns repeated, in the order of the rows and then of the items. An
+    /// item stays in the column as text: a nested object or list as JSON, anything else
+    /// as its value. A row whose value is blank, isn't JSON, isn't a list or is an empty
+    /// list is kept once, with a blank (as Power Query keeps it).
+    ExpandJsonRows {
+        column: String,
+    },
 }
 
 fn attribute() -> String {
@@ -397,6 +431,10 @@ fn index() -> String {
 
 fn one() -> i64 {
     1
+}
+
+fn text() -> DataType {
+    DataType::String
 }
 
 impl Source {
@@ -480,6 +518,8 @@ impl Step {
             Step::SortRows { .. } => "Sorted Rows",
             Step::MergeQueries { .. } => "Merged Queries",
             Step::AppendQueries { .. } => "Appended Query",
+            Step::ExpandJsonColumns { .. } => "Expanded JSON",
+            Step::ExpandJsonRows { .. } => "Expanded JSON to Rows",
         }
     }
 
@@ -1369,7 +1409,98 @@ fn step_sql(
             }
             parts.join(" UNION ALL BY NAME ")
         }
+        Step::ExpandJsonColumns {
+            column,
+            fields,
+            keep,
+        } => {
+            check_json_fields(fields)?;
+            let cols: Vec<String> = fields
+                .iter()
+                .map(|f| {
+                    let v = format!(
+                        "json_extract_string(\"__json\", {})",
+                        quote::string(&json_pointer(&f.key))
+                    );
+                    let e = match f.data_type {
+                        DataType::String | DataType::Unknown | DataType::Binary => v,
+                        // "1e3" is a whole number too.
+                        DataType::Int64 => format!(
+                            "coalesce(TRY_CAST({v} AS BIGINT), TRY_CAST(TRY_CAST({v} AS DOUBLE) AS BIGINT))"
+                        ),
+                        t => format!("TRY_CAST({v} AS {})", duckdb_type(t)),
+                    };
+                    format!("{e} AS {}", quote::ident(&f.name))
+                })
+                .collect();
+            let exclude = if *keep {
+                "\"__json\"".to_string()
+            } else {
+                format!("{}, \"__json\"", quote::ident(column))
+            };
+            format!(
+                "SELECT * EXCLUDE ({exclude}), {} FROM (SELECT * REPLACE ({} AS \"__json\") FROM (SELECT *, {} AS \"__json\" FROM {input}))",
+                cols.join(", "),
+                json_of_kind("OBJECT", "\"__json\""),
+                json_text(column)
+            )
+        }
+        // Rows are numbered so they stay in order; a row with nothing to expand gets one
+        // blank item.
+        Step::ExpandJsonRows { column } => format!(
+            "SELECT * EXCLUDE (\"__row\", \"__json\", \"__items\", \"__i\") REPLACE (\"__items\"[\"__i\"] AS {c}) FROM (SELECT *, unnest(generate_series(1, greatest(coalesce(len(\"__items\"), 0), 1))) AS \"__i\" FROM (SELECT *, row_number() OVER () AS \"__row\", {} AS \"__items\" FROM (SELECT *, {} AS \"__json\" FROM {input}))) ORDER BY \"__row\", \"__i\"",
+            json_of_kind("ARRAY", "json_extract_string(\"__json\", '$[*]')"),
+            json_text(column),
+            c = quote::ident(column)
+        ),
     })
+}
+
+/// A column's value as JSON text: text as it is, anything else (a JSON file's nested
+/// values) written as JSON.
+pub fn json_text(column: &str) -> String {
+    let c = quote::ident(column);
+    format!(
+        "CASE WHEN typeof({c}) IN ('VARCHAR', 'JSON') THEN CAST({c} AS VARCHAR) ELSE CAST(to_json({c}) AS VARCHAR) END"
+    )
+}
+
+/// `then` for rows whose `"__json"` (JSON text) is of `kind` ("OBJECT" or "ARRAY"), blank
+/// for the rest. DuckDB's JSON functions fail on text that isn't JSON, so validity is
+/// checked first, in a CASE of its own.
+fn json_of_kind(kind: &str, then: &str) -> String {
+    format!(
+        "CASE WHEN json_valid(\"__json\") THEN CASE WHEN json_type(\"__json\") = '{kind}' THEN {then} END END"
+    )
+}
+
+/// The JSON Pointer (RFC 6901) of a top-level key. Unlike a JSON path, any key can be
+/// written: only `~` and `/` are escaped.
+pub fn json_pointer(key: &str) -> String {
+    format!("/{}", key.replace('~', "~0").replace('/', "~1"))
+}
+
+fn check_json_fields(fields: &[JsonField]) -> Result<(), StepError> {
+    if fields.is_empty() {
+        return Err(StepError::Invalid(
+            "choose at least one field to expand".into(),
+        ));
+    }
+    for (i, f) in fields.iter().enumerate() {
+        if f.name.trim().is_empty() {
+            return Err(StepError::Invalid(format!(
+                "the field \"{}\" needs a column name",
+                f.key
+            )));
+        }
+        if fields[..i].iter().any(|o| o.name == f.name) {
+            return Err(StepError::Invalid(format!(
+                "two fields would both become the column \"{}\"",
+                f.name
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn lookup<'a>(ctx: &'a Ctx, id: &str) -> Result<&'a Query, StepError> {
@@ -2078,6 +2209,9 @@ pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
+            Step::ExpandJsonColumns { .. } | Step::ExpandJsonRows { .. } => {
+                json_step_m(s, &prev).unwrap_or_default()
+            }
         };
         let mut name = names[i + 1].clone();
         let mut k = 2;
@@ -2088,6 +2222,142 @@ pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
         steps.push((name, e));
     }
     steps
+}
+
+/// The M of a JSON step applied to the step `prev` (an M identifier), for any other step
+/// `None`.
+///
+/// charted keeps JSON as text between steps, so each step parses the column itself
+/// (`Json.Document`), expands it (`Table.ExpandRecordColumn`, `Table.ExpandListColumn`)
+/// and writes what is still nested back as JSON text (`Json.FromValue`). A chain of
+/// these steps is then valid M whatever the order, and Power BI loads the same text
+/// charted does. A value that is already a record or list (a JSON file's nested values)
+/// is used as it is. Types are set with the invariant "en-US" culture, as JSON writes
+/// numbers and dates one way.
+pub fn json_step_m(step: &Step, prev: &str) -> Option<String> {
+    // Anything that isn't text (a number, true/false, a nested value) as its JSON text.
+    const TO_TEXT: &str =
+        "each if _ is null or _ is text then _ else Text.FromBinary(Json.FromValue(_))";
+    let parsed = |kind: &str, then: &str| {
+        format!(
+            "each let v = if _ is text then (try Json.Document(_) otherwise null) else _ in if v is {kind} then {then} else null"
+        )
+    };
+    let body = |steps: Vec<(&str, String)>| {
+        let mut out = String::from("let\n");
+        let n = steps.len();
+        for (i, (name, e)) in steps.iter().enumerate() {
+            let comma = if i + 1 < n { "," } else { "" };
+            out.push_str(&format!("        {name} = {e}{comma}\n"));
+        }
+        out.push_str(&format!("    in\n        {}", steps[n - 1].0));
+        out
+    };
+    match step {
+        Step::ExpandJsonColumns {
+            column,
+            fields,
+            keep,
+        } => {
+            let keys: Vec<String> = fields.iter().map(|f| f.key.clone()).collect();
+            let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+            let mut steps = vec![("ToText", TO_TEXT.to_string())];
+            // Kept: a copy is expanded, which also puts the new columns last.
+            let (table, parse) = if *keep {
+                steps.push((
+                    "Copied",
+                    format!(
+                        "Table.DuplicateColumn({prev}, {}, \"__json\")",
+                        m_string(column)
+                    ),
+                ));
+                ("Copied", "__json")
+            } else {
+                (prev, column.as_str())
+            };
+            steps.push((
+                "Parsed",
+                format!(
+                    "Table.TransformColumns({table}, {{{{{}, {}}}}})",
+                    m_string(parse),
+                    parsed("record", "v")
+                ),
+            ));
+            steps.push((
+                "Expanded",
+                format!(
+                    "Table.ExpandRecordColumn(Parsed, {}, {}, {})",
+                    m_string(parse),
+                    m_list(&keys),
+                    m_list(&names)
+                ),
+            ));
+            steps.push((
+                "AsText",
+                format!(
+                    "Table.TransformColumns(Expanded, {{{}}})",
+                    names
+                        .iter()
+                        .map(|n| format!("{{{}, ToText}}", m_string(n)))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ));
+            steps.push((
+                "Typed",
+                format!(
+                    "Table.TransformColumnTypes(AsText, {{{}}}, \"en-US\")",
+                    fields
+                        .iter()
+                        .map(|f| format!(
+                            "{{{}, {}}}",
+                            m_string(&f.name),
+                            m_type(match f.data_type {
+                                DataType::Unknown | DataType::Binary => DataType::String,
+                                t => t,
+                            })
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ));
+            // Power Query expands in place; charted puts the new columns last.
+            if !*keep {
+                steps.push((
+                    "Ordered",
+                    format!(
+                        "Table.ReorderColumns(Typed, List.RemoveItems(Table.ColumnNames({prev}), {}) & {})",
+                        m_list(std::slice::from_ref(column)),
+                        m_list(&names)
+                    ),
+                ));
+            }
+            Some(body(steps))
+        }
+        Step::ExpandJsonRows { column } => Some(body(vec![
+            ("ToText", TO_TEXT.to_string()),
+            (
+                "Parsed",
+                format!(
+                    "Table.TransformColumns({prev}, {{{{{}, {}}}}})",
+                    m_string(column),
+                    parsed("list and not List.IsEmpty(v)", "List.Transform(v, ToText)")
+                ),
+            ),
+            (
+                "Expanded",
+                format!("Table.ExpandListColumn(Parsed, {})", m_string(column)),
+            ),
+            (
+                "Typed",
+                format!(
+                    "Table.TransformColumnTypes(Expanded, {{{{{}, type text}}}})",
+                    m_string(column)
+                ),
+            ),
+        ])),
+        _ => None,
+    }
 }
 
 /// A typed-in table as Power BI's Enter data writes it: the rows as JSON, compressed

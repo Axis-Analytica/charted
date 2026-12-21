@@ -27,6 +27,7 @@ import a `model.bim` on its own. Use *File → Import Power BI project…* in th
 | Roles with DAX row filters | |
 | Calculation groups, field parameters and what-if parameters | |
 | Power Query that loads files: CSV, Excel, Parquet and JSON, on disk or on the web | Covers promoted headers, type changes, removed, selected and renamed columns, skipped and kept rows, and distinct rows. A file that has moved is reported; locate it in *Transform data*. Web files load when you *Refresh*, after asking. |
+| JSON columns: *Parse → JSON* (`Table.TransformColumns` with `Json.Document`), then `Table.ExpandRecordColumn` and `Table.ExpandListColumn` on the parsed column | They become charted's *Expanded JSON* and *Expanded JSON to Rows* steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place. |
 | Report pages and visuals of the types charted has, with their fields, position, sort, title and basic filters | |
 
 | Doesn't come across yet | What happens |
@@ -47,6 +48,33 @@ Power BI Desktop opens:
   calculation groups, with an M partition per table generated from its load steps.
 - **The report as PBIR:** written to Microsoft's published schemas, which the tests
   check.
+
+### JSON columns
+
+charted keeps JSON as text between steps and parses it in the step that expands it; Power
+Query parses once and passes records and lists along. So that both give the same table,
+each JSON step is exported as one M step holding a small `let`:
+
+| charted step | The M it exports as |
+|---|---|
+| Expanded JSON (objects into columns) | `Table.TransformColumns(prev, {{"col", each … Json.Document(_) …}})` (only objects are kept; anything else becomes null), `Table.ExpandRecordColumn(…, "col", {keys}, {new names})`, each new column's values written back as text (`Json.FromValue` for nested objects and lists, so a later step can parse them again), `Table.TransformColumnTypes(…, {types}, "en-US")`, and `Table.ReorderColumns` to put the new columns last, where charted has them. With *Keep the original column*, a copy (`Table.DuplicateColumn`) is expanded instead. |
+| Expanded JSON to Rows (lists into rows) | The same parse keeping only non-empty lists, each item written back as text, then `Table.ExpandListColumn(…, "col")` and the column typed as text. A row with no list, an empty list or text that isn't JSON stays as one row with null, in both. |
+
+A chain (rows, then columns, then a nested field's columns) is valid M in any order,
+because every step takes text and leaves text. Importing charted's own export gives the
+same steps back.
+
+Where the two differ:
+
+- A value that doesn't convert to a field's type is blank in charted and an error cell
+  in Power Query, as with *Changed Type*.
+- Numbers pass through text: charted keeps a number as the JSON wrote it (`1.50` reads
+  as `1.5`); Power Query writes it from its own number (`1E+21` for very large ones).
+  Typed columns hold the same values.
+- An object with the same key twice gives its first value in charted; Power Query
+  refuses such an object, so the row is blank there.
+- A column from a JSON *file* that already holds nested values is expanded as it is in
+  both, without parsing.
 
 What PBIR has no place for is carried in annotations, so importing charted's own export
 brings everything back exactly. That covers advanced and Top N filters, slicer choices,

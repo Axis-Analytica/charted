@@ -98,7 +98,113 @@ pub enum Analysis {
     /// The narrowest type each text column's values all convert to (Power Query's
     /// automatic "Changed Type" after a text file's headers), over the first 1,000 rows.
     DetectTypes,
+    /// What a column of structured text (JSON) holds: objects, lists or neither, and the
+    /// objects' fields. Looks at the first 1,000 rows, or at every row with `all`.
+    /// Answers with a `StructureInfo`.
+    Structure {
+        column: String,
+        #[serde(default)]
+        format: StructuredFormat,
+        #[serde(default)]
+        all: bool,
+    },
 }
+
+/// A format of structured text a column can hold. Only JSON for now; the answer
+/// (`StructureInfo`) is written so another format (XML) can give the same.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StructuredFormat {
+    #[default]
+    Json,
+}
+
+/// What the values of a structured column are, blank rows aside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StructureShape {
+    /// Objects (with fields to expand into columns).
+    Objects,
+    /// Lists (with items to expand into rows).
+    Arrays,
+    /// Some rows hold objects and some lists.
+    Mixed,
+    /// Neither: plain values, or text that isn't in the format.
+    None,
+}
+
+/// What a field's values are, across the objects that have it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StructureKind {
+    Text,
+    WholeNumber,
+    Decimal,
+    Boolean,
+    Date,
+    DateTime,
+    /// A nested object (expandable again).
+    Object,
+    /// A nested list (expandable again).
+    Array,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct StructureField {
+    pub key: String,
+    pub kind: StructureKind,
+    /// The column type that suits the kind (text for nested values).
+    pub data_type: DataType,
+    /// The first value found, as text (shortened).
+    pub sample: Option<String>,
+    /// Objects that have the field.
+    #[ts(type = "number")]
+    pub count: u64,
+    /// `count` as a share (0 to 1) of the objects.
+    pub share: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct StructureInfo {
+    pub format: StructuredFormat,
+    /// Rows looked at.
+    #[ts(type = "number")]
+    pub rows: u64,
+    /// Whether that was every row (otherwise the first 1,000).
+    pub complete: bool,
+    /// Rows with no value (null, empty text or a JSON null).
+    #[ts(type = "number")]
+    pub blank: u64,
+    #[ts(type = "number")]
+    pub objects: u64,
+    #[ts(type = "number")]
+    pub arrays: u64,
+    /// Rows holding one plain value (a number, a quoted text, true or false).
+    #[ts(type = "number")]
+    pub scalars: u64,
+    /// Rows whose text isn't in the format.
+    #[ts(type = "number")]
+    pub invalid: u64,
+    pub shape: StructureShape,
+    /// For lists: their items in all, and how many of those are objects.
+    #[ts(type = "number")]
+    pub items: u64,
+    #[ts(type = "number")]
+    pub item_objects: u64,
+    /// The fields of the objects (for lists, of the items that are objects), in the
+    /// order they were first seen.
+    pub fields: Vec<StructureField>,
+}
+
+/// Rows a structure analysis looks at unless asked for all.
+const STRUCTURE_SAMPLE: u64 = 1000;
 
 /// The SQL of a query up to `upto` steps, in a draft set of queries.
 pub struct Prepared {
@@ -320,6 +426,12 @@ pub fn analyze(p: &Prepared, a: &Analysis) -> Result<Value, CoreError> {
             }
             Ok(Value::Array(out))
         }
+        Analysis::Structure {
+            column,
+            format: StructuredFormat::Json,
+            all,
+        } => Ok(serde_json::to_value(json_structure(p, column, *all)?)
+            .map_err(|e| CoreError::Invalid(e.to_string()))?),
         Analysis::Distinct { column, limit } => {
             let e = sql::ident(column);
             let r = rows(
@@ -335,6 +447,148 @@ pub fn analyze(p: &Prepared, a: &Analysis) -> Result<Value, CoreError> {
             ))
         }
     }
+}
+
+/// What a column of JSON text holds (see `Analysis::Structure`). DuckDB does the reading:
+/// each row's kind, then the fields of the objects one by one (`json_each`).
+fn json_structure(p: &Prepared, column: &str, all: bool) -> Result<StructureInfo, CoreError> {
+    let limit = if all {
+        String::new()
+    } else {
+        format!(" LIMIT {STRUCTURE_SAMPLE}")
+    };
+    // Each row's JSON text, numbered in order, with its kind (null when not JSON: the
+    // JSON functions fail on such text, so validity is checked first).
+    let kinds = format!(
+        "WITH d AS (SELECT j, row_number() OVER () AS r FROM (SELECT {} AS j FROM ({}) AS q{limit})), \
+         k AS (SELECT r, j, CASE WHEN j IS NULL OR trim(j) = '' THEN 'NULL' ELSE CASE WHEN json_valid(j) THEN json_type(j) END END AS kind FROM d)",
+        steps::json_text(column),
+        p.sql
+    );
+    let mut info = StructureInfo {
+        format: StructuredFormat::Json,
+        rows: 0,
+        complete: all,
+        blank: 0,
+        objects: 0,
+        arrays: 0,
+        scalars: 0,
+        invalid: 0,
+        shape: StructureShape::None,
+        items: 0,
+        item_objects: 0,
+        fields: Vec::new(),
+    };
+    for r in rows(
+        &p.db,
+        &format!("{kinds} SELECT kind, count(*) AS n FROM k GROUP BY kind"),
+    )? {
+        let n = count(r.get("n"));
+        info.rows += n;
+        match r.get("kind").and_then(Value::as_str) {
+            None => info.invalid += n,
+            Some("NULL") => info.blank += n,
+            Some("OBJECT") => info.objects += n,
+            Some("ARRAY") => info.arrays += n,
+            Some(_) => info.scalars += n,
+        }
+    }
+    info.complete = all || info.rows < STRUCTURE_SAMPLE;
+    info.shape = match (info.objects > 0, info.arrays > 0) {
+        (true, false) => StructureShape::Objects,
+        (false, true) => StructureShape::Arrays,
+        (true, true) => StructureShape::Mixed,
+        (false, false) => StructureShape::None,
+    };
+    // The objects whose fields are listed: the rows themselves, or the lists' items.
+    // Each is (row, place in the row, JSON text).
+    let objects = match info.shape {
+        StructureShape::Objects => "SELECT r, 0 AS i, j FROM k WHERE kind = 'OBJECT'".to_string(),
+        StructureShape::Arrays => {
+            let items = "FROM k, json_each(CASE WHEN k.kind = 'ARRAY' THEN k.j ELSE '[]' END) AS e";
+            let r = rows(
+                &p.db,
+                &format!(
+                    "{kinds} SELECT count(*) AS n, count(*) FILTER (WHERE e.type = 'OBJECT') AS o {items}"
+                ),
+            )?;
+            info.items = count(r.first().and_then(|r| r.get("n")));
+            info.item_objects = count(r.first().and_then(|r| r.get("o")));
+            format!(
+                "SELECT k.r, e.id AS i, CAST(e.value AS VARCHAR) AS j {items} WHERE e.type = 'OBJECT'"
+            )
+        }
+        _ => return Ok(info),
+    };
+    let total = match info.shape {
+        StructureShape::Objects => info.objects,
+        _ => info.item_objects,
+    };
+    // Per field: where it was first seen, how many objects have it, the JSON types of
+    // its values, the first value, and whether its numbers and texts all read as whole
+    // numbers, dates or dates with a time.
+    let fields = rows(
+        &p.db,
+        &format!(
+            "{kinds}, o AS ({objects}), \
+             f AS (SELECT o.r, o.i, e.id AS n, e.key AS key, e.type AS type, json_extract_string(e.value, '$') AS v FROM o, json_each(o.j) AS e) \
+             SELECT key, count(DISTINCT [r, i]) AS n, list(DISTINCT type) FILTER (WHERE type <> 'NULL') AS types, \
+             left(arg_min(v, [r, i, n]) FILTER (WHERE type <> 'NULL'), 120) AS sample, \
+             coalesce(bool_and(TRY_CAST(v AS BIGINT) IS NOT NULL) FILTER (WHERE type IN ('BIGINT', 'UBIGINT')), true) AS whole, \
+             coalesce(bool_and(regexp_full_match(v, '\\d{{4}}-\\d{{2}}-\\d{{2}}') AND TRY_CAST(v AS DATE) IS NOT NULL) FILTER (WHERE type = 'VARCHAR'), false) AS dates, \
+             coalesce(bool_and(regexp_matches(v, '^\\d{{4}}-\\d{{2}}-\\d{{2}}[T ]\\d{{2}}:\\d{{2}}') AND TRY_CAST(v AS TIMESTAMP) IS NOT NULL) FILTER (WHERE type = 'VARCHAR'), false) AS times \
+             FROM f GROUP BY key ORDER BY min([r, i, n]) LIMIT 500"
+        ),
+    )?;
+    for f in fields {
+        let types: Vec<&str> = f
+            .get("types")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let flag = |k: &str| f.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let only = |ok: &[&str]| !types.is_empty() && types.iter().all(|t| ok.contains(t));
+        let kind = if only(&["BOOLEAN"]) {
+            StructureKind::Boolean
+        } else if only(&["BIGINT", "UBIGINT"]) && flag("whole") {
+            StructureKind::WholeNumber
+        } else if only(&["BIGINT", "UBIGINT", "DOUBLE"]) {
+            StructureKind::Decimal
+        } else if only(&["OBJECT"]) {
+            StructureKind::Object
+        } else if only(&["ARRAY"]) {
+            StructureKind::Array
+        } else if only(&["VARCHAR"]) && flag("dates") {
+            StructureKind::Date
+        } else if only(&["VARCHAR"]) && flag("times") {
+            StructureKind::DateTime
+        } else {
+            StructureKind::Text
+        };
+        let n = count(f.get("n"));
+        info.fields.push(StructureField {
+            key: text(f.get("key")).unwrap_or_default(),
+            kind,
+            data_type: match kind {
+                StructureKind::WholeNumber => DataType::Int64,
+                StructureKind::Decimal => DataType::Double,
+                StructureKind::Boolean => DataType::Boolean,
+                StructureKind::Date => DataType::Date,
+                StructureKind::DateTime => DataType::DateTime,
+                StructureKind::Text | StructureKind::Object | StructureKind::Array => {
+                    DataType::String
+                }
+            },
+            sample: text(f.get("sample")),
+            count: n,
+            share: if total == 0 {
+                0.0
+            } else {
+                n as f64 / total as f64
+            },
+        });
+    }
+    Ok(info)
 }
 
 /// When the step at `upto` changes types: the SQL before it and the columns it changes.
