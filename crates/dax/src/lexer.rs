@@ -5,7 +5,12 @@ use crate::Span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tok {
+    /// A number that is not a 64-bit integer (`1.5`, `.5`, `1e2`, or a whole
+    /// number that does not fit in i64).
     Number(f64),
+    /// A whole-number literal that fits in a 64-bit integer. DAX keeps these in
+    /// integer arithmetic; a double would print 10^15 as `1E+15`.
+    Whole(i64),
     /// A string literal, unescaped.
     Text(String),
     /// A bare name: a function, table or keyword (TRUE, FALSE, NOT, IN, VAR, RETURN).
@@ -47,6 +52,54 @@ pub struct Token {
 
 pub fn lex(src: &str) -> Vec<Token> {
     lex_inner(src, &mut Vec::new())
+}
+
+/// `src` with the unquoted table references Power BI refuses quoted: `Date[Date]`
+/// becomes `'Date'[Date]`, since `DATE` is one of the names it reserves. Charted accepts both; other
+/// names (`Sales[Amount]`) stay as written, so exports round-trip. A name counts as a
+/// table only when a `[` follows it directly, and keywords (`RETURN[M]`) and the
+/// expression's own variables (`_t[Col]`) are left alone. Everything else, comments
+/// included, is kept.
+pub fn quote_tables(src: &str) -> String {
+    // The names Power BI reserves (its older functions): it accepted Product[x]
+    // unquoted, though PRODUCT is a newer function, and refused Date[x].
+    fn names_a_function(name: &str) -> bool {
+        let upper = name.to_ascii_uppercase();
+        crate::parser::RESERVED_VARS.contains(&upper.as_str())
+    }
+    const KEYWORDS: &[&str] = &[
+        "VAR", "RETURN", "NOT", "IN", "AND", "OR", "TRUE", "FALSE", "ASC", "DESC", "BY", "DEFINE",
+        "EVALUATE", "MEASURE", "COLUMN", "TABLE", "ORDER", "START", "AT",
+    ];
+    let toks = lex(src);
+    let vars: Vec<&str> = toks
+        .windows(2)
+        .filter_map(|w| match (&w[0].tok, &w[1].tok) {
+            (Tok::Ident(k), Tok::Ident(v)) if k.eq_ignore_ascii_case("VAR") => Some(v.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut out = String::with_capacity(src.len() + 8);
+    let mut at = 0;
+    for w in toks.windows(2) {
+        let (Tok::Ident(name), Tok::Bracket(_)) = (&w[0].tok, &w[1].tok) else {
+            continue;
+        };
+        if w[0].span.end != w[1].span.start
+            || KEYWORDS.iter().any(|k| name.eq_ignore_ascii_case(k))
+            || vars.iter().any(|v| v.eq_ignore_ascii_case(name))
+            || !names_a_function(name)
+        {
+            continue;
+        }
+        out.push_str(&src[at..w[0].span.start]);
+        out.push('\'');
+        out.push_str(&name.replace('\'', "''"));
+        out.push('\'');
+        at = w[0].span.end;
+    }
+    out.push_str(&src[at..]);
+    out
 }
 
 /// Like `lex`, also returning the spans of comments (for the formatter).
@@ -134,9 +187,22 @@ fn lex_inner(src: &str, comments: &mut Vec<Span>) -> Vec<Token> {
                     }
                 }
                 let text = &src[start..i];
-                text.parse::<f64>()
-                    .map(Tok::Number)
-                    .unwrap_or_else(|_| Tok::Unknown(text.to_string()))
+                // No decimal point and no exponent: a whole number. Those that fit
+                // in i64 stay integers (Power BI's 64-bit arithmetic).
+                let integer = !text.bytes().any(|c| matches!(c, b'.' | b'e' | b'E'));
+                if integer {
+                    if let Ok(n) = text.parse::<i64>() {
+                        Tok::Whole(n)
+                    } else {
+                        text.parse::<f64>()
+                            .map(Tok::Number)
+                            .unwrap_or_else(|_| Tok::Unknown(text.to_string()))
+                    }
+                } else {
+                    text.parse::<f64>()
+                        .map(Tok::Number)
+                        .unwrap_or_else(|_| Tok::Unknown(text.to_string()))
+                }
             }
             _ if c.is_ascii_alphabetic() || c == b'_' || c >= 0x80 => {
                 while i < b.len() {
@@ -206,6 +272,25 @@ mod tests {
     }
 
     #[test]
+    fn quote_tables_quotes_only_table_references() {
+        assert_eq!(
+            quote_tables("CALCULATE ( [Q], Date[Date] <= MAX ( Date[Date] ) ) // Date[x]"),
+            "CALCULATE ( [Q], 'Date'[Date] <= MAX ( 'Date'[Date] ) ) // Date[x]"
+        );
+        assert_eq!(
+            quote_tables("'Date'[Date] + Sales [Amount]"),
+            "'Date'[Date] + Sales [Amount]"
+        );
+        assert_eq!(
+            quote_tables(
+                "VAR _t = VALUES ( Product[Color] ) RETURN[M] + NOT[B] + COUNTROWS ( _t ) + _t[Color]"
+            ),
+            "VAR _t = VALUES ( Product[Color] ) RETURN[M] + NOT[B] + COUNTROWS ( _t ) + _t[Color]"
+        );
+        assert_eq!(quote_tables("\"Date[x]\" & Date"), "\"Date[x]\" & Date");
+    }
+
+    #[test]
     fn names_literals_and_operators() {
         assert_eq!(
             toks("DIVIDE ( 'Sales Lines'[Net]]], [Cost] ) >= 1.5e2 && \"a\"\"b\""),
@@ -230,7 +315,7 @@ mod tests {
     fn comments_and_unterminated_literals() {
         assert_eq!(
             toks("1 // one\n-- two\n/* three */ + 2"),
-            vec![Tok::Number(1.0), Tok::Plus, Tok::Number(2.0), Tok::Eof]
+            vec![Tok::Whole(1), Tok::Plus, Tok::Whole(2), Tok::Eof]
         );
         assert!(matches!(toks("[Amount")[0], Tok::Unknown(_)));
     }

@@ -24,22 +24,43 @@ impl FunctionDoc {
 /// `NAME | params; separated; by semicolons | category | description`.
 const TABLE: &str = "\
 ABS|Number|Math|The absolute value of a number.
+ACOSH|Number|Math|The inverse hyperbolic cosine of a number.
+ACOS|Number|Math|The arccosine of a number, in radians.
+ACOTH|Number|Math|The inverse hyperbolic cotangent of a number.
+ACOT|Number|Math|The arccotangent of a number, in radians.
 ADDCOLUMNS|Table; Name; Expression; [Name; Expression]…|Table|Adds calculated columns to a table.
 ALL|[TableOrColumn]; [Column]…|Filter|Removes filters from a table or columns. As a table, returns all rows or distinct values ignoring filters.
 ALLEXCEPT|Table; Column; [Column]…|Filter|Removes all filters on a table except those on the listed columns.
 ALLSELECTED|[TableOrColumn]; [Column]…|Filter|Removes filters from inside the visual, keeping the filters from outside it (slicers, page and report filters).
 AND|Logical1; Logical2|Logical|TRUE when both arguments are TRUE.
+APPROXIMATEDISTINCTCOUNT|Column|Aggregation|The number of distinct values in a column, not counting blank (exact in charted).
+ASINH|Number|Math|The inverse hyperbolic sine of a number.
+ASIN|Number|Math|The arcsine of a number, in radians.
+ATANH|Number|Math|The inverse hyperbolic tangent of a number.
+ATAN|Number|Math|The arctangent of a number, in radians.
 AVERAGE|Column|Aggregation|The arithmetic mean of a column's numbers.
 AVERAGEA|Column|Aggregation|The mean of a column, counting text as zero.
 AVERAGEX|Table; Expression|Aggregation|The mean of an expression evaluated for each row of a table.
+BITAND|Number1; Number2|Bitwise|The bitwise AND of two whole numbers.
+BITLSHIFT|Number; ShiftAmount|Bitwise|A whole number shifted left by a number of bits.
+BITOR|Number1; Number2|Bitwise|The bitwise OR of two whole numbers.
+BITRSHIFT|Number; ShiftAmount|Bitwise|A whole number shifted right by a number of bits.
+BITXOR|Number1; Number2|Bitwise|The bitwise exclusive OR of two whole numbers.
 BLANK||Information|Returns blank.
 CALCULATE|Expression; [Filter]…|Filter|Evaluates an expression in a filter context changed by the filters.
 CALCULATETABLE|Table; [Filter]…|Filter|Evaluates a table in a filter context changed by the filters.
 CALENDAR|StartDate; EndDate|Table|A table with one column, Date, of every date from the start date to the end date.
 CEILING|Number; Significance|Math|Rounds up to the nearest multiple of significance.
 COALESCE|Value1; Value2; [Value]…|Logical|The first argument that is not blank.
+COMBINEVALUES|Delimiter; Expression; Expression; [Expression]…|Text|Joins two or more texts with a delimiter.
 CONCATENATE|Text1; Text2|Text|Joins two text strings.
 CONCATENATEX|Table; Expression; [Delimiter]; [OrderBy]; [Order]|Text|Joins an expression evaluated for each row.
+CONTAINSSTRINGEXACT|WithinText; FindText|Text|Whether text contains other text, matching case.
+CONTAINSSTRING|WithinText; FindText|Text|Whether text contains other text, ignoring case; ? and * are wildcards.
+COSH|Number|Math|The hyperbolic cosine of a number.
+COS|Number|Math|The cosine of an angle in radians.
+COTH|Number|Math|The hyperbolic cotangent of a number.
+COT|Number|Math|The cotangent of an angle in radians.
 COUNT|Column|Aggregation|The number of non-blank values in a column.
 COUNTA|Column|Aggregation|The number of non-blank values in a column.
 COUNTAX|Table; Expression|Aggregation|The number of rows where an expression is not blank.
@@ -47,6 +68,7 @@ COUNTBLANK|Column|Aggregation|The number of blank values in a column.
 COUNTROWS|[Table]|Aggregation|The number of rows in a table.
 COUNTX|Table; Expression|Aggregation|The number of rows for which an expression is not blank.
 CROSSFILTER|Column1; Column2; Direction|Relationships|Changes a relationship's cross-filter direction within a CALCULATE.
+CURRENCY|Value|Other|The value as a currency: rounded to 4 decimals.
 DATE|Year; Month; Day|Date and time|A date from its parts.
 DATEADD|Dates; NumberOfIntervals; Interval|Time intelligence|Dates shifted by a number of intervals.
 DATEDIFF|Date1; Date2; Interval|Date and time|The number of interval boundaries between two dates.
@@ -57,38 +79,57 @@ DATESQTD|Dates|Time intelligence|Dates from the start of the quarter to the last
 DATESYTD|Dates; [YearEndDate]|Time intelligence|Dates from the start of the year to the last date in context.
 DATEVALUE|DateText|Date and time|Converts text to a date.
 DAY|Date|Date and time|The day of the month.
+DEGREES|Angle|Math|Converts radians to degrees.
+DISTINCTCOUNTNOBLANK|Column|Aggregation|The number of distinct values in a column, not counting blank.
 DISTINCT|ColumnOrTable|Table|The distinct values of a column (without the blank row), or the distinct rows of a table.
 DISTINCTCOUNT|Column|Aggregation|The number of distinct values in a column, counting blank.
 DIVIDE|Numerator; Denominator; [AlternateResult]|Math|Divides, returning the alternate result (blank by default) when the denominator is zero.
 EARLIER|Column; [Number]|Filter|A column's value in an outer row context.
 EDATE|StartDate; Months|Date and time|The date a number of months before or after.
 EOMONTH|StartDate; Months|Date and time|The last day of the month a number of months away.
+EVEN|Number|Math|Rounds a number away from zero to the nearest even integer.
+EXACT|Text1; Text2|Text|Whether two texts are the same, matching case.
 EXP|Number|Math|e raised to a power.
+FACT|Number|Math|The factorial of a number.
 FALSE||Logical|The logical value FALSE.
 FILTER|Table; FilterExpression|Filter|The rows of a table for which the expression is TRUE.
 FIND|FindText; WithinText; [StartPosition]; [NotFoundValue]|Text|The position of text within text (case-sensitive).
 FIRSTDATE|Dates|Time intelligence|The first date in context.
 FIRSTNONBLANK|Column; Expression|Filter|The first value of a column for which the expression is not blank.
+FIXED|Number; [Decimals]; [NoCommas]|Text|A number rounded to a number of decimals, as text with thousands separators.
 FLOOR|Number; Significance|Math|Rounds down to the nearest multiple of significance.
 FORMAT|Value; FormatString|Text|Converts a value to text with a format string.
+GCD|Number1; Number2|Math|The greatest common divisor of two integers.
 GENERATE|Table1; Table2|Table|The cross join of each row of Table1 with Table2 evaluated in its context.
 GENERATESERIES|StartValue; EndValue; [IncrementValue]|Table|A table with one column, Value, of the numbers from the start value to the end value.
+GEOMEANX|Table; Expression|Statistical|The geometric mean of an expression evaluated for each row.
+GEOMEAN|Column|Statistical|The geometric mean of a column's numbers.
 HASONEVALUE|Column|Information|TRUE when the filter context leaves exactly one value of the column.
 HOUR|DateTime|Date and time|The hour of a time.
 IF|LogicalTest; ResultIfTrue; [ResultIfFalse]|Logical|Returns one value when a condition is TRUE and another when it is FALSE.
 IFERROR|Value; ValueIfError|Logical|The value, or another when it is an error.
 INT|Number|Math|Rounds down to an integer.
 ISBLANK|Value|Information|TRUE when the value is blank.
+ISEMPTY|Table|Information|Whether a table has no rows.
 ISERROR|Value|Information|TRUE when the value is an error.
+ISEVEN|Number|Information|Whether a number, rounded, is even.
 ISFILTERED|TableOrColumn|Information|TRUE when the column (or any column of the table) is filtered directly.
 ISINSCOPE|Column|Information|TRUE when the column is a grouping level of the current row in the visual.
+ISLOGICAL|Value|Information|Whether a value is TRUE or FALSE.
+ISNONTEXT|Value|Information|Whether a value isn't text (blank isn't text).
+ISNUMBER|Value|Information|Whether a value is a number (dates count as numbers).
+ISO.CEILING|Number; [Significance]|Math|Rounds a number up to the nearest multiple of significance, whatever the signs.
+ISODD|Number|Information|Whether a number, rounded, is odd.
 ISSELECTEDMEASURE|Measure; [Measure]…|Information|In a calculation item, TRUE when the item is applied to one of these measures.
+ISTEXT|Value|Information|Whether a value is text.
 KEEPFILTERS|Filter|Filter|Applies a CALCULATE filter on top of existing filters instead of replacing them.
 LASTDATE|Dates|Time intelligence|The last date in context.
 LASTNONBLANK|Column; Expression|Filter|The last value of a column for which the expression is not blank.
+LCM|Number1; Number2|Math|The least common multiple of two integers.
 LEFT|Text; [NumberOfCharacters]|Text|Characters from the start of text.
 LEN|Text|Text|The number of characters.
 LN|Number|Math|The natural logarithm.
+LOG10|Number|Math|The base-10 logarithm of a number.
 LOG|Number; [Base]|Math|The logarithm in a base (10 by default).
 LOOKUPVALUE|ResultColumn; SearchColumn; SearchValue; [SearchColumn; SearchValue]…; [AlternateResult]|Information|The value of a column in the row matching the search values.
 LOWER|Text|Text|Text in lower case.
@@ -104,16 +145,27 @@ MINUTE|DateTime|Date and time|The minute of a time.
 MINX|Table; Expression|Aggregation|The smallest value of an expression evaluated for each row.
 MOD|Number; Divisor|Math|The remainder after division.
 MONTH|Date|Date and time|The month, 1 to 12.
+MROUND|Number; Multiple|Math|Rounds a number to the nearest multiple.
 NAMEOF|Value|Information|The name of a column or measure, as 'Table'[Name] (field parameters use it).
+NETWORKDAYS|StartDate; EndDate; [Weekend]|Date and time|The number of working days between two dates, both included (charted doesn't take a holidays table yet).
 NEXTDAY|Dates|Time intelligence|The day after the last date.
 NEXTMONTH|Dates|Time intelligence|The dates of the next month.
 NEXTQUARTER|Dates|Time intelligence|The dates of the next quarter.
 NEXTYEAR|Dates|Time intelligence|The dates of the next year.
 NOT|Logical|Logical|Reverses TRUE and FALSE.
 NOW||Date and time|The current date and time.
+ODD|Number|Math|Rounds a number away from zero to the nearest odd integer.
 OR|Logical1; Logical2|Logical|TRUE when either argument is TRUE.
 PARALLELPERIOD|Dates; NumberOfIntervals; Interval|Time intelligence|The whole period a number of intervals away.
+PATH|ID_ColumnName; Parent_ColumnName|Parent and child|The ids from the top of a parent-child hierarchy down to the current row's, joined by vertical bars (in a calculated column).
+PATHCONTAINS|Path; Item|Parent and child|TRUE when an item is one of a path's ids.
+PATHITEM|Path; Position; [Type]|Parent and child|The id at a position of a path, counting from the top; Type INTEGER returns it as a number.
+PATHITEMREVERSE|Path; Position; [Type]|Parent and child|The id at a position of a path, counting from the end.
+PATHLENGTH|Path|Parent and child|How many ids a path has.
+PERCENTILE.EXC|Column; K|Aggregation|The k-th percentile, exclusive: k must leave a value on each side.
 PERCENTILE.INC|Column; K|Aggregation|The k-th percentile, inclusive.
+PERCENTILEX.EXC|Table; Expression; K|Aggregation|The k-th percentile of an expression evaluated for each row, exclusive.
+PERCENTILEX.INC|Table; Expression; K|Aggregation|The k-th percentile of an expression evaluated for each row, inclusive.
 PI||Math|The number π, 3.14159265358979.
 POWER|Number; Power|Math|A number raised to a power.
 PREVIOUSDAY|Dates|Time intelligence|The day before the first date.
@@ -123,32 +175,47 @@ PREVIOUSYEAR|Dates|Time intelligence|The dates of the previous year.
 PRODUCT|Column|Aggregation|The product of a column's numbers.
 PRODUCTX|Table; Expression|Aggregation|The product of an expression evaluated for each row.
 QUARTER|Date|Date and time|The quarter, 1 to 4.
+QUOTIENT|Numerator; Denominator|Math|The integer part of a division.
+RADIANS|Angle|Math|Converts degrees to radians.
+RANDBETWEEN|Bottom; Top|Math|A random integer between two numbers.
+RAND||Math|A random number from 0 up to 1.
 RANKX|Table; Expression; [Value]; [Order]; [Ties]|Statistical|The rank of a value among the values of an expression over a table.
 RELATED|Column|Relationships|The value of a column in the related table on the one side of a relationship.
 RELATEDTABLE|Table|Relationships|The rows of a table on the many side related to the current row.
 REMOVEFILTERS|[TableOrColumn]; [Column]…|Filter|Removes filters from tables or columns (in CALCULATE).
 REPLACE|OldText; StartPosition; NumberOfCharacters; NewText|Text|Replaces part of text by position.
+REPT|Text; NumberTimes|Text|Text repeated a number of times.
 RIGHT|Text; [NumberOfCharacters]|Text|Characters from the end of text.
 ROUND|Number; NumberOfDigits|Math|Rounds a number to the given number of digits.
 ROUNDDOWN|Number; NumberOfDigits|Math|Rounds towards zero.
 ROUNDUP|Number; NumberOfDigits|Math|Rounds away from zero.
 SAMEPERIODLASTYEAR|Dates|Time intelligence|The dates shifted back one year.
 SEARCH|FindText; WithinText; [StartPosition]; [NotFoundValue]|Text|The position of text within text (not case-sensitive).
+SECOND|DateTime|Date and time|The seconds of a time, 0 to 59.
 SELECTCOLUMNS|Table; Name; Expression; [Name; Expression]…|Table|A table with the given columns.
 SELECTEDMEASURE||Information|In a calculation item, the measure the item is applied to.
 SELECTEDMEASUREFORMATSTRING||Information|In a calculation item, the format string of the measure the item is applied to.
 SELECTEDMEASURENAME||Information|In a calculation item, the name of the measure the item is applied to.
 SELECTEDVALUE|Column; [AlternateResult]|Information|The column's value when the filter context leaves exactly one, otherwise the alternate result.
 SIGN|Number|Math|1, 0 or -1 for the sign of a number.
+SINH|Number|Math|The hyperbolic sine of a number.
+SIN|Number|Math|The sine of an angle in radians.
+SQRTPI|Number|Math|The square root of a number times pi.
 SQRT|Number|Math|The square root.
 STDEV.P|Column|Statistical|The standard deviation of a population.
 STDEV.S|Column|Statistical|The standard deviation of a sample.
+STDEVX.P|Table; Expression|Statistical|The standard deviation of a population, from an expression per row.
+STDEVX.S|Table; Expression|Statistical|The standard deviation of a sample, from an expression per row.
 SUBSTITUTE|Text; OldText; NewText; [InstanceNumber]|Text|Replaces text by matching.
 SUM|Column|Aggregation|The sum of a column's numbers.
 SUMMARIZE|Table; GroupByColumn…; [Name; Expression]…|Table|A table grouped by columns, with optional expressions.
 SUMMARIZECOLUMNS|GroupByColumn…; [Filter]…; [Name; Expression]…|Table|A table grouped by columns with expressions, as visuals use.
 SUMX|Table; Expression|Aggregation|The sum of an expression evaluated for each row of a table.
 SWITCH|Expression; Value; Result; [Value; Result]…; [Else]|Logical|Returns the result for the first value that matches the expression.
+TANH|Number|Math|The hyperbolic tangent of a number.
+TAN|Number|Math|The tangent of an angle in radians.
+TIMEVALUE|TimeText|Date and time|A time from text such as 15:45 or 3:45 PM.
+TIME|Hour; Minute; Second|Date and time|A time from hours, minutes and seconds (hours past 24 wrap round).
 TODAY||Date and time|The current date.
 TOPN|N; Table; [OrderBy]; [Order]…|Table|The top N rows of a table by an expression.
 TOTALMTD|Expression; Dates; [Filter]|Time intelligence|An expression over the month to date.
@@ -158,10 +225,18 @@ TREATAS|Table; Column…|Filter|Applies the rows of a table as filters on unrela
 TRIM|Text|Text|Removes spaces from both ends and repeated spaces between words.
 TRUE||Logical|The logical value TRUE.
 TRUNC|Number; [NumberOfDigits]|Math|Truncates to an integer or digits.
+UNICHAR|Number|Text|The character with a Unicode number.
+UNICODE|Text|Text|The Unicode number of the first character of text.
 UPPER|Text|Text|Text in upper case.
 USERELATIONSHIP|ColumnName1; ColumnName2|Relationships|Uses an inactive relationship for the duration of a CALCULATE.
+UTCNOW||Date and time|The current date and time in UTC.
+UTCTODAY||Date and time|The current date in UTC.
 VALUE|Text|Text|Converts text to a number.
 VALUES|TableOrColumn|Table|The distinct values of a column (with the blank row when unmatched rows exist), or a table's rows.
+VAR.P|Column|Statistical|The variance of a population.
+VAR.S|Column|Statistical|The variance of a sample.
+VARX.P|Table; Expression|Statistical|The variance of a population, from an expression per row.
+VARX.S|Table; Expression|Statistical|The variance of a sample, from an expression per row.
 WEEKDAY|Date; [ReturnType]|Date and time|The day of the week.
 WEEKNUM|Date; [ReturnType]|Date and time|The week number in the year.
 YEAR|Date|Date and time|The year of a date.
@@ -184,7 +259,7 @@ pub fn functions() -> Vec<FunctionDoc> {
                     .collect(),
                 category: p.next()?,
                 description: p.next()?,
-                supported: crate::bind::SUPPORTED.contains(&name),
+                supported: crate::bind::supported(name),
             })
         })
         .collect();
@@ -253,12 +328,17 @@ pub fn support_markdown() -> String {
          - **RANKX** ranks with blank as zero (or empty text), descending by default; ties \
            share a rank and skip the next ones unless DENSE. The value argument may be left \
            out (`RANKX ( T, e, , ASC )`).\n\
-         - **TOPN** keeps the rows tied at the cut (so it can return more than N), orders \
-           descending by default with blank as zero, and works as a CALCULATE filter or an \
-           iterated table. **CONCATENATEX** takes its delimiter as text and orders by its \
-           order expression, then by the text.\n\
-         - **LOOKUPVALUE** filters the search columns to the values (evaluated where it is \
-           called) in the current filter context, and returns the result column's value; \
+         - **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders \
+           descending by default. A blank order value sorts between zero and the negatives, \
+           so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a \
+           CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression \
+           sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of \
+           one text column follow that column's storage order, both with no order expression \
+           and to break an order expression's ties: a blank stored in the column comes first, \
+           then the other values in the order they first appear, and a blank that exists only \
+           on the relationship's blank row comes last. Any other source breaks ties by the text.\n\
+         - **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated \
+           where it is called), ignoring the filter context, and returns the result column's value; \
            several different values are an error unless there is an alternate result. \
            **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context \
            and can be iterated or used as filters.\n\
@@ -268,6 +348,11 @@ pub fn support_markdown() -> String {
            group's filter context; SUMMARIZECOLUMNS crosses the visible values of each \
            table's group columns and leaves out rows whose new columns are all blank. \
            **CALENDAR** and **GENERATESERIES** make a `Date` or `Value` column.\n\
+         - **TREATAS** works as a CALCULATE filter whose columns are of one table, from a \
+           list or from columns of a model table (`VALUES`, `ALL`); values the columns \
+           don't have are dropped.\n\
+         - **PATH** is for calculated columns: a parent that isn't a row heads the path, \
+           and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.\n\
          - **Table variables** (`VAR period = DATESINPERIOD ( … )`) can be iterated, counted \
            and used as CALCULATE filters in the context where they're defined.\n\
          - **Table constructors** `{ 1, 2, 3 }` (a `Value` column) and `{ ( \"a\", 1 ), ( \"b\", 2 ) }` \
@@ -310,16 +395,21 @@ mod tests {
     #[test]
     fn every_known_function_is_documented() {
         let docs = super::functions();
-        for name in crate::bind::SUPPORTED.iter().chain(crate::bind::KNOWN) {
+        let library = crate::library::LibFn::ALL.iter().map(|f| f.name());
+        let names: Vec<&str> = crate::bind::SUPPORTED
+            .iter()
+            .chain(crate::bind::KNOWN)
+            .copied()
+            .chain(library)
+            .collect();
+        for (i, name) in names.iter().enumerate() {
+            assert!(!names[..i].contains(name), "{name} is listed twice");
             assert!(
                 docs.iter().any(|d| d.name == *name),
                 "{name} has no entry in the catalog"
             );
         }
-        assert_eq!(
-            docs.len(),
-            crate::bind::SUPPORTED.len() + crate::bind::KNOWN.len()
-        );
+        assert_eq!(docs.len(), names.len());
     }
 
     #[test]

@@ -387,13 +387,92 @@ expression: golden
 "Footwear" | 7800
 
 ## Per Target Row — card
-4950
+64
 
 ## Per Target Row — by category
-∅ | 55
-"Apparel" | 2090
-"Camping" | 1595
-"Footwear" | 1210
+∅ | 1
+"Apparel" | 29
+"Camping" | 17
+"Footwear" | 17
+
+## Qty Over Zero — card
+inf
+
+## Qty Over Zero — by category
+∅ | inf
+"Apparel" | inf
+"Camping" | inf
+"Footwear" | inf
+
+## Zero Over Zero — card
+NaN
+
+## Zero Over Zero — by category
+∅ | NaN
+"Apparel" | NaN
+"Camping" | NaN
+"Footwear" | NaN
+
+## Over Blank — card
+-inf
+
+## Over Blank — by category
+∅ | -inf
+"Apparel" | -inf
+"Camping" | -inf
+"Footwear" | -inf
+
+## Infinite Texts — card
+"inf|-inf|-nan(ind)"
+
+## Infinite Texts — by category
+∅ | "inf|-inf|-nan(ind)"
+"Apparel" | "inf|-inf|-nan(ind)"
+"Camping" | "inf|-inf|-nan(ind)"
+"Footwear" | "inf|-inf|-nan(ind)"
+
+## Targets On Order Months — card
+56250
+
+## Targets On Order Months — by category
+∅ | 2520
+"Apparel" | 38800
+"Camping" | 37480
+"Footwear" | 33410
+
+## Qty Red Green — card
+122
+
+## Qty Red Green — by category
+"Apparel" | 70
+"Camping" | 52
+
+## Targets On Order Stores — card
+41300
+
+## Targets On Order Stores — by category
+∅ | 41300
+"Apparel" | 41300
+"Camping" | 41300
+"Footwear" | 41300
+
+## Value Of Text — card
+46801
+
+## Value Of Text — by category
+∅ | 46535
+"Apparel" | 46643
+"Camping" | 46614
+"Footwear" | 46605
+
+## Path Pieces — card
+"6/6/3/TRUE"
+
+## Path Pieces — by category
+∅ | "6/6/3/TRUE"
+"Apparel" | "6/6/3/TRUE"
+"Camping" | "6/6/3/TRUE"
+"Footwear" | "6/6/3/TRUE"
 
 ## Target Rows — card
 55
@@ -403,6 +482,1187 @@ expression: golden
 "Apparel" | 55
 "Camping" | 55
 "Footwear" | 55
+
+## Last Order Plus — card
+"2026-04-20 13:35:00"
+
+## Last Order Plus — by category
+∅ | "1900-06-28 06:00:00"
+"Apparel" | "2026-04-20 13:35:00"
+"Camping" | "2026-04-06 11:49:00"
+"Footwear" | "2026-04-13 16:38:00"
+
+## Month End Minus — card
+"2025-12-29 12:00:00"
+
+## Month End Minus — by category
+∅ | "2025-12-29 12:00:00"
+"Apparel" | "2025-12-29 12:00:00"
+"Camping" | "2025-12-29 12:00:00"
+"Footwear" | "2025-12-29 12:00:00"
+
+## Orders Late In Month — card
+21
+
+## Orders Late In Month — by category
+"Apparel" | 10
+"Camping" | 7
+"Footwear" | 4
+
+## Days Spanned — card
+660
+
+## Days Spanned — by category
+"Apparel" | 628
+"Camping" | 646
+"Footwear" | 652
+
+## Date Serial — card
+46022
+
+## Date Serial — by category
+∅ | 46022
+"Apparel" | 46022
+"Camping" | 46022
+"Footwear" | 46022
+
+## Before Serial — card
+31
+
+## Before Serial — by category
+∅ | 1
+"Apparel" | 12
+"Camping" | 14
+"Footwear" | 4
+
+## Hours Since Order — card
+2042.9167
+
+## Hours Since Order — by category
+∅ | 1104898.5
+"Apparel" | 2042.9167
+"Camping" | 2380.6833
+"Footwear" | 2207.8667
+
+## Days To Today — card
+"1900-01-14 00:00:00"
+
+## Days To Today — by category
+∅ | "1900-01-14 00:00:00"
+"Apparel" | "1900-01-14 00:00:00"
+"Camping" | "1900-01-14 00:00:00"
+"Footwear" | "1900-01-14 00:00:00"
+
+## A Week From Now — card
+"2026-01-22 10:30:00"
+
+## A Week From Now — by category
+∅ | "2026-01-22 10:30:00"
+"Apparel" | "2026-01-22 10:30:00"
+"Camping" | "2026-01-22 10:30:00"
+"Footwear" | "2026-01-22 10:30:00"
+
+## Median Qty — card
+3
+
+## Median Qty — by category
+∅ | 3
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 4
+
+## Median Line — card
+180
+
+## Median Line — by category
+∅ | 81
+"Apparel" | 95
+"Camping" | 288
+"Footwear" | 255
+
+## P90 Price — card
+240
+
+## P90 Price — by category
+∅ | 27
+"Apparel" | 180
+"Camping" | 300
+"Footwear" | 135
+
+## P50 Exc Qty — card
+3
+
+## P50 Exc Qty — by category
+∅ | 3
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 4
+
+## P75 Product Qty — card
+38
+
+## P75 Product Qty — by category
+∅ | 3
+"Apparel" | 40.5
+"Camping" | 28.5
+"Footwear" | 37.25
+
+## P Var K — card
+6
+
+## P Var K — by category
+∅ | 6
+"Apparel" | 6
+"Camping" | 6
+"Footwear" | 8
+
+## Stdev Qty — card
+1.4649
+
+## Stdev Qty — by category
+∅ | NaN
+"Apparel" | 1.3829
+"Camping" | 1.5827
+"Footwear" | 1.4924
+
+## Stdev P Price — card
+84.1308
+
+## Stdev P Price — by category
+∅ | 0
+"Apparel" | 70.3491
+"Camping" | 101.711
+"Footwear" | 37.0438
+
+## Var Qty — card
+2.1459
+
+## Var Qty — by category
+∅ | NaN
+"Apparel" | 1.9125
+"Camping" | 2.5049
+"Footwear" | 2.2273
+
+## Var P Line — card
+81874.468
+
+## Var P Line — by category
+∅ | 0
+"Apparel" | 63791.0783
+"Camping" | 123745.8169
+"Footwear" | 32757.1178
+
+## Stdev Product Qty — card
+11.5806
+
+## Stdev Product Qty — by category
+∅ | NaN
+"Apparel" | 6.0828
+"Camping" | 2.5166
+"Footwear" | 2.1213
+
+## Product Of Orders — card
+24244
+
+## Product Of Orders — by category
+∅ | 1
+"Apparel" | 38
+"Camping" | 29
+"Footwear" | 22
+
+## Geomean Price — card
+81.4868
+
+## Geomean Price — by category
+"Apparel" | 53.1329
+"Camping" | 112.9243
+"Footwear" | 94.8683
+
+## Geomean Qty — card
+2.562
+
+## Geomean Qty — by category
+∅ | 3
+"Apparel" | 2.5407
+"Camping" | 2.3509
+"Footwear" | 2.8903
+
+## Order Times — card
+83
+
+## Order Times — by category
+"Apparel" | 37
+"Camping" | 25
+"Footwear" | 21
+
+## Order Times All — card
+84
+
+## Order Times All — by category
+∅ | 1
+"Apparel" | 38
+"Camping" | 26
+"Footwear" | 22
+
+## Approx Products — card
+9
+
+## Approx Products — by category
+∅ | 1
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 2
+
+## Avg A Qty — card
+2.9889
+
+## Avg A Qty — by category
+∅ | 3
+"Apparel" | 2.9211
+"Camping" | 2.8276
+"Footwear" | 3.3182
+
+## Min A Price — card
+20
+
+## Min A Price — by category
+∅ | 27
+"Apparel" | 20
+"Camping" | 32
+"Footwear" | 48
+
+## Max A Price — card
+300
+
+## Max A Price — by category
+∅ | 27
+"Apparel" | 200
+"Camping" | 300
+"Footwear" | 150
+
+## Timed Orders — card
+83
+
+## Timed Orders — by category
+"Apparel" | 37
+"Camping" | 25
+"Footwear" | 21
+
+## Ceiling Amount — card
+3345
+
+## Ceiling Amount — by category
+∅ | 15
+"Apparel" | 955
+"Camping" | 1450
+"Footwear" | 935
+
+## Floor Neg — card
+-88
+
+## Floor Neg — by category
+∅ | -0
+"Apparel" | -36
+"Camping" | -26
+"Footwear" | -24
+
+## Iso Ceiling — card
+3
+
+## Iso Ceiling — by category
+∅ | 3
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 3
+
+## Round Up Avg — card
+285.7
+
+## Round Up Avg — by category
+∅ | 81
+"Apparel" | 200.6
+"Camping" | 388.9
+"Footwear" | 305.9
+
+## Round Down Avg — card
+280
+
+## Round Down Avg — by category
+∅ | 80
+"Apparel" | 200
+"Camping" | 380
+"Footwear" | 300
+
+## Trunc Avg — card
+-0.64
+
+## Trunc Avg — by category
+∅ | 0
+"Apparel" | -0.52
+"Camping" | -0.89
+"Footwear" | -0.86
+
+## MRound Qty — card
+268
+
+## MRound Qty — by category
+∅ | 4
+"Apparel" | 112
+"Camping" | 84
+"Footwear" | 72
+
+## Even Odd — card
+-1
+
+## Even Odd — by category
+∅ | 1
+"Apparel" | 1
+"Camping" | -1
+"Footwear" | 1
+
+## Sqrt Qty — card
+33.2162
+
+## Sqrt Qty — by category
+∅ | 3.5045
+"Apparel" | 21.4618
+"Camping" | 18.6003
+"Footwear" | 16.8575
+
+## Power Qty — card
+528.4012
+
+## Power Qty — by category
+∅ | 2.8038
+"Apparel" | 24.4645
+"Camping" | 16.5196
+"Footwear" | 13.1388
+
+## Exp Ln — card
+24.7927
+
+## Exp Ln — by category
+∅ | 5.4249
+"Apparel" | 11.8405
+"Camping" | 11.4945
+"Footwear" | 10.8576
+
+## Logs — card
+21.3142
+
+## Logs — by category
+∅ | 8.7255
+"Apparel" | 18.5743
+"Camping" | 19.2273
+"Footwear" | 18.3479
+
+## Sign Qty — card
+1
+
+## Sign Qty — by category
+∅ | -1
+"Apparel" | 1
+"Camping" | 1
+"Footwear" | 1
+
+## Quotient Amount — card
+3344
+
+## Quotient Amount — by category
+∅ | 11
+"Apparel" | 953
+"Camping" | 1448
+"Footwear" | 931
+
+## Fact Orders — card
+720
+
+## Fact Orders — by category
+∅ | 1
+"Apparel" | 2
+"Camping" | 120
+"Footwear" | 3628800
+
+## Gcd Lcm — card
+181
+
+## Gcd Lcm — by category
+∅ | 7
+"Apparel" | 79
+"Camping" | 118
+"Footwear" | 45
+
+## Angles — card
+15414.1355
+
+## Angles — by category
+∅ | 171.9048
+"Apparel" | 6360.4948
+"Camping" | 4698.7601
+"Footwear" | 4182.9759
+
+## Trig — card
+-2.3577
+
+## Trig — by category
+∅ | 1.3535
+"Apparel" | 5.3274
+"Camping" | 1.7641
+"Footwear" | 112.1914
+
+## Arcs — card
+4.5603
+
+## Arcs — by category
+∅ | 2.558
+"Apparel" | 4.4764
+"Camping" | 4.4413
+"Footwear" | 4.4027
+
+## Hyperbolic — card
+113.6724
+
+## Hyperbolic — by category
+∅ | 51.1268
+"Apparel" | 8.3889
+"Camping" | 6.4943
+"Footwear" | 6.4504
+
+## Inverse Hyperbolic — card
+14.091
+
+## Inverse Hyperbolic — by category
+∅ | 2.9171
+"Apparel" | 11.9308
+"Camping" | 11.2322
+"Footwear" | 10.7142
+
+## Currency Avg — card
+40.8063
+
+## Currency Avg — by category
+∅ | 11.5714
+"Apparel" | 28.6466
+"Camping" | 55.5567
+"Footwear" | 43.6948
+
+## Rand Check — card
+4
+
+## Rand Check — by category
+∅ | 4
+"Apparel" | 4
+"Camping" | 4
+"Footwear" | 4
+
+## Min With NaN — card
+NaN
+
+## Min With NaN — by category
+∅ | NaN
+"Apparel" | NaN
+"Camping" | NaN
+"Footwear" | NaN
+
+## Max With NaN — card
+NaN
+
+## Max With NaN — by category
+∅ | NaN
+"Apparel" | NaN
+"Camping" | NaN
+"Footwear" | NaN
+
+## Math Of Blank — card
+"ceil: floor: iso: up: down: trunc: mround: even: odd:1 sqrt: sqrtpi: pow: exp:1 sign: quot: fact:1 gcd:4 lcm:0 deg: rad: sin: cos:1 tan: asin: acos:1.570796 atan: acot:1.570796 sinh: cosh:1 tanh: asinh: atanh: cur: "
+
+## Math Of Blank — by category
+∅ | "ceil: floor: iso: up: down: trunc: mround: even: odd:1 sqrt: sqrtpi: pow: exp:1 sign: quot: fact:1 gcd:4 lcm:0 deg: rad: sin: cos:1 tan: asin: acos:1.570796 atan: acot:1.570796 sinh: cosh:1 tanh: asinh: atanh: cur: "
+"Apparel" | "ceil: floor: iso: up: down: trunc: mround: even: odd:1 sqrt: sqrtpi: pow: exp:1 sign: quot: fact:1 gcd:4 lcm:0 deg: rad: sin: cos:1 tan: asin: acos:1.570796 atan: acot:1.570796 sinh: cosh:1 tanh: asinh: atanh: cur: "
+"Camping" | "ceil: floor: iso: up: down: trunc: mround: even: odd:1 sqrt: sqrtpi: pow: exp:1 sign: quot: fact:1 gcd:4 lcm:0 deg: rad: sin: cos:1 tan: asin: acos:1.570796 atan: acot:1.570796 sinh: cosh:1 tanh: asinh: atanh: cur: "
+"Footwear" | "ceil: floor: iso: up: down: trunc: mround: even: odd:1 sqrt: sqrtpi: pow: exp:1 sign: quot: fact:1 gcd:4 lcm:0 deg: rad: sin: cos:1 tan: asin: acos:1.570796 atan: acot:1.570796 sinh: cosh:1 tanh: asinh: atanh: cur: "
+
+## Math Blank Second — card
+"ceil:0 floor0:3 pow:1 mround:0 gcd:12 lcm:0 iso:0 trunc:2 "
+
+## Math Blank Second — by category
+∅ | "ceil:0 floor0:3 pow:1 mround:0 gcd:12 lcm:0 iso:0 trunc:2 "
+"Apparel" | "ceil:0 floor0:3 pow:1 mround:0 gcd:12 lcm:0 iso:0 trunc:2 "
+"Camping" | "ceil:0 floor0:3 pow:1 mround:0 gcd:12 lcm:0 iso:0 trunc:2 "
+"Footwear" | "ceil:0 floor0:3 pow:1 mround:0 gcd:12 lcm:0 iso:0 trunc:2 "
+
+## Math Signs — card
+"c1:-4 f1:-6 c2:-6 f2:-4 c3:4.2 f3:4.2 iso:-4 odd0:1 even:-2 odd:-3 mr:1.4 mr2:-6 ru:3.2 rd:-3.141 ru2:1300 tr:-8 q:-3 fact:120 gcd:1 lcm:0 cur:1.2346 pow:-2 log:3 true:1 sinhbig:1 "
+
+## Math Signs — by category
+∅ | "c1:-4 f1:-6 c2:-6 f2:-4 c3:4.2 f3:4.2 iso:-4 odd0:1 even:-2 odd:-3 mr:1.4 mr2:-6 ru:3.2 rd:-3.141 ru2:1300 tr:-8 q:-3 fact:120 gcd:1 lcm:0 cur:1.2346 pow:-2 log:3 true:1 sinhbig:1 "
+"Apparel" | "c1:-4 f1:-6 c2:-6 f2:-4 c3:4.2 f3:4.2 iso:-4 odd0:1 even:-2 odd:-3 mr:1.4 mr2:-6 ru:3.2 rd:-3.141 ru2:1300 tr:-8 q:-3 fact:120 gcd:1 lcm:0 cur:1.2346 pow:-2 log:3 true:1 sinhbig:1 "
+"Camping" | "c1:-4 f1:-6 c2:-6 f2:-4 c3:4.2 f3:4.2 iso:-4 odd0:1 even:-2 odd:-3 mr:1.4 mr2:-6 ru:3.2 rd:-3.141 ru2:1300 tr:-8 q:-3 fact:120 gcd:1 lcm:0 cur:1.2346 pow:-2 log:3 true:1 sinhbig:1 "
+"Footwear" | "c1:-4 f1:-6 c2:-6 f2:-4 c3:4.2 f3:4.2 iso:-4 odd0:1 even:-2 odd:-3 mr:1.4 mr2:-6 ru:3.2 rd:-3.141 ru2:1300 tr:-8 q:-3 fact:120 gcd:1 lcm:0 cur:1.2346 pow:-2 log:3 true:1 sinhbig:1 "
+
+## Math Edge 1 — card
+error: An argument of function 'SQRT' has an invalid value.
+
+## Math Edge 1 — by category
+error: An argument of function 'SQRT' has an invalid value.
+
+## Math Edge 2 — card
+error: An argument of function 'LN' has an invalid value.
+
+## Math Edge 2 — by category
+error: An argument of function 'LN' has an invalid value.
+
+## Math Edge 3 — card
+-inf
+
+## Math Edge 3 — by category
+∅ | -inf
+"Apparel" | -inf
+"Camping" | -inf
+"Footwear" | -inf
+
+## Math Edge 4 — card
+-inf
+
+## Math Edge 4 — by category
+∅ | -inf
+"Apparel" | -inf
+"Camping" | -inf
+"Footwear" | -inf
+
+## Math Edge 5 — card
+error: An argument of function 'LOG' has an invalid value.
+
+## Math Edge 5 — by category
+error: An argument of function 'LOG' has an invalid value.
+
+## Math Edge 6 — card
+error: An argument of function 'LOG' has an invalid value.
+
+## Math Edge 6 — by category
+error: An argument of function 'LOG' has an invalid value.
+
+## Math Edge 7 — card
+-inf
+
+## Math Edge 7 — by category
+∅ | -inf
+"Apparel" | -inf
+"Camping" | -inf
+"Footwear" | -inf
+
+## Math Edge 8 — card
+error: An argument of function 'FACT' has an invalid value.
+
+## Math Edge 8 — by category
+error: An argument of function 'FACT' has an invalid value.
+
+## Math Edge 9 — card
+error: An argument of function 'FACT' has an invalid value.
+
+## Math Edge 9 — by category
+error: An argument of function 'FACT' has an invalid value.
+
+## Math Edge 10 — card
+error: An argument of function 'ASIN' has an invalid value.
+
+## Math Edge 10 — by category
+error: An argument of function 'ASIN' has an invalid value.
+
+## Math Edge 11 — card
+error: An argument of function 'MROUND' has an invalid value.
+
+## Math Edge 11 — by category
+error: An argument of function 'MROUND' has an invalid value.
+
+## Math Edge 12 — card
+error: An argument of function 'CEILING' has an invalid value.
+
+## Math Edge 12 — by category
+error: An argument of function 'CEILING' has an invalid value.
+
+## Math Edge 13 — card
+error: An argument of function 'FLOOR' has an invalid value.
+
+## Math Edge 13 — by category
+error: An argument of function 'FLOOR' has an invalid value.
+
+## Math Edge 14 — card
+error: An argument of function 'FLOOR' has an invalid value.
+
+## Math Edge 14 — by category
+error: An argument of function 'FLOOR' has an invalid value.
+
+## Math Edge 15 — card
+error: Division by zero has occurred when evaluating function 'QUOTIENT'.
+
+## Math Edge 15 — by category
+error: Division by zero has occurred when evaluating function 'QUOTIENT'.
+
+## Math Edge 16 — card
+error: Division by zero has occurred when evaluating function 'QUOTIENT'.
+
+## Math Edge 16 — by category
+error: Division by zero has occurred when evaluating function 'QUOTIENT'.
+
+## Math Edge 17 — card
+error: Division by zero has occurred when evaluating function 'COT'.
+
+## Math Edge 17 — by category
+error: Division by zero has occurred when evaluating function 'COT'.
+
+## Math Edge 18 — card
+error: Division by zero has occurred when evaluating function 'COT'.
+
+## Math Edge 18 — by category
+error: Division by zero has occurred when evaluating function 'COT'.
+
+## Math Edge 19 — card
+error: Division by zero has occurred when evaluating function 'COTH'.
+
+## Math Edge 19 — by category
+error: Division by zero has occurred when evaluating function 'COTH'.
+
+## Math Edge 20 — card
+error: An argument of function 'GCD' has an invalid value.
+
+## Math Edge 20 — by category
+error: An argument of function 'GCD' has an invalid value.
+
+## Math Edge 21 — card
+error: An argument of function 'ACOSH' has an invalid value.
+
+## Math Edge 21 — by category
+error: An argument of function 'ACOSH' has an invalid value.
+
+## Math Edge 22 — card
+error: An argument of function 'ACOSH' has an invalid value.
+
+## Math Edge 22 — by category
+error: An argument of function 'ACOSH' has an invalid value.
+
+## Math Edge 23 — card
+error: An argument of function 'ATANH' has an invalid value.
+
+## Math Edge 23 — by category
+error: An argument of function 'ATANH' has an invalid value.
+
+## Math Edge 24 — card
+error: An argument of function 'ACOTH' has an invalid value.
+
+## Math Edge 24 — by category
+error: An argument of function 'ACOTH' has an invalid value.
+
+## Math Edge 25 — card
+error: An argument of function 'POWER' has an invalid value.
+
+## Math Edge 25 — by category
+error: An argument of function 'POWER' has an invalid value.
+
+## Math Edge 26 — card
+error: An argument of function 'SQRTPI' has an invalid value.
+
+## Math Edge 26 — by category
+error: An argument of function 'SQRTPI' has an invalid value.
+
+## Find Category — card
+0
+
+## Find Category — by category
+∅ | 0
+"Apparel" | 2
+"Camping" | 4
+"Footwear" | 0
+
+## Search Product — card
+-1
+
+## Search Product — by category
+∅ | -1
+"Apparel" | -1
+"Camping" | -1
+"Footwear" | -1
+
+## Search Dynamic — card
+1
+
+## Search Dynamic — by category
+∅ | 1
+"Apparel" | 1
+"Camping" | 1
+"Footwear" | 1
+
+## Fixed Amount — card
+"7,804.3"
+
+## Fixed Amount — by category
+∅ | "27.0"
+"Apparel" | "2,225.0"
+"Camping" | "3,379.3"
+"Footwear" | "2,173.0"
+
+## Rept Bar — card
+"||||||||||||||||||"
+
+## Rept Bar — by category
+∅ | ""
+"Apparel" | "||||||||"
+"Camping" | "||||||"
+"Footwear" | "||||"
+
+## Combined — card
+" / 90"
+
+## Combined — by category
+∅ | " / 1"
+"Apparel" | "Apparel / 38"
+"Camping" | "Camping / 29"
+"Footwear" | "Footwear / 22"
+
+## Text Probes — card
+"f1:2 f2:4 f3:-1 f4: f5:1 f6:0 s1:2 s2:3 s3:3 s4:2 s5:2 s6:2 s7:1 s8:2 c1:TRUE c2:TRUE c3:FALSE x1:TRUE x2:FALSE e1:FALSE e2:TRUE e3:TRUE r1:aXef r2:x r3:abcZ p1:ababab p2: p3: "
+
+## Text Probes — by category
+∅ | "f1:2 f2:4 f3:-1 f4: f5:1 f6:0 s1:2 s2:3 s3:3 s4:2 s5:2 s6:2 s7:1 s8:2 c1:TRUE c2:TRUE c3:FALSE x1:TRUE x2:FALSE e1:FALSE e2:TRUE e3:TRUE r1:aXef r2:x r3:abcZ p1:ababab p2: p3: "
+"Apparel" | "f1:2 f2:4 f3:-1 f4: f5:1 f6:0 s1:2 s2:3 s3:3 s4:2 s5:2 s6:2 s7:1 s8:2 c1:TRUE c2:TRUE c3:FALSE x1:TRUE x2:FALSE e1:FALSE e2:TRUE e3:TRUE r1:aXef r2:x r3:abcZ p1:ababab p2: p3: "
+"Camping" | "f1:2 f2:4 f3:-1 f4: f5:1 f6:0 s1:2 s2:3 s3:3 s4:2 s5:2 s6:2 s7:1 s8:2 c1:TRUE c2:TRUE c3:FALSE x1:TRUE x2:FALSE e1:FALSE e2:TRUE e3:TRUE r1:aXef r2:x r3:abcZ p1:ababab p2: p3: "
+"Footwear" | "f1:2 f2:4 f3:-1 f4: f5:1 f6:0 s1:2 s2:3 s3:3 s4:2 s5:2 s6:2 s7:1 s8:2 c1:TRUE c2:TRUE c3:FALSE x1:TRUE x2:FALSE e1:FALSE e2:TRUE e3:TRUE r1:aXef r2:x r3:abcZ p1:ababab p2: p3: "
+
+## Text Probes 2 — card
+"x1:1,234.57 x2:1234.6 x3:0.00 x4:1,200 x5:3 x6:-1,234,567.89 x7:0.13 u1:A u2:97 u3:€ cv:a--3 cv2:1.5,TRUE "
+
+## Text Probes 2 — by category
+∅ | "x1:1,234.57 x2:1234.6 x3:0.00 x4:1,200 x5:3 x6:-1,234,567.89 x7:0.13 u1:A u2:97 u3:€ cv:a--3 cv2:1.5,TRUE "
+"Apparel" | "x1:1,234.57 x2:1234.6 x3:0.00 x4:1,200 x5:3 x6:-1,234,567.89 x7:0.13 u1:A u2:97 u3:€ cv:a--3 cv2:1.5,TRUE "
+"Camping" | "x1:1,234.57 x2:1234.6 x3:0.00 x4:1,200 x5:3 x6:-1,234,567.89 x7:0.13 u1:A u2:97 u3:€ cv:a--3 cv2:1.5,TRUE "
+"Footwear" | "x1:1,234.57 x2:1234.6 x3:0.00 x4:1,200 x5:3 x6:-1,234,567.89 x7:0.13 u1:A u2:97 u3:€ cv:a--3 cv2:1.5,TRUE "
+
+## Text Edge 1 — card
+∅
+
+## Text Edge 1 — by category
+
+
+## Text Edge 2 — card
+∅
+
+## Text Edge 2 — by category
+
+
+## Text Edge 3 — card
+1
+
+## Text Edge 3 — by category
+∅ | 1
+"Apparel" | 1
+"Camping" | 1
+"Footwear" | 1
+
+## Text Edge 4 — card
+"0.00"
+
+## Text Edge 4 — by category
+∅ | "0.00"
+"Apparel" | "0.00"
+"Camping" | "0.00"
+"Footwear" | "0.00"
+
+## Text Edge 5 — card
+1
+
+## Text Edge 5 — by category
+∅ | 1
+"Apparel" | 1
+"Camping" | 1
+"Footwear" | 1
+
+## Text Edge 6 — card
+error: The search Text provided to function 'FIND' could not be found in the given text.
+
+## Text Edge 6 — by category
+error: The search Text provided to function 'FIND' could not be found in the given text.
+
+## Text Edge 7 — card
+error: An argument of function 'FIND' has an invalid value.
+
+## Text Edge 7 — by category
+error: An argument of function 'FIND' has an invalid value.
+
+## Text Edge 8 — card
+error: An argument of function 'FIND' has an invalid value.
+
+## Text Edge 8 — by category
+error: An argument of function 'FIND' has an invalid value.
+
+## Text Edge 9 — card
+error: The search Text provided to function 'SEARCH' could not be found in the given text.
+
+## Text Edge 9 — by category
+error: The search Text provided to function 'SEARCH' could not be found in the given text.
+
+## Text Edge 10 — card
+error: An argument of function 'REPLACE' has an invalid value.
+
+## Text Edge 10 — by category
+error: An argument of function 'REPLACE' has an invalid value.
+
+## Text Edge 11 — card
+error: An argument of function 'REPT' has an invalid value.
+
+## Text Edge 11 — by category
+error: An argument of function 'REPT' has an invalid value.
+
+## Text Edge 12 — card
+error: An argument of function 'UNICHAR' has an invalid value.
+
+## Text Edge 12 — by category
+error: An argument of function 'UNICHAR' has an invalid value.
+
+## Text Edge 13 — card
+∅
+
+## Text Edge 13 — by category
+
+
+## Text Edge 14 — card
+error: The search Text provided to function 'FIND' could not be found in the given text.
+
+## Text Edge 14 — by category
+error: The search Text provided to function 'FIND' could not be found in the given text.
+
+## Text Edge 15 — card
+error: An argument of function 'REPLACE' has an invalid value.
+
+## Text Edge 15 — by category
+error: An argument of function 'REPLACE' has an invalid value.
+
+## Order Hour — card
+7
+
+## Order Hour — by category
+"Apparel" | 7
+"Camping" | 5
+"Footwear" | 10
+
+## Order Minute Second — card
+2400
+
+## Order Minute Second — by category
+"Apparel" | 1200
+"Camping" | 2400
+"Footwear" | 3600
+
+## Time Made — card
+"1899-12-30 18:30:15"
+
+## Time Made — by category
+∅ | "1899-12-30 01:30:15"
+"Apparel" | "1899-12-30 14:30:15"
+"Camping" | "1899-12-30 05:30:15"
+"Footwear" | "1899-12-30 22:30:15"
+
+## Week Of Last Date — card
+5301
+
+## Week Of Last Date — by category
+∅ | 5301
+"Apparel" | 5301
+"Camping" | 5301
+"Footwear" | 5301
+
+## Year Fraction — card
+3.8345
+
+## Year Fraction — by category
+∅ | 3.8345
+"Apparel" | 3.8345
+"Camping" | 3.8345
+"Footwear" | 3.8345
+
+## Work Days — card
+501
+
+## Work Days — by category
+∅ | 501
+"Apparel" | 501
+"Camping" | 501
+"Footwear" | 501
+
+## Work Days Fri Sat — card
+-501
+
+## Work Days Fri Sat — by category
+∅ | -501
+"Apparel" | -501
+"Camping" | -501
+"Footwear" | -501
+
+## Time Probes — card
+"h:12 m:59 s:59 h2:18 h3:6 m2:30 t1:0.041667 t2:0.083333 t3:0.020833 t4:0.062847 tv1:0.65625 tv2:0.65625 tv3:0.254954 tv4:0.020833 dv1:45306 dv2:45306 dv3:45306"
+
+## Time Probes — by category
+∅ | "h:12 m:59 s:59 h2:18 h3:6 m2:30 t1:0.041667 t2:0.083333 t3:0.020833 t4:0.062847 tv1:0.65625 tv2:0.65625 tv3:0.254954 tv4:0.020833 dv1:45306 dv2:45306 dv3:45306"
+"Apparel" | "h:12 m:59 s:59 h2:18 h3:6 m2:30 t1:0.041667 t2:0.083333 t3:0.020833 t4:0.062847 tv1:0.65625 tv2:0.65625 tv3:0.254954 tv4:0.020833 dv1:45306 dv2:45306 dv3:45306"
+"Camping" | "h:12 m:59 s:59 h2:18 h3:6 m2:30 t1:0.041667 t2:0.083333 t3:0.020833 t4:0.062847 tv1:0.65625 tv2:0.65625 tv3:0.254954 tv4:0.020833 dv1:45306 dv2:45306 dv3:45306"
+"Footwear" | "h:12 m:59 s:59 h2:18 h3:6 m2:30 t1:0.041667 t2:0.083333 t3:0.020833 t4:0.062847 tv1:0.65625 tv2:0.65625 tv3:0.254954 tv4:0.020833 dv1:45306 dv2:45306 dv3:45306"
+
+## Date Probes — card
+"w1:1 w2:2 w3:1 w4:53 w5:1 w6:12 w7:1 w8:27 y1:0.166667 y2:1 y3:1.166667 y4:0.505556 y5:0.49863 y6:0.080556 y7:0.086111 n1:23 n2:-23 n3:27 n4:23 n5:0 n6:2"
+
+## Date Probes — by category
+∅ | "w1:1 w2:2 w3:1 w4:53 w5:1 w6:12 w7:1 w8:27 y1:0.166667 y2:1 y3:1.166667 y4:0.505556 y5:0.49863 y6:0.080556 y7:0.086111 n1:23 n2:-23 n3:27 n4:23 n5:0 n6:2"
+"Apparel" | "w1:1 w2:2 w3:1 w4:53 w5:1 w6:12 w7:1 w8:27 y1:0.166667 y2:1 y3:1.166667 y4:0.505556 y5:0.49863 y6:0.080556 y7:0.086111 n1:23 n2:-23 n3:27 n4:23 n5:0 n6:2"
+"Camping" | "w1:1 w2:2 w3:1 w4:53 w5:1 w6:12 w7:1 w8:27 y1:0.166667 y2:1 y3:1.166667 y4:0.505556 y5:0.49863 y6:0.080556 y7:0.086111 n1:23 n2:-23 n3:27 n4:23 n5:0 n6:2"
+"Footwear" | "w1:1 w2:2 w3:1 w4:53 w5:1 w6:12 w7:1 w8:27 y1:0.166667 y2:1 y3:1.166667 y4:0.505556 y5:0.49863 y6:0.080556 y7:0.086111 n1:23 n2:-23 n3:27 n4:23 n5:0 n6:2"
+
+## Date Edge 1 — card
+∅
+
+## Date Edge 1 — by category
+
+
+## Date Edge 2 — card
+∅
+
+## Date Edge 2 — by category
+
+
+## Date Edge 3 — card
+0.5
+
+## Date Edge 3 — by category
+∅ | 0.5
+"Apparel" | 0.5
+"Camping" | 0.5
+"Footwear" | 0.5
+
+## Date Edge 4 — card
+8
+
+## Date Edge 4 — by category
+∅ | 8
+"Apparel" | 8
+"Camping" | 8
+"Footwear" | 8
+
+## Date Edge 5 — card
+∅
+
+## Date Edge 5 — by category
+
+
+## Date Edge 6 — card
+∅
+
+## Date Edge 6 — by category
+
+
+## Date Edge 7 — card
+∅
+
+## Date Edge 7 — by category
+
+
+## Date Edge 8 — card
+error: An argument of function 'WEEKNUM' has an invalid value.
+
+## Date Edge 8 — by category
+error: An argument of function 'WEEKNUM' has an invalid value.
+
+## Date Edge 9 — card
+error: An argument of function 'TIME' has an invalid value.
+
+## Date Edge 9 — by category
+error: An argument of function 'TIME' has an invalid value.
+
+## Date Edge 10 — card
+error: Cannot convert value 'abc' of type Text to type Date.
+
+## Date Edge 10 — by category
+error: Cannot convert value 'abc' of type Text to type Date.
+
+## Date Edge 11 — card
+error: Cannot convert value 'abc' of type Text to type Date.
+
+## Date Edge 11 — by category
+error: Cannot convert value 'abc' of type Text to type Date.
+
+## Date Edge 12 — card
+error: An argument of function 'NETWORKDAYS' has an invalid value.
+
+## Date Edge 12 — by category
+error: An argument of function 'NETWORKDAYS' has an invalid value.
+
+## Date Edge 13 — card
+error: An argument of function 'YEARFRAC' has an invalid value.
+
+## Date Edge 13 — by category
+error: An argument of function 'YEARFRAC' has an invalid value.
+
+## Date Edge 14 — card
+0.0847
+
+## Date Edge 14 — by category
+∅ | 0.0847
+"Apparel" | 0.0847
+"Camping" | 0.0847
+"Footwear" | 0.0847
+
+## Date Edge 15 — card
+error: Cannot convert value 'abc' of type Text to type Date.
+
+## Date Edge 15 — by category
+error: Cannot convert value 'abc' of type Text to type Date.
+
+## Selected Is Text — card
+"FALSETRUEFALSE"
+
+## Selected Is Text — by category
+∅ | "FALSETRUETRUE"
+"Apparel" | "TRUETRUEFALSE"
+"Camping" | "TRUETRUETRUE"
+"Footwear" | "TRUETRUEFALSE"
+
+## No Big Sales — card
+false
+
+## No Big Sales — by category
+∅ | true
+"Apparel" | false
+"Camping" | false
+"Footwear" | false
+
+## Orders Bits — card
+273
+
+## Orders Bits — by category
+∅ | 2
+"Apparel" | 121
+"Camping" | 90
+"Footwear" | 73
+
+## Info Probes — card
+"n1:TRUE n2:FALSE n3:FALSE n4:TRUE n5:FALSE t1:TRUE t2:FALSE t3:FALSE t4:FALSE nt1:TRUE nt2:FALSE nt3:TRUE l1:TRUE l2:FALSE l3:FALSE e1:TRUE e2:TRUE e3:FALSE e4:TRUE o1:FALSE o2:TRUE b1:9 b2:29 b3:20 b4:48 b5:25 b6:8 b7:16 b8:6 b9:5 em1:TRUE em2:FALSE"
+
+## Info Probes — by category
+∅ | "n1:TRUE n2:FALSE n3:FALSE n4:TRUE n5:FALSE t1:TRUE t2:FALSE t3:FALSE t4:FALSE nt1:TRUE nt2:FALSE nt3:TRUE l1:TRUE l2:FALSE l3:FALSE e1:TRUE e2:TRUE e3:FALSE e4:TRUE o1:FALSE o2:TRUE b1:9 b2:29 b3:20 b4:48 b5:25 b6:8 b7:16 b8:6 b9:5 em1:TRUE em2:TRUE"
+"Apparel" | "n1:TRUE n2:FALSE n3:FALSE n4:TRUE n5:FALSE t1:TRUE t2:FALSE t3:FALSE t4:FALSE nt1:TRUE nt2:FALSE nt3:TRUE l1:TRUE l2:FALSE l3:FALSE e1:TRUE e2:TRUE e3:FALSE e4:TRUE o1:FALSE o2:TRUE b1:9 b2:29 b3:20 b4:48 b5:25 b6:8 b7:16 b8:6 b9:5 em1:TRUE em2:FALSE"
+"Camping" | "n1:TRUE n2:FALSE n3:FALSE n4:TRUE n5:FALSE t1:TRUE t2:FALSE t3:FALSE t4:FALSE nt1:TRUE nt2:FALSE nt3:TRUE l1:TRUE l2:FALSE l3:FALSE e1:TRUE e2:TRUE e3:FALSE e4:TRUE o1:FALSE o2:TRUE b1:9 b2:29 b3:20 b4:48 b5:25 b6:8 b7:16 b8:6 b9:5 em1:TRUE em2:FALSE"
+"Footwear" | "n1:TRUE n2:FALSE n3:FALSE n4:TRUE n5:FALSE t1:TRUE t2:FALSE t3:FALSE t4:FALSE nt1:TRUE nt2:FALSE nt3:TRUE l1:TRUE l2:FALSE l3:FALSE e1:TRUE e2:TRUE e3:FALSE e4:TRUE o1:FALSE o2:TRUE b1:9 b2:29 b3:20 b4:48 b5:25 b6:8 b7:16 b8:6 b9:5 em1:TRUE em2:FALSE"
+
+## Info Edge 1 — card
+error: Cannot convert value 'a' of type Text to type Number.
+
+## Info Edge 1 — by category
+error: Cannot convert value 'a' of type Text to type Number.
+
+## Info Edge 2 — card
+0
+
+## Info Edge 2 — by category
+∅ | 0
+"Apparel" | 0
+"Camping" | 0
+"Footwear" | 0
+
+## Info Edge 3 — card
+1152921504606846976
+
+## Info Edge 3 — by category
+∅ | 1152921504606846976
+"Apparel" | 1152921504606846976
+"Camping" | 1152921504606846976
+"Footwear" | 1152921504606846976
+
+## Median Parent — card
+2
+
+## Median Parent — by category
+∅ | 2
+"Apparel" | 2
+"Camping" | 2
+"Footwear" | 2
+
+## P50 Parent — card
+2
+
+## P50 Parent — by category
+∅ | 2
+"Apparel" | 2
+"Camping" | 2
+"Footwear" | 2
+
+## P50X Parent — card
+2
+
+## P50X Parent — by category
+∅ | 2
+"Apparel" | 2
+"Camping" | 2
+"Footwear" | 2
+
+## Stdev Parent — card
+3.2711
+
+## Stdev Parent — by category
+∅ | 3.2711
+"Apparel" | 3.2711
+"Camping" | 3.2711
+"Footwear" | 3.2711
+
+## Avg A Parent — card
+3.8
+
+## Avg A Parent — by category
+∅ | 3.8
+"Apparel" | 3.8
+"Camping" | 3.8
+"Footwear" | 3.8
+
+## Geomean Parent — card
+2.8252
+
+## Geomean Parent — by category
+∅ | 2.8252
+"Apparel" | 2.8252
+"Camping" | 2.8252
+"Footwear" | 2.8252
+
+## Median Product Qty — card
+30
+
+## Median Product Qty — by category
+∅ | 3
+"Apparel" | 40
+"Camping" | 27
+"Footwear" | 36.5
+
+## Geomean Product Qty — card
+25.1148
+
+## Geomean Product Qty — by category
+∅ | 3
+"Apparel" | 36.6428
+"Camping" | 27.2568
+"Footwear" | 36.4692
+
+## Product Product Qty — card
+3975237000000
+
+## Product Product Qty — by category
+∅ | 3
+"Apparel" | 49200
+"Camping" | 20250
+"Footwear" | 1330
+
+## Var Product Qty — card
+119.2099
+
+## Var Product Qty — by category
+∅ | 0
+"Apparel" | 24.6667
+"Camping" | 4.2222
+"Footwear" | 2.25
 
 ## All Products Qty — card
 269
@@ -440,13 +1700,13 @@ expression: golden
 "Footwear" | 73
 
 ## Selected Products — card
-8
+9
 
 ## Selected Products — by category
-∅ | 8
-"Apparel" | 8
-"Camping" | 8
-"Footwear" | 8
+∅ | 9
+"Apparel" | 9
+"Camping" | 9
+"Footwear" | 9
 
 ## Share Of Selected — card
 1
@@ -616,6 +1876,7 @@ expression: golden
 1
 
 ## List Price Rank — by category
+∅ | 9
 "Apparel" | 2
 "Camping" | 1
 "Footwear" | 3
@@ -665,16 +1926,16 @@ expression: golden
 "Footwear" | 210
 
 ## Colors List — card
-", Black, Brown, Green, Red"
+", Green, Black, Brown, Red"
 
 ## Colors List — by category
 ∅ | ""
 "Apparel" | ", Red"
-"Camping" | "Black, Green"
+"Camping" | "Green, Black"
 "Footwear" | "Black, Brown"
 
 ## Products By Qty — card
-"Cap, Scarf, Boots, Sandals, Jacket, Stove, Lamp, Tent, "
+"Cap, Scarf, Boots, Sandals, Stove, Jacket, Lamp, Tent, "
 
 ## Products By Qty — by category
 ∅ | ""
@@ -683,12 +1944,12 @@ expression: golden
 "Footwear" | "Boots, Sandals"
 
 ## Region Quantities — card
-"112|71|86"
+"71|86|112"
 
 ## Region Quantities — by category
-∅ | "||3"
-"Apparel" | "26|27|58"
-"Camping" | "21|24|37"
+∅ | "3||"
+"Apparel" | "27|26|58"
+"Camping" | "24|37|21"
 "Footwear" | "17|23|33"
 
 ## Red Sales Rows — card
@@ -727,7 +1988,10 @@ expression: golden
 300
 
 ## Tent List Price — by category
+∅ | 300
+"Apparel" | 300
 "Camping" | 300
+"Footwear" | 300
 
 ## Price Of Top Key — card
 -1
@@ -750,7 +2014,10 @@ expression: golden
 "Camping"
 
 ## Green Category — by category
+∅ | "Camping"
+"Apparel" | "Camping"
 "Camping" | "Camping"
+"Footwear" | "Camping"
 
 ## Best Category Sales — card
 10138
@@ -874,6 +2141,15 @@ expression: golden
 "Apparel" | 1
 "Camping" | 2
 "Footwear" | 3
+
+## Nested Mod — card
+-2
+
+## Nested Mod — by category
+∅ | -1
+"Apparel" | 0
+"Camping" | -2
+"Footwear" | 0
 
 ## Latest Weekday — card
 7
@@ -1409,10 +2685,10 @@ expression: golden
 "Camping" | 31
 "Footwear" | 43
 
-## Running Qty — card
+## Running Qty To Date — card
 269
 
-## Running Qty — by category
+## Running Qty To Date — by category
 ∅ | 3
 "Apparel" | 111
 "Camping" | 82
@@ -1503,7 +2779,6 @@ expression: golden
 8
 
 ## Max With Blank — by category
-∅ | 0
 "Apparel" | 4
 "Camping" | 2
 "Footwear" | 2
@@ -1518,10 +2793,9 @@ expression: golden
 "Footwear" | "2025-12-31"
 
 ## Upper Category — card
-""
+∅
 
 ## Upper Category — by category
-∅ | ""
 "Apparel" | "APPAREL"
 "Camping" | "CAMPING"
 "Footwear" | "FOOTWEAR"
@@ -1536,13 +2810,10 @@ expression: golden
 "Footwear" | "Foo-arx"
 
 ## Category Length — card
-0
+∅
 
 ## Category Length — by category
-∅ | 0
-"Apparel" | 0
-"Camping" | 0
-"Footwear" | 0
+
 
 ## Mid Lower — card
 "prod"
@@ -1635,13 +2906,22 @@ expression: golden
 "Footwear" | "-63,091"
 
 ## General Text — card
-"87.03717472118959"
+"87.0371747211896"
 
 ## General Text — by category
 ∅ | "27"
-"Apparel" | "60.13513513513514"
-"Camping" | "123.63414634146342"
+"Apparel" | "60.1351351351351"
+"Camping" | "123.634146341463"
 "Footwear" | "89.3013698630137"
+
+## Number Texts — card
+"0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|38.4285714285714"
+
+## Number Texts — by category
+∅ | "0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|0.428571428571429"
+"Apparel" | "0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|15.8571428571429"
+"Camping" | "0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|11.7142857142857"
+"Footwear" | "0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|10.4285714285714"
 
 ## Last Month Name — card
 "Dec 2025"
@@ -1698,13 +2978,10 @@ expression: golden
 "Footwear" | "2026-01-31"
 
 ## Date Overflow — card
-"2025-01-31"
+error: An argument of function 'DATE' has the wrong data type or the result is too large or too small.
 
 ## Date Overflow — by category
-∅ | "2025-01-31"
-"Apparel" | "2025-01-31"
-"Camping" | "2025-01-31"
-"Footwear" | "2025-01-31"
+error: An argument of function 'DATE' has the wrong data type or the result is too large or too small.
 
 ## Next Month Start — card
 "2026-01-01"

@@ -3,1160 +3,14 @@
 //! agree. A snapshot of the interpreter's answers (tests/snapshots) records them so
 //! changes in semantics show up in review.
 
-use arrow_ipc::reader::StreamReader;
+mod golden;
+
 use charted_compiler::interp::{self, Data, TableData, Value};
 use charted_compiler::visual::{self, OrderBy, OrderTarget, QueryFilter, VisualQuery};
 use charted_engine::{Database, DbOptions, sql};
 use charted_model::*;
+use golden::*;
 use std::collections::HashMap;
-
-/// (name, table, column type, values) for each column of each table.
-struct Fixture {
-    model: Model,
-    db: Database,
-    data: Data,
-}
-
-fn col(table: &str, name: &str, ty: DataType) -> Column {
-    Column {
-        id: format!("{table}.{name}"),
-        name: name.into(),
-        data_type: ty,
-        kind: ColumnKind::Data {
-            source_column: name.into(),
-        },
-        description: None,
-        format_string: None,
-        summarize_by: Summarize::Default,
-        data_category: None,
-        sort_by: None,
-        display_folder: None,
-        hidden: false,
-        is_key: false,
-        extras: Default::default(),
-    }
-}
-
-fn rel(id: &str, from: (&str, &str), to: (&str, &str), active: bool) -> Relationship {
-    Relationship {
-        id: id.into(),
-        from_table: from.0.into(),
-        from_column: format!("{}.{}", from.0, from.1),
-        to_table: to.0.into(),
-        to_column: format!("{}.{}", to.0, to.1),
-        from_cardinality: Cardinality::Many,
-        to_cardinality: Cardinality::One,
-        cross_filter: CrossFilter::Single,
-        active,
-        extras: Default::default(),
-    }
-}
-
-/// A table's name, its columns (name, type) and its rows.
-type FixtureTable = (String, Vec<(String, DataType)>, Vec<Vec<Value>>);
-
-fn n(x: f64) -> Value {
-    Value::Num(x)
-}
-fn t(s: &str) -> Value {
-    Value::Text(s.into())
-}
-
-/// A small, irregular star: blanks, a sale of an unknown product, months without sales,
-/// an inactive ship-date relationship and a second fact table (targets).
-fn fixture() -> Fixture {
-    let mut tables: Vec<FixtureTable> = Vec::new();
-    let products = [
-        (1, "Tent", "Camping", "Green", 300.0),
-        (2, "Stove", "Camping", "Black", 120.0),
-        (3, "Lamp", "Camping", "Green", 40.0),
-        (4, "Boots", "Footwear", "Brown", 150.0),
-        (5, "Sandals", "Footwear", "Black", 60.0),
-        (6, "Jacket", "Apparel", "Red", 200.0),
-        (7, "Cap", "Apparel", "", 25.0),
-        (8, "Scarf", "Apparel", "Red", 30.0),
-    ];
-    tables.push((
-        "Product".into(),
-        vec![
-            ("ProductKey".into(), DataType::Int64),
-            ("Product".into(), DataType::String),
-            ("Category".into(), DataType::String),
-            ("Color".into(), DataType::String),
-            ("ListPrice".into(), DataType::Double),
-        ],
-        products
-            .iter()
-            .map(|p| {
-                vec![
-                    n(p.0 as f64),
-                    t(p.1),
-                    t(p.2),
-                    if p.3.is_empty() { Value::Blank } else { t(p.3) },
-                    n(p.4),
-                ]
-            })
-            .collect(),
-    ));
-    let months = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    let mut dates = Vec::new();
-    // Each month's last day: time intelligence keeps whole months whole.
-    let last_day = |y: i32, m: i32| match m {
-        2 if y % 4 == 0 => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    for y in [2024, 2025] {
-        for m in 1..=12 {
-            dates.push(vec![
-                t(&format!("{y}-{m:02}-{:02}", last_day(y, m))),
-                n((y * 100 + m) as f64),
-                n(y as f64),
-                n(m as f64),
-                t(months[(m - 1) as usize]),
-                n(((m - 1) / 3 + 1) as f64),
-            ]);
-        }
-    }
-    tables.push((
-        "Date".into(),
-        vec![
-            ("Date".into(), DataType::Date),
-            ("DateKey".into(), DataType::Int64),
-            ("Year".into(), DataType::Int64),
-            ("MonthNumber".into(), DataType::Int64),
-            ("MonthName".into(), DataType::String),
-            ("Quarter".into(), DataType::Int64),
-        ],
-        dates,
-    ));
-    tables.push((
-        "Store".into(),
-        vec![
-            ("StoreKey".into(), DataType::Int64),
-            ("Region".into(), DataType::String),
-            ("Channel".into(), DataType::String),
-        ],
-        vec![
-            vec![n(1.0), t("North"), t("Store")],
-            vec![n(2.0), t("South"), t("Store")],
-            vec![n(3.0), t("Online"), t("Web")],
-        ],
-    ));
-    // Deterministic, irregular sales.
-    let mut sales = Vec::new();
-    let mut x: u64 = 7;
-    let mut next = |m: u64| {
-        x = x
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        (x >> 33) % m
-    };
-    for i in 0..90 {
-        let y = if i % 3 == 0 { 2024 } else { 2025 };
-        let m = 1 + next(10); // no sales in November and December
-        let pk = if i == 17 { 99 } else { 1 + next(8) };
-        let qty = 1 + next(5);
-        let price = [300.0, 120.0, 40.0, 150.0, 60.0, 200.0, 25.0, 30.0][(pk as usize - 1).min(7)]
-            * (0.8 + 0.1 * next(3) as f64);
-        let amount = if i % 11 == 5 {
-            Value::Blank
-        } else {
-            n((qty as f64 * price * 100.0).round() / 100.0)
-        };
-        let ship_m = (m + next(2)).min(12);
-        sales.push(vec![
-            n(i as f64 + 1.0),
-            n(pk as f64),
-            n((y * 100 + m) as f64),
-            n((y * 100 + ship_m) as f64),
-            n(1.0 + next(3) as f64),
-            n(qty as f64),
-            n(price),
-            amount,
-        ]);
-    }
-    tables.push((
-        "Sales".into(),
-        vec![
-            ("OrderId".into(), DataType::Int64),
-            ("ProductKey".into(), DataType::Int64),
-            ("OrderDateKey".into(), DataType::Int64),
-            ("ShipDateKey".into(), DataType::Int64),
-            ("StoreKey".into(), DataType::Int64),
-            ("Qty".into(), DataType::Int64),
-            ("Price".into(), DataType::Double),
-            ("Amount".into(), DataType::Double),
-        ],
-        sales,
-    ));
-    let mut targets = Vec::new();
-    for y in [2024, 2025] {
-        for m in 1..=12 {
-            for s in 1..=3 {
-                if (m + s) % 4 != 0 {
-                    targets.push(vec![
-                        n((y * 100 + m) as f64),
-                        n(s as f64),
-                        n((1000 + 100 * s + 10 * m) as f64),
-                    ]);
-                }
-                // A duplicate row (Targets has no key): iterators must keep both.
-                if y == 2025 && m == 2 && s == 1 {
-                    targets.push(vec![n(202502.0), n(1.0), n(1210.0)]);
-                }
-            }
-        }
-    }
-    tables.push((
-        "Targets".into(),
-        vec![
-            ("DateKey".into(), DataType::Int64),
-            ("StoreKey".into(), DataType::Int64),
-            ("Target".into(), DataType::Double),
-        ],
-        targets,
-    ));
-
-    let db = Database::open(None, &DbOptions::default()).unwrap();
-    let mut model = Model {
-        name: "golden".into(),
-        ..Default::default()
-    };
-    let mut data = Data {
-        tables: HashMap::new(),
-    };
-    for (name, cols, rows) in &tables {
-        let ty = |d: &DataType| match d {
-            DataType::Int64 => "BIGINT",
-            DataType::Double => "DOUBLE",
-            DataType::Date => "DATE",
-            _ => "VARCHAR",
-        };
-        let defs: Vec<String> = cols
-            .iter()
-            .map(|(c, d)| format!("{} {}", sql::ident(c), ty(d)))
-            .collect();
-        db.execute(&format!(
-            "CREATE TABLE {} ({})",
-            sql::ident(&name.to_lowercase()),
-            defs.join(", ")
-        ))
-        .unwrap();
-        for r in rows {
-            let vals: Vec<String> = r
-                .iter()
-                .map(|v| match v {
-                    Value::Blank => "NULL".into(),
-                    Value::Num(x) => format!("{x}"),
-                    Value::Text(s) => sql::string(s),
-                    Value::Bool(b) => b.to_string(),
-                })
-                .collect();
-            db.execute(&format!(
-                "INSERT INTO {} VALUES ({})",
-                sql::ident(&name.to_lowercase()),
-                vals.join(", ")
-            ))
-            .unwrap();
-        }
-        let columns: Vec<Column> = cols.iter().map(|(c, d)| col(name, c, *d)).collect();
-        data.tables.insert(
-            name.clone(),
-            TableData {
-                columns: columns.iter().map(|c| c.id.clone()).collect(),
-                rows: rows.clone(),
-            },
-        );
-        model.tables.push(Table {
-            id: name.clone(),
-            name: name.clone(),
-            description: None,
-            source: name.to_lowercase(),
-            columns,
-            measures: vec![],
-            hidden: false,
-            hierarchies: Vec::new(),
-            is_date_table: name == "Date",
-            calculation_group: None,
-            calculated: None,
-            extras: Default::default(),
-        });
-    }
-    let t = model.table_mut("Date").unwrap();
-    t.column_mut("Date.MonthName").unwrap().sort_by = Some("Date.MonthNumber".into());
-    model
-        .table_mut("Product")
-        .unwrap()
-        .column_mut("Product.ProductKey")
-        .unwrap()
-        .is_key = true;
-    model.relationships = vec![
-        rel(
-            "r-product",
-            ("Sales", "ProductKey"),
-            ("Product", "ProductKey"),
-            true,
-        ),
-        rel(
-            "r-order",
-            ("Sales", "OrderDateKey"),
-            ("Date", "DateKey"),
-            true,
-        ),
-        rel(
-            "r-ship",
-            ("Sales", "ShipDateKey"),
-            ("Date", "DateKey"),
-            false,
-        ),
-        rel(
-            "r-store",
-            ("Sales", "StoreKey"),
-            ("Store", "StoreKey"),
-            true,
-        ),
-        rel("r-tdate", ("Targets", "DateKey"), ("Date", "DateKey"), true),
-        rel(
-            "r-tstore",
-            ("Targets", "StoreKey"),
-            ("Store", "StoreKey"),
-            true,
-        ),
-    ];
-    let sales = model.table_mut("Sales").unwrap();
-    for (name, expr) in MEASURES {
-        sales.measures.push(Measure {
-            id: format!("m:{name}"),
-            name: name.to_string(),
-            expression: expr.to_string(),
-            language: ExpressionLanguage::Dax,
-            description: None,
-            format_string: None,
-            display_folder: None,
-            hidden: false,
-            extras: Default::default(),
-        });
-    }
-    Fixture { model, db, data }
-}
-
-/// The golden measures. Earlier ones are referenced by later ones.
-const MEASURES: &[(&str, &str)] = &[
-    // Aggregates
-    ("Sales Amount", "SUM ( Sales[Amount] )"),
-    ("Quantity", "SUM ( Sales[Qty] )"),
-    ("Orders", "COUNTROWS ( Sales )"),
-    ("Avg Price", "AVERAGE ( Sales[Price] )"),
-    ("Min Price", "MIN ( Sales[Price] )"),
-    ("Max Price", "MAX ( Sales[Price] )"),
-    ("Products Sold", "DISTINCTCOUNT ( Sales[ProductKey] )"),
-    ("Amounts", "COUNT ( Sales[Amount] )"),
-    ("Missing Amounts", "COUNTBLANK ( Sales[Amount] )"),
-    ("Target", "SUM ( Targets[Target] )"),
-    ("Product Count", "COUNTROWS ( Product )"),
-    ("Colors", "DISTINCTCOUNT ( Product[Color] )"),
-    ("Max List Price", "MAX ( Product[ListPrice] )"),
-    // Arithmetic and blanks
-    ("Gap", "[Sales Amount] - [Target]"),
-    ("Price Per Unit", "DIVIDE ( [Sales Amount], [Quantity] )"),
-    ("Vs Target", "DIVIDE ( [Sales Amount], [Target], 0 )"),
-    ("Double Qty", "[Quantity] * 2"),
-    ("Neg Qty", "-[Quantity]"),
-    ("Qty Squared", "[Quantity] ^ 2"),
-    ("Rounded PPU", "ROUND ( [Price Per Unit], 1 )"),
-    ("Abs Gap", "ABS ( [Gap] )"),
-    ("Sales Or Target", "COALESCE ( [Sales Amount], [Target] )"),
-    ("Plus Blank", "[Sales Amount] + BLANK ()"),
-    ("Big", "IF ( [Quantity] > 10, \"High\", \"Low\" )"),
-    ("Big Or Blank", "IF ( [Quantity] > 10, [Quantity] )"),
-    (
-        "Tier",
-        "SWITCH ( TRUE (), [Quantity] >= 20, \"A\", [Quantity] >= 8, \"B\", \"C\" )",
-    ),
-    ("Has Missing", "IF ( ISBLANK ( [Missing Amounts] ), 0, 1 )"),
-    (
-        "And Or",
-        "IF ( [Quantity] > 5 && NOT ( [Orders] < 2 ) || [Quantity] = 1, 1, 0 )",
-    ),
-    (
-        "In List",
-        "IF ( [Orders] IN { 1, 2, 3 }, \"few\", \"many\" )",
-    ),
-    (
-        "Var Ratio",
-        "VAR s = [Sales Amount] VAR q = [Quantity] RETURN DIVIDE ( s, q ) * 100",
-    ),
-    // Row iterators
-    ("Line Total", "SUMX ( Sales, Sales[Qty] * Sales[Price] )"),
-    ("Avg Line", "AVERAGEX ( Sales, Sales[Qty] * Sales[Price] )"),
-    ("Max Line", "MAXX ( Sales, Sales[Qty] * Sales[Price] )"),
-    (
-        "List Value",
-        "SUMX ( Sales, Sales[Qty] * RELATED ( Product[ListPrice] ) )",
-    ),
-    ("Discount", "[List Value] - [Line Total]"),
-    (
-        "Big Lines",
-        "COUNTROWS ( FILTER ( Sales, Sales[Qty] >= 4 ) )",
-    ),
-    (
-        "Green Qty",
-        "SUMX ( FILTER ( Sales, RELATED ( Product[Color] ) = \"Green\" ), Sales[Qty] )",
-    ),
-    ("Counted Lines", "COUNTX ( Sales, Sales[Amount] )"),
-    // Context transition
-    (
-        "Avg Per Category",
-        "AVERAGEX ( VALUES ( Product[Category] ), [Sales Amount] )",
-    ),
-    (
-        "Best Product",
-        "MAXX ( VALUES ( Product[Product] ), [Quantity] )",
-    ),
-    (
-        "Months With Sales",
-        "COUNTROWS ( FILTER ( VALUES ( Date[MonthNumber] ), [Orders] > 0 ) )",
-    ),
-    (
-        "Sum Of Max",
-        "SUMX ( VALUES ( Store[Region] ), [Max Price] )",
-    ),
-    ("Per Product", "SUMX ( Product, [Quantity] )"),
-    // Iterated rows: every column readable, duplicate rows kept, the whole row
-    // transitioned, outer rows referenced from inner iterators.
-    (
-        "Listed Qty Value",
-        "SUMX ( Product, Product[ListPrice] * [Quantity] )",
-    ),
-    ("Per Target Row", "SUMX ( Targets, [Orders] )"),
-    ("Target Rows", "SUMX ( Targets, [Orders] * 0 + 1 )"),
-    ("All Products Qty", "SUMX ( ALL ( Product ), [Quantity] )"),
-    (
-        "Lines Per Product",
-        "SUMX ( Product, COUNTROWS ( FILTER ( Sales, Sales[ProductKey] = Product[ProductKey] ) ) )",
-    ),
-    // ALLSELECTED as a table
-    (
-        "Selected Months",
-        "COUNTROWS ( ALLSELECTED ( Date[MonthNumber] ) )",
-    ),
-    (
-        "Selected Color Qty",
-        "SUMX ( ALLSELECTED ( Product[Color] ), [Quantity] )",
-    ),
-    ("Selected Products", "COUNTROWS ( ALLSELECTED ( Product ) )"),
-    (
-        "Share Of Selected",
-        "DIVIDE ( [Quantity], SUMX ( ALLSELECTED ( Product[Product] ), [Quantity] ) )",
-    ),
-    // FILTER over measures and outer values as CALCULATE filters
-    (
-        "Running Qty",
-        "CALCULATE ( [Quantity], FILTER ( ALLSELECTED ( Date[Date] ), Date[Date] <= MAX ( Date[Date] ) ) )",
-    ),
-    (
-        "Running Qty In Year",
-        "CALCULATE ( [Quantity], FILTER ( ALLSELECTED ( Date[MonthNumber] ), Date[MonthNumber] <= MAX ( Date[MonthNumber] ) ) )",
-    ),
-    (
-        "Running Qty All Time",
-        "CALCULATE ( [Quantity], FILTER ( ALL ( Date[Date] ), Date[Date] <= MAX ( Date[Date] ) ) )",
-    ),
-    (
-        "Busy Products Sales",
-        "CALCULATE ( [Sales Amount], FILTER ( VALUES ( Product[Product] ), [Quantity] > 10 ) )",
-    ),
-    (
-        "Busy Colors Kept",
-        "CALCULATE ( [Sales Amount], KEEPFILTERS ( FILTER ( ALL ( Product[Color] ), [Quantity] > 5 ) ) )",
-    ),
-    (
-        "Cheaper Or Equal",
-        "CALCULATE ( [Quantity], FILTER ( ALL ( Product ), Product[ListPrice] <= MAX ( Product[ListPrice] ) ) )",
-    ),
-    // Date sets iterated, and ends computed from expressions.
-    (
-        "Avg Qty Last 3 Months",
-        "AVERAGEX ( DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -3, MONTH ), [Quantity] )",
-    ),
-    (
-        "Best Month YTD",
-        "MAXX ( DATESYTD ( Date[Date] ), [Quantity] )",
-    ),
-    (
-        "Months In Half Year",
-        "COUNTROWS ( DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -6, MONTH ) )",
-    ),
-    (
-        "Qty 3 Months To Last Month",
-        "CALCULATE ( [Quantity], DATESINPERIOD ( Date[Date], EOMONTH ( MAX ( Date[Date] ), -1 ), -3, MONTH ) )",
-    ),
-    (
-        "Qty Since Today",
-        "CALCULATE ( [Quantity], DATESBETWEEN ( Date[Date], TODAY (), BLANK () ) )",
-    ),
-    (
-        "Qty Until Today",
-        "CALCULATE ( [Quantity], DATESBETWEEN ( Date[Date], BLANK (), TODAY () ) )",
-    ),
-    (
-        "Qty From Mid 2024",
-        "VAR start = DATE ( 2024, 6, 30 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], DATESBETWEEN ( Date[Date], start, MAX ( Date[Date] ) ) ) )",
-    ),
-    // RANKX
-    ("Qty Rank", "RANKX ( ALL ( Product[Product] ), [Quantity] )"),
-    (
-        "Qty Rank Asc Dense",
-        "RANKX ( ALL ( Product[Product] ), [Quantity], , ASC, DENSE )",
-    ),
-    (
-        "Selected Qty Rank",
-        "RANKX ( ALLSELECTED ( Product[Product] ), [Quantity] )",
-    ),
-    (
-        "Tens Rank Skip",
-        "RANKX ( ALL ( Product[Product] ), ROUND ( [Quantity] / 10, 0 ) )",
-    ),
-    (
-        "Tens Rank Dense",
-        "RANKX ( ALL ( Product[Product] ), ROUND ( [Quantity] / 10, 0 ), , DESC, DENSE )",
-    ),
-    (
-        "List Price Rank",
-        "RANKX ( ALL ( Product ), Product[ListPrice], MAX ( Product[ListPrice] ) )",
-    ),
-    (
-        "Category Rank",
-        "RANKX ( ALL ( Product[Category] ), [Sales Amount] )",
-    ),
-    // TOPN and CONCATENATEX
-    (
-        "Top 3 Products Sales",
-        "CALCULATE ( [Sales Amount], TOPN ( 3, ALL ( Product[Product] ), [Sales Amount] ) )",
-    ),
-    (
-        "Top 2 Products Qty",
-        "SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )",
-    ),
-    (
-        "Top Tens Count",
-        "COUNTROWS ( TOPN ( 1, VALUES ( Product[Product] ), ROUND ( [Quantity] / 10, 0 ), DESC ) )",
-    ),
-    (
-        "Cheapest Two",
-        "SUMX ( TOPN ( 2, Product, Product[ListPrice], ASC ), Product[ListPrice] )",
-    ),
-    (
-        "Colors List",
-        "CONCATENATEX ( VALUES ( Product[Color] ), Product[Color], \", \" )",
-    ),
-    (
-        "Products By Qty",
-        "CONCATENATEX ( VALUES ( Product[Product] ), Product[Product], \", \", [Quantity], DESC )",
-    ),
-    (
-        "Region Quantities",
-        "CONCATENATEX ( VALUES ( Store[Region] ), [Quantity], \"|\" )",
-    ),
-    // CALCULATETABLE, RELATEDTABLE, LOOKUPVALUE
-    (
-        "Red Sales Rows",
-        "COUNTROWS ( CALCULATETABLE ( Sales, Product[Color] = \"Red\" ) )",
-    ),
-    (
-        "Lines Via Related Table",
-        "SUMX ( Product, COUNTROWS ( RELATEDTABLE ( Sales ) ) )",
-    ),
-    (
-        "Qty Of North Products",
-        "SUMX ( CALCULATETABLE ( VALUES ( Product[Product] ), Store[Region] = \"North\" ), [Quantity] )",
-    ),
-    (
-        "Qty For North Products",
-        "CALCULATE ( [Quantity], CALCULATETABLE ( VALUES ( Product[Product] ), Store[Region] = \"North\" ) )",
-    ),
-    (
-        "Tent List Price",
-        "LOOKUPVALUE ( Product[ListPrice], Product[Product], \"Tent\" )",
-    ),
-    (
-        "Price Of Top Key",
-        "LOOKUPVALUE ( Product[ListPrice], Product[ProductKey], MAX ( Sales[ProductKey] ), -1 )",
-    ),
-    (
-        "Looked Up Value",
-        "SUMX ( Sales, Sales[Qty] * LOOKUPVALUE ( Product[ListPrice], Product[ProductKey], Sales[ProductKey] ) )",
-    ),
-    (
-        "Green Category",
-        "LOOKUPVALUE ( Product[Category], Product[Color], \"Green\" )",
-    ),
-    // Tables with added columns
-    (
-        "Best Category Sales",
-        "MAXX ( ADDCOLUMNS ( VALUES ( Product[Category] ), \"s\", [Sales Amount] ), [s] )",
-    ),
-    (
-        "Busy Categories",
-        "COUNTROWS ( FILTER ( ADDCOLUMNS ( VALUES ( Product[Category] ), \"q\", [Quantity] ), [q] > 50 ) )",
-    ),
-    (
-        "Sold Colors",
-        "COUNTROWS ( SUMMARIZE ( Sales, Product[Color] ) )",
-    ),
-    (
-        "Qty Over Category Regions",
-        "SUMX ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), [Quantity] )",
-    ),
-    (
-        "Selected Prices",
-        "SUMX ( SELECTCOLUMNS ( Product, \"p\", Product[ListPrice] ), [p] )",
-    ),
-    (
-        "Best Category Qty",
-        "MAXX ( SUMMARIZECOLUMNS ( Product[Category], \"q\", [Quantity] ), [q] )",
-    ),
-    (
-        "Days In Q1 2024",
-        "COUNTROWS ( CALENDAR ( DATE ( 2024, 1, 1 ), DATE ( 2024, 3, 31 ) ) )",
-    ),
-    ("Odd Sum", "SUMX ( GENERATESERIES ( 1, 10, 2 ), [Value] )"),
-    (
-        "Best Category Units",
-        "MAXX ( SUMMARIZE ( Sales, Product[Category], \"q\", SUM ( Sales[Qty] ) ), [q] )",
-    ),
-    // Table variables, MOD, WEEKDAY
-    (
-        "Last 3 Months Via Var",
-        "VAR p = DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -3, MONTH ) RETURN CALCULATE ( [Quantity], p )",
-    ),
-    (
-        "Var Table Twice",
-        "VAR t = ADDCOLUMNS ( VALUES ( Product[Category] ), \"q\", [Quantity] ) RETURN MAXX ( t, [q] ) + COUNTROWS ( t )",
-    ),
-    (
-        "Average 12M Via Vars",
-        "VAR d = MAX ( Date[Date] ) VAR p = DATESINPERIOD ( Date[Date], d, -12, MONTH ) RETURN CALCULATE ( AVERAGEX ( VALUES ( Date[Date] ), [Quantity] ), p )",
-    ),
-    ("Qty Mod 7", "MOD ( [Quantity], 7 )"),
-    ("Negative Mod", "MOD ( -[Quantity], 4 )"),
-    (
-        "Latest Weekday",
-        "MAXX ( VALUES ( Date[Date] ), WEEKDAY ( Date[Date], 2 ) )",
-    ),
-    (
-        "Weekday Sum",
-        "SUMX ( VALUES ( Date[Date] ), WEEKDAY ( Date[Date] ) + WEEKDAY ( Date[Date], 3 ) )",
-    ),
-    // Table constructors and NAMEOF (field parameters' tables).
-    ("List Sum", "SUMX ( { 1, 2, [Quantity] }, [Value] )"),
-    (
-        "Rows Count",
-        "COUNTROWS ( { ( \"a\", 1 ), ( \"b\", 2 ), ( \"c\", [Orders] ) } )",
-    ),
-    (
-        "Rows Max",
-        "MAXX ( { ( \"a\", 1 ), ( \"b\", [Quantity] ) }, [Value2] )",
-    ),
-    (
-        "Rows Filtered",
-        "SUMX ( FILTER ( { ( \"a\", 1 ), ( \"b\", 2 ), ( \"c\", 3 ) }, [Value1] <> \"b\" ), [Value2] )",
-    ),
-    (
-        "Field Names",
-        "CONCATENATEX ( { ( \"Q\", NAMEOF ( [Quantity] ), 0 ), ( \"C\", NAMEOF ( Product[Category] ), 1 ) }, [Value2], \", \", [Value3] )",
-    ),
-    // Calculation items as charted applies them (calcgroups.rs): a SWITCH on the item
-    // picked, each branch the item with SELECTEDMEASURE () replaced by the measure.
-    (
-        "Calc Item Switch",
-        "SWITCH ( SELECTEDVALUE ( Product[Category] ), \"Apparel\", CALCULATE ( ( 'Sales'[Quantity] ), SAMEPERIODLASTYEAR ( Date[Date] ) ), \"Camping\", ( 'Sales'[Quantity] ) * 2, 'Sales'[Quantity] )",
-    ),
-    (
-        "Calc Items Nested",
-        "SWITCH ( SELECTEDVALUE ( Date[Year] ), 2025, ( SWITCH ( SELECTEDVALUE ( Product[Category] ), \"Apparel\", DIVIDE ( ( 'Sales'[Sales Amount] ), CALCULATE ( ( 'Sales'[Sales Amount] ), ALL ( Product ) ) ), 'Sales'[Sales Amount] ) ) + 1, SWITCH ( SELECTEDVALUE ( Product[Category] ), \"Apparel\", DIVIDE ( ( 'Sales'[Sales Amount] ), CALCULATE ( ( 'Sales'[Sales Amount] ), ALL ( Product ) ) ), 'Sales'[Sales Amount] ) )",
-    ),
-    // Several filters on one column are ANDed.
-    (
-        "Neither Apparel Nor Camping",
-        "CALCULATE ( [Quantity], Product[Category] <> \"Apparel\", Product[Category] <> \"Camping\" )",
-    ),
-    (
-        "Camping If Busy",
-        "CALCULATE ( [Sales Amount], Product[Category] = \"Camping\", FILTER ( VALUES ( Product[Category] ), [Orders] > 10 ) )",
-    ),
-    (
-        "Since March 2025",
-        "CALCULATE ( [Quantity], Date[Date] >= DATE ( 2025, 3, 1 ) )",
-    ),
-    // CALCULATE
-    (
-        "Camping Sales",
-        "CALCULATE ( [Sales Amount], Product[Category] = \"Camping\" )",
-    ),
-    (
-        "Not Camping",
-        "CALCULATE ( [Sales Amount], Product[Category] <> \"Camping\" )",
-    ),
-    (
-        "All Products",
-        "CALCULATE ( [Sales Amount], ALL ( Product ) )",
-    ),
-    (
-        "Share Of Category",
-        "DIVIDE ( [Sales Amount], CALCULATE ( [Sales Amount], ALL ( Product[Category] ) ) )",
-    ),
-    (
-        "All Sales",
-        "CALCULATE ( [Sales Amount], REMOVEFILTERS ( Sales ) )",
-    ),
-    ("All Years", "CALCULATE ( [Quantity], ALL ( Date[Year] ) )"),
-    ("Year 2024", "CALCULATE ( [Quantity], Date[Year] = 2024 )"),
-    (
-        "Keep 2024",
-        "CALCULATE ( [Quantity], KEEPFILTERS ( Date[Year] = 2024 ) )",
-    ),
-    (
-        "Green Or Red",
-        "CALCULATE ( [Quantity], Product[Color] IN { \"Green\", \"Red\" } )",
-    ),
-    (
-        "Two Filters",
-        "CALCULATE ( [Quantity], Product[Category] = \"Apparel\", Store[Region] = \"Online\" )",
-    ),
-    (
-        "Big Orders Sales",
-        "CALCULATE ( [Sales Amount], Sales[Qty] >= 3 )",
-    ),
-    (
-        "Filter Table",
-        "CALCULATE ( [Quantity], FILTER ( ALL ( Product[ListPrice] ), Product[ListPrice] > 100 ) )",
-    ),
-    (
-        "Filter Rows",
-        "CALCULATE ( [Quantity], FILTER ( Sales, Sales[Price] > 100 ) )",
-    ),
-    (
-        "Except Category",
-        "CALCULATE ( [Quantity], ALLEXCEPT ( Product, Product[Category] ) )",
-    ),
-    (
-        "By Ship Date",
-        "CALCULATE ( [Quantity], USERELATIONSHIP ( Sales[ShipDateKey], Date[DateKey] ) )",
-    ),
-    (
-        "Ship Orders",
-        "CALCULATE ( [Orders], USERELATIONSHIP ( Sales[ShipDateKey], Date[DateKey] ) )",
-    ),
-    (
-        "Restore Values",
-        "CALCULATE ( [Quantity], ALL ( Product ), VALUES ( Product[Category] ) )",
-    ),
-    (
-        "All Selected",
-        "CALCULATE ( [Quantity], ALLSELECTED ( Product[Category] ) )",
-    ),
-    (
-        "Nested Calc",
-        "CALCULATE ( CALCULATE ( [Quantity], ALL ( Product ) ), Product[Category] = \"Footwear\" )",
-    ),
-    ("Target All Stores", "CALCULATE ( [Target], ALL ( Store ) )"),
-    (
-        "Calc Var",
-        "VAR all = CALCULATE ( [Quantity], ALL ( Product ) ) RETURN DIVIDE ( [Quantity], all )",
-    ),
-    (
-        "Transition Sum",
-        "SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity] ) )",
-    ),
-    (
-        "Iterate Calc",
-        "SUMX ( VALUES ( Date[Year] ), CALCULATE ( [Sales Amount], ALL ( Product ) ) )",
-    ),
-    // Context facts
-    (
-        "Selected Category",
-        "SELECTEDVALUE ( Product[Category], \"Many\" )",
-    ),
-    (
-        "One Year",
-        "IF ( HASONEVALUE ( Date[Year] ), \"one\", \"many\" )",
-    ),
-    (
-        "Category In Scope",
-        "IF ( ISINSCOPE ( Product[Category] ), 1, 0 )",
-    ),
-    ("Year Filtered", "IF ( ISFILTERED ( Date[Year] ), 1, 0 )"),
-    // Time intelligence
-    (
-        "Sales LY",
-        "CALCULATE ( [Sales Amount], SAMEPERIODLASTYEAR ( Date[Date] ) )",
-    ),
-    (
-        "YoY %",
-        "DIVIDE ( [Sales Amount] - [Sales LY], [Sales LY] )",
-    ),
-    (
-        "Qty Prev Month",
-        "CALCULATE ( [Quantity], DATEADD ( Date[Date], -1, MONTH ) )",
-    ),
-    (
-        "Qty Next Quarter",
-        "CALCULATE ( [Quantity], DATEADD ( Date[Date], 1, QUARTER ) )",
-    ),
-    ("Sales YTD", "TOTALYTD ( [Sales Amount], Date[Date] )"),
-    ("Qty FYTD", "TOTALYTD ( [Quantity], Date[Date], \"6/30\" )"),
-    ("Qty QTD", "TOTALQTD ( [Quantity], Date[Date] )"),
-    (
-        "Qty MTD",
-        "CALCULATE ( [Quantity], DATESMTD ( Date[Date] ) )",
-    ),
-    (
-        "Camping YTD",
-        "TOTALYTD ( [Quantity], Date[Date], Product[Category] = \"Camping\" )",
-    ),
-    (
-        "Qty Parallel",
-        "CALCULATE ( [Quantity], PARALLELPERIOD ( Date[Date], -1, YEAR ) )",
-    ),
-    (
-        "Qty Prev Year",
-        "CALCULATE ( [Quantity], PREVIOUSYEAR ( Date[Date] ) )",
-    ),
-    (
-        "Qty Prev Quarter",
-        "CALCULATE ( [Quantity], PREVIOUSQUARTER ( Date[Date] ) )",
-    ),
-    (
-        "Qty Next Month",
-        "CALCULATE ( [Quantity], NEXTMONTH ( Date[Date] ) )",
-    ),
-    (
-        "Keep LY",
-        "CALCULATE ( [Quantity], KEEPFILTERS ( SAMEPERIODLASTYEAR ( Date[Date] ) ) )",
-    ),
-    ("Latest Year", "MAXX ( 'Date', YEAR ( 'Date'[Date] ) )"),
-    (
-        "Quarter Days",
-        "SUMX ( VALUES ( 'Date'[Date] ), QUARTER ( 'Date'[Date] ) * 100 + MONTH ( 'Date'[Date] ) + DAY ( 'Date'[Date] ) )",
-    ),
-    (
-        "Target LY",
-        "CALCULATE ( [Target], SAMEPERIODLASTYEAR ( Date[Date] ) )",
-    ),
-    (
-        "Scoped Share",
-        "IF ( ISINSCOPE ( Product[Category] ), [Share Of Category], BLANK () )",
-    ),
-    // Rolling periods and date ranges
-    (
-        "Rolling 12M",
-        "CALCULATE ( [Sales Amount], DATESINPERIOD ( 'Date'[Date], MAX ( 'Date'[Date] ), -12, MONTH ) )",
-    ),
-    (
-        "Rolling 3M Var",
-        "VAR last = LASTDATE ( 'Date'[Date] ) RETURN CALCULATE ( [Quantity], DATESINPERIOD ( 'Date'[Date], last, -3, MONTH ) )",
-    ),
-    (
-        "Next 2 Quarters",
-        "CALCULATE ( [Quantity], DATESINPERIOD ( 'Date'[Date], MIN ( 'Date'[Date] ), 2, QUARTER ) )",
-    ),
-    (
-        "Last 45 Days",
-        "CALCULATE ( [Quantity], DATESINPERIOD ( 'Date'[Date], LASTDATE ( 'Date'[Date] ), -45, DAY ) )",
-    ),
-    (
-        "Year Back",
-        "CALCULATE ( [Quantity], DATESINPERIOD ( 'Date'[Date], MAX ( 'Date'[Date] ), -1, YEAR ) )",
-    ),
-    (
-        "H1 2025",
-        "CALCULATE ( [Quantity], DATESBETWEEN ( 'Date'[Date], DATE ( 2025, 1, 1 ), DATE ( 2025, 6, 30 ) ) )",
-    ),
-    (
-        "Running Qty",
-        "CALCULATE ( [Quantity], DATESBETWEEN ( 'Date'[Date], BLANK (), MAX ( 'Date'[Date] ) ) )",
-    ),
-    (
-        "From First",
-        "CALCULATE ( [Quantity], DATESBETWEEN ( 'Date'[Date], FIRSTDATE ( 'Date'[Date] ), BLANK () ) )",
-    ),
-    ("No Filters", "CALCULATE ( [Quantity], REMOVEFILTERS () )"),
-    (
-        "Share Of All",
-        "DIVIDE ( [Quantity], CALCULATE ( [Quantity], ALL () ) )",
-    ),
-    // Math, text and date functions
-    ("Int Price", "INT ( [Avg Price] )"),
-    ("Int Negative", "INT ( -[Price Per Unit] )"),
-    ("Int Flag", "INT ( [Avg Price] > 10 )"),
-    ("Pi Qty", "ROUND ( PI () * [Quantity], 2 )"),
-    ("Smaller", "MIN ( [Sales Amount], [Target] )"),
-    ("At Least 10", "MAX ( [Quantity], 10 )"),
-    ("Max With Blank", "MAX ( [Missing Amounts], -1 )"),
-    (
-        "Later Date",
-        "MAX ( LASTDATE ( 'Date'[Date] ), DATE ( 2025, 6, 30 ) )",
-    ),
-    (
-        "Upper Category",
-        "IF ( [Quantity] > 0, UPPER ( SELECTEDVALUE ( Product[Category] ) ) )",
-    ),
-    (
-        "Category Code",
-        "IF ( [Quantity] > 0, LEFT ( SELECTEDVALUE ( Product[Category] ) & \"all\", 3 ) & \"-\" & RIGHT ( SELECTEDVALUE ( Product[Category] ), 2 ) & LEFT ( \"xyz\" ) )",
-    ),
-    (
-        "Category Length",
-        "IF ( [Quantity] > 0, LEN ( SELECTEDVALUE ( Product[Color] ) ) )",
-    ),
-    (
-        "Mid Lower",
-        "IF ( [Quantity] > 0, LOWER ( MID ( SELECTEDVALUE ( Product[Category] ) & \" Products\", 2, 4 ) ) )",
-    ),
-    (
-        "Trimmed",
-        "IF ( [Quantity] > 0, TRIM ( \"  big   \" & SELECTEDVALUE ( Product[Category] ) & \"  \" ) )",
-    ),
-    (
-        "Substituted",
-        "IF ( [Quantity] > 0, SUBSTITUTE ( SELECTEDVALUE ( Product[Category] ) & \" aaa\", \"a\", \"o\" ) )",
-    ),
-    (
-        "Second A",
-        "IF ( [Quantity] > 0, SUBSTITUTE ( \"banana \" & SELECTEDVALUE ( Product[Category] ), \"a\", \"_\", 2 ) )",
-    ),
-    (
-        "Joined",
-        "IF ( [Quantity] > 0, CONCATENATE ( SELECTEDVALUE ( Product[Category] ) & \"-\", FORMAT ( [Quantity], \"0\" ) ) )",
-    ),
-    (
-        "Blank Arguments",
-        "IF ( [Quantity] > 0, LEN ( BLANK () ) + LEN ( UPPER ( BLANK () ) & LEFT ( BLANK (), 2 ) ) + LEN ( FORMAT ( BLANK (), \"0\" ) ) + MIN ( BLANK (), 3 ) + LEN ( SUBSTITUTE ( BLANK (), BLANK (), \"x\" ) ) )",
-    ),
-    ("Amount Text", "FORMAT ( [Sales Amount], \"#,0.00\" )"),
-    ("Share Text", "FORMAT ( [Share Of Category], \"0.0%\" )"),
-    ("Price Text", "FORMAT ( [Avg Price], \"$#,##0.00\" )"),
-    ("Gap Text", "FORMAT ( [Gap], \"#,0\" )"),
-    (
-        "General Text",
-        "FORMAT ( [Price Per Unit], \"General Number\" )",
-    ),
-    (
-        "Last Month Name",
-        "FORMAT ( LASTDATE ( 'Date'[Date] ), \"mmm yyyy\" )",
-    ),
-    (
-        "Last Date Text",
-        "FORMAT ( MAX ( 'Date'[Date] ), \"dddd dd/mm/yy\" )",
-    ),
-    (
-        "First Month",
-        "FORMAT ( MIN ( 'Date'[Date] ), \"yyyy-MM\" ) & \" \" & FORMAT ( MIN ( 'Date'[Date] ), \"MMMM d\" )",
-    ),
-    ("Month End", "EOMONTH ( MIN ( 'Date'[Date] ), 1 )"),
-    ("Quarter Back", "EOMONTH ( MAX ( 'Date'[Date] ), -3 )"),
-    ("Month Later", "EDATE ( MAX ( 'Date'[Date] ), 1 )"),
-    ("Date Overflow", "DATE ( 2024, 14, 0 )"),
-    (
-        "Next Month Start",
-        "DATE ( MAX ( 'Date'[Year] ), MAX ( 'Date'[MonthNumber] ) + 1, 1 )",
-    ),
-    (
-        "Date Span",
-        "DATEDIFF ( FIRSTDATE ( 'Date'[Date] ), LASTDATE ( 'Date'[Date] ), MONTH ) * 100 + DATEDIFF ( MIN ( 'Date'[Date] ), MAX ( 'Date'[Date] ), QUARTER ) * 10 + DATEDIFF ( MIN ( 'Date'[Date] ), MAX ( 'Date'[Date] ), YEAR )",
-    ),
-    (
-        "Days Before",
-        "DATEDIFF ( MAX ( 'Date'[Date] ), DATE ( 2024, 1, 1 ), DAY )",
-    ),
-];
-
-/// The visual shapes every measure is evaluated in.
-fn shapes(m: &Model) -> Vec<(&'static str, VisualQuery)> {
-    let c = |t: &str, col: &str| Projection {
-        field: FieldRef::Column {
-            table: t.into(),
-            column: format!("{t}.{col}"),
-        },
-        aggregation: None,
-        display_name: None,
-    };
-    let _ = m;
-    let year_2025 = QueryFilter {
-        field: c("Date", "Year"),
-        filter: FilterKind::Basic {
-            values: vec![Some("2025".into())],
-            exclude: false,
-        },
-    };
-    let camping = QueryFilter {
-        field: c("Product", "Category"),
-        filter: FilterKind::Basic {
-            values: vec![Some("Camping".into())],
-            exclude: false,
-        },
-    };
-    vec![
-        ("card", VisualQuery::default()),
-        (
-            "by category",
-            VisualQuery {
-                groups: vec![c("Product", "Category")],
-                ..Default::default()
-            },
-        ),
-        (
-            "by year",
-            VisualQuery {
-                groups: vec![c("Date", "Year")],
-                ..Default::default()
-            },
-        ),
-        (
-            "by category and year",
-            VisualQuery {
-                groups: vec![c("Product", "Category"), c("Date", "Year")],
-                ..Default::default()
-            },
-        ),
-        (
-            "by region in 2025",
-            VisualQuery {
-                groups: vec![c("Store", "Region")],
-                filters: vec![year_2025.clone()],
-                ..Default::default()
-            },
-        ),
-        (
-            "by year and month",
-            VisualQuery {
-                groups: vec![c("Date", "Year"), c("Date", "MonthNumber")],
-                ..Default::default()
-            },
-        ),
-        (
-            "by month name",
-            VisualQuery {
-                groups: vec![c("Date", "MonthName")],
-                ..Default::default()
-            },
-        ),
-        (
-            "by color, apparel and camping",
-            VisualQuery {
-                groups: vec![c("Product", "Color")],
-                filters: vec![QueryFilter {
-                    field: c("Product", "Category"),
-                    filter: FilterKind::Basic {
-                        values: vec![Some("Apparel".into()), Some("Camping".into())],
-                        exclude: false,
-                    },
-                }],
-                ..Default::default()
-            },
-        ),
-        // Slicers: filters from outside the visual, which ALLSELECTED keeps.
-        (
-            "by month in 2025, camping",
-            VisualQuery {
-                groups: vec![c("Date", "MonthNumber")],
-                filters: vec![year_2025.clone(), camping.clone()],
-                ..Default::default()
-            },
-        ),
-        (
-            "by product, camping",
-            VisualQuery {
-                groups: vec![c("Product", "Product")],
-                filters: vec![camping],
-                ..Default::default()
-            },
-        ),
-    ]
-}
-
-fn arrow_values(bytes: Vec<u8>) -> Vec<Vec<Value>> {
-    let reader = StreamReader::try_new(std::io::Cursor::new(bytes), None).unwrap();
-    let mut out = Vec::new();
-    for batch in reader {
-        let batch = batch.unwrap();
-        for r in 0..batch.num_rows() {
-            let mut row = Vec::new();
-            for c in batch.columns() {
-                if c.is_null(r) {
-                    row.push(Value::Blank);
-                    continue;
-                }
-                let s = arrow_cast::display::ArrayFormatter::try_new(c, &Default::default())
-                    .unwrap()
-                    .value(r)
-                    .to_string();
-                let ty = c.data_type().to_string();
-                row.push(if ty.contains("Utf8") {
-                    Value::Text(s)
-                } else if ty == "Boolean" {
-                    Value::Bool(s == "true")
-                } else {
-                    s.parse::<f64>().map(Value::Num).unwrap_or(Value::Text(s))
-                });
-            }
-            out.push(row);
-        }
-    }
-    out
-}
-
-/// Rows in a fixed order (ordering is tested elsewhere; sort-by columns differ here).
-fn canonical(mut rows: Vec<Vec<Value>>) -> Vec<Vec<Value>> {
-    rows.sort_by_key(|r| r.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>());
-    rows
-}
-
-fn same(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Num(x), Value::Num(y)) => (x - y).abs() <= 1e-6 * (1.0 + x.abs().max(y.abs())),
-        (Value::Bool(x), Value::Num(y)) | (Value::Num(y), Value::Bool(x)) => {
-            (*x as i32 as f64 - y).abs() < 1e-9
-        }
-        _ => a == b,
-    }
-}
-
-fn show(rows: &[Vec<Value>]) -> String {
-    rows.iter()
-        .map(|r| {
-            r.iter()
-                .map(|v| match v {
-                    Value::Blank => "∅".to_string(),
-                    Value::Num(x) => {
-                        let s = format!("{:.4}", x);
-                        s.trim_end_matches('0').trim_end_matches('.').to_string()
-                    }
-                    Value::Text(s) => format!("{s:?}"),
-                    Value::Bool(b) => b.to_string(),
-                })
-                .collect::<Vec<_>>()
-                .join(" | ")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
 
 #[test]
 fn compiler_agrees_with_the_reference_interpreter() {
@@ -1191,8 +45,19 @@ fn compiler_agrees_with_the_reference_interpreter() {
             };
             let expected = match interp::run(&f.model, &f.data, &q) {
                 Ok(r) => canonical(r),
+                // A measure that errors (as in Power BI) must fail the SQL too.
                 Err(e) => {
-                    failures.push(format!("{name} / {shape}: the interpreter failed: {e}"));
+                    if shape == "card" || shape == "by category" {
+                        golden.push_str(&format!("## {name} — {shape}\nerror: {e}\n\n"));
+                    }
+                    let sql = visual::compile(&f.model, &schema, &q)
+                        .map_err(|e| e.to_string())
+                        .and_then(|c| f.db.arrow(&c.sql).map_err(|e| e.to_string()));
+                    if sql.is_ok() {
+                        failures.push(format!(
+                            "{name} / {shape}: the interpreter failed ({e}) but the SQL didn't"
+                        ));
+                    }
                     continue;
                 }
             };
@@ -1239,6 +104,621 @@ fn compiler_agrees_with_the_reference_interpreter() {
     );
 }
 
+/// DATEADD and SAMEPERIODLASTYEAR error when the visible dates are not one contiguous
+/// block of the date column (a month name across years). A branch that does not use
+/// the shift does not error. A single year is one block, so the shift is defined.
+#[test]
+fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
+    let mut f = fixture();
+    // Iterating the shift is not the filter, so a gap is an empty set, not an error.
+    f.model.table_mut("Sales").unwrap().measures.push(Measure {
+        id: "m:Shift Rows".into(),
+        name: "Shift Rows".into(),
+        expression: "SUMX ( DATEADD ( Date[Date], -1, YEAR ), 1 )".into(),
+        language: ExpressionLanguage::Dax,
+        description: None,
+        format_string: None,
+        display_folder: None,
+        hidden: false,
+        extras: Default::default(),
+    });
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let shape = |name: &str| {
+        shapes(&f.model)
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .unwrap()
+            .1
+    };
+    let run = |measure: &str, base: &VisualQuery| {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:{measure}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..base.clone()
+        };
+        let interpreted = interp::run(&f.model, &f.data, &q).map_err(|e| e.to_string());
+        let sql = visual::compile(&f.model, &schema, &q)
+            .map_err(|e| e.to_string())
+            .and_then(|c| f.db.arrow(&c.sql).map(|_| ()).map_err(|e| e.to_string()));
+        (interpreted, sql)
+    };
+    let month = shape("by month name");
+    for measure in [
+        "Sales LY",
+        "YoY %",
+        "Qty Prev Month",
+        "Qty Next Quarter",
+        "Keep LY",
+        "Target LY",
+    ] {
+        let (interpreted, sql) = run(measure, &month);
+        assert!(
+            interpreted
+                .as_ref()
+                .is_err_and(|e| e.contains("contiguous")),
+            "{measure} interpreter: {interpreted:?}"
+        );
+        assert!(
+            sql.as_ref().is_err_and(|e| e.contains("contiguous")),
+            "{measure} SQL should raise the contiguous-selection error: {sql:?}"
+        );
+    }
+    let (interpreted, sql) = run("Sales LY", &shape("by year"));
+    assert!(
+        interpreted.is_ok() && sql.is_ok(),
+        "a year is contiguous: {interpreted:?} {sql:?}"
+    );
+    let (interpreted, sql) = run("Calc Item Switch", &month);
+    assert!(
+        interpreted.is_ok() && sql.is_ok(),
+        "the shift is in a branch this shape does not take: {interpreted:?} {sql:?}"
+    );
+    // The taken result is the default branch, the quantity, not an error and not blank.
+    let got = interpreted.unwrap();
+    assert!(
+        got.iter()
+            .any(|r| matches!(r.last(), Some(Value::Num(n)) if *n != 0.0)),
+        "Calc Item Switch by month name returned no quantities:\n{}",
+        show(&got)
+    );
+    // The shift as a table is empty where it has gaps, and defined for one year.
+    for (shape, name) in [(&month, "by month name"), (&shape("by year"), "by year")] {
+        let (interpreted, sql) = run("Shift Rows", shape);
+        assert!(
+            interpreted.is_ok() && sql.is_ok(),
+            "iterating the shift on {name} is not an error: {interpreted:?} {sql:?}"
+        );
+    }
+}
+
+/// CONCATENATEX with no order expression follows the column dictionary: a blank
+/// stored in the column is first, then first appearance, and the relationship's
+/// blank row is last when the column itself has no blank. An order expression
+/// still breaks ties by the text.
+#[test]
+fn concatenatex_without_order_follows_column_dictionary() {
+    let mut f = fixture();
+    // One text column, loaded out of alphabetical order. VALUES of the table must
+    // stay with ALL of the table; VALUES of the column keeps storage order.
+    let tags = ["zeta", "alpha", "mu"];
+    f.db.execute("CREATE TABLE \"tag\" (\"Tag\" VARCHAR)")
+        .unwrap();
+    for name in tags {
+        f.db.execute(&format!(
+            "INSERT INTO \"tag\" VALUES ({})",
+            charted_engine::sql::string(name)
+        ))
+        .unwrap();
+    }
+    f.model.tables.push(Table {
+        id: "Tag".into(),
+        name: "Tag".into(),
+        description: None,
+        source: "tag".into(),
+        columns: vec![col("Tag", "Tag", DataType::String)],
+        measures: vec![],
+        hidden: false,
+        hierarchies: Vec::new(),
+        is_date_table: false,
+        calculation_group: None,
+        calculated: None,
+        extras: Default::default(),
+    });
+    f.data.tables.insert(
+        "Tag".into(),
+        charted_compiler::interp::TableData {
+            columns: vec!["Tag.Tag".into()],
+            rows: tags.iter().map(|s| vec![t(s)]).collect(),
+        },
+    );
+    for (name, expr) in [
+        (
+            "Categories List",
+            "CONCATENATEX ( VALUES ( Product[Category] ), Product[Category], \"|\" )",
+        ),
+        (
+            "Filtered Colors",
+            "CONCATENATEX ( FILTER ( VALUES ( Product[Color] ), Product[Color] <> \"Black\" ), Product[Color], \", \" )",
+        ),
+        (
+            "All Colors",
+            "CONCATENATEX ( ALL ( Product[Color] ), Product[Color], \", \" )",
+        ),
+        (
+            "Product Names",
+            "CONCATENATEX ( VALUES ( Product ), Product[Product], \", \" )",
+        ),
+        (
+            "All Product Names",
+            "CONCATENATEX ( ALL ( Product ), Product[Product], \", \" )",
+        ),
+        (
+            "Prices List",
+            "CONCATENATEX ( VALUES ( Product[ListPrice] ), Product[ListPrice], \", \" )",
+        ),
+        (
+            "Tag Values",
+            "CONCATENATEX ( VALUES ( Tag ), Tag[Tag], \", \" )",
+        ),
+        ("Tag All", "CONCATENATEX ( ALL ( Tag ), Tag[Tag], \", \" )"),
+        (
+            "Tag AllSelected",
+            "CONCATENATEX ( ALLSELECTED ( Tag ), Tag[Tag], \", \" )",
+        ),
+        (
+            "Tag Column",
+            "CONCATENATEX ( VALUES ( Tag[Tag] ), Tag[Tag], \", \" )",
+        ),
+    ] {
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: format!("m:{name}"),
+            name: name.into(),
+            expression: expr.into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let both = |measure: &str, shape: &str| -> Vec<Vec<Value>> {
+        let value = Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: format!("m:{measure}"),
+            },
+            aggregation: None,
+            display_name: None,
+        };
+        let (_, base) = shapes(&f.model)
+            .into_iter()
+            .find(|(s, _)| *s == shape)
+            .unwrap_or_else(|| panic!("no shape {shape}"));
+        let q = VisualQuery {
+            values: vec![value],
+            order: (0..base.groups.len())
+                .map(|i| OrderBy {
+                    target: OrderTarget::Group(i),
+                    descending: false,
+                })
+                .collect(),
+            ..base
+        };
+        let expected = canonical(interp::run(&f.model, &f.data, &q).unwrap());
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        let got = canonical(arrow_values(f.db.arrow(&sql).unwrap()));
+        assert_eq!(
+            show(&got),
+            show(&expected),
+            "{measure} / {shape}\nSQL:\n{sql}"
+        );
+        expected
+    };
+    let text = |rows: &[Vec<Value>], groups: &str| -> String {
+        let row = rows
+            .iter()
+            .find(|r| {
+                let g = r[..r.len() - 1]
+                    .iter()
+                    .map(|v| match v {
+                        Value::Blank => "∅".into(),
+                        Value::Num(x) => format!("{x}"),
+                        Value::Int(x) => x.to_string(),
+                        Value::Text(s) => s.clone(),
+                        Value::Bool(b) => b.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|");
+                g == groups
+            })
+            .unwrap_or_else(|| panic!("no row {groups:?}\n{}", show(rows)));
+        match row.last().unwrap() {
+            Value::Text(s) => s.clone(),
+            other => panic!("measure was {other:?}"),
+        }
+    };
+
+    let colors = both("Colors List", "card");
+    assert_eq!(text(&colors, ""), ", Green, Black, Brown, Red");
+    let colors = both("Colors List", "by category");
+    assert_eq!(text(&colors, "Apparel"), ", Red");
+    assert_eq!(text(&colors, "Camping"), "Green, Black");
+    assert_eq!(text(&colors, "Footwear"), "Black, Brown");
+    assert_eq!(text(&colors, "∅"), "");
+
+    let regions = both("Region Quantities", "card");
+    assert_eq!(text(&regions, ""), "71|86|112");
+    let regions = both("Region Quantities", "by category");
+    assert_eq!(text(&regions, "Camping"), "24|37|21");
+    assert_eq!(text(&regions, "Footwear"), "17|23|33");
+    assert_eq!(text(&regions, "Apparel"), "27|26|58");
+    assert_eq!(text(&regions, "∅"), "3||");
+    let regions = both("Region Quantities", "by year");
+    assert_eq!(text(&regions, "2024"), "23|35|24");
+    assert_eq!(text(&regions, "2025"), "48|51|88");
+
+    // No blank stored in Category: the relationship blank row is last, not first.
+    let categories = both("Categories List", "card");
+    assert_eq!(text(&categories, ""), "Camping|Footwear|Apparel|");
+
+    // FILTER keeps the dictionary order of the values that remain.
+    let filtered = both("Filtered Colors", "card");
+    assert_eq!(text(&filtered, ""), ", Green, Brown, Red");
+
+    // ALL ( column ) ignores the category filter and still uses dictionary order.
+    let all = both("All Colors", "by category");
+    assert_eq!(text(&all, "Camping"), ", Green, Black, Brown, Red");
+    assert_eq!(text(&all, "Footwear"), ", Green, Black, Brown, Red");
+
+    // Ties in an explicit order break by the dictionary too (Stove is stored before
+    // Jacket), not by the text.
+    let products = both("Products By Qty", "card");
+    assert_eq!(
+        text(&products, ""),
+        "Cap, Scarf, Boots, Sandals, Stove, Jacket, Lamp, Tent, "
+    );
+
+    // A whole table is not a column dictionary, so VALUES and ALL stay on text order.
+    let names = both("Product Names", "card");
+    assert_eq!(
+        text(&names, ""),
+        ", Boots, Cap, Jacket, Lamp, Sandals, Scarf, Stove, Tent"
+    );
+    let names = both("All Product Names", "card");
+    assert_eq!(
+        text(&names, ""),
+        ", Boots, Cap, Jacket, Lamp, Sandals, Scarf, Stove, Tent"
+    );
+
+    // A number column stays on text order. First appearance would be 300, 120, 40, …
+    let prices = both("Prices List", "card");
+    assert_eq!(text(&prices, ""), ", 120, 150, 200, 25, 30, 300, 40, 60");
+
+    // Hiding the first row of a still-visible value does not move its data id.
+    // SQL and the interpreter both rank the whole column, role filters included.
+    let role = |expr: &str| {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: "m:Colors List".into(),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            security: vec![visual::RowFilter {
+                table: "Product".into(),
+                expression: expr.into(),
+            }],
+            ..VisualQuery::default()
+        };
+        let expected = canonical(interp::run(&f.model, &f.data, &q).unwrap());
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        let got = canonical(arrow_values(f.db.arrow(&sql).unwrap()));
+        assert_eq!(show(&got), show(&expected), "role {expr}\nSQL:\n{sql}");
+        text(&expected, "")
+    };
+    // Tent is the first Green. Hiding it leaves Green visible; its data id stays.
+    assert_eq!(
+        role("Product[Product] <> \"Tent\""),
+        ", Green, Black, Brown, Red"
+    );
+
+    // A one-column text table: the whole table stays on text order, the column does not.
+    for measure in ["Tag Values", "Tag All", "Tag AllSelected"] {
+        let rows = both(measure, "card");
+        assert_eq!(text(&rows, ""), "alpha, mu, zeta");
+    }
+    let rows = both("Tag Column", "card");
+    assert_eq!(text(&rows, ""), "zeta, alpha, mu");
+}
+
+/// Power BI breaks an ordered CONCATENATEX tie on one text column by that column's
+/// storage order (first appearance; the relationship blank row last), not by the text.
+/// Stove and Jacket both sell 30 on the card; storage order lists Stove first.
+#[test]
+fn concatenatex_ties_follow_column_storage_order() {
+    let f = fixture();
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+            .map(|c| c.data_type)
+    };
+    let value = Projection {
+        field: FieldRef::Measure {
+            table: "Sales".into(),
+            measure: "m:Products By Qty".into(),
+        },
+        aggregation: None,
+        display_name: None,
+    };
+    let check = |shape: &str, key: &[Value], want: &str| {
+        let (_, base) = shapes(&f.model)
+            .into_iter()
+            .find(|(n, _)| *n == shape)
+            .unwrap_or_else(|| panic!("no shape {shape}"));
+        let q = VisualQuery {
+            values: vec![value.clone()],
+            order: (0..base.groups.len())
+                .map(|i| OrderBy {
+                    target: OrderTarget::Group(i),
+                    descending: false,
+                })
+                .collect(),
+            ..base
+        };
+        let interp_rows = canonical(interp::run(&f.model, &f.data, &q).unwrap());
+        let compiled = visual::compile(&f.model, &schema, &q).unwrap();
+        let sql_rows = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap()));
+        assert_eq!(
+            interp_rows, sql_rows,
+            "{shape}: SQL and the interpreter differ\n{}",
+            compiled.sql
+        );
+        let got = interp_rows
+            .iter()
+            .find(|r| {
+                r.len() == key.len() + 1 && r[..key.len()].iter().zip(key).all(|(a, b)| same(a, b))
+            })
+            .unwrap_or_else(|| panic!("{shape} has no row {key:?}\n{}", show(&interp_rows)));
+        let text = match got.last().unwrap() {
+            Value::Text(s) => s.as_str(),
+            Value::Blank => "",
+            other => panic!("{shape} measure is {other:?}"),
+        };
+        assert_eq!(text, want, "{shape} {key:?}");
+    };
+
+    check(
+        "card",
+        &[],
+        "Cap, Scarf, Boots, Sandals, Stove, Jacket, Lamp, Tent, ",
+    );
+    // Month 6 ties Stove and Lamp at 5. Text order would list Lamp first.
+    for (month, want) in [
+        (1.0, "Stove, Tent, Lamp"),
+        (2.0, "Tent, Stove, Lamp"),
+        (3.0, "Tent, Stove, Lamp"),
+        (4.0, "Stove, Tent, Lamp"),
+        (5.0, "Tent, Stove, Lamp"),
+        (6.0, "Stove, Lamp, Tent"),
+        (7.0, "Lamp, Stove, Tent"),
+        (8.0, "Tent, Stove, Lamp"),
+        (9.0, "Lamp, Stove, Tent"),
+        (10.0, "Stove, Tent, Lamp"),
+        (11.0, "Tent, Stove, Lamp"),
+        (12.0, "Tent, Stove, Lamp"),
+    ] {
+        check("by month in 2025, camping", &[Value::Num(month)], want);
+    }
+    // These already agreed with Power BI. Storage order must leave them there.
+    check(
+        "by year",
+        &[Value::Num(2024.0)],
+        "Cap, Tent, Scarf, Boots, Lamp, Jacket, Stove, Sandals, ",
+    );
+    check(
+        "by year",
+        &[Value::Num(2025.0)],
+        "Sandals, Scarf, Boots, Stove, Cap, Jacket, Lamp, Tent, ",
+    );
+    check(
+        "by category",
+        &[Value::Text("Camping".into())],
+        "Stove, Lamp, Tent",
+    );
+    check(
+        "by category",
+        &[Value::Text("Apparel".into())],
+        "Cap, Scarf, Jacket",
+    );
+    check(
+        "by category",
+        &[Value::Text("Footwear".into())],
+        "Boots, Sandals",
+    );
+}
+
+/// Hiding the earliest stored row of a text value must not change its tie-break.
+/// The rank is that row's place in the stored table. The SQL compiler reads it
+/// with `rowid`; the interpreter must use the same rows, not the role's view.
+#[test]
+fn concatenatex_tie_break_keeps_stored_order_under_a_role() {
+    let db = Database::open(None, &DbOptions::default()).unwrap();
+    let mut model = Model {
+        name: "ties".into(),
+        ..Default::default()
+    };
+    let mut data = Data {
+        tables: HashMap::new(),
+    };
+    // Stored order is A, B, A. The first A is hidden by the role; the later A is not.
+    // Both visible names sell 5, so only the tie-break decides the text.
+    let tables = [
+        (
+            "Product",
+            vec![
+                ("ProductKey", DataType::Int64),
+                ("Name", DataType::String),
+                ("Category", DataType::String),
+            ],
+            vec![
+                vec![n(1.0), t("A"), t("Hide")],
+                vec![n(2.0), t("B"), t("Keep")],
+                vec![n(3.0), t("A"), t("Keep")],
+            ],
+        ),
+        (
+            "Sales",
+            vec![("ProductKey", DataType::Int64), ("Qty", DataType::Int64)],
+            vec![vec![n(2.0), n(5.0)], vec![n(3.0), n(5.0)]],
+        ),
+    ];
+    for (name, cols, rows) in tables {
+        let defs: Vec<String> = cols
+            .iter()
+            .map(|(c, d)| {
+                let ty = match d {
+                    DataType::Int64 => "BIGINT",
+                    _ => "VARCHAR",
+                };
+                format!("{} {ty}", sql::ident(c))
+            })
+            .collect();
+        db.execute(&format!(
+            "CREATE TABLE {} ({})",
+            sql::ident(&name.to_lowercase()),
+            defs.join(", ")
+        ))
+        .unwrap();
+        for r in &rows {
+            let vals: Vec<String> = r
+                .iter()
+                .map(|v| match v {
+                    Value::Num(x) => format!("{x}"),
+                    Value::Text(s) => sql::string(s),
+                    _ => "NULL".into(),
+                })
+                .collect();
+            db.execute(&format!(
+                "INSERT INTO {} VALUES ({})",
+                sql::ident(&name.to_lowercase()),
+                vals.join(", ")
+            ))
+            .unwrap();
+        }
+        let columns: Vec<Column> = cols.iter().map(|(c, d)| col(name, c, *d)).collect();
+        data.tables.insert(
+            name.into(),
+            TableData {
+                columns: columns.iter().map(|c| c.id.clone()).collect(),
+                rows,
+            },
+        );
+        model.tables.push(Table {
+            id: name.into(),
+            name: name.into(),
+            description: None,
+            source: name.to_lowercase(),
+            columns,
+            measures: vec![],
+            hidden: false,
+            hierarchies: Vec::new(),
+            is_date_table: false,
+            calculation_group: None,
+            calculated: None,
+            extras: Default::default(),
+        });
+    }
+    model
+        .table_mut("Product")
+        .unwrap()
+        .column_mut("Product.ProductKey")
+        .unwrap()
+        .is_key = true;
+    model.relationships = vec![rel(
+        "r-product",
+        ("Sales", "ProductKey"),
+        ("Product", "ProductKey"),
+        true,
+    )];
+    model.table_mut("Sales").unwrap().measures.push(Measure {
+        id: "m:Ties".into(),
+        name: "Ties".into(),
+        expression: "CONCATENATEX ( VALUES ( Product[Name] ), Product[Name], \", \", SUM ( Sales[Qty] ), DESC )".into(),
+        language: ExpressionLanguage::Dax,
+        description: None,
+        format_string: None,
+        display_folder: None,
+        hidden: false,
+        extras: Default::default(),
+    });
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+            .map(|c| c.data_type)
+    };
+    let query = |security: Vec<visual::RowFilter>| VisualQuery {
+        values: vec![Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: "m:Ties".into(),
+            },
+            aggregation: None,
+            display_name: None,
+        }],
+        security,
+        ..Default::default()
+    };
+    let text_of = |rows: Vec<Vec<Value>>| match rows[0][0] {
+        Value::Text(ref s) => s.clone(),
+        ref other => panic!("measure is {other:?}"),
+    };
+    for security in [
+        Vec::new(),
+        vec![visual::RowFilter {
+            table: "Product".into(),
+            expression: "Product[Category] <> \"Hide\"".into(),
+        }],
+    ] {
+        let q = query(security);
+        let interp_text = text_of(interp::run(&model, &data, &q).unwrap());
+        let compiled = visual::compile(&model, &schema, &q).unwrap();
+        let sql_text = text_of(arrow_values(db.arrow(&compiled.sql).unwrap()));
+        assert_eq!(interp_text, sql_text, "{}", compiled.sql);
+        // First stored A is row 0, B is row 1, even when the role hides row 0.
+        assert_eq!(interp_text, "A, B");
+    }
+}
+
 /// A small deterministic generator (no external crates needed).
 struct Rng(u64);
 
@@ -1281,6 +761,20 @@ fn random_expr(r: &mut Rng, depth: usize) -> String {
         "RANKX ( ALL ( Product[Category] ), [Quantity] )",
         "LEN ( CONCATENATEX ( VALUES ( Store[Region] ), Store[Region], \",\" ) )",
         "RANKX ( ALLSELECTED ( Store[Region] ), [Orders], , ASC, DENSE )",
+        "MEDIAN ( Sales[Qty] )",
+        "PERCENTILEX.INC ( VALUES ( Product[Product] ), [Quantity], 0.25 )",
+        "STDEV.P ( Sales[Price] )",
+        "VARX.S ( VALUES ( Store[Region] ), [Orders] )",
+        "GEOMEAN ( Sales[Price] )",
+        "DISTINCTCOUNTNOBLANK ( Sales[OrderedAt] )",
+        "ROUNDUP ( [Sales Amount] / 13, 1 )",
+        "SQRT ( [Quantity] )",
+        "MROUND ( [Orders], 3 )",
+        "LOG ( [Sales Amount] + 1, 2 )",
+        "LEN ( FIXED ( [Sales Amount], 1 ) )",
+        "WEEKNUM ( MAX ( Date[Date] ) )",
+        "NETWORKDAYS ( MIN ( Date[Date] ), MAX ( Date[Date] ) )",
+        "SEARCH ( \"e\", SELECTEDVALUE ( Product[Category] ) & \"x\", 1, 0 )",
     ];
     const FILTERS: &[&str] = &[
         "Product[Category] = \"Camping\"",
@@ -1422,8 +916,23 @@ fn random_measures_agree_with_the_reference_interpreter() {
         };
         let expected = match interp::run(&f.model, &f.data, &q) {
             Ok(rows) => canonical(rows),
+            // A gapped DATEADD errors on both sides. Any other interpreter error is a
+            // failure, including one the SQL happens to reject for a different reason.
             Err(e) => {
-                failures.push(format!("{expr} / {shape}: the interpreter failed: {e}"));
+                let sql = visual::compile(&f.model, &schema, &q)
+                    .map_err(|err| err.to_string())
+                    .and_then(|c| {
+                        f.db.arrow(&c.sql)
+                            .map(|_| ())
+                            .map_err(|err| err.to_string())
+                    });
+                let gap = e.contains("contiguous");
+                let sql_gap = sql.as_ref().is_err_and(|err| err.contains("contiguous"));
+                if !gap || !sql_gap {
+                    failures.push(format!(
+                        "{expr} / {shape}: the interpreter failed ({e}) but the SQL didn't ({sql:?})"
+                    ));
+                }
                 continue;
             }
         };
@@ -1542,6 +1051,8 @@ fn both_directions_agree_with_the_reference_interpreter() {
                         ));
                     }
                 }
+                // Both fail: the measure errors, as in Power BI.
+                (Err(_), Err(_)) => {}
                 (e, g) => {
                     failures.push(format!("{name} / {shape}: {:?} vs {:?}", e.err(), g.err()))
                 }
@@ -1689,6 +1200,135 @@ fn lookupvalue_with_several_values_is_an_error() {
     );
 }
 
+/// Whole-number literals and `+` `-` `*` of them stay 64-bit integers. `&` then
+/// writes the full decimal, which is what Power BI does for `Number Texts`
+/// (`1000000000000000`, not the double's `1E+15`). A decimal point or an exponent
+/// is a double, and so is division.
+#[test]
+fn integer_arithmetic_concatenates_in_full() {
+    let mut f = fixture();
+    let want = [
+        ("1000000 * 1000000 * 1000 & \"\"", "1000000000000000"),
+        ("1000000000000000.0 & \"\"", "1E+15"),
+        ("1E+15 & \"\"", "1E+15"),
+        ("FORMAT ( 1000000000000000, \"General Number\" )", "1E+15"),
+        (
+            "FORMAT ( 1000000 * 1000000 * 1000, \"General Number\" )",
+            "1E+15",
+        ),
+        ("-1000000000000000 & \"\"", "-1000000000000000"),
+        ("1 / 2 & \"\"", "0.5"),
+        ("2 + 2 & \"\"", "4"),
+        (
+            "VAR n = 1000000 * 1000000 RETURN n * 1000 & \"\"",
+            "1000000000000000",
+        ),
+        ("IF ( 0, \"y\", \"n\" )", "n"),
+        ("IF ( 1, \"y\", \"n\" )", "y"),
+        ("IF ( 1 = 1.0, \"y\", \"n\" )", "y"),
+        ("IF ( 1 == 1.0, \"y\", \"n\" )", "y"),
+        (
+            "1 / 3 & \"|\" & 1000000 * 1000000 * 1000 & \"|\" & 10 / 3 * 1000000000000000000",
+            "0.333333333333333|1000000000000000|3.33333333333333E+18",
+        ),
+    ];
+    for (i, (expr, _)) in want.iter().enumerate() {
+        let id = format!("m:int-{i}");
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: id.clone(),
+            name: id.clone(),
+            expression: (*expr).into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let overflow = ["9223372036854775807 + 1", "10000000000 * 10000000000"];
+    for (i, expr) in overflow.iter().enumerate() {
+        let id = format!("m:int-overflow-{i}");
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: id.clone(),
+            name: id.clone(),
+            expression: (*expr).into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    for (i, (expr, text)) in want.iter().enumerate() {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:int-{i}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..Default::default()
+        };
+        let interp = interp::run(&f.model, &f.data, &q).unwrap();
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        let got = arrow_values(f.db.arrow(&sql).unwrap());
+        assert_eq!(interp, vec![vec![t(text)]], "{expr}");
+        assert_eq!(got, vec![vec![t(text)]], "{expr}\n{sql}");
+    }
+    // The conformance card, quantity included: Power BI's recorded answer.
+    let q = VisualQuery {
+        values: vec![Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: "m:Number Texts".into(),
+            },
+            aggregation: None,
+            display_name: None,
+        }],
+        ..Default::default()
+    };
+    let power_bi = "0.333333333333333|3.33333333333333E-05|3.33333333333333E-04|0.0000333333|1000000000000000|3.33333333333333E+18|-0.666666666666667|123456.5|38.4285714285714";
+    assert_eq!(
+        interp::run(&f.model, &f.data, &q).unwrap(),
+        vec![vec![t(power_bi)]]
+    );
+    let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+    assert_eq!(
+        arrow_values(f.db.arrow(&sql).unwrap()),
+        vec![vec![t(power_bi)]]
+    );
+    // Past i64 is an error in both engines, which is what Power BI does.
+    for (i, expr) in overflow.iter().enumerate() {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:int-overflow-{i}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..Default::default()
+        };
+        assert!(interp::run(&f.model, &f.data, &q).is_err(), "{expr}");
+        let sql = visual::compile(&f.model, &schema, &q).unwrap().sql;
+        assert!(f.db.arrow(&sql).is_err(), "{expr}\n{sql}");
+    }
+}
+
 /// Row-level security: with role filters on Store and Product, every measure agrees,
 /// and ALL inside a measure doesn't see past them.
 #[test]
@@ -1742,6 +1382,8 @@ fn security_filters_agree_with_the_reference_interpreter() {
                         ));
                     }
                 }
+                // Both fail: the measure errors, as in Power BI.
+                (Err(_), Err(_)) => {}
                 (e, g) => {
                     failures.push(format!("{name} / {shape}: {:?} vs {:?}", e.err(), g.err()))
                 }
@@ -1775,6 +1417,43 @@ fn security_filters_agree_with_the_reference_interpreter() {
 
 /// Calculated columns that aggregate (v1.5): fixed cases on every kind of table.
 const COLUMNS: &[(&str, &str)] = &[
+    // Date/time arithmetic in a row.
+    ("Sales", "Sales[OrderedAt] + 3"),
+    ("Sales", "RELATED ( 'Date'[Date] ) - 0.25"),
+    (
+        "Sales",
+        "IF ( Sales[OrderedAt] < RELATED ( 'Date'[Date] ) - 14, 1, 0 )",
+    ),
+    ("Sales", "Sales[OrderedAt] - RELATED ( 'Date'[Date] )"),
+    (
+        "Sales",
+        "DATEDIFF ( Sales[OrderedAt], RELATED ( 'Date'[Date] ), DAY )",
+    ),
+    // Parent-child paths.
+    (
+        "Account",
+        "PATH ( Account[AccountKey], Account[ParentKey] )",
+    ),
+    (
+        "Account",
+        "PATHITEM ( PATH ( Account[AccountKey], Account[ParentKey] ), 2, INTEGER )",
+    ),
+    (
+        "Account",
+        "PATHLENGTH ( PATH ( Account[AccountKey], Account[ParentKey] ) )",
+    ),
+    (
+        "Account",
+        "LOOKUPVALUE ( Account[Name], Account[AccountKey], PATHITEM ( PATH ( Account[AccountKey], Account[ParentKey] ), 1, INTEGER ) )",
+    ),
+    (
+        "Account",
+        "PATHCONTAINS ( PATH ( Account[AccountKey], Account[ParentKey] ), 2 )",
+    ),
+    (
+        "Account",
+        "PATHITEMREVERSE ( PATH ( Account[AccountKey], Account[ParentKey] ), 2 )",
+    ),
     // Context transition: the row becomes a filter.
     ("Product", "CALCULATE ( SUM ( Sales[Amount] ) )"),
     ("Product", "COUNTROWS ( RELATEDTABLE ( Sales ) )"),
@@ -1784,6 +1463,32 @@ const COLUMNS: &[(&str, &str)] = &[
     ),
     ("Product", "[Quantity]"),
     ("Product", "[Avg Per Category]"),
+    ("Product", "MEDIANX ( RELATEDTABLE ( Sales ), Sales[Qty] )"),
+    (
+        "Product",
+        "PERCENTILEX.INC ( RELATEDTABLE ( Sales ), Sales[Price], 0.8 )",
+    ),
+    ("Product", "STDEVX.P ( RELATEDTABLE ( Sales ), Sales[Qty] )"),
+    ("Sales", "CEILING ( Sales[Price] * 1.07, 0.05 )"),
+    ("Product", "CONTAINSSTRING ( Product[Product], \"e\" )"),
+    (
+        "Sales",
+        "HOUR ( Sales[OrderedAt] ) + MINUTE ( Sales[OrderedAt] ) / 100",
+    ),
+    ("Sales", "WEEKNUM ( RELATED ( 'Date'[Date] ), 2 )"),
+    (
+        "Sales",
+        "NETWORKDAYS ( RELATED ( 'Date'[Date] ), Sales[OrderedAt] + 10 )",
+    ),
+    (
+        "Product",
+        "REPLACE ( Product[Product], 2, 1, \"_\" ) & EXACT ( Product[Color], \"Red\" )",
+    ),
+    (
+        "Product",
+        "SEARCH ( \"a\", Product[Product], 1, 0 ) + FIND ( \"e\", Product[Product], 1, 0 )",
+    ),
+    ("Sales", "POWER ( Sales[Qty], 2 ) + SIGN ( Sales[Qty] - 3 )"),
     // No transition: the whole table.
     ("Product", "SUM ( Sales[Amount] )"),
     ("Product", "COUNTROWS ( Product )"),
@@ -1957,9 +1662,11 @@ fn random_calculated_columns_agree_with_the_reference_interpreter() {
             (Ok(e), Ok(g)) => failures.push(format!(
                 "#{i} {table}: {expr}\n  expected: {e:?}\n  got:      {g:?}"
             )),
-            (Err(e), _) => {
-                failures.push(format!("#{i} {table}: {expr}: the interpreter failed: {e}"))
-            }
+            // A gapped DATEADD errors on both sides. Any other interpreter error is a failure.
+            (Err(e), Err(g)) if e.contains("contiguous") && g.contains("contiguous") => {}
+            (Err(e), got) => failures.push(format!(
+                "#{i} {table}: {expr}: the interpreter failed ({e}) but the SQL didn't ({got:?})"
+            )),
             (_, Err(e)) => failures.push(format!("#{i} {table}: {expr}: {e}")),
         }
     }
@@ -2048,5 +1755,478 @@ fn calculated_tables_agree_with_the_reference_interpreter() {
         failures.len(),
         TABLES.len(),
         failures.join("\n\n")
+    );
+}
+
+fn col_field(table: &str, name: &str) -> Projection {
+    Projection {
+        field: FieldRef::Column {
+            table: table.into(),
+            column: format!("{table}.{name}"),
+        },
+        aggregation: None,
+        display_name: None,
+    }
+}
+
+fn basic_filter(table: &str, name: &str, values: Vec<Option<String>>) -> QueryFilter {
+    QueryFilter {
+        field: col_field(table, name),
+        filter: FilterKind::Basic {
+            values,
+            exclude: false,
+        },
+    }
+}
+
+fn with_measure(model: &Model, name: &str, expression: &str) -> Model {
+    let mut model = model.clone();
+    model.table_mut("Sales").unwrap().measures.push(Measure {
+        id: format!("m:{name}"),
+        name: name.into(),
+        expression: expression.into(),
+        language: ExpressionLanguage::Dax,
+        description: None,
+        format_string: None,
+        display_folder: None,
+        hidden: false,
+        extras: Default::default(),
+    });
+    model
+}
+
+/// SQL and the interpreter, for one measure in one shape.
+fn both(f: &Fixture, model: &Model, measure: &str, query: VisualQuery) -> Vec<Vec<Value>> {
+    let q = VisualQuery {
+        values: vec![Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: format!("m:{measure}"),
+            },
+            aggregation: None,
+            display_name: None,
+        }],
+        ..query
+    };
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+            .map(|c| c.data_type)
+    };
+    let expected = canonical(interp::run(model, &f.data, &q).unwrap());
+    let compiled = visual::compile(model, &schema, &q).unwrap();
+    let got = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap()));
+    assert_eq!(show(&got), show(&expected), "{measure}\n{}", compiled.sql);
+    got
+}
+
+/// `ALLSELECTED` of a date table's date column ignores a filter on another column of
+/// that table, as Power BI does. `ALLSELECTED` of the whole table keeps it, and a
+/// filter on the date column itself stays. A filter on another table stays too.
+#[test]
+fn allselected_of_the_date_column_ignores_a_filter_on_another_column() {
+    let f = fixture();
+    let shape = |name: &str| {
+        shapes(&f.model)
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .unwrap()
+            .1
+    };
+    let n = |x: f64| Value::Num(x);
+    let text = |s: &str| Value::Text(s.into());
+    let expect = |rows: Vec<Vec<Value>>| show(&canonical(rows));
+
+    // The two conformance queries. Power BI's running total matches ALL ( Date[Date] ),
+    // which already agreed: prior years are included up to the visible max date.
+    let region = shape("by region in 2025");
+    let running = both(&f, &f.model, "Running Qty", region.clone());
+    let all_time = both(&f, &f.model, "Running Qty All Time", region.clone());
+    assert_eq!(show(&running), show(&all_time));
+    assert_eq!(
+        show(&running),
+        expect(vec![
+            vec![text("North"), n(71.0)],
+            vec![text("South"), n(86.0)],
+            vec![text("Online"), n(112.0)],
+        ])
+    );
+
+    let month = shape("by month in 2025, camping");
+    let running = both(&f, &f.model, "Running Qty", month.clone());
+    let all_time = both(&f, &f.model, "Running Qty All Time", month);
+    assert_eq!(show(&running), show(&all_time));
+    assert_eq!(
+        show(&running),
+        expect(
+            [
+                33.0, 33.0, 41.0, 51.0, 51.0, 61.0, 72.0, 72.0, 78.0, 82.0, 82.0, 82.0
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, q)| vec![n(i as f64 + 1.0), n(q)])
+            .collect()
+        )
+    );
+
+    // Within the year, ALLSELECTED of the month column still sees the year filter.
+    let in_year = both(&f, &f.model, "Running Qty In Year", region);
+    assert_eq!(
+        show(&in_year),
+        expect(vec![
+            vec![text("North"), n(48.0)],
+            vec![text("South"), n(51.0)],
+            vec![text("Online"), n(88.0)],
+        ])
+    );
+
+    let year = basic_filter("Date", "Year", vec![Some("2025".into())]);
+    let card = |filters: Vec<QueryFilter>| VisualQuery {
+        filters,
+        ..VisualQuery::default()
+    };
+    let count = |model: &Model, measure: &str, filters: Vec<QueryFilter>| match &both(
+        &f,
+        model,
+        measure,
+        card(filters),
+    )[0][0]
+    {
+        Value::Num(x) => *x,
+        other => panic!("{measure}: {other:?}"),
+    };
+
+    let dates = with_measure(
+        &f.model,
+        "Selected Dates",
+        "COUNTROWS ( ALLSELECTED ( Date[Date] ) )",
+    );
+    let table = with_measure(
+        &f.model,
+        "Selected Date Table",
+        "COUNTROWS ( ALLSELECTED ( Date ) )",
+    );
+    let products = with_measure(
+        &f.model,
+        "Selected Product Names",
+        "COUNTROWS ( ALLSELECTED ( Product[Product] ) )",
+    );
+    // 24 month-end dates in the fixture, 12 of them in 2025.
+    assert_eq!(count(&dates, "Selected Dates", vec![year.clone()]), 24.0);
+    // A year filter written in the expression is not a visual filter table: it stays.
+    let explicit = with_measure(
+        &f.model,
+        "Dates In 2025",
+        "CALCULATE ( COUNTROWS ( ALLSELECTED ( Date[Date] ) ), Date[Year] = 2025 )",
+    );
+    assert_eq!(count(&explicit, "Dates In 2025", vec![]), 12.0);
+    assert_eq!(
+        count(&table, "Selected Date Table", vec![year.clone()]),
+        12.0
+    );
+    // A filter on the date column itself is an explicit filter ALLSELECTED keeps.
+    let days = basic_filter(
+        "Date",
+        "Date",
+        vec![Some("2025-01-31".into()), Some("2025-03-31".into())],
+    );
+    assert_eq!(count(&dates, "Selected Dates", vec![days]), 2.0);
+    // A filter on another table is kept: three camping products, not all eight.
+    let camping = basic_filter("Product", "Category", vec![Some("Camping".into())]);
+    assert_eq!(
+        count(&products, "Selected Product Names", vec![camping]),
+        3.0
+    );
+
+    // A DateTime column on a fact table keeps a sibling visual filter, even when the
+    // column is in a relationship. Only a marked date table drops that filter.
+    let mut linked = f.model.clone();
+    linked.relationships.push(rel(
+        "r-ordered-at",
+        ("Sales", "OrderedAt"),
+        ("Date", "Date"),
+        true,
+    ));
+    let ordered = with_measure(
+        &linked,
+        "Selected Order Times",
+        "COUNTROWS ( ALLSELECTED ( Sales[OrderedAt] ) )",
+    );
+    let every = with_measure(
+        &linked,
+        "Every Order Time",
+        "COUNTROWS ( ALL ( Sales[OrderedAt] ) )",
+    );
+    let store = basic_filter("Sales", "StoreKey", vec![Some("1".into())]);
+    let selected = count(&ordered, "Selected Order Times", vec![store]);
+    let all = count(&every, "Every Order Time", vec![]);
+    assert!(
+        selected < all,
+        "a relationship date column kept the store filter ({selected} of {all})"
+    );
+}
+
+/// Power BI's TOPN sort puts a blank number between zero and the negatives, so a
+/// blank does not tie with zero. Ties at the cut are still all kept, including an
+/// all-blank group.
+#[test]
+fn topn_blank_sorts_between_zero_and_negatives() {
+    let f = fixture();
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let mut model = f.model.clone();
+    let add = |model: &mut Model, id: &str, name: &str, expression: &str| {
+        model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: id.into(),
+            name: name.into(),
+            expression: expression.into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    };
+    add(
+        &mut model,
+        "m:Signed Top",
+        "Signed Top",
+        "COUNTROWS ( TOPN ( 1, FILTER ( VALUES ( Product[Product] ), Product[Product] IN { \"Tent\", \"Stove\", \"Lamp\" } ), SWITCH ( Product[Product], \"Tent\", -1, \"Stove\", 0, BLANK () ) ) )",
+    );
+    add(
+        &mut model,
+        "m:Signed Top Asc",
+        "Signed Top Asc",
+        "COUNTROWS ( TOPN ( 2, FILTER ( VALUES ( Product[Product] ), Product[Product] IN { \"Tent\", \"Stove\", \"Lamp\" } ), SWITCH ( Product[Product], \"Tent\", -1, \"Stove\", 0, BLANK () ), ASC ) )",
+    );
+
+    let eval = |model: &Model, name: &str, shape_name: &str| -> Vec<Vec<Value>> {
+        let value = Projection {
+            field: FieldRef::Measure {
+                table: "Sales".into(),
+                measure: format!("m:{name}"),
+            },
+            aggregation: None,
+            display_name: None,
+        };
+        let (_, base) = shapes(model)
+            .into_iter()
+            .find(|(s, _)| *s == shape_name)
+            .unwrap();
+        let q = VisualQuery {
+            values: vec![value],
+            order: (0..base.groups.len())
+                .map(|i| OrderBy {
+                    target: OrderTarget::Group(i),
+                    descending: false,
+                })
+                .collect(),
+            ..base
+        };
+        let interp_rows = canonical(interp::run(model, &f.data, &q).unwrap());
+        let compiled = visual::compile(model, &schema, &q).unwrap();
+        let sql_rows = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap()));
+        assert!(
+            interp_rows.len() == sql_rows.len()
+                && interp_rows.iter().zip(&sql_rows).all(|(a, b)| {
+                    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
+                }),
+            "{name} / {shape_name}:\n  interpreter:\n{}\n  sql:\n{}",
+            show(&interp_rows),
+            show(&sql_rows)
+        );
+        sql_rows
+    };
+    let num = |rows: &[Vec<Value>], at: &[f64]| -> f64 {
+        rows.iter()
+            .find(|r| {
+                at.iter().zip(r.iter()).all(|(want, got)| match got {
+                    Value::Num(n) => n == want,
+                    _ => false,
+                })
+            })
+            .map(|r| match r.last() {
+                Some(Value::Num(n)) => *n,
+                _ => panic!("no number"),
+            })
+            .unwrap_or_else(|| panic!("missing {at:?} in\n{}", show(rows)))
+    };
+
+    // Descending: 0 beats blank, which beats -1. Only Stove (0) is kept.
+    assert_eq!(num(&eval(&model, "Signed Top", "card"), &[]), 1.0);
+    // Ascending top 2: Tent (-1) and Lamp (blank). Stove (0) is strictly worse.
+    assert_eq!(num(&eval(&model, "Signed Top Asc", "card"), &[]), 2.0);
+
+    let tens = eval(&f.model, "Top Tens Count", "by year and month");
+    // A real zero does not tie with blanks (2024-08 has one small quantity).
+    assert_eq!(num(&tens, &[2024.0, 8.0]), 1.0);
+    assert_eq!(num(&tens, &[2024.0, 2.0]), 2.0);
+    assert_eq!(num(&tens, &[2025.0, 10.0]), 6.0);
+    // Every row blank: the tie is kept, including the blank product row.
+    assert_eq!(num(&tens, &[2024.0, 11.0]), 9.0);
+    assert_eq!(num(&tens, &[2025.0, 12.0]), 9.0);
+    let camp = eval(&f.model, "Top Tens Count", "by month in 2025, camping");
+    assert_eq!(num(&camp, &[1.0]), 1.0);
+    assert_eq!(num(&camp, &[9.0]), 2.0);
+    assert_eq!(num(&camp, &[2.0]), 3.0);
+
+    // Numeric ties at the cut are still all kept (Jan 2025 is three products, not two).
+    let top2 = eval(&f.model, "Top 2 Products Qty", "by year and month");
+    assert_eq!(num(&top2, &[2025.0, 1.0]), 22.0);
+    assert_eq!(num(&top2, &[2025.0, 8.0]), 21.0);
+    assert_eq!(num(&top2, &[2025.0, 10.0]), 12.0);
+}
+
+/// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` under a
+/// slicer on Product[Category]. Power BI ranks the bare measure in the outer filter,
+/// so the products tie and July 2025 camping is 11 (Lamp 8 + Stove 2 + Tent 1), not
+/// the textbook top two. A group-by, a filter on another table, a column order-by and
+/// `ROUND ( [Quantity] / 10, 0 )` still rank per row.
+#[test]
+fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
+    let f = fixture();
+    let shapes = shapes(&f.model);
+    let base = |name: &str| -> VisualQuery {
+        shapes
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("missing shape {name}"))
+            .1
+            .clone()
+    };
+    let rows = |measure: &str, shape: &str| -> Vec<Vec<Value>> {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:{measure}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..base(shape)
+        };
+        let schema = |source: &str, column: &str| -> Option<DataType> {
+            let t = f.model.tables.iter().find(|t| t.source == source)?;
+            t.columns
+                .iter()
+                .find(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column))
+                .map(|c| c.data_type)
+        };
+        let expected = canonical(interp::run(&f.model, &f.data, &q).expect(measure));
+        let compiled = visual::compile(&f.model, &schema, &q).unwrap_or_else(|e| {
+            panic!("{measure} / {shape}: {e}");
+        });
+        let got = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap_or_else(
+            |e| {
+                panic!("{measure} / {shape}: {e}\n{}", compiled.sql);
+            },
+        )));
+        assert!(
+            got.len() == expected.len()
+                && got.iter().zip(&expected).all(|(a, b)| {
+                    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
+                }),
+            "{measure} / {shape}:\n  interpreter:\n{}\n  sql:\n{}",
+            show(&expected),
+            show(&got)
+        );
+        expected
+    };
+    let at = |rows: &[Vec<Value>], keys: &[Value]| -> f64 {
+        let row = rows
+            .iter()
+            .find(|r| {
+                r.len() == keys.len() + 1
+                    && r[..keys.len()].iter().zip(keys).all(|(a, b)| same(a, b))
+            })
+            .unwrap_or_else(|| panic!("no row {keys:?} in {}", show(rows)));
+        match row.last() {
+            Some(Value::Num(n)) => *n,
+            other => panic!("value {other:?} for {keys:?}"),
+        }
+    };
+    let month = |m: f64| Value::Num(m);
+
+    let camping = rows("Top 2 Products Qty", "by month in 2025, camping");
+    let want = [
+        (1.0, 3.0),
+        (3.0, 8.0),
+        (4.0, 10.0),
+        (6.0, 10.0),
+        (7.0, 11.0),
+        (9.0, 6.0),
+        (10.0, 4.0),
+    ];
+    assert_eq!(camping.len(), want.len(), "{}", show(&camping));
+    for (m, qty) in want {
+        assert_eq!(at(&camping, &[month(m)]), qty, "month {m}");
+    }
+
+    // No filter on Product, a group-by (the category filter is grouping) and a
+    // filter on another table still rank each product.
+    assert_eq!(at(&rows("Top 2 Products Qty", "card"), &[]), 81.0);
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by category"),
+            &[Value::Text("Camping".into())]
+        ),
+        57.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by year and month"),
+            &[month(2025.0), month(7.0)]
+        ),
+        12.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by year and month"),
+            &[month(2025.0), month(1.0)]
+        ),
+        22.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top 2 Products Qty", "by region in 2025"),
+            &[Value::Text("North".into())]
+        ),
+        18.0
+    );
+
+    // The category slicer does make the products tie, but the group-by is Product, so
+    // VALUES sees one product and the sum is that product's quantity.
+    let by_product = rows("Top 2 Products Qty", "by product, camping");
+    let quantity = rows("Quantity", "by product, camping");
+    assert_eq!(by_product.len(), quantity.len());
+    for (a, b) in by_product.iter().zip(&quantity) {
+        assert!(a.iter().zip(b).all(|(x, y)| same(x, y)), "{a:?} vs {b:?}");
+    }
+
+    // A column order-by and an expression around the measure still see the row.
+    assert_eq!(
+        at(
+            &rows("Cheapest Two", "by month in 2025, camping"),
+            &[month(7.0)]
+        ),
+        160.0
+    );
+    assert_eq!(
+        at(
+            &rows("Top Tens Count", "by month in 2025, camping"),
+            &[month(7.0)]
+        ),
+        1.0
     );
 }

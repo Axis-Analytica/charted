@@ -3,26 +3,50 @@
 
 charted evaluates DAX by compiling each visual's measures to one SQL query for DuckDB. Every function below is checked against a reference interpreter on a fixture model (golden tests plus thousands of randomly generated measures).
 
-## Evaluated (104 functions)
+## Evaluated (212 functions)
 
 ### Aggregation
 
 | Function | Description |
 |---|---|
+| `APPROXIMATEDISTINCTCOUNT ( Column )` | The number of distinct values in a column, not counting blank (exact in charted). |
 | `AVERAGE ( Column )` | The arithmetic mean of a column's numbers. |
+| `AVERAGEA ( Column )` | The mean of a column, counting text as zero. |
 | `AVERAGEX ( Table, Expression )` | The mean of an expression evaluated for each row of a table. |
 | `COUNT ( Column )` | The number of non-blank values in a column. |
 | `COUNTA ( Column )` | The number of non-blank values in a column. |
+| `COUNTAX ( Table, Expression )` | The number of rows where an expression is not blank. |
 | `COUNTBLANK ( Column )` | The number of blank values in a column. |
 | `COUNTROWS ( [Table] )` | The number of rows in a table. |
 | `COUNTX ( Table, Expression )` | The number of rows for which an expression is not blank. |
 | `DISTINCTCOUNT ( Column )` | The number of distinct values in a column, counting blank. |
+| `DISTINCTCOUNTNOBLANK ( Column )` | The number of distinct values in a column, not counting blank. |
 | `MAX ( ColumnOrValue, [Value2] )` | The largest value in a column, or the larger of two values. |
+| `MAXA ( Column )` | The largest value, counting logical values. |
 | `MAXX ( Table, Expression )` | The largest value of an expression evaluated for each row. |
+| `MEDIAN ( Column )` | The median of a column's numbers. |
+| `MEDIANX ( Table, Expression )` | The median of an expression evaluated for each row. |
 | `MIN ( ColumnOrValue, [Value2] )` | The smallest value in a column, or the smaller of two values. |
+| `MINA ( Column )` | The smallest value, counting logical values. |
 | `MINX ( Table, Expression )` | The smallest value of an expression evaluated for each row. |
+| `PERCENTILE.EXC ( Column, K )` | The k-th percentile, exclusive: k must leave a value on each side. |
+| `PERCENTILE.INC ( Column, K )` | The k-th percentile, inclusive. |
+| `PERCENTILEX.EXC ( Table, Expression, K )` | The k-th percentile of an expression evaluated for each row, exclusive. |
+| `PERCENTILEX.INC ( Table, Expression, K )` | The k-th percentile of an expression evaluated for each row, inclusive. |
+| `PRODUCT ( Column )` | The product of a column's numbers. |
+| `PRODUCTX ( Table, Expression )` | The product of an expression evaluated for each row. |
 | `SUM ( Column )` | The sum of a column's numbers. |
 | `SUMX ( Table, Expression )` | The sum of an expression evaluated for each row of a table. |
+
+### Bitwise
+
+| Function | Description |
+|---|---|
+| `BITAND ( Number1, Number2 )` | The bitwise AND of two whole numbers. |
+| `BITLSHIFT ( Number, ShiftAmount )` | A whole number shifted left by a number of bits. |
+| `BITOR ( Number1, Number2 )` | The bitwise OR of two whole numbers. |
+| `BITRSHIFT ( Number, ShiftAmount )` | A whole number shifted right by a number of bits. |
+| `BITXOR ( Number1, Number2 )` | The bitwise exclusive OR of two whole numbers. |
 
 ### Date and time
 
@@ -30,14 +54,26 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 |---|---|
 | `DATE ( Year, Month, Day )` | A date from its parts. |
 | `DATEDIFF ( Date1, Date2, Interval )` | The number of interval boundaries between two dates. |
+| `DATEVALUE ( DateText )` | Converts text to a date. |
 | `DAY ( Date )` | The day of the month. |
 | `EDATE ( StartDate, Months )` | The date a number of months before or after. |
 | `EOMONTH ( StartDate, Months )` | The last day of the month a number of months away. |
+| `HOUR ( DateTime )` | The hour of a time. |
+| `MINUTE ( DateTime )` | The minute of a time. |
 | `MONTH ( Date )` | The month, 1 to 12. |
+| `NETWORKDAYS ( StartDate, EndDate, [Weekend] )` | The number of working days between two dates, both included (charted doesn't take a holidays table yet). |
+| `NOW (  )` | The current date and time. |
 | `QUARTER ( Date )` | The quarter, 1 to 4. |
+| `SECOND ( DateTime )` | The seconds of a time, 0 to 59. |
+| `TIME ( Hour, Minute, Second )` | A time from hours, minutes and seconds (hours past 24 wrap round). |
+| `TIMEVALUE ( TimeText )` | A time from text such as 15:45 or 3:45 PM. |
 | `TODAY (  )` | The current date. |
+| `UTCNOW (  )` | The current date and time in UTC. |
+| `UTCTODAY (  )` | The current date in UTC. |
 | `WEEKDAY ( Date, [ReturnType] )` | The day of the week. |
+| `WEEKNUM ( Date, [ReturnType] )` | The week number in the year. |
 | `YEAR ( Date )` | The year of a date. |
+| `YEARFRAC ( StartDate, EndDate, [Basis] )` | The fraction of a year between two dates. |
 
 ### Filter
 
@@ -52,6 +88,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `FILTER ( Table, FilterExpression )` | The rows of a table for which the expression is TRUE. |
 | `KEEPFILTERS ( Filter )` | Applies a CALCULATE filter on top of existing filters instead of replacing them. |
 | `REMOVEFILTERS ( [TableOrColumn], [Column]… )` | Removes filters from tables or columns (in CALCULATE). |
+| `TREATAS ( Table, Column… )` | Applies the rows of a table as filters on unrelated columns. |
 
 ### Information
 
@@ -60,9 +97,16 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `BLANK (  )` | Returns blank. |
 | `HASONEVALUE ( Column )` | TRUE when the filter context leaves exactly one value of the column. |
 | `ISBLANK ( Value )` | TRUE when the value is blank. |
+| `ISEMPTY ( Table )` | Whether a table has no rows. |
+| `ISEVEN ( Number )` | Whether a number, rounded, is even. |
 | `ISFILTERED ( TableOrColumn )` | TRUE when the column (or any column of the table) is filtered directly. |
 | `ISINSCOPE ( Column )` | TRUE when the column is a grouping level of the current row in the visual. |
+| `ISLOGICAL ( Value )` | Whether a value is TRUE or FALSE. |
+| `ISNONTEXT ( Value )` | Whether a value isn't text (blank isn't text). |
+| `ISNUMBER ( Value )` | Whether a value is a number (dates count as numbers). |
+| `ISODD ( Number )` | Whether a number, rounded, is odd. |
 | `ISSELECTEDMEASURE ( Measure, [Measure]… )` | In a calculation item, TRUE when the item is applied to one of these measures. |
+| `ISTEXT ( Value )` | Whether a value is text. |
 | `LOOKUPVALUE ( ResultColumn, SearchColumn, SearchValue, [SearchColumn, SearchValue]…, [AlternateResult] )` | The value of a column in the row matching the search values. |
 | `NAMEOF ( Value )` | The name of a column or measure, as 'Table'[Name] (field parameters use it). |
 | `SELECTEDMEASURE (  )` | In a calculation item, the measure the item is applied to. |
@@ -88,11 +132,68 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | Function | Description |
 |---|---|
 | `ABS ( Number )` | The absolute value of a number. |
+| `ACOS ( Number )` | The arccosine of a number, in radians. |
+| `ACOSH ( Number )` | The inverse hyperbolic cosine of a number. |
+| `ACOT ( Number )` | The arccotangent of a number, in radians. |
+| `ACOTH ( Number )` | The inverse hyperbolic cotangent of a number. |
+| `ASIN ( Number )` | The arcsine of a number, in radians. |
+| `ASINH ( Number )` | The inverse hyperbolic sine of a number. |
+| `ATAN ( Number )` | The arctangent of a number, in radians. |
+| `ATANH ( Number )` | The inverse hyperbolic tangent of a number. |
+| `CEILING ( Number, Significance )` | Rounds up to the nearest multiple of significance. |
+| `COS ( Number )` | The cosine of an angle in radians. |
+| `COSH ( Number )` | The hyperbolic cosine of a number. |
+| `COT ( Number )` | The cotangent of an angle in radians. |
+| `COTH ( Number )` | The hyperbolic cotangent of a number. |
+| `DEGREES ( Angle )` | Converts radians to degrees. |
 | `DIVIDE ( Numerator, Denominator, [AlternateResult] )` | Divides, returning the alternate result (blank by default) when the denominator is zero. |
+| `EVEN ( Number )` | Rounds a number away from zero to the nearest even integer. |
+| `EXP ( Number )` | e raised to a power. |
+| `FACT ( Number )` | The factorial of a number. |
+| `FLOOR ( Number, Significance )` | Rounds down to the nearest multiple of significance. |
+| `GCD ( Number1, Number2 )` | The greatest common divisor of two integers. |
 | `INT ( Number )` | Rounds down to an integer. |
+| `ISO.CEILING ( Number, [Significance] )` | Rounds a number up to the nearest multiple of significance, whatever the signs. |
+| `LCM ( Number1, Number2 )` | The least common multiple of two integers. |
+| `LN ( Number )` | The natural logarithm. |
+| `LOG ( Number, [Base] )` | The logarithm in a base (10 by default). |
+| `LOG10 ( Number )` | The base-10 logarithm of a number. |
 | `MOD ( Number, Divisor )` | The remainder after division. |
+| `MROUND ( Number, Multiple )` | Rounds a number to the nearest multiple. |
+| `ODD ( Number )` | Rounds a number away from zero to the nearest odd integer. |
 | `PI (  )` | The number π, 3.14159265358979. |
+| `POWER ( Number, Power )` | A number raised to a power. |
+| `QUOTIENT ( Numerator, Denominator )` | The integer part of a division. |
+| `RADIANS ( Angle )` | Converts degrees to radians. |
+| `RAND (  )` | A random number from 0 up to 1. |
+| `RANDBETWEEN ( Bottom, Top )` | A random integer between two numbers. |
 | `ROUND ( Number, NumberOfDigits )` | Rounds a number to the given number of digits. |
+| `ROUNDDOWN ( Number, NumberOfDigits )` | Rounds towards zero. |
+| `ROUNDUP ( Number, NumberOfDigits )` | Rounds away from zero. |
+| `SIGN ( Number )` | 1, 0 or -1 for the sign of a number. |
+| `SIN ( Number )` | The sine of an angle in radians. |
+| `SINH ( Number )` | The hyperbolic sine of a number. |
+| `SQRT ( Number )` | The square root. |
+| `SQRTPI ( Number )` | The square root of a number times pi. |
+| `TAN ( Number )` | The tangent of an angle in radians. |
+| `TANH ( Number )` | The hyperbolic tangent of a number. |
+| `TRUNC ( Number, [NumberOfDigits] )` | Truncates to an integer or digits. |
+
+### Other
+
+| Function | Description |
+|---|---|
+| `CURRENCY ( Value )` | The value as a currency: rounded to 4 decimals. |
+
+### Parent and child
+
+| Function | Description |
+|---|---|
+| `PATH ( ID_ColumnName, Parent_ColumnName )` | The ids from the top of a parent-child hierarchy down to the current row's, joined by vertical bars (in a calculated column). |
+| `PATHCONTAINS ( Path, Item )` | TRUE when an item is one of a path's ids. |
+| `PATHITEM ( Path, Position, [Type] )` | The id at a position of a path, counting from the top; Type INTEGER returns it as a number. |
+| `PATHITEMREVERSE ( Path, Position, [Type] )` | The id at a position of a path, counting from the end. |
+| `PATHLENGTH ( Path )` | How many ids a path has. |
 
 ### Relationships
 
@@ -106,7 +207,17 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 
 | Function | Description |
 |---|---|
+| `GEOMEAN ( Column )` | The geometric mean of a column's numbers. |
+| `GEOMEANX ( Table, Expression )` | The geometric mean of an expression evaluated for each row. |
 | `RANKX ( Table, Expression, [Value], [Order], [Ties] )` | The rank of a value among the values of an expression over a table. |
+| `STDEV.P ( Column )` | The standard deviation of a population. |
+| `STDEV.S ( Column )` | The standard deviation of a sample. |
+| `STDEVX.P ( Table, Expression )` | The standard deviation of a population, from an expression per row. |
+| `STDEVX.S ( Table, Expression )` | The standard deviation of a sample, from an expression per row. |
+| `VAR.P ( Column )` | The variance of a population. |
+| `VAR.S ( Column )` | The variance of a sample. |
+| `VARX.P ( Table, Expression )` | The variance of a population, from an expression per row. |
+| `VARX.S ( Table, Expression )` | The variance of a sample, from an expression per row. |
 
 ### Table
 
@@ -126,17 +237,29 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 
 | Function | Description |
 |---|---|
+| `COMBINEVALUES ( Delimiter, Expression, Expression, [Expression]… )` | Joins two or more texts with a delimiter. |
 | `CONCATENATE ( Text1, Text2 )` | Joins two text strings. |
 | `CONCATENATEX ( Table, Expression, [Delimiter], [OrderBy], [Order] )` | Joins an expression evaluated for each row. |
+| `CONTAINSSTRING ( WithinText, FindText )` | Whether text contains other text, ignoring case; ? and * are wildcards. |
+| `CONTAINSSTRINGEXACT ( WithinText, FindText )` | Whether text contains other text, matching case. |
+| `EXACT ( Text1, Text2 )` | Whether two texts are the same, matching case. |
+| `FIND ( FindText, WithinText, [StartPosition], [NotFoundValue] )` | The position of text within text (case-sensitive). |
+| `FIXED ( Number, [Decimals], [NoCommas] )` | A number rounded to a number of decimals, as text with thousands separators. |
 | `FORMAT ( Value, FormatString )` | Converts a value to text with a format string. |
 | `LEFT ( Text, [NumberOfCharacters] )` | Characters from the start of text. |
 | `LEN ( Text )` | The number of characters. |
 | `LOWER ( Text )` | Text in lower case. |
 | `MID ( Text, StartPosition, NumberOfCharacters )` | Characters from the middle of text. |
+| `REPLACE ( OldText, StartPosition, NumberOfCharacters, NewText )` | Replaces part of text by position. |
+| `REPT ( Text, NumberTimes )` | Text repeated a number of times. |
 | `RIGHT ( Text, [NumberOfCharacters] )` | Characters from the end of text. |
+| `SEARCH ( FindText, WithinText, [StartPosition], [NotFoundValue] )` | The position of text within text (not case-sensitive). |
 | `SUBSTITUTE ( Text, OldText, NewText, [InstanceNumber] )` | Replaces text by matching. |
 | `TRIM ( Text )` | Removes spaces from both ends and repeated spaces between words. |
+| `UNICHAR ( Number )` | The character with a Unicode number. |
+| `UNICODE ( Text )` | The Unicode number of the first character of text. |
 | `UPPER ( Text )` | Text in upper case. |
+| `VALUE ( Text )` | Converts text to a number. |
 
 ### Time intelligence
 
@@ -174,9 +297,11 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **FILTER as a CALCULATE filter** may test measures and values from the outer context, as running totals do: `FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= MAX ( 'Date'[Date] ) )`. A filter on the date column of a marked date table (or on a date column used in a relationship) replaces every filter on that table, as in Power BI. As a table, ALLSELECTED returns the rows visible without the visual's own grouping.
 - **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a variable), evaluated in the outer filter context; a blank end of DATESBETWEEN is open. Time-intelligence tables can be iterated (`AVERAGEX ( DATESINPERIOD ( … ), [Sales] )`) as well as used as filters.
 - **RANKX** ranks with blank as zero (or empty text), descending by default; ties share a rank and skip the next ones unless DENSE. The value argument may be left out (`RANKX ( T, e, , ASC )`).
-- **TOPN** keeps the rows tied at the cut (so it can return more than N), orders descending by default with blank as zero, and works as a CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text and orders by its order expression, then by the text.
-- **LOOKUPVALUE** filters the search columns to the values (evaluated where it is called) in the current filter context, and returns the result column's value; several different values are an error unless there is an alternate result. **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context and can be iterated or used as filters.
+- **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders descending by default. A blank order value sorts between zero and the negatives, so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of one text column follow that column's storage order, both with no order expression and to break an order expression's ties: a blank stored in the column comes first, then the other values in the order they first appear, and a blank that exists only on the relationship's blank row comes last. Any other source breaks ties by the text.
+- **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated where it is called), ignoring the filter context, and returns the result column's value; several different values are an error unless there is an alternate result. **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context and can be iterated or used as filters.
 - **ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE and SUMMARIZECOLUMNS** can be iterated and used as calculated tables; their new columns are named `[Name]` in expressions over them. SUMMARIZE's and SUMMARIZECOLUMNS' new columns are evaluated in each group's filter context; SUMMARIZECOLUMNS crosses the visible values of each table's group columns and leaves out rows whose new columns are all blank. **CALENDAR** and **GENERATESERIES** make a `Date` or `Value` column.
+- **TREATAS** works as a CALCULATE filter whose columns are of one table, from a list or from columns of a model table (`VALUES`, `ALL`); values the columns don't have are dropped.
+- **PATH** is for calculated columns: a parent that isn't a row heads the path, and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.
 - **Table variables** (`VAR period = DATESINPERIOD ( … )`) can be iterated, counted and used as CALCULATE filters in the context where they're defined.
 - **Table constructors** `{ 1, 2, 3 }` (a `Value` column) and `{ ( "a", 1 ), ( "b", 2 ) }` (`Value1`, `Value2`…) can be iterated and used as calculated tables; **NAMEOF** gives a column's or measure's name as `'Table'[Name]`. Together they make field parameters.
 - **SELECTEDMEASURE, SELECTEDMEASURENAME, SELECTEDMEASUREFORMATSTRING and ISSELECTEDMEASURE** work in calculation items, which apply to the measures a visual shows (not to measures those measures use).
@@ -184,8 +309,8 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat blank as zero unless both are blank.
 - A measure that is never blank shows a row only where the visual's tables have data (Power BI shows every combination for some such measures).
 
-## Recognised, not yet evaluated (39)
+## Recognised, not yet evaluated (6)
 
 These parse, autocomplete and show their signatures in the editor; using one in a measure reports that it is not supported yet.
 
-`AVERAGEA`, `CEILING`, `COUNTAX`, `CROSSFILTER`, `DATEVALUE`, `EXP`, `FIND`, `FIRSTNONBLANK`, `FLOOR`, `GENERATE`, `HOUR`, `IFERROR`, `ISERROR`, `LASTNONBLANK`, `LN`, `LOG`, `MAXA`, `MEDIAN`, `MEDIANX`, `MINA`, `MINUTE`, `NOW`, `PERCENTILE.INC`, `POWER`, `PRODUCT`, `PRODUCTX`, `REPLACE`, `ROUNDDOWN`, `ROUNDUP`, `SEARCH`, `SIGN`, `SQRT`, `STDEV.P`, `STDEV.S`, `TREATAS`, `TRUNC`, `VALUE`, `WEEKNUM`, `YEARFRAC`
+`CROSSFILTER`, `FIRSTNONBLANK`, `GENERATE`, `IFERROR`, `ISERROR`, `LASTNONBLANK`

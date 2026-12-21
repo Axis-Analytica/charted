@@ -514,6 +514,16 @@ Record the answers in HANDOFF "Gotchas"; they decide C, D and F.
 
 #### M11.2 Fix what the harness finds (M; size unknown)
 
+*Status 2026-11-02:* the harness runs through the Power BI Service
+(`conformance/service.py`). 2014 of 2060 queries agree; the other 46 are in
+`known.json` with their causes (see HANDOFF "Recording Power BI's answers"). Done:
+blank handling, auto-exist, LOOKUPVALUE, expanded-table context transition, the blank
+row, x/0 (IEEE, as in Power BI), and time intelligence (range shifts, date-row
+transition). Left by choice: CONCATENATEX storage order, Int64 arithmetic, float
+summation order, and DATEADD's error on a selection with gaps. Still open: TOPN ties
+(3 queries). ALLSELECTED ( Date[Date] ) under a visual filter table on Date[Year] is
+fixed (2 queries; a CALCULATE year filter still limits that set).
+
 Expected:
 - Blank handling (e.g. ROUND(BLANK())).
 - The card's blank result.
@@ -540,6 +550,15 @@ Expected:
 
 #### M11.4 DateTime (L; riskiest; before any time function)
 
+*Status 2026-11-03: done.* `ValueType::DateTime` (SQL TIMESTAMP); date ± number,
+date − date and comparisons with numbers through serial numbers, adding in whole
+microseconds; blank is day 0 (1899-12-30) in arithmetic and comparisons; NOW, UTCNOW,
+UTCTODAY; a fixable clock (`charted_compiler::clock`); TMDL `dateTime` columns without
+a format keep their time when the query types them `datetime`; report filter literals
+keep times both ways. All checked against the Service (2124 of 2170 agree, the other 46
+known). Charted has no automatic date hierarchies, so there was nothing to do there.
+Time-of-day functions (HOUR, TIME…) and FORMAT's time codes stay in M11.6 and M11.8.
+
 - DAX has one date-time type: Date means midnight. Add `ValueType::DateTime`
   (`visual.rs:139`), with `unify(Date, DateTime) = DateTime` and number + date-time
   adding fractional days.
@@ -550,6 +569,14 @@ Expected:
 - NOW, UTCNOW and TODAY read an injectable clock in tests.
 
 #### M11.5 Aggregates (M)
+
+*Status 2026-11-03: done.* All of the list below, plus the X forms (STDEVX, VARX,
+GEOMEANX, PERCENTILEX.EXC). MEDIAN and PERCENTILE share one sorted-list path
+(`percentile_sql`), so k may be any expression. Checked against the Service (2434 of
+2480 agree, the other 46 known), which showed: MEDIAN(X) and PERCENTILE(X) keep blank
+values in the list; STDEV.S and VAR.S of one value are NaN; comparisons with NaN were
+wrong in both engines and are now false (only `<>` holds). GEOMEAN of a 0 is 0; a
+negative value is an error (not checked against Power BI: no negatives in the fixture).
 
 - `Bound::Aggregate` gains `param: Option<Box<Bound>>` (PERCENTILE's k may be a what-if
   parameter); `AggFunc` stays `Copy`. One `agg_sql` arm per function (`visual.rs:451`)
@@ -566,6 +593,38 @@ Expected:
   - APPROXIMATEDISTINCTCOUNT → exact (Import mode is exact too).
 
 #### M11.6 Functions in batches through the table (L; harness re-run per batch)
+
+*Batch 1 (math), 2026-11-03: done,* except CONVERT (it takes a type keyword; with
+the text batch). All 42 checked against the Service (2964 of 3010 queries agree, the
+other 46 known). What it showed: with a blank first argument a math function gives
+its value at 0, and blank if that is 0 (`ArgKind::NumBlank`: EXP ( BLANK () ) is 1,
+LN ( BLANK () ) -Infinity though LN ( 0 ) is an error, COT ( BLANK () ) an error);
+GCD and LCM round their arguments; FLOOR by 0 and POWER ( 0, -1 ) are errors;
+POWER ( -8, 1/3 ) is -2; MIN and MAX of numbers with a NaN are NaN, of NaNs alone
+blank.
+
+*Batch 2 (text), 2026-11-03: done,* except CONVERT (a type keyword argument; later)
+and VALUE (already done). Checked against the Service (3194 of 3240 agree, the other
+46 known): REPT rounds its count; CONTAINSSTRING finds nothing in empty text;
+UNICODE ( "" ) is blank; FIXED counts blank as 0. SEARCH's wildcards (`?`, `*`, `~`)
+become a regular expression in SQL (`wildcard_regex`) and a matcher in the
+interpreter (`wildcard_find`).
+
+*Batch 3 (date and time), 2026-11-03: done* (NOW, UTCNOW and UTCTODAY came with
+M11.4; CALENDARAUTO is a table function and waits; NETWORKDAYS doesn't take a holidays
+table yet). Checked against the Service (3434 of 3480 agree, the other 46 known):
+TIME rounds its arguments; YEARFRAC and NETWORKDAYS count a blank date as day 0, while
+HOUR, WEEKNUM… of a blank are blank (`ArgKind::Day0` and `Moment`); text that isn't a
+date is an error; in US 30/360 an end on the 31st becomes the 30th only when the
+start day (before adjusting) is the 30th or 31st. YEARFRAC basis 1 follows Excel's
+rule and matched the one case probed.
+
+*Batch 4 (information), 2026-11-03: done* for ISNUMBER, ISTEXT, ISNONTEXT, ISLOGICAL,
+ISEVEN, ISODD, ISEMPTY and the BIT functions; HASONEFILTER (needs FILTERS) and
+ISINSCOPE's edge cases wait. Checked against the Service (3506 of 3550 agree, the
+other 44 known): a date is a number to ISNUMBER; ISEVEN, ISODD and the BIT functions
+round their arguments. Text where a number is wanted is now an error in the
+interpreter too (SQL's cast already failed).
 
 1. **Math:**
    - The 11 recognised ones: CEILING, FLOOR, ROUNDUP, ROUNDDOWN, TRUNC, SQRT, POWER, EXP,

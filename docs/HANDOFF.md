@@ -494,6 +494,122 @@ a throwaway `XDG_DOCUMENTS_DIR`; use `CHROMIUM_PATH=/usr/bin/chromium` locally.
 
 ## Gotchas learned the hard way
 
+- **Adding a plain DAX function (M11.3):** functions of their arguments alone (no
+  filter context, no tables) go in the `library!` table in `crates/dax/src/library.rs`:
+  name, argument kinds (`Num`, `NumOrBlank`, `Int`, `Text`, `TextOrBlank`) and
+  return type. Check each new function's blank, rounding and error behaviour against
+  the Power BI Service first (below): the kinds follow what it answered. The build
+  then fails until there's an arm in `lib_template` (`crates/compiler/src/visual.rs`),
+  `lib_fn` (`interp.rs`) and `lib` (`ossie.rs`; return None when there's no portable
+  SQL). Both sides read arguments by kind before the arm sees them (`lib_arg` and
+  `lib_args`), so blanks are handled the same way in each.
+  - `lib_template` may use an argument several times. `lib_sql` then computes it once
+    through `list_transform([struct_pack(a0 := …)], lambda _l: …)[1]`.
+  - Its placeholders are `\u{2}libN\u{2}`, because `\u{1}N\u{1}` already stands for
+    measure CTE values.
+  - Remove the name from `KNOWN` in `bind.rs`. The catalog test fails on duplicates.
+  - Add a golden measure, regenerate the conformance files, and run
+    `CHARTED_UPDATE_DOCS=1 bin/heavy cargo test -p charted-dax`.
+- **Dates and date/times (M11.4).** The SQL compiler types expressions (`ValueType::Date`
+  is DATE, `DateTime` TIMESTAMP); the reference interpreter has no types, so dates are
+  ISO text there (`2024-01-02`, `2024-01-02 03:04:05.5`, as DuckDB writes them) and
+  `Interp::dated` decides from the expression whether `+`/`-` is date arithmetic (a
+  blank date plus 3 is 1900-01-02 in Power BI, so it can't be decided from the values).
+  Keep `dated` in step with the SQL typing when adding date functions. Both engines add
+  in whole microseconds since 1899-12-30 (`micros_sql`, `cal::micros`), so results
+  don't drift by a microsecond. Tests fix NOW and TODAY with
+  `charted_compiler::clock::fix` (the golden fixture does).
+  - The Service allows 8 refreshes a day per dataset. If `service.py` hits 429 on
+    refresh, delete `charted-conformance` in My workspace and run it again: a new
+    dataset has a fresh allowance.
+- **The Power BI conformance harness (M11.1)** is in `conformance/` (see its README) and
+  `crates/core/tests/conformance.rs`. The golden fixture, measures and shapes moved to
+  `crates/core/tests/golden/mod.rs`, which both test files share. After changing a golden
+  measure or the fixture, run
+  `CHARTED_UPDATE_CONFORMANCE=1 bin/heavy cargo test -p charted-core --test conformance`.
+  Otherwise `conformance_files_are_current` fails.
+- **Recording Power BI's answers through the Service (M11.2, 2026-11-02).** `bin/pbi login`
+  (device code; the user's Pro account), then `python3 conformance/service.py`: it
+  publishes `golden/` to My workspace as `charted-conformance` through the Fabric items
+  API, refreshes it and runs every query through `executeQueries` (120 a minute, about 17
+  minutes). Background shells here lose the network after a minute, so run it in the
+  foreground in chunks: `timeout 570 python3 conformance/service.py --no-publish`
+  resumes from `expected.json.progress`. For one-off questions, POST any DAX to
+  `datasets/<id>/executeQueries` the same way (`EVALUATE { UPPER ( BLANK () ) }`); pace
+  them (0.5 s) or 429s look like errors.
+  - First run: 1703 of 2010 agreed. After the fixes below: 1931 of 2020, and the other 89
+    are in `known.json` with their causes (expanded-table context transition, LOOKUPVALUE
+    ignoring filters, CONCATENATEX storage order, integer arithmetic, ALLSELECTED on a
+    single column, time intelligence on the fixture's month-end Date table).
+  - What Power BI does, and charted now does too: result rows are every combination of
+    the grouped columns' values (existing ones within a table, crossed between tables),
+    minus rows where every value is blank, so `IF ( [Qty] > 10, "High", "Low" )` shows
+    "Low" for months with no sales; text functions give blank for blank text; MOD by
+    zero, `LEFT ( x, -1 )`, `MID ( x, 0, … )`, `DATE ( y, m, 0 )` and years past 9999
+    are errors; whole-number arguments round (`RIGHT ( "abc", 1.9 )` is "bc"); two-value
+    MAX/MIN return the blank when it wins (`MAX ( BLANK (), -1 )`); numbers become text
+    with 15 significant digits (`charted_dax::format::general_number`, E-notation past
+    15 digits either side of the point); measures that error fail in both the golden tests
+    and Power BI.
+  - Power BI refuses an unquoted table named like one of its reserved functions
+    (`Date[Date]`) and a variable with such a name (`VAR all`). The parser refuses those
+    variables (`RESERVED_VARS`, 94 names probed from the Service), and the PBIP export
+    quotes those table names (`charted_dax::lexer::quote_tables`). The export also marks
+    a date table's date column `isKey`, without which Power BI ignores the marking.
+  - Second round (1957 of 2020, 63 known): LOOKUPVALUE ignores every filter (its own
+    table's, related tables', a CALCULATE around it) and searches only real rows with
+    strict equality: blank matches a blank cell, not "" or 0, and never the blank row.
+    Context transition filters the row's expanded table: a Targets row also filters
+    Date and Store to the related rows, replacing their filters (an unmatched key gives
+    the blank row). VALUES ( table ), ALL ( table ) and ALLSELECTED ( table ) include
+    the blank row; the table itself and DISTINCT ( table ) don't.
+  - Not worth matching: CONCATENATEX with no order follows VertiPaq's storage order
+    (categories in first-seen order with blank last, colours with blank first, numbers
+    sorted, table rows regrouped by colour); Int64 arithmetic only shows when an integer
+    of 10^15 or more becomes text.
+  - x/0 in Power BI: `1/0` is Infinity, `-1/0` -Infinity, `0/0` and `0/BLANK()` NaN,
+    `BLANK()/0` blank (DIVIDE still gives blank). As text: "inf", "-inf", "-nan(ind)".
+    Comparisons with NaN are false, SUMX propagates it, ROUND and INT of Infinity error.
+    Charted now matches (`/` in `visual.rs` and `interp.rs`; DIVIDE unchanged). The UI
+    formatter shows ∞ and NaN.
+  - Statistical aggregates in Power BI (M11.5): MEDIAN(X) and PERCENTILE(X) keep blank
+    values in the sorted list, first: landing exactly on one gives blank, between a
+    blank and a value the blank is 0 (the 75th percentile of [blank, blank, 3] is 1.5,
+    the median blank). STDEV(X), VAR(X), GEOMEAN(X), PRODUCT(X) and AVERAGEA ignore
+    blanks. STDEV.S and VAR.S of a single value are NaN, of none blank.
+  - Math functions in Power BI (M11.6): a blank first argument is 0, and a result of 0
+    is then blank (`ArgKind::NumBlank`), so SQRT ( BLANK () ) is blank but
+    EXP ( BLANK () ) is 1; LN of a blank is -Infinity where LN ( 0 ) is an error. GCD and
+    LCM round their arguments. MIN/MAX(X) of numbers with a NaN are NaN, of NaNs alone
+    blank. The SQL and interpreter math use the same formulas (hyperbolics through
+    `exp`, ratios snapped to 9 decimals before CEILING/ROUNDUP…) so they agree exactly.
+  - Time intelligence, checked on a marked daily calendar too (a probe model
+    `charted-probe` in My workspace): DATEADD and SAMEPERIODLASTYEAR move the visible
+    range, not each date: the first date by n units (day clamped), the last too, or to
+    the target month's last day when the range ends on a month end and has more than
+    one date (one date never extends: SPLY of 28 Feb 2025 is 28 Feb 2024 only). A
+    selection with gaps (March across two years) errors in Power BI; charted gives no
+    dates, because the SQL set is computed even in SWITCH branches that aren't taken.
+    A DATESINPERIOD anchor before the column's first date starts at that date. A row of
+    a marked date table in an iterator (MAXX ( DATESYTD … )) replaces every filter on
+    the table, like a CALCULATE filter on its date column.
+
+- **DuckDB 2.0 behaviour the DAX work relies on (M11.0 spike, 2026-11-02).** These are
+  asserted in `crates/engine/tests/duckdb_behaviour.rs`.
+  - `TRY(CAST('a' AS INT))` and bad dates give NULL. `TRY(error('x'))` is refused at
+    bind time ("TRY can not be used in combination with a volatile function"), so
+    IFERROR can't wrap ERROR() or LOOKUPVALUE's `error()` in TRY. Those need their own
+    error flags (M11.7).
+  - `ieee_floating_point_ops` is on by default, so `1/0` gives `inf`, `-1.0/0` gives
+    `-inf`, and `0.0/0`, `sqrt(-1)` and `ln(-1)` give `nan`. Integer `//` by zero
+    errors. Charted's `/` currently wraps the divisor in `nullif(…, 0)` (blank); the
+    harness decides whether that changes (M11.2).
+  - `now()`, `current_timestamp` and `current_date` work with extension autoload off.
+  - The workspace `duckdb` dependency has `vscalar` and `vscalar-arrow` features. An
+    arrow UDF registered on the `Db`'s main connection is seen by every `try_clone()`
+    of it, but not by another database. So register once in `Db::open`.
+  - `quantile_cont` doesn't accept a list; use `list_aggregate(l, 'quantile_cont', k)`.
+
 - **Run builds and tests through `bin/heavy`.** On this 8 GB machine systemd-oomd kills the
   largest app.slice scope once RAM and swap both pass 90%. A cargo or Playwright run
   started from a terminal lives in that terminal's scope, so oomd killed the whole terminal

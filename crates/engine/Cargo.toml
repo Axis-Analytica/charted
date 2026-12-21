@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+charted-dax.workspace = true
 duckdb.workspace = true
 arrow-ipc.workspace = true
 thiserror.workspace = true

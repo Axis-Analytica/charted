@@ -58,7 +58,8 @@
       "frameworks": [
         "lib/libduckdb.dylib"
       ],
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "hardenedRuntime": false
     }
   }
 }

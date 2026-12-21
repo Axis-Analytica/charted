@@ -6,6 +6,7 @@
 use charted_model::{Cardinality, DataType, Id, Model, Table};
 
 use crate::format::FormatSpec;
+use crate::library::LibFn;
 use crate::parser::{BinaryOp, Expr, ExprKind, UnaryOp};
 use crate::{Diagnostic, Span};
 
@@ -20,14 +21,48 @@ pub enum AggFunc {
     CountBlank,
     CountRows,
     DistinctCount,
+    /// DISTINCTCOUNTNOBLANK: distinct values, not counting blank.
+    DistinctCountNoBlank,
+    Median,
+    /// PERCENTILE.INC and .EXC: the k-th percentile, k in the aggregate's `param`.
+    PercentileInc,
+    PercentileExc,
+    StdevS,
+    StdevP,
+    VarS,
+    VarP,
+    Product,
+    /// GEOMEAN: an error for a negative value.
+    GeoMean,
+}
+
+impl AggFunc {
+    /// Whether it takes a k (PERCENTILE).
+    pub fn takes_k(self) -> bool {
+        matches!(self, AggFunc::PercentileInc | AggFunc::PercentileExc)
+    }
+
+    /// Whether it needs numbers, and gives a number.
+    pub fn numeric(self) -> bool {
+        !matches!(
+            self,
+            AggFunc::Min
+                | AggFunc::Max
+                | AggFunc::Count
+                | AggFunc::CountBlank
+                | AggFunc::CountRows
+                | AggFunc::DistinctCount
+                | AggFunc::DistinctCountNoBlank
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScalarFunc {
+    /// A plain function of its arguments, from the library table (library.rs).
+    Lib(LibFn),
     Divide,
     If,
-    Abs,
-    Round,
     Coalesce,
     And,
     Or,
@@ -38,19 +73,9 @@ pub enum ScalarFunc {
     Month,
     Day,
     Quarter,
-    /// INT: rounds down, towards negative infinity.
-    Int,
     /// MIN and MAX of two values: blank counts as zero unless both are blank.
     Min,
     Max,
-    /// Text functions. A blank argument counts as empty text.
-    Upper,
-    Lower,
-    Len,
-    Trim,
-    Left,
-    Right,
-    Mid,
     /// SUBSTITUTE ( text, old, new, [instance] ).
     Substitute,
     /// FORMAT ( value, "literal format string" ), the format parsed by the binder.
@@ -61,8 +86,10 @@ pub enum ScalarFunc {
     EoMonth,
     /// TODAY: the current date.
     Today,
-    /// MOD: the remainder, with the divisor's sign.
-    Mod,
+    /// NOW: the current local date and time; UTCNOW and UTCTODAY in UTC.
+    Now,
+    UtcNow,
+    UtcToday,
     /// WEEKDAY: the day of the week (return type 1: Sunday 1…, 2: Monday 1…, 3: Monday 0…).
     Weekday,
     /// EDATE ( date, months ): the same day `months` away (clamped to the month's end).
@@ -264,6 +291,50 @@ impl TableExpr {
             | TableExpr::GenerateSeries { .. } => Some(&[]),
         }
     }
+
+    /// `VALUES`, `ALL` or `ALLSELECTED` of one table's columns, through `FILTER` and
+    /// `CALCULATETABLE`. Distinct values of those columns follow the column dictionary.
+    pub fn dictionary(&self) -> Option<(&Id, &[Id])> {
+        let mut cur = self;
+        loop {
+            match cur {
+                TableExpr::Filter { source, .. } | TableExpr::CalculateTable { source, .. } => {
+                    cur = source.as_ref();
+                }
+                TableExpr::Values { table, columns }
+                | TableExpr::All { table, columns }
+                | TableExpr::AllSelected { table, columns }
+                    if !columns.is_empty() =>
+                {
+                    return Some((table, columns));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// A single text column's dictionary (`VALUES` / `ALL` / `ALLSELECTED` of that
+    /// column). Number columns are not included: Power BI sorts those, and a whole
+    /// table is not a column dictionary.
+    pub fn text_column_dictionary<'a>(&'a self, model: &Model) -> Option<(&'a Id, &'a Id)> {
+        let (table, columns) = self.dictionary()?;
+        let [column] = columns else {
+            return None;
+        };
+        let text = model.table(table)?.column(column)?.data_type == DataType::String;
+        text.then_some((table, column))
+    }
+}
+
+/// Columns named by `VALUES`, `ALL` or `ALLSELECTED`. An empty list is the whole table.
+pub fn whole_table_columns(model: &Model, table: &Id, columns: &[Id]) -> Vec<Id> {
+    if !columns.is_empty() {
+        return columns.to_vec();
+    }
+    model
+        .table(table)
+        .map(|t| t.columns.iter().map(|c| c.id.clone()).collect())
+        .unwrap_or_default()
 }
 
 /// The key under which a row holds an added column (`[Name]`): not a model id.
@@ -396,6 +467,9 @@ pub enum FilterArg {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Bound {
     Number(f64),
+    /// A whole number kept as a 64-bit integer (a literal, or `+` `-` `*` of those).
+    /// Division and any non-integer promote to [`Bound::Number`].
+    Whole(i64),
     Text(String),
     Bool(bool),
     Blank,
@@ -403,6 +477,13 @@ pub enum Bound {
     Column {
         table: Id,
         column: Id,
+    },
+    /// PATH ( id, parent ): the ids from the top of the current row's parent-child
+    /// hierarchy down to its own, joined by `|` (a calculated column's function).
+    Path {
+        table: Id,
+        id: Id,
+        parent: Id,
     },
     /// RELATED: a column of the table the current row relates to.
     Related {
@@ -437,9 +518,12 @@ pub enum Bound {
         func: AggFunc,
         source: TableExpr,
         arg: Option<Box<Bound>>,
+        /// PERCENTILE's k, evaluated in the outer context.
+        param: Option<Box<Bound>>,
     },
-    /// CONCATENATEX: `expr` per row of `source` as text, joined by `delimiter`, in the
-    /// order of `order` (`true` ascending) or else of the text.
+    /// CONCATENATEX: `expr` per row of `source` as text, joined by `delimiter`. With
+    /// `order` (`true` ascending), ties break by the text. Without it, one text
+    /// column keeps storage order (see `TableExpr::text_column_dictionary`).
     ConcatX {
         source: TableExpr,
         expr: Box<Bound>,
@@ -492,50 +576,47 @@ pub enum Bound {
 
 /// DAX functions charted knows of but cannot evaluate yet, so their message can say so.
 pub const KNOWN: &[&str] = &[
-    "AVERAGEA",
-    "CEILING",
-    "COUNTAX",
     "CROSSFILTER",
-    "DATEVALUE",
-    "EXP",
-    "FIND",
     "FIRSTNONBLANK",
-    "FLOOR",
     "GENERATE",
-    "HOUR",
     "IFERROR",
     "ISERROR",
     "LASTNONBLANK",
-    "LN",
-    "LOG",
+];
+
+/// Whether charted evaluates the function `name` (in capitals).
+pub fn supported(name: &str) -> bool {
+    SUPPORTED.contains(&name) || crate::library::LibFn::by_name(name).is_some()
+}
+
+/// Functions charted evaluates, for docs/dax-support.md, besides the library
+/// functions (library.rs).
+pub const SUPPORTED: &[&str] = &[
+    "ISEMPTY",
+    "APPROXIMATEDISTINCTCOUNT",
+    "AVERAGEA",
+    "COUNTAX",
+    "DISTINCTCOUNTNOBLANK",
+    "GEOMEAN",
+    "GEOMEANX",
     "MAXA",
     "MEDIAN",
     "MEDIANX",
     "MINA",
-    "MINUTE",
-    "NOW",
+    "PERCENTILE.EXC",
     "PERCENTILE.INC",
-    "POWER",
+    "PERCENTILEX.EXC",
+    "PERCENTILEX.INC",
     "PRODUCT",
     "PRODUCTX",
-    "REPLACE",
-    "ROUNDDOWN",
-    "ROUNDUP",
-    "SEARCH",
-    "SIGN",
-    "SQRT",
     "STDEV.P",
     "STDEV.S",
-    "TREATAS",
-    "TRUNC",
-    "VALUE",
-    "WEEKNUM",
-    "YEARFRAC",
-];
-
-/// Functions charted evaluates, for docs/dax-support.md.
-pub const SUPPORTED: &[&str] = &[
-    "ABS",
+    "STDEVX.P",
+    "STDEVX.S",
+    "VAR.P",
+    "VAR.S",
+    "VARX.P",
+    "VARX.S",
     "ADDCOLUMNS",
     "ALL",
     "ALLEXCEPT",
@@ -577,23 +658,17 @@ pub const SUPPORTED: &[&str] = &[
     "GENERATESERIES",
     "HASONEVALUE",
     "IF",
-    "INT",
     "ISBLANK",
     "ISFILTERED",
     "ISINSCOPE",
     "ISSELECTEDMEASURE",
     "KEEPFILTERS",
     "LASTDATE",
-    "LEFT",
-    "LEN",
     "LOOKUPVALUE",
-    "LOWER",
     "MAX",
     "MAXX",
-    "MID",
     "MIN",
     "MINX",
-    "MOD",
     "MONTH",
     "NAMEOF",
     "NEXTDAY",
@@ -603,6 +678,7 @@ pub const SUPPORTED: &[&str] = &[
     "NOT",
     "OR",
     "PARALLELPERIOD",
+    "PATH",
     "PI",
     "PREVIOUSDAY",
     "PREVIOUSMONTH",
@@ -613,8 +689,6 @@ pub const SUPPORTED: &[&str] = &[
     "RELATED",
     "RELATEDTABLE",
     "REMOVEFILTERS",
-    "RIGHT",
-    "ROUND",
     "SAMEPERIODLASTYEAR",
     "SELECTCOLUMNS",
     "SELECTEDMEASURE",
@@ -628,13 +702,15 @@ pub const SUPPORTED: &[&str] = &[
     "SUMX",
     "SWITCH",
     "TODAY",
+    "NOW",
+    "UTCNOW",
+    "UTCTODAY",
     "TOPN",
+    "TREATAS",
     "TOTALMTD",
     "TOTALQTD",
     "TOTALYTD",
-    "TRIM",
     "TRUE",
-    "UPPER",
     "USERELATIONSHIP",
     "VALUES",
     "WEEKDAY",
@@ -889,6 +965,7 @@ impl<'a> Binder<'a> {
     fn expr(&mut self, e: &Expr, rows: Rows<'a, '_>) -> Option<Bound> {
         match &e.kind {
             ExprKind::Number(n) => Some(Bound::Number(*n)),
+            ExprKind::Whole(n) => Some(Bound::Whole(*n)),
             ExprKind::Text(s) => Some(Bound::Text(s.clone())),
             ExprKind::Bool(v) => Some(Bound::Bool(*v)),
             ExprKind::Error => None,
@@ -1157,11 +1234,13 @@ impl<'a> Binder<'a> {
     fn whole(&mut self, e: &Expr) -> Option<i32> {
         let v = match &e.kind {
             ExprKind::Number(n) => Some(*n),
+            ExprKind::Whole(n) => Some(*n as f64),
             ExprKind::Unary {
                 op: UnaryOp::Neg,
                 expr,
-            } => match expr.kind {
+            } => match &expr.kind {
                 ExprKind::Number(n) => Some(-n),
+                ExprKind::Whole(n) => Some(-(*n as f64)),
                 _ => None,
             },
             _ => None,
@@ -1300,11 +1379,11 @@ impl<'a> Binder<'a> {
         rows: Rows<'a, '_>,
     ) -> Option<Anchor> {
         let number = |e: &Expr| match &e.kind {
-            ExprKind::Number(_) => true,
+            ExprKind::Number(_) | ExprKind::Whole(_) => true,
             ExprKind::Unary {
                 op: UnaryOp::Neg,
                 expr,
-            } => matches!(expr.kind, ExprKind::Number(_)),
+            } => matches!(expr.kind, ExprKind::Number(_) | ExprKind::Whole(_)),
             _ => false,
         };
         if let ExprKind::Call { name, args } = &e.kind {
@@ -1458,8 +1537,20 @@ impl<'a> Binder<'a> {
                         if !self.arity(&upper, args, e.span, 1, 1) {
                             return None;
                         }
+                        // VALUES ( table ) has the blank row a table on the one side of a
+                        // relationship gets for unmatched keys; DISTINCT ( table ) and the
+                        // table itself don't (as in Power BI).
                         if let ExprKind::Table(tn) = &args[0].kind {
-                            return Some(TableExpr::Table(self.table(tn, args[0].span)?.id.clone()));
+                            let t = self.table(tn, args[0].span)?;
+                            if upper == "DISTINCT" {
+                                return Some(TableExpr::Table(t.id.clone()));
+                            }
+                            // Empty columns means the whole table, as `ALL ( table )` does. A
+                            // one-column table must not look like `VALUES` of that column.
+                            return Some(TableExpr::Values {
+                                table: t.id.clone(),
+                                columns: Vec::new(),
+                            });
                         }
                         let (t, c) = self.column_arg(&args[0])?;
                         Some(TableExpr::Values {
@@ -1731,6 +1822,7 @@ impl<'a> Binder<'a> {
                             .and(None),
                     };
                 }
+                "TREATAS" => return self.treatas(args, e.span, rows),
                 "FILTER" | "VALUES" | "DISTINCT" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE"
                 | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD"
                 | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY"
@@ -1781,24 +1873,137 @@ impl<'a> Binder<'a> {
         }))
     }
 
+    /// TREATAS ( table, columns… ) as a CALCULATE filter: the target columns keep the
+    /// values (or combinations) found in the table's rows. It's
+    /// FILTER ( ALL ( columns ), the row's values are among the table's ), so values the
+    /// columns don't have are dropped, as in Power BI. The columns must be of one table.
+    fn treatas(&mut self, args: &[Expr], span: Span, rows: Rows<'a, '_>) -> Option<FilterArg> {
+        if !self.arity("TREATAS", args, span, 2, usize::MAX) {
+            return None;
+        }
+        let source = self.table_expr(&args[0], rows)?;
+        let mut target: Option<Id> = None;
+        let mut columns = Vec::new();
+        for a in &args[1..] {
+            let (t, c) = self.column_arg(a)?;
+            if target.as_ref().is_some_and(|x| x != &t.id) {
+                return self
+                    .err(
+                        a.span,
+                        "charted's TREATAS needs its columns to be of one table",
+                    )
+                    .and(None);
+            }
+            target = Some(t.id.clone());
+            columns.push(c.id.clone());
+        }
+        let target = target?;
+        let column = |c: &Id| Bound::Column {
+            table: target.clone(),
+            column: c.clone(),
+        };
+        let condition = match &source {
+            // A list of values: IN.
+            TableExpr::List(items) if columns.len() == 1 && items.iter().all(|r| r.len() == 1) => {
+                Bound::In {
+                    value: Box::new(column(&columns[0])),
+                    list: items.iter().map(|r| r[0].clone()).collect(),
+                }
+            }
+            _ => {
+                let (Some(st), Some(sc)) = (source.table(), source.columns()) else {
+                    return self
+                        .err(args[0].span, "charted's TREATAS reads columns of a model table, such as VALUES ( T[c] )")
+                        .and(None);
+                };
+                if sc.len() != columns.len() {
+                    return self
+                        .err(
+                            span,
+                            format!(
+                                "TREATAS has {} columns to fill but its table has {}",
+                                columns.len(),
+                                sc.len()
+                            ),
+                        )
+                        .and(None);
+                }
+                // Some row of the table has the same values: COUNTROWS ( FILTER ( table,
+                // its columns == the row's ) ) > 0.
+                let mut matches: Option<Bound> = None;
+                for (s, c) in sc.iter().zip(&columns) {
+                    let eq = Bound::Binary {
+                        op: BinaryOp::StrictEq,
+                        left: Box::new(Bound::Column {
+                            table: st.clone(),
+                            column: s.clone(),
+                        }),
+                        right: Box::new(column(c)),
+                    };
+                    matches = Some(match matches {
+                        None => eq,
+                        Some(m) => Bound::Binary {
+                            op: BinaryOp::And,
+                            left: Box::new(m),
+                            right: Box::new(eq),
+                        },
+                    });
+                }
+                Bound::Binary {
+                    op: BinaryOp::Gt,
+                    left: Box::new(Bound::Aggregate {
+                        func: AggFunc::CountRows,
+                        source: TableExpr::Filter {
+                            source: Box::new(source.clone()),
+                            condition: Box::new(matches?),
+                        },
+                        arg: None,
+                        param: None,
+                    }),
+                    right: Box::new(Bound::Number(0.0)),
+                }
+            }
+        };
+        Some(FilterArg::Table(TableExpr::Filter {
+            source: Box::new(TableExpr::All {
+                table: target,
+                columns,
+            }),
+            condition: Box::new(condition),
+        }))
+    }
+
     fn call(&mut self, name: &str, args: &[Expr], span: Span, rows: Rows<'a, '_>) -> Option<Bound> {
         let upper = name.to_ascii_uppercase();
         let simple_agg = match upper.as_str() {
             "SUM" => Some(AggFunc::Sum),
-            "AVERAGE" => Some(AggFunc::Average),
-            "MIN" if args.len() == 1 => Some(AggFunc::Min),
-            "MAX" if args.len() == 1 => Some(AggFunc::Max),
+            "AVERAGE" | "AVERAGEA" => Some(AggFunc::Average),
+            "MIN" | "MINA" if args.len() == 1 => Some(AggFunc::Min),
+            "MAX" | "MAXA" if args.len() == 1 => Some(AggFunc::Max),
             "COUNT" | "COUNTA" => Some(AggFunc::Count),
             "COUNTBLANK" => Some(AggFunc::CountBlank),
             "DISTINCTCOUNT" => Some(AggFunc::DistinctCount),
+            "DISTINCTCOUNTNOBLANK" | "APPROXIMATEDISTINCTCOUNT" => {
+                Some(AggFunc::DistinctCountNoBlank)
+            }
+            "MEDIAN" => Some(AggFunc::Median),
+            "PERCENTILE.INC" => Some(AggFunc::PercentileInc),
+            "PERCENTILE.EXC" => Some(AggFunc::PercentileExc),
+            "STDEV.S" => Some(AggFunc::StdevS),
+            "STDEV.P" => Some(AggFunc::StdevP),
+            "VAR.S" => Some(AggFunc::VarS),
+            "VAR.P" => Some(AggFunc::VarP),
+            "PRODUCT" => Some(AggFunc::Product),
+            "GEOMEAN" => Some(AggFunc::GeoMean),
             _ => None,
         };
         if let Some(func) = simple_agg {
-            if !self.arity(&upper, args, span, 1, 1) {
+            let k = func.takes_k() as usize;
+            if !self.arity(&upper, args, span, 1 + k, 1 + k) {
                 return None;
             }
             let (t, col) = self.column_arg(&args[0])?;
-            if matches!(func, AggFunc::Sum | AggFunc::Average) && !col.data_type.is_numeric() {
+            if func.numeric() && !col.data_type.is_numeric() {
                 return self.err(
                     args[0].span,
                     format!(
@@ -1809,6 +2014,10 @@ impl<'a> Binder<'a> {
                     ),
                 );
             }
+            let param = match args.get(1) {
+                Some(a) => Some(Box::new(self.expr(a, rows)?)),
+                None => None,
+            };
             return Some(Bound::Aggregate {
                 func,
                 source: TableExpr::Table(t.id.clone()),
@@ -1816,6 +2025,7 @@ impl<'a> Binder<'a> {
                     table: t.id.clone(),
                     column: col.id.clone(),
                 })),
+                param,
             });
         }
         let iterator = match upper.as_str() {
@@ -1823,20 +2033,35 @@ impl<'a> Binder<'a> {
             "AVERAGEX" => Some(AggFunc::Average),
             "MINX" => Some(AggFunc::Min),
             "MAXX" => Some(AggFunc::Max),
-            "COUNTX" => Some(AggFunc::Count),
+            "COUNTX" | "COUNTAX" => Some(AggFunc::Count),
+            "MEDIANX" => Some(AggFunc::Median),
+            "PERCENTILEX.INC" => Some(AggFunc::PercentileInc),
+            "PERCENTILEX.EXC" => Some(AggFunc::PercentileExc),
+            "STDEVX.S" => Some(AggFunc::StdevS),
+            "STDEVX.P" => Some(AggFunc::StdevP),
+            "VARX.S" => Some(AggFunc::VarS),
+            "VARX.P" => Some(AggFunc::VarP),
+            "PRODUCTX" => Some(AggFunc::Product),
+            "GEOMEANX" => Some(AggFunc::GeoMean),
             _ => None,
         };
         if let Some(func) = iterator {
-            if !self.arity(&upper, args, span, 2, 2) {
+            let k = func.takes_k() as usize;
+            if !self.arity(&upper, args, span, 2 + k, 2 + k) {
                 return None;
             }
             let source = self.table_expr(&args[0], rows)?;
             let inner = self.inner_rows(&source, rows, args[0].span, &upper)?;
             let arg = self.with_row(&source, |b| b.expr(&args[1], &inner))?;
+            let param = match args.get(2) {
+                Some(a) => Some(Box::new(self.expr(a, rows)?)),
+                None => None,
+            };
             return Some(Bound::Aggregate {
                 func,
                 source,
                 arg: Some(Box::new(arg)),
+                param,
             });
         }
         match upper.as_str() {
@@ -1881,6 +2106,7 @@ impl<'a> Binder<'a> {
                 let keyword = |e: Option<&Expr>| match e.map(|e| &e.kind) {
                     Some(ExprKind::Table(n) | ExprKind::Ref { table: None, name: n }) => Some(n.to_ascii_uppercase()),
                     Some(ExprKind::Number(n)) => Some(if *n == 0.0 { "DESC".into() } else { "ASC".into() }),
+                    Some(ExprKind::Whole(n)) => Some(if *n == 0 { "DESC".into() } else { "ASC".into() }),
                     Some(ExprKind::Bool(b)) => Some(if *b { "ASC".into() } else { "DESC".into() }),
                     Some(ExprKind::Omitted) | None => Some(String::new()),
                     _ => None,
@@ -1903,18 +2129,28 @@ impl<'a> Binder<'a> {
                     dense,
                 })
             }
-            "COUNTROWS" => {
+            "COUNTROWS" | "ISEMPTY" => {
                 if !self.arity(&upper, args, span, 1, 1) {
                     return None;
                 }
                 let source = self.table_expr(&args[0], rows)?;
                 if source.table().is_none() && source.ext_names().is_empty() {
-                    return self.err(args[0].span, "COUNTROWS of a list of values isn't supported yet");
+                    return self.err(args[0].span, format!("{upper} of a list of values isn't supported yet"));
                 }
-                Some(Bound::Aggregate {
+                let count = Bound::Aggregate {
                     func: AggFunc::CountRows,
                     source,
                     arg: None,
+                    param: None,
+                };
+                // ISEMPTY: no rows, which COUNTROWS gives as blank.
+                Some(if upper == "ISEMPTY" {
+                    Bound::Call {
+                        func: ScalarFunc::IsBlank,
+                        args: vec![count],
+                    }
+                } else {
+                    count
                 })
             }
             "CALCULATE" => {
@@ -1976,6 +2212,51 @@ impl<'a> Binder<'a> {
                     n: n as usize,
                 })
             }
+            "PATH" => {
+                if !self.arity(&upper, args, span, 2, 2) {
+                    return None;
+                }
+                let (t, id) = self.column_arg(&args[0])?;
+                let (pt, parent) = self.column_arg(&args[1])?;
+                if pt.id != t.id {
+                    return self.err(span, "PATH's id and parent columns must be columns of one table");
+                }
+                if !rows.iter().any(|r| r.id == t.id) {
+                    return self.err(span, format!("PATH needs a row of '{}': use it in a calculated column of that table", t.name));
+                }
+                Some(Bound::Path {
+                    table: t.id.clone(),
+                    id: id.id.clone(),
+                    parent: parent.id.clone(),
+                })
+            }
+            "PATHITEM" | "PATHITEMREVERSE" => {
+                // The third argument: TEXT (0, the default) or INTEGER (1), which reads
+                // the item as a number.
+                if !self.arity(&upper, args, span, 2, 3) {
+                    return None;
+                }
+                let integer = match args.get(2).map(|a| (a, &a.kind)) {
+                    None | Some((_, ExprKind::Omitted)) => false,
+                    Some((_, ExprKind::Table(n) | ExprKind::Ref { table: None, name: n })) if n.eq_ignore_ascii_case("TEXT") => false,
+                    Some((_, ExprKind::Table(n) | ExprKind::Ref { table: None, name: n })) if n.eq_ignore_ascii_case("INTEGER") => true,
+                    Some((a, _)) => match self.whole(a)? {
+                        0 => false,
+                        1 => true,
+                        _ => return self.err(span, format!("{upper}'s type is TEXT or INTEGER")),
+                    },
+                };
+                let func = if upper == "PATHITEM" { LibFn::PathItem } else { LibFn::PathItemReverse };
+                let item = Bound::Call {
+                    func: ScalarFunc::Lib(func),
+                    args: vec![self.expr(&args[0], rows)?, self.expr(&args[1], rows)?],
+                };
+                Some(if integer {
+                    Bound::Call { func: ScalarFunc::Lib(LibFn::Value), args: vec![item] }
+                } else {
+                    item
+                })
+            }
             "LOOKUPVALUE" => {
                 if args.len() < 3 {
                     return self.err(span, "LOOKUPVALUE takes a result column, then search columns and values");
@@ -1984,27 +2265,53 @@ impl<'a> Binder<'a> {
                 let pairs = (args.len() - 1) / 2;
                 let alternate = if args.len().is_multiple_of(2) { Some(Box::new(self.expr(&args[args.len() - 1], rows)?)) } else { None };
                 // Each value is a variable, evaluated in the calling context; the search
-                // columns are FILTER ( ALL ( column ), column = value ) arguments.
+                // columns are FILTER ( ALL ( column ), column = value ) arguments. Power BI
+                // ignores the filter context for the search itself (checked in the Service:
+                // filters on the result table, on its own columns and on related tables
+                // all leave the answer unchanged), so every filter is removed first.
                 let mut lets = Vec::new();
-                let mut filters = Vec::new();
+                let mut filters = vec![FilterArg::RemoveAll];
                 for i in 0..pairs {
                     let (st, sc) = self.column_arg(&args[1 + 2 * i])?;
                     let value = self.expr(&args[2 + 2 * i], rows)?;
                     let name = format!("__lookup{}_{i}", self.vars.len());
                     lets.push((name.clone(), value));
-                    filters.push(FilterArg::Table(TableExpr::Filter {
-                        source: Box::new(TableExpr::All {
+                    // The search is over the table's own rows: blank matches only a
+                    // blank cell (not "" or 0), and never the blank row a table on the
+                    // one side of a relationship gets for unmatched keys (it's blank in
+                    // the relationship's key column, which real rows aren't).
+                    let mut condition = Bound::Binary {
+                        op: BinaryOp::StrictEq,
+                        left: Box::new(Bound::Column {
                             table: st.id.clone(),
-                            columns: vec![sc.id.clone()],
+                            column: sc.id.clone(),
                         }),
-                        condition: Box::new(Bound::Binary {
-                            op: BinaryOp::Eq,
-                            left: Box::new(Bound::Column {
-                                table: st.id.clone(),
-                                column: sc.id.clone(),
-                            }),
-                            right: Box::new(Bound::Var(name)),
-                        }),
+                        right: Box::new(Bound::Var(name)),
+                    };
+                    let key = self.model.relationships.iter().find(|r| r.to_table == st.id).map(|r| r.to_column.clone());
+                    let columns = match key {
+                        Some(key) => {
+                            condition = Bound::Binary {
+                                op: BinaryOp::And,
+                                left: Box::new(condition),
+                                right: Box::new(Bound::Call {
+                                    func: ScalarFunc::Not,
+                                    args: vec![Bound::Call {
+                                        func: ScalarFunc::IsBlank,
+                                        args: vec![Bound::Column {
+                                            table: st.id.clone(),
+                                            column: key.clone(),
+                                        }],
+                                    }],
+                                }),
+                            };
+                            if key == sc.id { vec![key] } else { vec![sc.id.clone(), key] }
+                        }
+                        None => vec![sc.id.clone()],
+                    };
+                    filters.push(FilterArg::Table(TableExpr::Filter {
+                        source: Box::new(TableExpr::All { table: st.id.clone(), columns }),
+                        condition: Box::new(condition),
                     }));
                 }
                 let mut out = Bound::Calculate {
@@ -2203,6 +2510,7 @@ impl<'a> Binder<'a> {
                         table: t.id.clone(),
                         column: c.id.clone(),
                     })),
+                    param: None,
                 })
             }
             "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
@@ -2210,12 +2518,22 @@ impl<'a> Binder<'a> {
                 span,
                 format!("{upper} returns a table; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS"),
             ),
+            _ if LibFn::by_name(&upper).is_some() => {
+                let func = LibFn::by_name(&upper)?;
+                let (min, max) = func.arity();
+                if !self.arity(&upper, args, span, min, max) {
+                    return None;
+                }
+                let bound: Vec<Option<Bound>> = args.iter().map(|a| self.expr(a, rows)).collect();
+                Some(Bound::Call {
+                    func: ScalarFunc::Lib(func),
+                    args: bound.into_iter().collect::<Option<Vec<_>>>()?,
+                })
+            }
             _ => {
                 let (func, min, max) = match upper.as_str() {
                     "DIVIDE" => (ScalarFunc::Divide, 2, 3),
                     "IF" => (ScalarFunc::If, 2, 3),
-                    "ABS" => (ScalarFunc::Abs, 1, 1),
-                    "ROUND" => (ScalarFunc::Round, 2, 2),
                     "COALESCE" => (ScalarFunc::Coalesce, 2, usize::MAX),
                     "AND" => (ScalarFunc::And, 2, 2),
                     "OR" => (ScalarFunc::Or, 2, 2),
@@ -2227,19 +2545,13 @@ impl<'a> Binder<'a> {
                     "QUARTER" => (ScalarFunc::Quarter, 1, 1),
                     "MIN" => (ScalarFunc::Min, 2, 2),
                     "MAX" => (ScalarFunc::Max, 2, 2),
-                    "INT" => (ScalarFunc::Int, 1, 1),
-                    "UPPER" => (ScalarFunc::Upper, 1, 1),
-                    "LOWER" => (ScalarFunc::Lower, 1, 1),
-                    "LEN" => (ScalarFunc::Len, 1, 1),
-                    "TRIM" => (ScalarFunc::Trim, 1, 1),
-                    "LEFT" => (ScalarFunc::Left, 1, 2),
-                    "RIGHT" => (ScalarFunc::Right, 1, 2),
-                    "MID" => (ScalarFunc::Mid, 3, 3),
                     "SUBSTITUTE" => (ScalarFunc::Substitute, 3, 4),
                     "DATE" => (ScalarFunc::Date, 3, 3),
                     "EOMONTH" => (ScalarFunc::EoMonth, 2, 2),
                     "TODAY" => (ScalarFunc::Today, 0, 0),
-                    "MOD" => (ScalarFunc::Mod, 2, 2),
+                    "NOW" => (ScalarFunc::Now, 0, 0),
+                    "UTCNOW" => (ScalarFunc::UtcNow, 0, 0),
+                    "UTCTODAY" => (ScalarFunc::UtcToday, 0, 0),
                     "WEEKDAY" => (ScalarFunc::Weekday, 1, 2),
                     "EDATE" => (ScalarFunc::EDate, 2, 2),
                     _ if KNOWN.contains(&upper.as_str()) => {
@@ -2317,10 +2629,15 @@ pub fn walk(b: &Bound, f: &mut dyn FnMut(&Bound)) {
             walk(value, f);
             walk(body, f);
         }
-        Bound::Aggregate { source, arg, .. } => {
+        Bound::Aggregate {
+            source, arg, param, ..
+        } => {
             walk_table(source, f);
             if let Some(a) = arg {
                 walk(a, f);
+            }
+            if let Some(p) = param {
+                walk(p, f);
             }
         }
         Bound::ConcatX {
@@ -2397,6 +2714,7 @@ fn order_keyword(e: &Expr) -> Option<bool> {
             _ => None,
         },
         ExprKind::Number(n) => Some(*n != 0.0),
+        ExprKind::Whole(n) => Some(*n != 0),
         ExprKind::Bool(b) => Some(*b),
         _ => None,
     }

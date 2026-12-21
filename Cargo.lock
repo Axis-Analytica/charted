@@ -1002,6 +1002,7 @@ name = "charted-engine"
 version = "1.7.0"
 dependencies = [
  "arrow-ipc",
+ "charted-dax",
  "duckdb",
  "thiserror 2.0.21",
  "tracing",
@@ -1047,6 +1048,7 @@ name = "charted-tmdl"
 version = "1.7.0"
 dependencies = [
  "charted-compiler",
+ "charted-dax",
  "charted-model",
  "insta",
  "jsonschema",
@@ -1622,6 +1624,7 @@ dependencies = [
  "fallible-streaming-iterator",
  "hashlink",
  "libduckdb-sys",
+ "num",
  "num-integer",
  "strum 0.27.2",
 ]

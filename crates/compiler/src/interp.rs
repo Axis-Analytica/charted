@@ -17,8 +17,8 @@
 //!   columns, cross joined, minus rows where every value is blank.
 
 use charted_dax::{
-    AggFunc, Anchor, BinaryOp, Bound, DateOp, DatePart, FilterArg, FormatSpec, InfoFunc, Period,
-    ScalarFunc, TableExpr, UnaryOp,
+    AggFunc, Anchor, ArgKind, BinaryOp, Bound, DateOp, DatePart, FilterArg, FormatSpec, InfoFunc,
+    LibFn, Period, ScalarFunc, TableExpr, UnaryOp,
 };
 use charted_model::{
     Aggregation, Cardinality, Condition, FieldRef, FilterKind, FilterOp, Id, Model, Projection,
@@ -32,6 +32,11 @@ pub enum Value {
     Blank,
     Bool(bool),
     Num(f64),
+    /// A 64-bit integer from a whole-number literal or `+` `-` `*` of those.
+    /// Division and any non-integer promote to [`Value::Num`]. Its text is the
+    /// full decimal (`1000000000000000`), not general-number `1E+15`. Query
+    /// results publish this as [`Value::Num`].
+    Int(i64),
     Text(String),
 }
 
@@ -50,6 +55,7 @@ impl Value {
             } else {
                 n.to_string()
             }),
+            Value::Int(n) => Some(n.to_string()),
             Value::Text(s) => Some(s.clone()),
         }
     }
@@ -57,7 +63,22 @@ impl Value {
     fn num(&self) -> Option<f64> {
         match self {
             Value::Num(n) => Some(*n),
+            Value::Int(n) => Some(*n as f64),
             Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
+            _ => None,
+        }
+    }
+
+    /// The value as a number, dates as their serial numbers (what arithmetic uses).
+    fn numeric(&self) -> Option<f64> {
+        self.num().or_else(|| self.serial())
+    }
+
+    /// A date or date/time (ISO text here, as DuckDB writes them) as DAX's serial
+    /// number: days since 1899-12-30, the time a fraction of a day.
+    fn serial(&self) -> Option<f64> {
+        match self {
+            Value::Text(t) => cal::serial(t),
             _ => None,
         }
     }
@@ -67,6 +88,7 @@ impl Value {
             Value::Blank => false,
             Value::Bool(b) => *b,
             Value::Num(n) => *n != 0.0,
+            Value::Int(n) => *n != 0,
             Value::Text(s) => s.eq_ignore_ascii_case("true"),
         }
     }
@@ -78,8 +100,12 @@ fn cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
         (Value::Blank, Value::Blank) => Ordering::Equal,
         (Value::Blank, _) => Ordering::Less,
         (_, Value::Blank) => Ordering::Greater,
-        _ => match (a.num(), b.num()) {
-            (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+        _ => match (a.numeric(), b.numeric()) {
+            // NaN after every number, as DuckDB orders it.
+            (Some(x), Some(y)) => match (x.is_nan(), y.is_nan()) {
+                (false, false) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+                (a, b) => a.cmp(&b),
+            },
             _ => a
                 .key()
                 .unwrap_or_default()
@@ -87,6 +113,28 @@ fn cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
                 .cmp(&b.key().unwrap_or_default().to_lowercase()),
         },
     }
+}
+
+/// TOPN's ascending sort. A number blank sits between the negatives and zero, so it
+/// does not tie with zero (DuckDB orders NaN after every finite number). Text still
+/// compares blank as empty.
+fn topn_asc(a: &Value, b: &Value, like: &Value) -> std::cmp::Ordering {
+    if !matches!(like, Value::Num(_) | Value::Int(_)) {
+        return cmp(&coerced(a, like), &coerced(b, like));
+    }
+    fn key(v: &Value) -> (u8, u8, f64) {
+        match v.num() {
+            Some(n) if n.is_nan() => (2, 1, 0.0),
+            Some(n) if n < 0.0 => (0, 0, n),
+            Some(n) => (2, 0, n),
+            None => (1, 0, 0.0),
+        }
+    }
+    let (ga, na, va) = key(a);
+    let (gb, nb, vb) = key(b);
+    ga.cmp(&gb)
+        .then(na.cmp(&nb))
+        .then_with(|| va.partial_cmp(&vb).unwrap_or(std::cmp::Ordering::Equal))
 }
 
 /// Blank compared as zero, empty text or false (DAX's `=`, `<`…).
@@ -124,6 +172,8 @@ struct Filter {
     tuples: HashSet<Tuple>,
     /// A visual grouping or an iterator's row (what ALLSELECTED removes).
     grouping: bool,
+    /// A filter the visual query supplied (a SUMMARIZECOLUMNS filter table).
+    query: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -143,9 +193,18 @@ struct Row {
 struct Interp<'a> {
     model: &'a Model,
     data: &'a Data,
+    /// The table before row-level security. Dictionary ranks use this: Power BI's
+    /// data ids come from the whole column, including rows a role hides.
+    full: &'a Data,
     vars: Vec<(String, Value)>,
+    /// Which variables hold dates (by their expression's type), as `vars`.
+    dated_vars: Vec<(String, bool)>,
     /// Some aggregate of the current visual row saw rows (the row has data).
     touched: bool,
+    /// The last table evaluated was a DATEADD or SAMEPERIODLASTYEAR whose visible
+    /// dates were not one contiguous block. CALCULATE rejects that filter; iterating
+    /// the table does not, matching the SQL, which leaves the set empty.
+    shift_gap: bool,
 }
 
 /// One hop along a relationship.
@@ -158,12 +217,52 @@ struct Hop {
 
 pub type Result<T> = std::result::Result<T, String>;
 
+/// Power BI evaluates a bare measure used as TOPN's whole order argument in the outer
+/// filter context when that context already has a non-grouping filter on a different
+/// column of the same table. The iterated row is not context-transitioned, every row
+/// shares one order value, and TOPN keeps the ties (the whole visible table when they
+/// all tie). An expression, a column, and a group-by on the table still see the row.
+/// The SQL compiler applies the same rule in `top_rows`.
+fn topn_bare_measure_ties(expr: &Bound, ctx: &Ctx, row: &Row) -> bool {
+    if !matches!(expr, Bound::Measure { .. }) {
+        return false;
+    }
+    ctx.filters.iter().any(|f| {
+        !f.grouping
+            && f.table == row.table
+            && !f.columns.is_empty()
+            && f.columns.iter().all(|c| !row.values.contains_key(c))
+    })
+}
+
 impl<'a> Interp<'a> {
     fn table(&self, id: &str) -> Result<&'a TableData> {
         self.data
             .tables
             .get(id)
             .ok_or_else(|| format!("no data for table {id}"))
+    }
+
+    /// Dictionary position of this row's column values, matching `storage_rank_sql`.
+    ///
+    /// Ranked on `full`, not the role-filtered rows. `-1` is a blank stored in a
+    /// single column (data id 0). `i64::MAX` is the relationship blank row when that
+    /// column has no blank of its own. Other values are the index of the first
+    /// physical row that holds them.
+    fn storage_rank(&self, table: &str, column: &Id, row: &Row) -> Option<i64> {
+        let td = self.full.tables.get(table)?;
+        let idx = td.col(column)?;
+        let blank = row.values.get(column).is_none_or(|v| v.is_blank());
+        if blank && td.rows.iter().any(|r| r[idx].is_blank()) {
+            return Some(-1);
+        }
+        Some(
+            td.rows
+                .iter()
+                .position(|r| &r[idx] == row.values.get(column).unwrap_or(&Value::Blank))
+                .map(|n| n as i64)
+                .unwrap_or(i64::MAX),
+        )
     }
 
     /// Relationships in force: the active ones, with USERELATIONSHIP overrides.
@@ -468,6 +567,8 @@ impl<'a> Interp<'a> {
     }
 
     fn eval_table(&mut self, t: &TableExpr, ctx: &Ctx, rows: &[Row]) -> Result<Vec<Row>> {
+        // A gap flag belongs to this table. A nested table sets its own.
+        self.shift_gap = false;
         match t {
             TableExpr::Table(id) => self
                 .visible_rows(ctx, id)?
@@ -475,13 +576,14 @@ impl<'a> Interp<'a> {
                 .map(|r| self.to_row(id, r, None))
                 .collect(),
             TableExpr::Values { table, columns } => {
+                let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
                 let mut rs = self
                     .visible_rows(ctx, table)?
                     .into_iter()
-                    .map(|r| self.to_row(table, r, Some(columns)))
+                    .map(|r| self.to_row(table, r, Some(&cols)))
                     .collect::<Result<Vec<_>>>()?;
                 if let Some(b) = self.blank_member(Some(ctx), table)? {
-                    rs.push(self.to_row(table, &b, Some(columns))?);
+                    rs.push(self.to_row(table, &b, Some(&cols))?);
                 }
                 Ok(self.distinct(rs))
             }
@@ -522,8 +624,19 @@ impl<'a> Interp<'a> {
             TableExpr::AllSelected { table, columns } => {
                 let mut c = ctx.clone();
                 c.filters.retain(|f| !f.grouping);
+                // A filter on another column of a date table does not limit ALLSELECTED
+                // of its date column. The whole table keeps that filter.
+                c.filters.retain(|f| {
+                    crate::allselected_keeps_filter(
+                        self.model, table, columns, &f.table, &f.columns, f.query,
+                    )
+                });
+                // The whole table is its distinct rows, with the blank row (as in Power BI).
                 let t = if columns.is_empty() {
-                    TableExpr::Table(table.clone())
+                    TableExpr::Values {
+                        table: table.clone(),
+                        columns: self.table(table)?.columns.clone(),
+                    }
                 } else {
                     TableExpr::Values {
                         table: table.clone(),
@@ -729,13 +842,23 @@ impl<'a> Interp<'a> {
                 for r in self.eval_table(source, ctx, rows)? {
                     let mut stack = rows.to_vec();
                     stack.push(r.clone());
-                    let keys = order
-                        .iter()
-                        .map(|(o, _)| self.eval(o, ctx, &stack))
-                        .collect::<Result<Vec<_>>>()?;
+                    // A bare measure, under a non-grouping filter on another column of
+                    // this table, is the outer value: Power BI does not context-transition
+                    // the row for it, so every row ties (see `topn_bare_measure_ties`).
+                    let mut keys = Vec::with_capacity(order.len());
+                    for (o, _) in order {
+                        let at = if topn_bare_measure_ties(o, ctx, &r) {
+                            rows
+                        } else {
+                            stack.as_slice()
+                        };
+                        keys.push(self.eval(o, ctx, at)?);
+                    }
                     keyed.push((r, keys));
                 }
-                // Blank orders as zero (or empty text); ties at the cut are all kept.
+                // Ties at the cut are all kept. A blank number sorts between zero and
+                // the negatives (it does not tie with zero); text still treats blank
+                // as empty.
                 let likes: Vec<Value> = (0..order.len())
                     .map(|i| {
                         keyed
@@ -748,7 +871,7 @@ impl<'a> Interp<'a> {
                     .collect();
                 let before = |a: &[Value], b: &[Value]| {
                     for (i, (_, asc)) in order.iter().enumerate() {
-                        let o = cmp(&coerced(&a[i], &likes[i]), &coerced(&b[i], &likes[i]));
+                        let o = topn_asc(&a[i], &b[i], &likes[i]);
                         let o = if *asc { o } else { o.reverse() };
                         if !o.is_eq() {
                             return o.is_lt();
@@ -823,18 +946,26 @@ impl<'a> Interp<'a> {
                     }
                 };
                 let picked: Vec<i64> = match op.clone() {
+                    // The visible range moves: its first date by `n` units (the day
+                    // clamped), its last too, or to the target month's last day when the
+                    // range ends on a month's last day and has more than one date. A
+                    // selection with gaps is an error, as in Power BI. Callers evaluate
+                    // only the branch they take, so an unused shift does not raise it.
                     DateOp::Shift(n, p) => {
-                        let mut out = std::collections::BTreeSet::new();
-                        for &v in &visible {
-                            let moved = cal::add(v, n, p);
-                            if all.contains(&moved) {
-                                out.insert(moved);
-                            }
-                            if p != Period::Day && v == cal::last_day(v) {
-                                out.extend(within(moved + 1, cal::last_day(moved)));
-                            }
+                        if all.range(lo..=hi).count()
+                            != visible.iter().collect::<HashSet<_>>().len()
+                        {
+                            // Empty, like the SQL set. CALCULATE turns the flag into the error.
+                            self.shift_gap = true;
+                            return Ok(Vec::new());
                         }
-                        out.into_iter().collect()
+                        let moved = cal::add(hi, n, p);
+                        let end = if p != Period::Day && lo < hi && hi == cal::last_day(hi) {
+                            cal::last_day(moved)
+                        } else {
+                            moved
+                        };
+                        within(cal::add(lo, n, p), end)
                     }
                     DateOp::Parallel(n, p) => within(
                         cal::trunc(cal::add(lo, n, p), p),
@@ -856,7 +987,8 @@ impl<'a> Interp<'a> {
                         within(start, hi)
                     }
                     DateOp::InPeriod(a, n, p) => {
-                        let at = anchor(&a, lo);
+                        // An anchor before the column's first date starts there.
+                        let at = anchor(&a, lo).max(all.iter().next().copied().unwrap_or(i64::MIN));
                         if n < 0 {
                             // Back from a month's last day to the target month's last day.
                             let back = if p != Period::Day && at == cal::last_day(at) {
@@ -886,6 +1018,17 @@ impl<'a> Interp<'a> {
     fn transition(&self, ctx: &Ctx, rows: &[Row]) -> Ctx {
         let mut c = ctx.clone();
         for r in rows {
+            // A row of a date table (its date column) replaces every filter on the
+            // table, as a CALCULATE filter on the date column does.
+            let cols: Vec<Id> = r
+                .values
+                .keys()
+                .filter(|c| !c.starts_with('\u{0}'))
+                .cloned()
+                .collect();
+            if crate::replaces_date_table(self.model, &r.table, &cols) {
+                c.filters.retain(|f| f.table != r.table);
+            }
             for (col, v) in &r.values {
                 // Added columns don't filter; carried columns filter their own table.
                 if col.starts_with('\u{0}') {
@@ -904,6 +1047,43 @@ impl<'a> Interp<'a> {
                     columns: vec![col.clone()],
                     tuples: HashSet::from([vec![v.key()]]),
                     grouping: true,
+                    query: false,
+                });
+            }
+            // The row filters its expanded table: each table it reaches on the one side
+            // of an active relationship is filtered to the related row, replacing the
+            // filters on that table's columns (as in Power BI).
+            for rel in self
+                .model
+                .relationships
+                .iter()
+                .filter(|rel| rel.active && rel.from_table == r.table)
+            {
+                let Some(v) = r.values.get(&rel.from_column) else {
+                    continue;
+                };
+                let one = &rel.to_table;
+                // A key the table lacks relates the row to its blank member.
+                let matched = self
+                    .table(one)
+                    .ok()
+                    .and_then(|t| t.col(&rel.to_column).map(|i| (t, i)))
+                    .is_some_and(|(t, i)| t.rows.iter().any(|x| x[i].key() == v.key()));
+                let key = if matched { v.key() } else { None };
+                let cols: Vec<&Id> = self
+                    .model
+                    .table(one)
+                    .map(|t| t.columns.iter().map(|c| &c.id).collect())
+                    .unwrap_or_default();
+                c.filters.retain(|f| {
+                    &f.table != one && !f.columns.iter().any(|col| cols.contains(&col))
+                });
+                c.filters.push(Filter {
+                    table: one.clone(),
+                    columns: vec![rel.to_column.clone()],
+                    tuples: HashSet::from([vec![key]]),
+                    grouping: true,
+                    query: false,
                 });
             }
         }
@@ -945,8 +1125,13 @@ impl<'a> Interp<'a> {
                 if !keep && crate::replaces_date_table(self.model, &table, &columns) {
                     date_tables.push(table.clone());
                 }
-                let tuples = self
-                    .eval_table(t, ctx, rows)?
+                let tuples = self.eval_table(t, ctx, rows)?;
+                // A gapped DATEADD filter errors here, where the filter is applied.
+                // The table itself stays empty so an iteration of it does not error.
+                if self.shift_gap {
+                    return Err(crate::visual::DATE_SHIFT_GAP.into());
+                }
+                let tuples = tuples
                     .into_iter()
                     .map(|r| {
                         columns
@@ -961,6 +1146,7 @@ impl<'a> Interp<'a> {
                         columns,
                         tuples,
                         grouping: false,
+                        query: false,
                     },
                     keep,
                 ));
@@ -1018,9 +1204,92 @@ impl<'a> Interp<'a> {
         let (b, d) = charted_dax::check(self.model, &m.expression);
         let b = b.ok_or_else(|| d.first().map(|d| d.message.clone()).unwrap_or_default())?;
         let saved = std::mem::take(&mut self.vars);
+        let saved_dated = std::mem::take(&mut self.dated_vars);
         let v = self.calculate(&b, &[], ctx, rows);
         self.vars = saved;
+        self.dated_vars = saved_dated;
         v
+    }
+
+    /// Whether an expression is a date by its type, as the SQL compiler types it (a
+    /// blank date plus 3 is still a date/time, 1900-01-02).
+    fn dated(&self, b: &Bound) -> bool {
+        let column = |table: &str, column: &str| {
+            self.model
+                .table(table)
+                .and_then(|t| t.column(column))
+                .is_some_and(|c| {
+                    matches!(
+                        c.data_type,
+                        charted_model::DataType::Date
+                            | charted_model::DataType::DateTime
+                            | charted_model::DataType::DateTimeTz
+                            | charted_model::DataType::Time
+                    )
+                })
+        };
+        match b {
+            Bound::Column { table, column: c }
+            | Bound::Related { table, column: c }
+            | Bound::Earlier {
+                table, column: c, ..
+            } => column(table, c),
+            Bound::Info {
+                func: InfoFunc::SelectedValue | InfoFunc::Lookup,
+                table,
+                column: Some(c),
+                ..
+            } => column(table, c),
+            Bound::Measure { measure, .. } => self
+                .model
+                .tables
+                .iter()
+                .flat_map(|t| &t.measures)
+                .find(|m| &m.id == measure)
+                .and_then(|m| charted_dax::check(self.model, &m.expression).0)
+                .is_some_and(|b| self.dated(&b)),
+            Bound::Var(name) => self
+                .dated_vars
+                .iter()
+                .rev()
+                .find(|(n, _)| n == name)
+                .is_some_and(|(_, d)| *d),
+            Bound::Let { body, .. } => self.dated(body),
+            Bound::Aggregate {
+                func: AggFunc::Min | AggFunc::Max,
+                arg: Some(a),
+                ..
+            } => self.dated(a),
+            Bound::Calculate { expr, .. } => self.dated(expr),
+            Bound::Call { func, args } => match func {
+                ScalarFunc::Date
+                | ScalarFunc::Today
+                | ScalarFunc::UtcToday
+                | ScalarFunc::Now
+                | ScalarFunc::UtcNow
+                | ScalarFunc::EoMonth
+                | ScalarFunc::EDate => true,
+                ScalarFunc::Lib(f) => matches!(
+                    f.returns(),
+                    charted_dax::Returns::Date | charted_dax::Returns::DateTime
+                ),
+                ScalarFunc::If => args.iter().skip(1).any(|a| self.dated(a)),
+                ScalarFunc::Coalesce | ScalarFunc::Min | ScalarFunc::Max => {
+                    args.iter().any(|a| self.dated(a))
+                }
+                _ => false,
+            },
+            Bound::Switch { cases, default, .. } => {
+                cases.iter().any(|(_, t)| self.dated(t))
+                    || default.as_deref().is_some_and(|d| self.dated(d))
+            }
+            Bound::Binary {
+                op: BinaryOp::Add | BinaryOp::Sub,
+                left,
+                right,
+            } => self.dated(left) || self.dated(right),
+            _ => false,
+        }
     }
 
     fn aggregate(
@@ -1028,9 +1297,14 @@ impl<'a> Interp<'a> {
         func: AggFunc,
         source: &TableExpr,
         arg: Option<&Bound>,
+        param: Option<&Bound>,
         ctx: &Ctx,
         rows: &[Row],
     ) -> Result<Value> {
+        let k = match param {
+            Some(p) => self.eval(p, ctx, rows)?.numeric().unwrap_or(0.0),
+            None => 0.0,
+        };
         let src = self.eval_table(source, ctx, rows)?;
         if !src.is_empty() {
             self.touched = true;
@@ -1068,6 +1342,16 @@ impl<'a> Interp<'a> {
                     Value::Num(ns.iter().sum::<f64>() / ns.len() as f64)
                 }
             }
+            // In Power BI a NaN among numbers makes MIN and MAX NaN; NaNs alone are blank.
+            AggFunc::Min | AggFunc::Max
+                if nonblank.iter().any(|v| v.num().is_some_and(f64::is_nan)) =>
+            {
+                if nonblank.iter().all(|v| v.num().is_some_and(f64::is_nan)) {
+                    Value::Blank
+                } else {
+                    Value::Num(f64::NAN)
+                }
+            }
             AggFunc::Min => nonblank
                 .into_iter()
                 .min_by(|a, b| cmp(a, b))
@@ -1101,6 +1385,93 @@ impl<'a> Interp<'a> {
                     Value::Num(set.len() as f64)
                 }
             }
+            AggFunc::DistinctCountNoBlank => {
+                let set: HashSet<Option<String>> = nonblank.iter().map(|v| v.key()).collect();
+                if set.is_empty() {
+                    Value::Blank
+                } else {
+                    Value::Num(set.len() as f64)
+                }
+            }
+            AggFunc::Median | AggFunc::PercentileInc | AggFunc::PercentileExc => {
+                // Blanks are in the list, first, as in Power BI: landing on one is
+                // blank, and between values it is 0.
+                let mut ns: Vec<Option<f64>> = vals.iter().map(|v| v.numeric()).collect();
+                ns.sort_by(|a, b| match (a, b) {
+                    (Some(x), Some(y)) => x.total_cmp(y),
+                    _ => a.is_some().cmp(&b.is_some()),
+                });
+                let n = ns.len() as f64;
+                let (pos, ok, name) = match func {
+                    AggFunc::Median => ((n - 1.0) * 0.5, true, "MEDIAN"),
+                    AggFunc::PercentileInc => {
+                        (k * (n - 1.0), (0.0..=1.0).contains(&k), "PERCENTILE.INC")
+                    }
+                    _ => (
+                        k * (n + 1.0) - 1.0,
+                        k * (n + 1.0) >= 1.0 && k * (n + 1.0) <= n,
+                        "PERCENTILE.EXC",
+                    ),
+                };
+                if ns.is_empty() {
+                    Value::Blank
+                } else if !ok {
+                    return Err(format!(
+                        "An argument of function '{name}' has an invalid value."
+                    ));
+                } else {
+                    let f = pos.floor() as usize;
+                    let (lo, hi) = (ns[f], ns[(f + 1).min(ns.len() - 1)]);
+                    if pos == f as f64 {
+                        lo.map_or(Value::Blank, Value::Num)
+                    } else if lo.is_none() && hi.is_none() {
+                        Value::Blank
+                    } else {
+                        let (lo, hi) = (lo.unwrap_or(0.0), hi.unwrap_or(0.0));
+                        Value::Num(lo + (pos - f as f64) * (hi - lo))
+                    }
+                }
+            }
+            AggFunc::StdevS | AggFunc::StdevP | AggFunc::VarS | AggFunc::VarP => {
+                let ns: Vec<f64> = nonblank.iter().filter_map(|v| v.num()).collect();
+                let n = ns.len() as f64;
+                let sample = matches!(func, AggFunc::StdevS | AggFunc::VarS);
+                let d = if sample { n - 1.0 } else { n };
+                if n == 0.0 {
+                    Value::Blank
+                } else if d == 0.0 {
+                    // A sample of one is 0/0 in Power BI.
+                    Value::Num(f64::NAN)
+                } else {
+                    let mean = ns.iter().sum::<f64>() / n;
+                    let var = ns.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / d;
+                    Value::Num(if matches!(func, AggFunc::StdevS | AggFunc::StdevP) {
+                        var.sqrt()
+                    } else {
+                        var
+                    })
+                }
+            }
+            AggFunc::Product => {
+                let ns: Vec<f64> = nonblank.iter().filter_map(|v| v.num()).collect();
+                if ns.is_empty() {
+                    Value::Blank
+                } else {
+                    Value::Num(ns.iter().product())
+                }
+            }
+            AggFunc::GeoMean => {
+                let ns: Vec<f64> = nonblank.iter().filter_map(|v| v.num()).collect();
+                if ns.is_empty() {
+                    Value::Blank
+                } else if ns.iter().any(|x| *x < 0.0) {
+                    return Err("An argument of function 'GEOMEAN' has an invalid value.".into());
+                } else if ns.contains(&0.0) {
+                    Value::Num(0.0)
+                } else {
+                    Value::Num((ns.iter().map(|x| x.ln()).sum::<f64>() / ns.len() as f64).exp())
+                }
+            }
             AggFunc::CountRows => unreachable!(),
         })
     }
@@ -1108,6 +1479,7 @@ impl<'a> Interp<'a> {
     fn eval(&mut self, b: &Bound, ctx: &Ctx, rows: &[Row]) -> Result<Value> {
         Ok(match b {
             Bound::Number(n) => Value::Num(*n),
+            Bound::Whole(n) => Value::Int(*n),
             Bound::Text(s) => Value::Text(s.clone()),
             Bound::Bool(v) => Value::Bool(*v),
             Bound::Blank => Value::Blank,
@@ -1134,6 +1506,42 @@ impl<'a> Interp<'a> {
                 .nth(*n)
                 .map(|r| r.values[column].clone())
                 .unwrap_or(Value::Blank),
+            Bound::Path { table, id, parent } => {
+                let Some(start) = rows
+                    .iter()
+                    .rev()
+                    .find(|r| &r.table == table)
+                    .and_then(|r| r.values.get(id))
+                    .and_then(Value::key)
+                else {
+                    return Ok(Value::Blank);
+                };
+                let td = self.table(table)?;
+                let (Some(ci), Some(pi)) = (td.col(id), td.col(parent)) else {
+                    return Ok(Value::Blank);
+                };
+                let parents: HashMap<String, Option<String>> = td
+                    .rows
+                    .iter()
+                    .filter_map(|r| {
+                        let p = r[pi].key().filter(|p| !p.is_empty());
+                        Some((r[ci].key()?, p))
+                    })
+                    .collect();
+                // Up to a row with no parent, or to a parent that isn't a row (it heads
+                // the path); going round a loop is an error, as in Power BI.
+                let mut path = vec![start.clone()];
+                let mut at = start;
+                while let Some(Some(p)) = parents.get(&at) {
+                    if path.len() > parents.len() {
+                        return Err(crate::visual::path_loop(self.model, table, id, parent));
+                    }
+                    path.push(p.clone());
+                    at = p.clone();
+                }
+                path.reverse();
+                Value::Text(path.join("|"))
+            }
             Bound::Related { table, column } => {
                 let Some(r) = rows.last() else {
                     return Ok(Value::Blank);
@@ -1169,22 +1577,32 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| format!("unknown variable {name}"))?,
             Bound::Let { name, value, body } => {
                 let v = self.eval(value, ctx, rows)?;
+                let dated = self.dated(value);
                 self.vars.push((name.clone(), v));
+                self.dated_vars.push((name.clone(), dated));
                 let out = self.eval(body, ctx, rows);
                 self.vars.pop();
+                self.dated_vars.pop();
                 out?
             }
-            Bound::Aggregate { func, source, arg } => {
-                self.aggregate(*func, source, arg.as_deref(), ctx, rows)?
-            }
+            Bound::Aggregate {
+                func,
+                source,
+                arg,
+                param,
+            } => self.aggregate(*func, source, arg.as_deref(), param.as_deref(), ctx, rows)?,
             Bound::ConcatX {
                 source,
                 expr,
                 delimiter,
                 order,
             } => {
+                // One text column: storage order, not the text, orders the rows when
+                // there is no order expression and breaks the ties of one when there is.
+                let dict = source.text_column_dictionary(self.model);
                 let mut parts = Vec::new();
                 for r in self.eval_table(source, ctx, rows)? {
+                    let rank = dict.and_then(|(t, col)| self.storage_rank(t, col, &r));
                     let mut stack = rows.to_vec();
                     stack.push(r);
                     let v = self.eval(expr, ctx, &stack)?;
@@ -1192,30 +1610,38 @@ impl<'a> Interp<'a> {
                         Some((o, _)) => self.eval(o, ctx, &stack)?,
                         None => Value::Blank,
                     };
-                    parts.push((o, text(&v)));
+                    parts.push((o, text(&v), rank));
                 }
                 if parts.is_empty() {
                     Value::Blank
                 } else {
                     // The iterated rows are data (the visual shows the row).
                     self.touched = true;
+                    let storage = dict.is_some() && parts.iter().all(|(_, _, r)| r.is_some());
                     let like = parts
                         .iter()
-                        .map(|(o, _)| o)
+                        .map(|(o, _, _)| o)
                         .find(|o| !o.is_blank())
                         .cloned()
                         .unwrap_or(Value::Num(0.0));
                     let asc = order.as_ref().is_none_or(|(_, a)| *a);
-                    parts.sort_by(|(oa, ta), (ob, tb)| {
+                    // The storage rank is not reversed by a descending order expression.
+                    parts.sort_by(|(oa, ta, ra), (ob, tb, rb)| {
                         let o = cmp(&coerced(oa, &like), &coerced(ob, &like));
-                        (if asc { o } else { o.reverse() })
-                            .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
-                            .then_with(|| ta.cmp(tb))
+                        (if asc { o } else { o.reverse() }).then_with(|| {
+                            if storage {
+                                ra.cmp(rb)
+                            } else {
+                                ta.to_lowercase()
+                                    .cmp(&tb.to_lowercase())
+                                    .then_with(|| ta.cmp(tb))
+                            }
+                        })
                     });
                     Value::Text(
                         parts
                             .into_iter()
-                            .map(|(_, t)| t)
+                            .map(|(_, t, _)| t)
                             .collect::<Vec<_>>()
                             .join(delimiter),
                     )
@@ -1251,34 +1677,51 @@ impl<'a> Interp<'a> {
                 Value::Num(1.0 + beating.len() as f64)
             }
             Bound::Calculate { expr, filters } => self.calculate(expr, filters, ctx, rows)?,
+            // IF takes one branch. The other is not evaluated, so a DATEADD there
+            // does not error when this condition does not choose it.
+            Bound::Call {
+                func: ScalarFunc::If,
+                args,
+            } => {
+                let cond = self.eval(&args[0], ctx, rows)?;
+                if cond.truthy() {
+                    self.eval(&args[1], ctx, rows)?
+                } else {
+                    match args.get(2) {
+                        Some(e) => self.eval(e, ctx, rows)?,
+                        None => Value::Blank,
+                    }
+                }
+            }
             Bound::Call { func, args } => {
-                let a = args
+                let mut a = args
                     .iter()
                     .map(|x| self.eval(x, ctx, rows))
                     .collect::<Result<Vec<_>>>()?;
+                // ISNUMBER, ISTEXT…: the type, dates known from the expression (they
+                // are text here).
+                if let ScalarFunc::Lib(f) = func
+                    && f.kind(0) == ArgKind::TypeOf
+                {
+                    a[0] = Value::Text(
+                        match &a[0] {
+                            Value::Blank => "blank",
+                            // A date is a number to ISNUMBER, as in Power BI.
+                            _ if self.dated(&args[0]) => "number",
+                            Value::Num(_) | Value::Int(_) => "number",
+                            Value::Bool(_) => "logical",
+                            _ => "text",
+                        }
+                        .into(),
+                    );
+                }
                 match func {
-                    ScalarFunc::Divide => match (a[0].num(), a[1].num()) {
+                    ScalarFunc::If => unreachable!("IF is evaluated as one branch"),
+                    ScalarFunc::Lib(f) => lib_fn(*f, &a)?,
+                    ScalarFunc::Divide => match (a[0].numeric(), a[1].numeric()) {
                         (_, None) | (_, Some(0.0)) => a.get(2).cloned().unwrap_or(Value::Blank),
                         (None, _) => Value::Blank,
                         (Some(x), Some(y)) => Value::Num(x / y),
-                    },
-                    ScalarFunc::If => {
-                        if a[0].truthy() {
-                            a[1].clone()
-                        } else {
-                            a.get(2).cloned().unwrap_or(Value::Blank)
-                        }
-                    }
-                    ScalarFunc::Abs => a[0]
-                        .num()
-                        .map(|x| Value::Num(x.abs()))
-                        .unwrap_or(Value::Blank),
-                    ScalarFunc::Round => match (a[0].num(), a[1].num()) {
-                        (Some(x), Some(d)) => {
-                            let m = 10f64.powi(d as i32);
-                            Value::Num((x * m).round() / m)
-                        }
-                        _ => Value::Blank,
                     },
                     ScalarFunc::Coalesce => a
                         .into_iter()
@@ -1354,25 +1797,28 @@ impl<'a> Interp<'a> {
                 cases,
                 default,
             } => {
-                // Every branch is evaluated, as the compiler computes them all.
+                // Only the taken branch runs. The SQL CASE does the same, so a DATEADD
+                // on a gapped selection errors only in the branch that uses it.
                 let v = self.eval(value, ctx, rows)?;
-                let mut hit: Option<Value> = None;
+                let mut result = None;
                 for (w, then) in cases {
                     let wv = self.eval(w, ctx, rows)?;
-                    let tv = self.eval(then, ctx, rows)?;
                     let matched = match &v {
                         Value::Bool(true) => wv.truthy(),
                         _ => cmp(&coerced(&v, &wv), &coerced(&wv, &v)).is_eq(),
                     };
-                    if hit.is_none() && matched {
-                        hit = Some(tv);
+                    if matched {
+                        result = Some(self.eval(then, ctx, rows)?);
+                        break;
                     }
                 }
-                let d = match default {
-                    Some(d) => self.eval(d, ctx, rows)?,
-                    None => Value::Blank,
-                };
-                hit.unwrap_or(d)
+                match result {
+                    Some(v) => v,
+                    None => match default {
+                        Some(d) => self.eval(d, ctx, rows)?,
+                        None => Value::Blank,
+                    },
+                }
             }
             Bound::In { value, list } => {
                 let v = self.eval(value, ctx, rows)?;
@@ -1388,7 +1834,14 @@ impl<'a> Interp<'a> {
             Bound::Unary { op, expr } => {
                 let v = self.eval(expr, ctx, rows)?;
                 match op {
-                    UnaryOp::Neg => v.num().map(|x| Value::Num(-x)).unwrap_or(Value::Blank),
+                    UnaryOp::Neg => match v {
+                        Value::Int(n) => match n.checked_neg() {
+                            Some(c) => Value::Int(c),
+                            // Only i64::MIN, which is not a DAX literal.
+                            None => Value::Num(-(n as f64)),
+                        },
+                        _ => v.numeric().map(|x| Value::Num(-x)).unwrap_or(Value::Blank),
+                    },
                     UnaryOp::Plus => v,
                     UnaryOp::Not => Value::Bool(!v.truthy()),
                 }
@@ -1396,15 +1849,62 @@ impl<'a> Interp<'a> {
             Bound::Binary { op, left, right } => {
                 let l = self.eval(left, ctx, rows)?;
                 let r = self.eval(right, ctx, rows)?;
-                binary(*op, &l, &r)
+                if matches!(op, BinaryOp::Add | BinaryOp::Sub)
+                    && (self.dated(left) || self.dated(right))
+                {
+                    date_add(*op, &l, &r)
+                } else if let Some(v) = int_binop(*op, &l, &r) {
+                    v?
+                } else {
+                    binary(*op, &l, &r)
+                }
             }
         })
     }
 }
 
+/// Adding to or subtracting from a date gives a date/time (blank is day 0), in whole
+/// microseconds as the SQL does.
+fn date_add(op: BinaryOp, l: &Value, r: &Value) -> Value {
+    if l.is_blank() && r.is_blank() {
+        return Value::Blank;
+    }
+    let us = |v: &Value| match v {
+        Value::Text(t) => cal::micros(t).unwrap_or(0),
+        _ => (v.numeric().unwrap_or(0.0) * 86_400_000_000.0).round() as i64,
+    };
+    Value::Text(cal::format_micros(if op == BinaryOp::Add {
+        us(l) + us(r)
+    } else {
+        us(l) - us(r)
+    }))
+}
+
+/// `+` `-` `*` of two integers, staying in i64. Overflow is an error, as in Power
+/// BI (and as DuckDB's BIGINT arithmetic). A blank or a double is not an integer,
+/// so `BLANK() + n` stays the double path both engines already share.
+fn int_binop(op: BinaryOp, l: &Value, r: &Value) -> Option<Result<Value>> {
+    let (Value::Int(a), Value::Int(b)) = (l, r) else {
+        return None;
+    };
+    let c = match op {
+        BinaryOp::Add => a.checked_add(*b),
+        BinaryOp::Sub => a.checked_sub(*b),
+        BinaryOp::Mul => a.checked_mul(*b),
+        _ => return None,
+    };
+    Some(match c {
+        Some(n) => Ok(Value::Int(n)),
+        None => Err("An arithmetic operation overflowed a 64-bit integer".into()),
+    })
+}
+
 fn binary(op: BinaryOp, l: &Value, r: &Value) -> Value {
-    let n = |v: &Value| v.num().unwrap_or(0.0);
+    let n = |v: &Value| v.numeric().unwrap_or(0.0);
     match op {
+        BinaryOp::Add | BinaryOp::Sub if l.serial().is_some() || r.serial().is_some() => {
+            date_add(op, l, r)
+        }
         BinaryOp::Add | BinaryOp::Sub => {
             if l.is_blank() && r.is_blank() {
                 Value::Blank
@@ -1421,8 +1921,10 @@ fn binary(op: BinaryOp, l: &Value, r: &Value) -> Value {
                 Value::Num(n(l) * n(r))
             }
         }
+        // A blank numerator gives blank; otherwise a blank divisor is 0 and division
+        // is IEEE: 1/0 is Infinity, 0/0 NaN (as in Power BI).
         BinaryOp::Div => {
-            if l.is_blank() || r.is_blank() || n(r) == 0.0 {
+            if l.is_blank() {
                 Value::Blank
             } else {
                 Value::Num(n(l) / n(r))
@@ -1435,17 +1937,25 @@ fn binary(op: BinaryOp, l: &Value, r: &Value) -> Value {
                 Value::Num(n(l).powf(n(r)))
             }
         }
-        BinaryOp::Concat => Value::Text(format!(
-            "{}{}",
-            l.key().unwrap_or_default(),
-            r.key().unwrap_or_default()
-        )),
-        BinaryOp::StrictEq => Value::Bool(l == r),
+        BinaryOp::Concat => Value::Text(format!("{}{}", text(l), text(r))),
+        // 1 == 1.0 is true. Blank stays unequal to 0, which `==` (not `=`) means.
+        BinaryOp::StrictEq => match (l, r) {
+            (Value::Int(a), Value::Int(b)) => Value::Bool(a == b),
+            (Value::Int(a), Value::Num(b)) | (Value::Num(b), Value::Int(a)) => {
+                Value::Bool(*a as f64 == *b)
+            }
+            _ => Value::Bool(l == r),
+        },
         BinaryOp::And => Value::Bool(l.truthy() && r.truthy()),
         BinaryOp::Or => Value::Bool(l.truthy() || r.truthy()),
         BinaryOp::In => Value::Blank,
         cmpop => {
-            let o = cmp(&coerced(l, r), &coerced(r, l));
+            let (a, b) = (coerced(l, r), coerced(r, l));
+            // Comparing with NaN is false in Power BI (only <> holds).
+            if [&a, &b].iter().any(|v| v.num().is_some_and(f64::is_nan)) {
+                return Value::Bool(cmpop == BinaryOp::Ne);
+            }
+            let o = cmp(&a, &b);
             Value::Bool(match cmpop {
                 BinaryOp::Eq => o.is_eq(),
                 BinaryOp::Ne => !o.is_eq(),
@@ -1467,18 +1977,38 @@ fn day(v: &Value) -> Option<i64> {
 }
 
 /// Text as the text functions see it: blank is empty.
+/// A value as DAX text (numbers as `general_number` writes them).
 fn text(v: &Value) -> String {
-    v.key().unwrap_or_default()
+    match v {
+        Value::Num(x) => charted_dax::format::general_number(*x),
+        // TRUE and FALSE in capitals, as Power BI writes them.
+        Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
+        _ => v.key().unwrap_or_default(),
+    }
 }
 
 /// A whole-number argument: blank counts as zero, decimals are truncated.
 fn whole(v: &Value) -> i64 {
-    v.num().unwrap_or(0.0).trunc() as i64
+    v.numeric().unwrap_or(0.0).trunc() as i64
 }
 
 /// The text, math and date functions (the logical ones are evaluated in `eval`).
 /// Today as days since 1970-01-01 (UTC; DuckDB's `current_date` is local, which only
 /// differs around midnight).
+fn now_micros() -> i64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_micros() as i64 + 25_569 * 86_400_000_000)
+            .unwrap_or(0)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        25_569 * 86_400_000_000
+    }
+}
+
 fn today() -> i64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -1493,22 +2023,791 @@ fn today() -> i64 {
     }
 }
 
+/// Arguments read as their kinds say (see `charted_dax::ArgKind`), the way the SQL
+/// compiler's `lib_arg` reads them. None when a `NumOrBlank` argument is blank (or
+/// isn't a number), which makes the result blank.
+fn lib_args(f: LibFn, a: &[Value]) -> Option<Vec<Value>> {
+    a.iter()
+        .enumerate()
+        .map(|(i, v)| match f.kind(i) {
+            ArgKind::Num | ArgKind::NumBlank => Some(Value::Num(v.numeric().unwrap_or(0.0))),
+            ArgKind::NumOrBlank => v.numeric().map(Value::Num),
+            ArgKind::Int => Some(Value::Num(v.numeric().unwrap_or(0.0).round())),
+            ArgKind::Text => Some(Value::Text(text(v))),
+            ArgKind::Any | ArgKind::TypeOf => Some(v.clone()),
+            ArgKind::Moment | ArgKind::Day0 => match v {
+                Value::Text(t) => cal::micros(t).map(|u| Value::Num(u as f64)),
+                Value::Blank if f.kind(i) == ArgKind::Day0 => Some(Value::Num(0.0)),
+                Value::Blank => None,
+                _ => v
+                    .numeric()
+                    .map(|n| Value::Num((n * 86_400_000_000.0).round())),
+            },
+            ArgKind::TextOrBlank => match v {
+                Value::Bool(_) => Some(Value::Text(text(v))),
+                _ => v.key().map(Value::Text),
+            },
+        })
+        .collect()
+}
+
+/// YEARFRAC basis 1 of serial days `lo` <= `hi` (SQL's `actual_actual_sql`).
+fn actual_actual(lo: i64, hi: i64) -> f64 {
+    let civil = |z: i64| cal::civil(z - 25_569);
+    let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let ((y1, m1, d1), (y2, m2, d2)) = (civil(lo), civil(hi));
+    let days = (hi - lo) as f64;
+    if y1 == y2 || (y2 == y1 + 1 && (m1 > m2 || (m1 == m2 && d1 >= d2))) {
+        let den = if y1 == y2 {
+            if leap(y1) { 366.0 } else { 365.0 }
+        } else if (leap(y1) && m1 < 3) || (leap(y2) && (m2 > 2 || (m2 == 2 && d2 == 29))) {
+            366.0
+        } else {
+            365.0
+        };
+        days / den
+    } else {
+        let span = (cal::days(y2 + 1, 1, 1) - cal::days(y1, 1, 1)) as f64;
+        days / (span / (y2 - y1 + 1) as f64)
+    }
+}
+
+/// NETWORKDAYS: SQL's `work_days_sql`, from serial day `lo` to `hi` (`lo` <= `hi`).
+fn work_days(lo: i64, hi: i64, w: i64) -> Option<i64> {
+    let n = hi - lo + 1;
+    let dow = (lo + 6) % 7;
+    let hit = |x: i64| i64::from(((x - dow) % 7 + 7) % 7 < n % 7);
+    match w {
+        1..=7 => Some(n - (n / 7) * 2 - hit((w + 5) % 7) - hit((w + 6) % 7)),
+        11..=17 => Some(n - n / 7 - hit(w - 11)),
+        _ => None,
+    }
+}
+
+/// TIMEVALUE's text: `H:MM[:SS[.f]]` with an optional AM or PM, or an ISO date and
+/// time; the time of day in microseconds.
+fn time_of(t: &str) -> Option<i64> {
+    let t = t.trim();
+    if let Some(us) = cal::micros(t) {
+        return Some(us.rem_euclid(86_400_000_000));
+    }
+    let upper = t.to_uppercase();
+    let (clock, pm) = match upper
+        .strip_suffix("PM")
+        .or_else(|| upper.strip_suffix("AM"))
+    {
+        Some(c) => (c.trim_end().to_string(), Some(upper.ends_with("PM"))),
+        None => (upper.clone(), None),
+    };
+    let mut it = clock.split(':');
+    let h: i64 = it.next()?.parse().ok()?;
+    let m: i64 = it.next()?.parse().ok()?;
+    let sec: f64 = match it.next() {
+        Some(s) => s.parse().ok()?,
+        None => 0.0,
+    };
+    if it.next().is_some() || !(0..60).contains(&m) || !(0.0..60.0).contains(&sec) {
+        return None;
+    }
+    let h = match pm {
+        Some(pm) if (1..=12).contains(&h) => h % 12 + if pm { 12 } else { 0 },
+        Some(_) => return None,
+        None if (0..24).contains(&h) => h,
+        None => return None,
+    };
+    Some((h * 3600 + m * 60) * 1_000_000 + (sec * 1e6).round() as i64)
+}
+
+/// DATEVALUE's text: an ISO date (and time) or `m/d/yyyy`; the serial day.
+fn date_of(t: &str) -> Option<i64> {
+    let t = t.trim();
+    if let Some(us) = cal::micros(t) {
+        return Some(us.div_euclid(86_400_000_000));
+    }
+    let mut it = t.split('/');
+    let m: u32 = it.next()?.parse().ok()?;
+    let d: u32 = it.next()?.parse().ok()?;
+    let y: i64 = it.next()?.parse().ok()?;
+    let z = cal::days(y, m, d);
+    (it.next().is_none() && cal::civil(z) == (y, m, d)).then_some(z + 25_569)
+}
+
+/// The date and time functions; Moment arguments are microseconds since 1899-12-30
+/// (SQL's `time_template`).
+fn time_fn(f: LibFn, a: &[Value]) -> Result<Value> {
+    const DAY: i64 = 86_400_000_000;
+    let us = |i: usize| a[i].num().unwrap_or(0.0) as i64;
+    let num = |i: usize| a.get(i).and_then(Value::num);
+    let serial = |i: usize| us(i).div_euclid(DAY);
+    let civil = |z: i64| cal::civil(z - 25_569);
+    let bad = || {
+        Err(format!(
+            "An argument of function '{}' has an invalid value.",
+            f.name()
+        ))
+    };
+    let not_date = |t: &str| {
+        Err(format!(
+            "Cannot convert value '{t}' of type Text to type Date."
+        ))
+    };
+    let tod = |i: usize| us(i).rem_euclid(DAY);
+    Ok(match f {
+        LibFn::Hour => Value::Num((tod(0) / 3_600_000_000) as f64),
+        LibFn::Minute => Value::Num((tod(0) / 60_000_000 % 60) as f64),
+        LibFn::Second => Value::Num((tod(0) / 1_000_000 % 60) as f64),
+        LibFn::Time => {
+            let total = num(0).unwrap_or(0.0) * 3600.0
+                + num(1).unwrap_or(0.0) * 60.0
+                + num(2).unwrap_or(0.0);
+            if total < 0.0 {
+                return bad();
+            }
+            Value::Text(cal::format_micros((total as i64 % 86_400) * 1_000_000))
+        }
+        LibFn::TimeValue => {
+            let t = text(&a[0]);
+            match time_of(&t) {
+                Some(u) => Value::Text(cal::format_micros(u)),
+                None => return not_date(&t),
+            }
+        }
+        LibFn::DateValue => {
+            let t = text(&a[0]);
+            match date_of(&t) {
+                Some(z) => Value::Text(cal::format(z - 25_569)),
+                None => return not_date(&t),
+            }
+        }
+        LibFn::WeekNum => {
+            let z = serial(0);
+            let t = num(1).map_or(1, |t| t as i64);
+            let (y, _, _) = civil(z);
+            if t == 21 {
+                // ISO: the week of the Thursday of this week.
+                let monday0 = (z + 5).rem_euclid(7);
+                let thursday = z - monday0 + 3;
+                let (ty, _, _) = civil(thursday);
+                let jan1 = cal::days(ty, 1, 1) + 25_569;
+                return Ok(Value::Num(((thursday - jan1) / 7 + 1) as f64));
+            }
+            let start = match t {
+                1 | 17 => 0,
+                2 => 1,
+                12..=16 => t - 10,
+                11 => 1,
+                _ => return bad(),
+            };
+            let jan1 = cal::days(y, 1, 1) + 25_569;
+            let doy = z - jan1 + 1;
+            let jan1_dow = (jan1 + 6) % 7;
+            Value::Num(((doy - 1 + (jan1_dow - start + 7) % 7) / 7 + 1) as f64)
+        }
+        LibFn::YearFrac => {
+            let (lo, hi) = (serial(0).min(serial(1)), serial(0).max(serial(1)));
+            let ((y1, m1, d1), (y2, m2, d2)) = (civil(lo), civil(hi));
+            let last_feb = |z: i64, m: u32| m == 2 && civil(z + 1).2 == 1;
+            let thirty = |e1: i64, e2: i64| {
+                ((y2 - y1) * 360 + (m2 as i64 - m1 as i64) * 30 + (e2 - e1)) as f64 / 360.0
+            };
+            match num(2).map_or(0, |b| b as i64) {
+                0 => {
+                    let e1 = if last_feb(lo, m1) || d1 == 31 {
+                        30
+                    } else {
+                        d1 as i64
+                    };
+                    let e2 = if (last_feb(lo, m1) && last_feb(hi, m2)) || (d2 == 31 && d1 >= 30) {
+                        30
+                    } else {
+                        d2 as i64
+                    };
+                    Value::Num(thirty(e1, e2))
+                }
+                2 => Value::Num((hi - lo) as f64 / 360.0),
+                3 => Value::Num((hi - lo) as f64 / 365.0),
+                4 => Value::Num(thirty(d1.min(30) as i64, d2.min(30) as i64)),
+                1 => Value::Num(actual_actual(lo, hi)),
+                _ => return bad(),
+            }
+        }
+        LibFn::NetworkDays => {
+            let (d1, d2) = (serial(0), serial(1));
+            let w = num(2).map_or(1, |w| w as i64);
+            let n = if d1 <= d2 {
+                work_days(d1, d2, w)
+            } else {
+                work_days(d2, d1, w).map(|n| -n)
+            };
+            match n {
+                Some(n) => Value::Num(n as f64),
+                None => return bad(),
+            }
+        }
+        _ => unreachable!("{} isn't a date function", f.name()),
+    })
+}
+
+/// SEARCH: the 0-based character position of the first match of `pattern` in `text`,
+/// ignoring case; `?` is any character, `*` any run, `~` makes the next one literal
+/// (SQL's `wildcard_regex`).
+fn wildcard_find(text: &str, pattern: &str) -> Option<usize> {
+    #[derive(Clone, Copy)]
+    enum Tok {
+        Lit(char),
+        One,
+        Many,
+    }
+    let mut toks = Vec::new();
+    let mut it = pattern.chars().peekable();
+    while let Some(c) = it.next() {
+        toks.push(match c {
+            '~' if matches!(it.peek(), Some('~' | '?' | '*')) => Tok::Lit(it.next().unwrap()),
+            '?' => Tok::One,
+            '*' => Tok::Many,
+            c => Tok::Lit(c),
+        });
+    }
+    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let chars: Vec<char> = text.chars().map(fold).collect();
+    fn at(t: &[char], p: &[Tok], fold: &dyn Fn(char) -> char) -> bool {
+        match p.split_first() {
+            None => true,
+            Some((Tok::Many, rest)) => (0..=t.len()).any(|i| at(&t[i..], rest, fold)),
+            Some((Tok::One, rest)) => !t.is_empty() && at(&t[1..], rest, fold),
+            Some((Tok::Lit(c), rest)) => t.first() == Some(&fold(*c)) && at(&t[1..], rest, fold),
+        }
+    }
+    (0..=chars.len()).find(|&i| at(&chars[i..], &toks, &fold))
+}
+
+/// DuckDB's `round(v, 9)`: ratios are snapped before rounding up or down.
+fn snap(v: f64) -> f64 {
+    (v * 1e9).round() / 1e9
+}
+
+/// DuckDB's `sign`: 0 for 0.
+fn sgn(v: f64) -> f64 {
+    if v > 0.0 {
+        1.0
+    } else if v < 0.0 {
+        -1.0
+    } else {
+        0.0
+    }
+}
+
+fn gcd(mut a: i64, mut b: i64) -> i64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.abs()
+}
+
+/// A pseudo-random number in [0, 1) (RAND; never compared with SQL's).
+fn random() -> f64 {
+    use std::cell::Cell;
+    thread_local!(static STATE: Cell<u64> = Cell::new(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1)
+            | 1
+    ));
+    STATE.with(|s| {
+        let mut x = s.get();
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        s.set(x);
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    })
+}
+
+/// The math library functions, with the same formulas as SQL's (math_template).
+/// `blank`: the first argument was blank (and is 0 here); LN of it is -Infinity, not
+/// an error, as in Power BI.
+fn math_fn(f: LibFn, a: &[f64], blank: bool) -> Result<Value> {
+    use std::f64::consts::PI;
+    let x = a.first().copied().unwrap_or(0.0);
+    let opt = |i: usize, default: f64| a.get(i).copied().unwrap_or(default);
+    let bad = || {
+        Err(format!(
+            "An argument of function '{}' has an invalid value.",
+            f.name()
+        ))
+    };
+    let div0 = || {
+        Err(format!(
+            "Division by zero has occurred when evaluating function '{}'.",
+            f.name()
+        ))
+    };
+    let sinh = |x: f64| (x.exp() - (-x).exp()) / 2.0;
+    let cosh = |x: f64| (x.exp() + (-x).exp()) / 2.0;
+    Ok(Value::Num(match f {
+        LibFn::Ceiling | LibFn::Floor => {
+            let s = a[1];
+            if s == 0.0 && f == LibFn::Floor {
+                return bad();
+            } else if s == 0.0 {
+                0.0
+            } else if x > 0.0 && s < 0.0 {
+                return bad();
+            } else if f == LibFn::Ceiling {
+                s * snap(x / s).ceil()
+            } else {
+                s * snap(x / s).floor()
+            }
+        }
+        LibFn::IsoCeiling => {
+            let s = opt(1, 1.0);
+            if s == 0.0 {
+                0.0
+            } else {
+                s.abs() * snap(x / s.abs()).ceil()
+            }
+        }
+        LibFn::RoundUp | LibFn::RoundDown | LibFn::Trunc => {
+            let m = 10f64.powf(opt(1, 0.0).trunc());
+            let v = snap(x.abs() * m);
+            let r = if f == LibFn::RoundUp {
+                v.ceil()
+            } else {
+                v.floor()
+            };
+            sgn(x) * r / m
+        }
+        LibFn::MRound => {
+            let m = a[1];
+            if m == 0.0 {
+                0.0
+            } else if (x > 0.0 && m < 0.0) || (x < 0.0 && m > 0.0) {
+                return bad();
+            } else {
+                m * snap(x / m).round()
+            }
+        }
+        LibFn::Even => sgn(x) * (x.abs() / 2.0).ceil() * 2.0,
+        LibFn::Odd => {
+            let v = ((x.abs() + 1.0) / 2.0).ceil() * 2.0 - 1.0;
+            if x < 0.0 { -v } else { v }
+        }
+        LibFn::Sqrt | LibFn::SqrtPi if x < 0.0 => return bad(),
+        LibFn::Sqrt => x.sqrt(),
+        LibFn::SqrtPi => (x * PI).sqrt(),
+        LibFn::Power => {
+            let y = a[1];
+            let root = 1.0 / y;
+            if x == 0.0 && y < 0.0 {
+                return bad();
+            } else if x < 0.0
+                && y != y.trunc()
+                && (root - root.round()).abs() < 1e-9
+                && (root.round() as i64) % 2 != 0
+            {
+                -(-x).powf(y)
+            } else {
+                x.powf(y)
+            }
+        }
+        LibFn::Ln | LibFn::Log10 if blank => f64::NEG_INFINITY,
+        LibFn::Log if blank => {
+            let b = opt(1, 10.0);
+            if b <= 0.0 || b == 1.0 {
+                return bad();
+            }
+            f64::NEG_INFINITY / b.ln()
+        }
+        LibFn::Exp => x.exp(),
+        LibFn::Ln | LibFn::Log10 if x <= 0.0 => return bad(),
+        LibFn::Ln => x.ln(),
+        LibFn::Log10 => x.log10(),
+        LibFn::Log => {
+            let b = opt(1, 10.0);
+            if x <= 0.0 || b <= 0.0 || b == 1.0 {
+                return bad();
+            }
+            x.ln() / b.ln()
+        }
+        LibFn::Sign => sgn(x),
+        LibFn::Quotient => {
+            if a[1] == 0.0 {
+                return div0();
+            }
+            (x / a[1]).trunc()
+        }
+        LibFn::Fact => {
+            if !(0.0..171.0).contains(&x) {
+                return bad();
+            }
+            (1..=x.trunc() as i64).fold(1.0, |p, i| p * i as f64)
+        }
+        LibFn::Gcd | LibFn::Lcm => {
+            let y = a[1];
+            if x < 0.0 || y < 0.0 {
+                return bad();
+            }
+            let (p, q) = (x.trunc() as i64, y.trunc() as i64);
+            let g = gcd(p, q);
+            if f == LibFn::Gcd {
+                g as f64
+            } else if p == 0 || q == 0 {
+                0.0
+            } else {
+                (p / g * q).abs() as f64
+            }
+        }
+        LibFn::Degrees => x * 180.0 / PI,
+        LibFn::Radians => x * PI / 180.0,
+        LibFn::Sin => x.sin(),
+        LibFn::Cos => x.cos(),
+        LibFn::Tan => x.tan(),
+        LibFn::Cot if x == 0.0 => return div0(),
+        LibFn::Cot => 1.0 / x.tan(),
+        LibFn::Asin | LibFn::Acos if x.abs() > 1.0 => return bad(),
+        LibFn::Asin => x.asin(),
+        LibFn::Acos => x.acos(),
+        LibFn::Atan => x.atan(),
+        LibFn::Acot => PI / 2.0 - x.atan(),
+        LibFn::Sinh => sinh(x),
+        LibFn::Cosh => cosh(x),
+        LibFn::Tanh | LibFn::Coth if x > 20.0 => 1.0,
+        LibFn::Tanh | LibFn::Coth if x < -20.0 => -1.0,
+        LibFn::Tanh => sinh(x) * 2.0 / (cosh(x) * 2.0),
+        LibFn::Coth if x == 0.0 => return div0(),
+        LibFn::Coth => cosh(x) * 2.0 / (sinh(x) * 2.0),
+        LibFn::Asinh => (x + (x * x + 1.0).sqrt()).ln(),
+        LibFn::Acosh if x < 1.0 => return bad(),
+        LibFn::Acosh => (x + (x * x - 1.0).sqrt()).ln(),
+        LibFn::Atanh if x.abs() >= 1.0 => return bad(),
+        LibFn::Atanh => 0.5 * ((1.0 + x) / (1.0 - x)).ln(),
+        LibFn::Acoth if x.abs() <= 1.0 => return bad(),
+        LibFn::Acoth => 0.5 * ((x + 1.0) / (x - 1.0)).ln(),
+        LibFn::Currency => (x * 1e4).round() / 1e4,
+        LibFn::Rand => random(),
+        LibFn::RandBetween => (random() * (a[1] - x + 1.0)).floor() + x,
+        _ => unreachable!("{} isn't a math function", f.name()),
+    }))
+}
+
+/// Each library function, its arguments read by `lib_args`.
+fn lib_fn(f: LibFn, a: &[Value]) -> Result<Value> {
+    // A blank first argument: the function of 0, and blank if that is 0.
+    let blank = f.kind(0) == ArgKind::NumBlank && a.first().is_some_and(Value::is_blank);
+    // Text that isn't a number, where a number is wanted, is an error (SQL's cast
+    // fails the same way).
+    for (i, v) in a.iter().enumerate() {
+        if let (
+            ArgKind::Num | ArgKind::NumOrBlank | ArgKind::NumBlank | ArgKind::Int,
+            Value::Text(t),
+        ) = (f.kind(i), v)
+            && v.numeric().is_none()
+        {
+            return Err(format!(
+                "Cannot convert value '{t}' of type Text to type Number."
+            ));
+        }
+    }
+    // Text that isn't a date, where a date is wanted, is an error.
+    for (i, v) in a.iter().enumerate() {
+        if let (ArgKind::Moment | ArgKind::Day0, Value::Text(t)) = (f.kind(i), v)
+            && cal::micros(t).is_none()
+        {
+            return Err(format!(
+                "Cannot convert value '{t}' of type Text to type Date."
+            ));
+        }
+    }
+    let Some(a) = lib_args(f, a) else {
+        return Ok(Value::Blank);
+    };
+    let num = |i: usize| a[i].num().unwrap_or(0.0);
+    let int = |i: usize| num(i) as i64;
+    let txt = |i: usize| text(&a[i]);
+    let bad = || {
+        Err(format!(
+            "An argument of function '{}' has an invalid value.",
+            f.name()
+        ))
+    };
+    Ok(match f {
+        LibFn::Ceiling
+        | LibFn::Floor
+        | LibFn::IsoCeiling
+        | LibFn::RoundUp
+        | LibFn::RoundDown
+        | LibFn::Trunc
+        | LibFn::MRound
+        | LibFn::Even
+        | LibFn::Odd
+        | LibFn::Sqrt
+        | LibFn::SqrtPi
+        | LibFn::Power
+        | LibFn::Exp
+        | LibFn::Ln
+        | LibFn::Log
+        | LibFn::Log10
+        | LibFn::Sign
+        | LibFn::Quotient
+        | LibFn::Fact
+        | LibFn::Gcd
+        | LibFn::Lcm
+        | LibFn::Degrees
+        | LibFn::Radians
+        | LibFn::Sin
+        | LibFn::Cos
+        | LibFn::Tan
+        | LibFn::Cot
+        | LibFn::Asin
+        | LibFn::Acos
+        | LibFn::Atan
+        | LibFn::Acot
+        | LibFn::Sinh
+        | LibFn::Cosh
+        | LibFn::Tanh
+        | LibFn::Coth
+        | LibFn::Asinh
+        | LibFn::Acosh
+        | LibFn::Atanh
+        | LibFn::Acoth
+        | LibFn::Currency
+        | LibFn::Rand
+        | LibFn::RandBetween => {
+            let ns: Vec<f64> = (0..a.len()).map(num).collect();
+            return Ok(match math_fn(f, &ns, blank)? {
+                Value::Num(n) if blank && n == 0.0 => Value::Blank,
+                v => v,
+            });
+        }
+        LibFn::Abs => Value::Num(num(0).abs()),
+        LibFn::Int => Value::Num(num(0).floor()),
+        LibFn::Round => {
+            let m = 10f64.powi(num(1) as i32);
+            Value::Num((num(0) * m).round() / m)
+        }
+        LibFn::Mod => {
+            let (x, d) = (num(0), num(1));
+            if d == 0.0 {
+                return Err("Division by zero has occurred when evaluating function 'MOD'.".into());
+            }
+            Value::Num(x - d * (x / d).floor())
+        }
+        LibFn::Value => {
+            let raw = txt(0);
+            let t = raw.trim();
+            let plain = t.strip_prefix('$').unwrap_or(t).replace(',', "");
+            match plain.parse::<f64>() {
+                Ok(n) if !plain.is_empty() => Value::Num(n),
+                _ => match cal::parse(t).filter(|_| t.len() == 10) {
+                    Some(d) => Value::Num((d + 25_569) as f64),
+                    None => {
+                        return Err(format!(
+                            "Cannot convert value '{raw}' of type Text to type Number."
+                        ));
+                    }
+                },
+            }
+        }
+        LibFn::PathLength => Value::Num(txt(0).split('|').count() as f64),
+        LibFn::PathItem | LibFn::PathItemReverse => {
+            let path = txt(0);
+            let parts: Vec<&str> = path.split('|').collect();
+            let n = int(1);
+            if n < 1 || n as usize > parts.len() {
+                Value::Blank
+            } else if f == LibFn::PathItem {
+                Value::Text(parts[n as usize - 1].to_string())
+            } else {
+                Value::Text(parts[parts.len() - n as usize].to_string())
+            }
+        }
+        LibFn::PathContains => Value::Bool(txt(0).split('|').any(|p| p == txt(1))),
+        LibFn::Upper => Value::Text(txt(0).to_uppercase()),
+        LibFn::Lower => Value::Text(txt(0).to_lowercase()),
+        LibFn::Len => Value::Num(txt(0).chars().count() as f64),
+        // Leading and trailing spaces go; runs of spaces inside become one.
+        LibFn::Trim => Value::Text(
+            txt(0)
+                .split(' ')
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join(" "),
+        ),
+        LibFn::Left | LibFn::Right => {
+            let n = if a.len() > 1 { int(1) } else { 1 };
+            if n < 0 {
+                return bad();
+            }
+            let n = n as usize;
+            let chars: Vec<char> = txt(0).chars().collect();
+            let cut = if f == LibFn::Left {
+                &chars[..n.min(chars.len())]
+            } else {
+                &chars[chars.len().saturating_sub(n)..]
+            };
+            Value::Text(cut.iter().collect())
+        }
+        LibFn::Hour
+        | LibFn::Minute
+        | LibFn::Second
+        | LibFn::Time
+        | LibFn::TimeValue
+        | LibFn::DateValue
+        | LibFn::WeekNum
+        | LibFn::YearFrac
+        | LibFn::NetworkDays => return time_fn(f, &a),
+        LibFn::IsNumber => Value::Bool(txt(0) == "number"),
+        LibFn::IsText => Value::Bool(txt(0) == "text"),
+        LibFn::IsNonText => Value::Bool(txt(0) != "text"),
+        LibFn::IsLogical => Value::Bool(txt(0) == "logical"),
+        LibFn::IsEven => Value::Bool(num(0).trunc() % 2.0 == 0.0),
+        LibFn::IsOdd => Value::Bool(num(0).trunc() % 2.0 != 0.0),
+        LibFn::BitAnd | LibFn::BitOr | LibFn::BitXor | LibFn::BitLShift | LibFn::BitRShift => {
+            let (x, n) = (num(0).trunc() as i64, num(1).trunc() as i64);
+            let shift = |x: i64, n: i64, left: bool| {
+                if (n >= 0) == left {
+                    x.wrapping_shl(n.unsigned_abs() as u32)
+                } else {
+                    x.wrapping_shr(n.unsigned_abs() as u32)
+                }
+            };
+            Value::Num(match f {
+                LibFn::BitAnd => x & n,
+                LibFn::BitOr => x | n,
+                LibFn::BitXor => x ^ n,
+                LibFn::BitLShift => shift(x, n, true),
+                _ => shift(x, n, false),
+            } as f64)
+        }
+        LibFn::Find | LibFn::Search => {
+            let (find, within) = (txt(0), txt(1));
+            let start = if a.len() > 2 { int(2) } else { 1 };
+            let chars: Vec<char> = within.chars().collect();
+            if start < 1 || start as usize > chars.len() + 1 {
+                return bad();
+            }
+            let rest: String = chars[start as usize - 1..].iter().collect();
+            let at = if f == LibFn::Find {
+                rest.find(&find).map(|b| rest[..b].chars().count())
+            } else {
+                wildcard_find(&rest, &find)
+            };
+            match (at, a.get(3)) {
+                (Some(i), _) => Value::Num((i as i64 + start) as f64),
+                (None, Some(v)) => v.clone(),
+                (None, None) => {
+                    return Err(format!(
+                        "The search Text provided to function '{}' could not be found in the given text.",
+                        f.name()
+                    ));
+                }
+            }
+        }
+        // Nothing is found in empty text, not even empty text.
+        LibFn::ContainsString => {
+            Value::Bool(!txt(0).is_empty() && wildcard_find(&txt(0), &txt(1)).is_some())
+        }
+        LibFn::ContainsStringExact => Value::Bool(txt(0).contains(&txt(1))),
+        LibFn::Exact => Value::Bool(txt(0) == txt(1)),
+        LibFn::Replace => {
+            let (start, n) = (int(1), int(2));
+            if start < 1 || n < 0 {
+                return bad();
+            }
+            let chars: Vec<char> = txt(0).chars().collect();
+            let head: String = chars.iter().take(start as usize - 1).collect();
+            let tail: String = chars.iter().skip((start + n) as usize - 1).collect();
+            Value::Text(format!("{head}{}{tail}", txt(3)))
+        }
+        LibFn::Rept => {
+            let n = num(1);
+            if n < 0.0 {
+                return bad();
+            }
+            Value::Text(txt(0).repeat(n.trunc() as usize))
+        }
+        // The same arithmetic as SQL's (text_template).
+        LibFn::Fixed => {
+            let x = num(0);
+            let d = if a.len() > 1 { num(1) } else { 2.0 };
+            let plain = a.len() > 2 && num(2) != 0.0;
+            let p = 10f64.powf(d);
+            let n = (x.abs() * p).round();
+            let whole = if d > 0.0 { (n / p).trunc() } else { n / p };
+            let mut digits = format!("{whole:.0}");
+            if !plain {
+                let mut grouped = String::new();
+                for (i, c) in digits.chars().enumerate() {
+                    if i > 0 && (digits.len() - i) % 3 == 0 {
+                        grouped.push(',');
+                    }
+                    grouped.push(c);
+                }
+                digits = grouped;
+            }
+            let frac = if d > 0.0 {
+                format!(".{:0>w$.0}", n - whole * p, w = d as usize)
+            } else {
+                String::new()
+            };
+            let sign = if x < 0.0 && n > 0.0 { "-" } else { "" };
+            Value::Text(format!("{sign}{digits}{frac}"))
+        }
+        LibFn::Unichar => {
+            let n = num(0);
+            match char::from_u32(n.trunc() as u32).filter(|_| (1.0..=1_114_111.0).contains(&n)) {
+                Some(c) => Value::Text(c.to_string()),
+                None => return bad(),
+            }
+        }
+        LibFn::Unicode => match txt(0).chars().next() {
+            Some(c) => Value::Num(c as u32 as f64),
+            None => Value::Blank,
+        },
+        LibFn::CombineValues => {
+            Value::Text((1..a.len()).map(txt).collect::<Vec<_>>().join(&txt(0)))
+        }
+        LibFn::Mid => {
+            let (start, n) = (int(1), int(2));
+            if start < 1 || n < 0 {
+                return bad();
+            }
+            Value::Text(
+                txt(0)
+                    .chars()
+                    .skip(start as usize - 1)
+                    .take(n as usize)
+                    .collect(),
+            )
+        }
+    })
+}
+
 fn scalar(func: &ScalarFunc, a: &[Value]) -> Result<Value> {
     let date = |z: i64| Value::Text(cal::format(z));
     Ok(match func {
-        ScalarFunc::Int => a[0]
-            .num()
-            .map(|x| Value::Num(x.floor()))
-            .unwrap_or(Value::Blank),
+        ScalarFunc::Lib(f) => lib_fn(*f, a)?,
         ScalarFunc::Min | ScalarFunc::Max => {
             let max = matches!(func, ScalarFunc::Max);
             let text_like = |v: &Value| matches!(v, Value::Text(_));
             if a[0].is_blank() && a[1].is_blank() {
                 Value::Blank
             } else if !text_like(&a[0]) && !text_like(&a[1]) {
-                // Numbers: blank counts as zero.
+                // Numbers: blank compares as zero but comes back as blank when it wins;
+                // on a tie the other one does (MAX ( BLANK (), -1 ) is blank).
                 let (x, y) = (a[0].num().unwrap_or(0.0), a[1].num().unwrap_or(0.0));
-                Value::Num(if max { x.max(y) } else { x.min(y) })
+                let first = if x == y {
+                    a[1].is_blank()
+                } else {
+                    (x > y) == max
+                };
+                let (v, n) = if first { (&a[0], x) } else { (&a[1], y) };
+                if v.is_blank() {
+                    Value::Blank
+                } else {
+                    Value::Num(n)
+                }
             } else if a[0].is_blank() || a[1].is_blank() {
                 // Text and dates: the blank one is ignored.
                 if a[0].is_blank() {
@@ -1521,32 +2820,6 @@ fn scalar(func: &ScalarFunc, a: &[Value]) -> Result<Value> {
             } else {
                 a[0].clone()
             }
-        }
-        ScalarFunc::Upper => Value::Text(text(&a[0]).to_uppercase()),
-        ScalarFunc::Lower => Value::Text(text(&a[0]).to_lowercase()),
-        ScalarFunc::Len => Value::Num(text(&a[0]).chars().count() as f64),
-        // Leading and trailing spaces go; runs of spaces inside become one.
-        ScalarFunc::Trim => Value::Text(
-            text(&a[0])
-                .split(' ')
-                .filter(|p| !p.is_empty())
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-        ScalarFunc::Left | ScalarFunc::Right => {
-            let n = a.get(1).map(whole).unwrap_or(1).max(0) as usize;
-            let chars: Vec<char> = text(&a[0]).chars().collect();
-            let cut = if matches!(func, ScalarFunc::Left) {
-                &chars[..n.min(chars.len())]
-            } else {
-                &chars[chars.len().saturating_sub(n)..]
-            };
-            Value::Text(cut.iter().collect())
-        }
-        ScalarFunc::Mid => {
-            let start = whole(&a[1]).max(1) as usize;
-            let n = whole(&a[2]).max(0) as usize;
-            Value::Text(text(&a[0]).chars().skip(start - 1).take(n).collect())
         }
         ScalarFunc::Substitute => {
             let (s, old, new) = (text(&a[0]), text(&a[1]), text(&a[2]));
@@ -1566,35 +2839,54 @@ fn scalar(func: &ScalarFunc, a: &[Value]) -> Result<Value> {
                 }
             })
         }
-        ScalarFunc::Format(spec) => match (&a[0], spec) {
-            (Value::Blank, _) => Value::Text(String::new()),
-            (Value::Num(x), FormatSpec::General) => Value::Text(text(&Value::Num(*x))),
-            (
-                Value::Num(x),
-                FormatSpec::Number {
-                    decimals,
-                    thousands,
-                    percent,
-                    prefix,
+        ScalarFunc::Format(spec) => {
+            let widened;
+            let a0 = match &a[0] {
+                Value::Int(n) => {
+                    widened = Value::Num(*n as f64);
+                    &widened
+                }
+                other => other,
+            };
+            match (a0, spec) {
+                (Value::Blank, _) => Value::Text(String::new()),
+                (Value::Num(x), FormatSpec::General) => Value::Text(text(&Value::Num(*x))),
+                (
+                    Value::Num(x),
+                    FormatSpec::Number {
+                        decimals,
+                        thousands,
+                        percent,
+                        prefix,
+                    },
+                ) => Value::Text(format_number(*x, *decimals, *thousands, *percent, prefix)),
+                (v @ Value::Text(_), FormatSpec::Date(parts)) => match day(v) {
+                    Some(z) => Value::Text(format_date(z, parts)),
+                    None => return Err("FORMAT with a date format needs a date".into()),
                 },
-            ) => Value::Text(format_number(*x, *decimals, *thousands, *percent, prefix)),
-            (v @ Value::Text(_), FormatSpec::Date(parts)) => match day(v) {
-                Some(z) => Value::Text(format_date(z, parts)),
-                None => return Err("FORMAT with a date format needs a date".into()),
-            },
-            _ => return Err("FORMAT's value doesn't match its format string".into()),
-        },
-        ScalarFunc::Date => date(cal::date(whole(&a[0]), whole(&a[1]), whole(&a[2]))),
-        ScalarFunc::Today => date(today()),
-        ScalarFunc::Mod => {
-            let x = a[0].num().unwrap_or(0.0);
-            let d = a[1].num().unwrap_or(0.0);
-            if d == 0.0 {
-                Value::Blank
-            } else {
-                Value::Num(x - d * (x / d).floor())
+                _ => return Err("FORMAT's value doesn't match its format string".into()),
             }
         }
+        ScalarFunc::Date => {
+            // As Power BI: the parts are rounded, months and days roll over, but a day
+            // of 0 or a year outside 1–9999 is an error.
+            let part = |v: &Value| v.num().unwrap_or(0.0).round() as i64;
+            let (y, m, d) = (part(&a[0]), part(&a[1]), part(&a[2]));
+            let z = cal::date(y, m, d);
+            if d == 0 || !(1..=9999).contains(&cal::civil(z).0) {
+                return Err("An argument of function 'DATE' has the wrong data type or the result is too large or too small.".into());
+            }
+            date(z)
+        }
+        ScalarFunc::Today | ScalarFunc::UtcToday => match crate::clock::fixed() {
+            Some(at) => Value::Text(at[..10].to_string()),
+            None => date(today()),
+        },
+        // UTC: the interpreter has no time zones (the SQL's NOW is local time).
+        ScalarFunc::Now | ScalarFunc::UtcNow => Value::Text(match crate::clock::fixed() {
+            Some(at) => at,
+            None => cal::format_micros(now_micros()),
+        }),
         ScalarFunc::Weekday => match day(&a[0]) {
             // 1970-01-01 was a Thursday.
             Some(z) => {
@@ -1710,6 +3002,7 @@ fn projection_bound(model: &Model, p: &Projection) -> Result<Bound> {
                 table: table.clone(),
                 column: column.clone(),
             })),
+            param: None,
         }),
         (FieldRef::Column { .. }, None) => {
             let _ = model;
@@ -1773,23 +3066,40 @@ fn kind_holds(v: &Value, kind: &FilterKind, text: bool) -> bool {
     }
 }
 
+/// Integers leave the engine as doubles. The digits were already chosen when an
+/// integer became text; a numeric result matches the SQL, which casts to DOUBLE.
+fn publish(v: Value) -> Value {
+    match v {
+        Value::Int(n) => Value::Num(n as f64),
+        other => other,
+    }
+}
+
 /// Evaluates a visual query. Rows hold the groups then the values; they come back in
 /// the order requested (by default, ascending by the groups).
 pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>>> {
-    // Row-level security restricts the data itself.
+    run_ranked(model, data, data, q)
+}
+
+fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>>> {
+    // Row-level security restricts the rows a query can see. Dictionary ranks stay
+    // on `full`: data ids are assigned from the whole column.
     if !q.security.is_empty() {
         let secured = secure(model, data, &q.security)?;
         let open = VisualQuery {
             security: Vec::new(),
             ..q.clone()
         };
-        return run(model, &secured, &open);
+        return run_ranked(model, &secured, full, &open);
     }
     let mut it = Interp {
         model,
         data,
+        full,
         vars: Vec::new(),
+        dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let mut groups: Vec<(Id, Id)> = Vec::new();
     for p in &q.groups {
@@ -1840,6 +3150,7 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
                     columns: vec![column.clone()],
                     tuples,
                     grouping: false,
+                    query: true,
                 });
             }
         }
@@ -1855,9 +3166,10 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
             .filter(|(j, _)| *j != i)
             .map(|(_, f)| f.clone())
             .collect();
-        let sub = run(
+        let sub = run_ranked(
             model,
             data,
+            full,
             &VisualQuery {
                 groups: vec![f.field.clone()],
                 values: vec![by.clone()],
@@ -1879,6 +3191,7 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
             columns: vec![column.clone()],
             tuples: sub.iter().map(|r| vec![r[0].key()]).collect(),
             grouping: false,
+            query: true,
         });
     }
 
@@ -1927,8 +3240,6 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
         combos = next;
     }
 
-    // Values that never read rows (constants, ISINSCOPE…) show on every row.
-    let needs_data = values.iter().any(|v| reads_rows(model, v, &mut Vec::new()));
     let mut out = Vec::new();
     for combo in combos {
         let mut ctx = base.clone();
@@ -1938,18 +3249,18 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
                 columns: vec![c.clone()],
                 tuples: HashSet::from([vec![combo[i].key()]]),
                 grouping: true,
+                query: false,
             });
         }
         it.touched = false;
         let vals = values
             .iter()
-            .map(|v| it.eval(v, &ctx, &[]))
+            .map(|v| it.eval(v, &ctx, &[]).map(publish))
             .collect::<Result<Vec<_>>>()?;
-        // Rows where no aggregate saw data, or every value is blank, are left out.
-        if !values.is_empty()
-            && !groups.is_empty()
-            && ((!it.touched && needs_data) || vals.iter().all(Value::is_blank))
-        {
+        // Rows where every value is blank are left out, as SUMMARIZECOLUMNS does; a
+        // row with no data stays when a value isn't blank there (IF ( [Qty] > 10,
+        // "High", "Low" ) shows "Low" for every month, as in Power BI).
+        if !values.is_empty() && !groups.is_empty() && vals.iter().all(Value::is_blank) {
             continue;
         }
         // Measure filters.
@@ -1958,7 +3269,7 @@ pub fn run(model: &Model, data: &Data, q: &VisualQuery) -> Result<Vec<Vec<Value>
             if matches!(f.field.field, FieldRef::Column { .. }) && f.field.aggregation.is_none() {
                 continue;
             }
-            let v = it.eval(&projection_bound(model, f.field)?, &ctx, &[])?;
+            let v = publish(it.eval(&projection_bound(model, f.field)?, &ctx, &[])?);
             keep &= kind_holds(&v, f.kind, false);
         }
         if keep {
@@ -2010,14 +3321,17 @@ pub fn calculated_column(
     let mut it = Interp {
         model,
         data,
+        full: data,
         vars: Vec::new(),
+        dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let td = it.table(table)?;
     let mut out = Vec::new();
     for r in &td.rows {
         let row = it.to_row(table, r, None)?;
-        out.push(it.eval(&b, &Ctx::default(), &[row])?);
+        out.push(publish(it.eval(&b, &Ctx::default(), &[row])?));
     }
     Ok(out)
 }
@@ -2030,8 +3344,11 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
     let mut it = Interp {
         model,
         data,
+        full: data,
         vars: Vec::new(),
+        dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let rows = it.eval_table(&t, &Ctx::default(), &[])?;
     let shape = t.shape(model);
@@ -2052,7 +3369,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
             .map(|r| {
                 shape
                     .iter()
-                    .map(|(k, _)| r.values.get(k).cloned().unwrap_or(Value::Blank))
+                    .map(|(k, _)| publish(r.values.get(k).cloned().unwrap_or(Value::Blank)))
                     .collect()
             })
             .collect(),
@@ -2066,8 +3383,11 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
     let mut it = Interp {
         model,
         data,
+        full: data,
         vars: Vec::new(),
+        dated_vars: Vec::new(),
         touched: false,
+        shift_gap: false,
     };
     let mut conds = Vec::new();
     for f in filters {
@@ -2115,31 +3435,6 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
     Ok(Data { tables })
 }
 
-fn reads_rows(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> bool {
-    let mut found = false;
-    charted_dax::bind::walk(b, &mut |x| match x {
-        Bound::Aggregate { .. } | Bound::Rank { .. } | Bound::ConcatX { .. } => found = true,
-        Bound::Info {
-            func: InfoFunc::SelectedValue | InfoFunc::HasOneValue | InfoFunc::Lookup,
-            ..
-        } => found = true,
-        Bound::Measure { measure, .. } if !stack.contains(measure) => {
-            stack.push(measure.clone());
-            if let Some(m) = model
-                .tables
-                .iter()
-                .flat_map(|t| &t.measures)
-                .find(|m| &m.id == measure)
-                && let (Some(inner), _) = charted_dax::check(model, &m.expression)
-            {
-                found |= reads_rows(model, &inner, stack);
-            }
-        }
-        _ => {}
-    });
-    found
-}
-
 struct QueryFilterRef<'a> {
     field: &'a Projection,
     kind: &'a FilterKind,
@@ -2169,6 +3464,48 @@ mod cal {
         let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
         let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
         (yoe + era * 400 + i64::from(m <= 2), m, d)
+    }
+
+    /// ISO text (`2024-01-02`, `2024-01-02 03:04:05.5` or with a `T`) as a serial
+    /// number; anything else is None.
+    pub fn serial(s: &str) -> Option<f64> {
+        micros(s).map(|us| us as f64 / 86_400_000_000.0)
+    }
+
+    /// ISO text as microseconds since 1899-12-30.
+    pub fn micros(s: &str) -> Option<i64> {
+        let b = s.as_bytes();
+        if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
+            return None;
+        }
+        let day = (parse(s)? + 25_569) * 86_400_000_000;
+        let rest = &s[10..];
+        if rest.is_empty() {
+            return Some(day);
+        }
+        let t = rest.strip_prefix(' ').or_else(|| rest.strip_prefix('T'))?;
+        let mut it = t.splitn(3, ':');
+        let h: i64 = it.next()?.parse().ok()?;
+        let m: i64 = it.next()?.parse().ok()?;
+        let sec: f64 = it.next().unwrap_or("0").parse().ok()?;
+        Some(day + (h * 3600 + m * 60) * 1_000_000 + (sec * 1e6).round() as i64)
+    }
+
+    /// Microseconds since 1899-12-30 as DuckDB writes a TIMESTAMP: trailing zeros of
+    /// the fraction left off.
+    pub fn format_micros(micros: i64) -> String {
+        let per_day = 86_400_000_000i64;
+        let day = micros.div_euclid(per_day) - 25_569;
+        let mut rest = micros.rem_euclid(per_day);
+        let us = rest % 1_000_000;
+        rest /= 1_000_000;
+        let (h, m, s) = (rest / 3600, rest / 60 % 60, rest % 60);
+        let frac = if us == 0 {
+            String::new()
+        } else {
+            format!(".{us:06}").trim_end_matches('0').to_string()
+        };
+        format!("{} {h:02}:{m:02}:{s:02}{frac}", format(day))
     }
 
     pub fn parse(s: &str) -> Option<i64> {
@@ -2285,14 +3622,51 @@ mod tests {
     }
 
     #[test]
-    fn text_functions_treat_blank_as_empty() {
+    fn library_functions_follow_power_bi() {
+        // As the Power BI Service answered (see library.rs).
         let t = |s: &str| Value::Text(s.into());
+        let n = Value::Num;
         let run = |f: ScalarFunc, a: &[Value]| scalar(&f, a).unwrap();
-        assert_eq!(run(ScalarFunc::Len, &[Value::Blank]), Value::Num(0.0));
-        assert_eq!(run(ScalarFunc::Upper, &[Value::Blank]), t(""));
-        assert_eq!(run(ScalarFunc::Trim, &[t("  a   b ")]), t("a b"));
+        let lib = |f: LibFn, a: &[Value]| scalar(&ScalarFunc::Lib(f), a);
         assert_eq!(
-            run(ScalarFunc::Right, &[t("abc"), Value::Num(5.0)]),
+            run(ScalarFunc::Lib(LibFn::Len), &[Value::Blank]),
+            Value::Blank
+        );
+        assert_eq!(
+            run(ScalarFunc::Lib(LibFn::Upper), &[Value::Blank]),
+            Value::Blank
+        );
+        assert_eq!(lib(LibFn::Left, &[t("abc"), Value::Blank]).unwrap(), t(""));
+        assert_eq!(lib(LibFn::Right, &[t("abc"), n(1.9)]).unwrap(), t("bc"));
+        assert_eq!(
+            lib(LibFn::Mid, &[t("abcdef"), n(2.7), n(2.0)]).unwrap(),
+            t("cd")
+        );
+        assert!(lib(LibFn::Left, &[t("abc"), n(-1.0)]).is_err());
+        assert!(lib(LibFn::Mid, &[t("abc"), n(0.0), n(2.0)]).is_err());
+        assert_eq!(
+            lib(LibFn::Mod, &[Value::Blank, n(3.0)]).unwrap(),
+            Value::Blank
+        );
+        assert!(lib(LibFn::Mod, &[n(3.0), Value::Blank]).is_err());
+        assert_eq!(lib(LibFn::Mod, &[n(7.0), n(-3.0)]).unwrap(), n(-2.0));
+        assert_eq!(
+            lib(LibFn::Round, &[n(2.567), Value::Blank]).unwrap(),
+            n(3.0)
+        );
+        let max = |a: Value, b: Value| run(ScalarFunc::Max, &[a, b]);
+        let min = |a: Value, b: Value| run(ScalarFunc::Min, &[a, b]);
+        assert_eq!(max(Value::Blank, n(-1.0)), Value::Blank);
+        assert_eq!(max(Value::Blank, n(1.0)), n(1.0));
+        assert_eq!(max(Value::Blank, n(0.0)), n(0.0));
+        assert_eq!(min(Value::Blank, n(1.0)), Value::Blank);
+        assert_eq!(min(n(0.0), Value::Blank), n(0.0));
+        assert_eq!(
+            run(ScalarFunc::Lib(LibFn::Trim), &[t("  a   b ")]),
+            t("a b")
+        );
+        assert_eq!(
+            run(ScalarFunc::Lib(LibFn::Right), &[t("abc"), Value::Num(5.0)]),
             t("abc")
         );
         assert_eq!(
@@ -2302,10 +3676,13 @@ mod tests {
             ),
             t("a-b+c")
         );
-        assert_eq!(run(ScalarFunc::Int, &[Value::Num(-2.5)]), Value::Num(-3.0));
+        assert_eq!(
+            run(ScalarFunc::Lib(LibFn::Int), &[Value::Num(-2.5)]),
+            Value::Num(-3.0)
+        );
         assert_eq!(
             run(ScalarFunc::Min, &[Value::Num(1.0), Value::Blank]),
-            Value::Num(0.0)
+            Value::Blank
         );
         assert_eq!(
             run(

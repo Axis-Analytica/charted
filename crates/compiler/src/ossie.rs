@@ -3,7 +3,7 @@
 //! referenced measures are expanded inline (Ossie metrics cannot refer to each other).
 //! Measures that cannot be expressed this way get no generated expression.
 
-use charted_dax::{AggFunc, BinaryOp, Bound, ScalarFunc, TableExpr, UnaryOp};
+use charted_dax::{AggFunc, BinaryOp, Bound, LibFn, ScalarFunc, TableExpr, UnaryOp};
 use charted_model::{Id, Model};
 
 use crate::quote::{ident, string};
@@ -37,6 +37,7 @@ fn column(model: &Model, table: &str, column: &str) -> Option<String> {
 fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
     Some(match b {
         Bound::Number(n) => n.to_string(),
+        Bound::Whole(n) => n.to_string(),
         Bound::Text(s) => string(s),
         Bound::Bool(v) => v.to_string().to_uppercase(),
         Bound::Blank => "NULL".into(),
@@ -47,6 +48,7 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
             func,
             arg,
             source: TableExpr::Table(_),
+            param: None,
         } => {
             let x = match arg {
                 Some(a) => sql(model, a, stack)?,
@@ -60,6 +62,7 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
                 AggFunc::Count | AggFunc::CountRows => format!("COUNT({x})"),
                 AggFunc::DistinctCount => format!("COUNT(DISTINCT {x})"),
                 AggFunc::CountBlank => format!("SUM(CASE WHEN {x} IS NULL THEN 1 ELSE 0 END)"),
+                _ => return None,
             }
         }
         Bound::Call { func, args } => {
@@ -80,8 +83,7 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
                     a[1],
                     a.get(2).map(String::as_str).unwrap_or("NULL")
                 ),
-                ScalarFunc::Abs => format!("ABS({})", a[0]),
-                ScalarFunc::Round => format!("ROUND({}, {})", a[0], a[1]),
+                ScalarFunc::Lib(f) => lib(*f, &a)?,
                 ScalarFunc::Coalesce => format!("COALESCE({})", a.join(", ")),
                 ScalarFunc::And => format!("({} AND {})", a[0], a[1]),
                 ScalarFunc::Or => format!("({} OR {})", a[0], a[1]),
@@ -91,13 +93,6 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
                 ScalarFunc::Month => format!("EXTRACT(MONTH FROM {})", a[0]),
                 ScalarFunc::Day => format!("EXTRACT(DAY FROM {})", a[0]),
                 ScalarFunc::Quarter => format!("EXTRACT(QUARTER FROM {})", a[0]),
-                ScalarFunc::Int => format!("FLOOR({})", a[0]),
-                ScalarFunc::Upper => format!("UPPER({})", a[0]),
-                ScalarFunc::Lower => format!("LOWER({})", a[0]),
-                ScalarFunc::Len => format!("CHAR_LENGTH({})", a[0]),
-                ScalarFunc::Left => format!("LEFT({}, {})", a[0], a.get(1).map_or("1", |n| n)),
-                ScalarFunc::Right => format!("RIGHT({}, {})", a[0], a.get(1).map_or("1", |n| n)),
-                ScalarFunc::Mid => format!("SUBSTRING({}, {}, {})", a[0], a[1], a[2]),
                 ScalarFunc::Substitute if a.len() == 3 => {
                     format!("REPLACE({}, {}, {})", a[0], a[1], a[2])
                 }
@@ -105,13 +100,14 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
                 // format strings have no portable SQL spelling: no generated expression.
                 ScalarFunc::Min
                 | ScalarFunc::Max
-                | ScalarFunc::Trim
                 | ScalarFunc::Substitute
                 | ScalarFunc::Format(_)
                 | ScalarFunc::Date
                 | ScalarFunc::EoMonth
                 | ScalarFunc::Today
-                | ScalarFunc::Mod
+                | ScalarFunc::Now
+                | ScalarFunc::UtcNow
+                | ScalarFunc::UtcToday
                 | ScalarFunc::Weekday
                 | ScalarFunc::EDate
                 | ScalarFunc::DateDiff(_) => return None,
@@ -132,6 +128,7 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
         | Bound::Rank { .. }
         | Bound::ConcatX { .. }
         | Bound::Earlier { .. }
+        | Bound::Path { .. }
         | Bound::Ext { .. }
         | Bound::Calculate { .. }
         | Bound::Info { .. }
@@ -158,5 +155,102 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
             };
             format!("({l} {sym} {r})")
         }
+    })
+}
+
+/// A library function in Ossie's SQL, or None when it has no portable spelling (space
+/// collapsing in TRIM, MOD's sign rule).
+fn lib(f: LibFn, a: &[String]) -> Option<String> {
+    let n = || a.get(1).map_or("1", |n| n.as_str());
+    Some(match f {
+        LibFn::Abs => format!("ABS({})", a[0]),
+        LibFn::Round => format!("ROUND({}, {})", a[0], a[1]),
+        LibFn::Int => format!("FLOOR({})", a[0]),
+        LibFn::Upper => format!("UPPER({})", a[0]),
+        LibFn::Lower => format!("LOWER({})", a[0]),
+        LibFn::Len => format!("CHAR_LENGTH({})", a[0]),
+        LibFn::Left => format!("LEFT({}, {})", a[0], n()),
+        LibFn::Right => format!("RIGHT({}, {})", a[0], n()),
+        LibFn::Mid => format!("SUBSTRING({}, {}, {})", a[0], a[1], a[2]),
+        LibFn::Trim
+        | LibFn::Mod
+        | LibFn::Value
+        | LibFn::PathLength
+        | LibFn::PathItem
+        | LibFn::PathItemReverse
+        | LibFn::PathContains
+        | LibFn::IsNumber
+        | LibFn::IsText
+        | LibFn::IsNonText
+        | LibFn::IsLogical
+        | LibFn::IsEven
+        | LibFn::IsOdd
+        | LibFn::BitAnd
+        | LibFn::BitOr
+        | LibFn::BitXor
+        | LibFn::BitLShift
+        | LibFn::BitRShift
+        | LibFn::Hour
+        | LibFn::Minute
+        | LibFn::Second
+        | LibFn::Time
+        | LibFn::TimeValue
+        | LibFn::DateValue
+        | LibFn::WeekNum
+        | LibFn::YearFrac
+        | LibFn::NetworkDays
+        | LibFn::Find
+        | LibFn::Search
+        | LibFn::ContainsString
+        | LibFn::ContainsStringExact
+        | LibFn::Exact
+        | LibFn::Replace
+        | LibFn::Rept
+        | LibFn::Fixed
+        | LibFn::Unichar
+        | LibFn::Unicode
+        | LibFn::CombineValues
+        | LibFn::Ceiling
+        | LibFn::Floor
+        | LibFn::IsoCeiling
+        | LibFn::RoundUp
+        | LibFn::RoundDown
+        | LibFn::Trunc
+        | LibFn::MRound
+        | LibFn::Even
+        | LibFn::Odd
+        | LibFn::Sqrt
+        | LibFn::SqrtPi
+        | LibFn::Power
+        | LibFn::Exp
+        | LibFn::Ln
+        | LibFn::Log
+        | LibFn::Log10
+        | LibFn::Sign
+        | LibFn::Quotient
+        | LibFn::Fact
+        | LibFn::Gcd
+        | LibFn::Lcm
+        | LibFn::Degrees
+        | LibFn::Radians
+        | LibFn::Sin
+        | LibFn::Cos
+        | LibFn::Tan
+        | LibFn::Cot
+        | LibFn::Asin
+        | LibFn::Acos
+        | LibFn::Atan
+        | LibFn::Acot
+        | LibFn::Sinh
+        | LibFn::Cosh
+        | LibFn::Tanh
+        | LibFn::Coth
+        | LibFn::Asinh
+        | LibFn::Acosh
+        | LibFn::Atanh
+        | LibFn::Acoth
+        | LibFn::Currency
+        | LibFn::Rand
+        | LibFn::RandBetween => return None,
     })
 }
