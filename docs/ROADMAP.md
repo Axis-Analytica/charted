@@ -1,10 +1,12 @@
 # Roadmap after v1.0
 
-**After M10:** [GAPS.md](GAPS.md) compares charted with Power BI Desktop (DAX,
-formatting, visuals, data) and sets the next milestones, M11–M16.
+**Status on 2026-12-21:** everything on this page from v1.1 to v1.5, M7 and M9 is built
+and released (v1.7.0). The page is kept as the record of that scope. What is next is in
+[LAUNCH-PLAN.md](LAUNCH-PLAN.md). [GAPS.md](GAPS.md) compares charted with Power BI
+Desktop (DAX, formatting, visuals, data) and holds the backlog.
 
-What's next, in order. Each release ends like the milestones did, with a checkpoint
-(`bin/checkpoint`) and a demo script. The order comes from three places: what analysts
+The releases below, in the order they were built. Each ended like the milestones did,
+with a checkpoint (`bin/checkpoint`) and a demo script. The order comes from three places: what analysts
 use most in Power BI Desktop, what real public Power BI projects needed when imported
 (`bin/corpus`, `crates/core/tests/corpus.rs`), and the commonest complaints about
 Power BI.
@@ -18,20 +20,21 @@ at what to build next:
 - **DAX:**
   - The commonest missing functions were SUBSTITUTE, FORMAT, DATE, EOMONTH, DATEDIFF,
     DATESINPERIOD and DATESBETWEEN. They're now evaluated, with other text functions.
-  - Still missing: LOOKUPVALUE, CONCATENATEX, ADDCOLUMNS, CALCULATETABLE, TIME, and
-    date sets iterated by AVERAGEX and similar.
-- **Power Query:**
+  - LOOKUPVALUE, CONCATENATEX, ADDCOLUMNS, CALCULATETABLE, TIME, and date sets
+    iterated by AVERAGEX and similar came later (v1.1 and M11). What is still missing
+    is in [dax-support.md](dax-support.md) and GAPS.md.
+- **Power Query** (all three were then built in v1.1):
   - Queries that start from another query (`Source = #"RAW-Customer"`, Power BI's
     *Reference*).
   - Tables typed in with *Enter data* (`#table`, or compressed JSON).
   - Calendars built with `List.Dates` and `each` columns.
   - The others came in once files on the web were supported.
 - **Model:** hierarchies, calculated tables, calculation groups, field parameters and
-  row-level security roles appear in most projects.
-- **Visuals:** the new card and the button slicer now map. Action buttons, KPIs, maps
-  and SVG image measures don't yet.
+  row-level security roles appear in most projects. All were built in v1.1 and v1.4.
+- **Visuals:** the new card and the button slicer map. Action buttons and KPIs were
+  built in v1.2 and v1.3. Maps and SVG image measures don't map yet.
 
-## v1.1: modelling and DAX
+## v1.1: modelling and DAX (done)
 
 - **DAX patterns:**
   - Running totals: `FILTER(ALLSELECTED(col), col <= MAX(col))` as a CALCULATE
@@ -54,7 +57,7 @@ at what to build next:
 - **Groups and bins.**
 - **Calculated tables** (`SUMMARIZECOLUMNS`, `ADDCOLUMNS`, `CALENDAR`).
 
-## v1.2: visuals
+## v1.2: visuals (done)
 
 - **New chart types:**
   - Line and clustered column combo.
@@ -68,7 +71,7 @@ at what to build next:
 - **Small multiples.**
 - **Analytics lines:** constant, average and trend.
 
-## v1.3: report building
+## v1.3: report building (done)
 
 - **Formatting:**
   - A format painter that applies to several visuals at once.
@@ -80,19 +83,19 @@ at what to build next:
   - Buttons and a page navigator.
 - **Export to PDF.**
 
-## v1.4: interop depth
+## v1.4: interop depth (done, except the Power BI Desktop check)
 
 - **Model features:** field parameters, calculation groups, roles with *View as*, and
   what-if parameters.
 - **Themes:** a theme editor with a live preview, plus all of a theme file's visual
   styles.
-- **Round trips:** Excel and Folder queries verified in Power BI Desktop, and CSV
-  culture (`"de-DE"`) read on import.
+- **Round trips:** CSV culture (`"de-DE"`) is read on import. Excel and Folder queries
+  have **not** been verified in Power BI Desktop; that check is still open.
 
-## v1.5: aggregations in calculated columns
+## v1.5: aggregations in calculated columns (done)
 
-Calculated columns today are row expressions: arithmetic, scalar functions and
-`RELATED`. v1.5 lets them aggregate, as in Power BI:
+Before v1.5 calculated columns were row expressions: arithmetic, scalar functions and
+`RELATED`. Since v1.5 they aggregate, as in Power BI:
 
 - **Aggregates over related rows:**
   - `CALCULATE ( SUM ( Sales[Amount] ) )` in a Customer column: context transition
@@ -116,7 +119,8 @@ stands on each.
 
 **Already in charted:**
 
-- **Linux and offline.** Power BI Desktop is Windows-only; charted runs on Linux and
+- **Linux, Mac and offline.** Power BI Desktop is Windows-only; charted runs on Linux,
+  and on macOS and Windows as an unsigned preview that is not in a release yet. It
   sends nothing anywhere.
 - **Search.** The visual gallery, slicers, fields and the command palette are all
   searchable.

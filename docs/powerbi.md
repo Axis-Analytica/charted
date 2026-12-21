@@ -26,7 +26,8 @@ import a `model.bim` on its own. Use *File → Import Power BI project…* in th
 | Hierarchies | |
 | Roles with DAX row filters | |
 | Calculation groups, field parameters and what-if parameters | |
-| Power Query that loads files: CSV, Excel, Parquet and JSON, on disk or on the web | Covers promoted headers, type changes, removed, selected and renamed columns, skipped and kept rows, and distinct rows. A file that has moved is reported; locate it in *Transform data*. Web files load when you *Refresh*, after asking. |
+| Power Query that loads files: CSV, Excel, Parquet and JSON, on disk or on the web | Covers promoted headers, type changes, removed, selected and renamed columns, skipped and kept rows, filtered rows, sorted rows, distinct rows and grouped rows (`Table.Group` with sum, average, minimum, maximum and count). A file that has moved is reported; locate it in *Transform data*. Web files load when you *Refresh*, after asking. |
+| Queries that start from another query (*Reference*), tables typed in with *Enter data*, and calendars built with `List.Dates` | |
 | JSON columns: *Parse → JSON* (`Table.TransformColumns` with `Json.Document`), then `Table.ExpandRecordColumn` and `Table.ExpandListColumn` on the parsed column | They become charted's *Expanded JSON* and *Expanded JSON to Rows* steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place. |
 | Report pages and visuals of the types charted has, with their fields, position, sort, title and basic filters | |
 
@@ -84,12 +85,25 @@ annotations, so those parts don't show there.
 Optionally the export copies the data files and sets the folder Power BI reads them from,
 for opening it on another machine.
 
-**Not verified yet:** opening charted's exports in Power BI Desktop itself. The export
-is checked against Microsoft's schemas and round-trips through charted, but the Desktop
-check is still open (see docs/PLAN.md).
+**How far the export has been checked.** The model export is used by charted's own
+conformance run: a test model is exported as a PBIP, published to the Power BI Service,
+refreshed and queried there (see [the conformance notes](../conformance/README.md)).
+The report export is checked against Microsoft's schemas, and a whole export
+round-trips through charted.
+
+**Not verified yet:** opening an export in Power BI Desktop itself. That leaves the
+report (PBIR) as Power BI draws it, and the M charted writes for Excel, Folder and
+other file sources and for the two JSON column steps, unchecked in Power BI.
 
 ## DAX
 
-charted evaluates DAX with its own engine. Every supported function is tested case by
-case against a reference implementation. [dax-support.md](dax-support.md) lists what's
-supported and what isn't.
+charted evaluates DAX with its own engine, and checks it two ways. Every supported
+function is tested case by case, and with thousands of random measures, against a
+reference implementation. The fixed cases are also run through the Power BI Service and
+compared with Power BI's own answers: 3,547 of 3,550 queries agree, and the three that
+differ (the order of tied items in CONCATENATEX) are listed in
+`conformance/known.json`.
+
+[dax-support.md](dax-support.md) lists the 212 functions that are evaluated and the few
+that are recognised but not yet evaluated. The commonest gaps today are IFERROR and
+ISERROR, format strings for FORMAT beyond a fixed set, and DATATABLE.

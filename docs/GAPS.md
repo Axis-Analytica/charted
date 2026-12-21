@@ -1,5 +1,9 @@
 # What Power BI has that charted doesn't (2026-11-01)
 
+*The DAX section and the milestone list were brought up to date on 2026-12-21, after M10
+and most of M11 were merged. The formatting, visuals and data sections are as written
+on 2026-11-01 and were not rechecked.*
+
 A gap analysis against Power BI Desktop as of its August 2026 release, from three
 sources: an audit of charted's code (report side, and data/model/DAX side), Microsoft
 Learn's DAX reference and monthly release notes, and the DAX the public projects in
@@ -26,52 +30,58 @@ computes the same numbers and looks right. That is finite, measurable and worth 
   BI service (a separate, later project). The rest of this file is a menu, not a
   commitment.
 
-The milestones at the end turn this into work. M10 (Mac and Windows, `docs/PLAN.md`)
-comes first; these follow it.
+The milestones at the end turn this into work. M10 (Mac and Windows) and most of M11
+are merged. [LAUNCH-PLAN.md](LAUNCH-PLAN.md) sets the order of what is left.
 
 ## DAX
 
-### Coverage by Microsoft's categories
+### Coverage by category
 
 Leaving out the financial (51) and INFO (71) functions, Power BI has about 341 DAX
-functions. charted evaluates 104 and recognises 39 more (`docs/dax-support.md`).
+functions. charted evaluates 212 and recognises 6 more (`docs/dax-support.md`, which is
+generated and is the authority). The categories below are the ones that file uses; the
+counts per Microsoft category were not redone.
 
-| Category | Evaluated | Missing (not even recognised) |
+| Category | Evaluated | Still missing (not even recognised, unless noted) |
 |---|---|---|
-| Aggregation | 14 of 22 | APPROXIMATEDISTINCTCOUNT, DISTINCTCOUNTNOBLANK |
-| Date and time | 11 of 24 | CALENDARAUTO, NETWORKDAYS, SECOND, TIME, TIMEVALUE, UTCNOW, UTCTODAY |
-| Filter | 11 of 14 | ALLCROSSFILTERED, ALLNOBLANKROW, EARLIEST |
-| Window | 0 of 8 | INDEX, OFFSET, WINDOW, RANK, ROWNUMBER, ORDERBY, PARTITIONBY, MATCHBY |
-| Visual calculations | 0 of 14 | RUNNINGSUM, MOVINGAVERAGE, PREVIOUS, NEXT, FIRST, LAST, LOOKUP, LOOKUPWITHTOTALS, RANGE, COLLAPSE(ALL), EXPAND(ALL), ISATLEVEL |
-| Information | 9 of 45 | CONTAINS, CONTAINSROW, CONTAINSSTRING(EXACT), HASONEFILTER, ISCROSSFILTERED, ISEMPTY, ISSUBTOTAL, the IS-type tests (ISNUMBER, ISTEXT, ISEVEN…), USERNAME, USERPRINCIPALNAME, USERCULTURE, TABLEOF, NONVISUAL… |
-| Logical | 8 of 15 | IFERROR (recognised), IF.EAGER, BITAND/OR/XOR/LSHIFT/RSHIFT |
-| Math | 6 of 49 | 11 recognised (CEILING, FLOOR, ROUNDUP, ROUNDDOWN, TRUNC, SQRT, POWER, EXP, LN, LOG, SIGN), plus LOG10, MROUND, QUOTIENT, RAND, RANDBETWEEN, CONVERT, CURRENCY, EVEN, ODD, FACT, GCD, LCM, trigonometry |
-| Other | 1 of 6 | ERROR, EVALUATEANDLOG, TOCSV, TOJSON, EXTERNALMEASURE |
-| Parent-child | 0 of 5 | PATH, PATHCONTAINS, PATHITEM, PATHITEMREVERSE, PATHLENGTH |
-| Relationship | 3 of 4 | CROSSFILTER (recognised) |
-| Statistical | 1 of 43 | MEDIAN(X), PERCENTILE(X).INC/EXC, STDEV(X), VAR(X), GEOMEAN(X), RANK.EQ, NORM/T/CHISQ/BETA/POISSON/EXPON distributions, LINEST(X), SAMPLE, COMBIN, PERMUT, CONFIDENCE |
-| Table | 8 of 30 | TREATAS and GENERATE (recognised), DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
-| Text | 11 of 21 | FIND, SEARCH, REPLACE, VALUE (recognised), EXACT, REPT, FIXED, UNICHAR, UNICODE, COMBINEVALUES |
-| Time intelligence | 21 of 41 | STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
+| Aggregation | 28 | None of note. MEDIAN, PERCENTILE and PRODUCT and their X forms are counted here |
+| Bitwise | 5 | None |
+| Date and time | 22 | CALENDARAUTO. NETWORKDAYS takes no holidays table |
+| Filter | 10 | ALLCROSSFILTERED, ALLNOBLANKROW, EARLIEST |
+| Window | 0 | INDEX, OFFSET, WINDOW, RANK, ROWNUMBER, ORDERBY, PARTITIONBY, MATCHBY |
+| Visual calculations | 0 | RUNNINGSUM, MOVINGAVERAGE, PREVIOUS, NEXT, FIRST, LAST, LOOKUP, LOOKUPWITHTOTALS, RANGE, COLLAPSE(ALL), EXPAND(ALL), ISATLEVEL |
+| Information | 19 | ISERROR (recognised), CONTAINS, CONTAINSROW, HASONEFILTER, ISCROSSFILTERED, ISSUBTOTAL, USERNAME, USERPRINCIPALNAME, USERCULTURE, TABLEOF, NONVISUAL… |
+| Logical | 8 | IFERROR (recognised), IF.EAGER |
+| Math | 47 | CONVERT |
+| Other | 1 | ERROR, EVALUATEANDLOG, TOCSV, TOJSON, EXTERNALMEASURE |
+| Parent and child | 5 | None |
+| Relationships | 3 | CROSSFILTER (recognised) |
+| Statistical | 11 | RANK.EQ, NORM/T/CHISQ/BETA/POISSON/EXPON distributions, LINEST(X), SAMPLE, COMBIN, PERMUT, CONFIDENCE |
+| Table | 9 | GENERATE (recognised), DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
+| Text | 23 | None of note |
+| Time intelligence | 21 | FIRSTNONBLANK and LASTNONBLANK (recognised), STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
 
-By how much each function is used, coverage is far better than 104 of 341 suggests.
-Of the ~44 functions practitioners use most, charted lacks only TREATAS, CALENDARAUTO
-and USERPRINCIPALNAME. The corpus agrees: its misses are DATATABLE (10 uses),
-PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3), HOUR (2), and UNION, TIME, RAND,
-ISEMPTY, IFERROR and CEILING once each.
+By how much each function is used, coverage is far better than 212 of 341 suggests.
+Of the ~44 functions practitioners use most, charted lacks only CALENDARAUTO and
+USERPRINCIPALNAME (TREATAS works as a CALCULATE filter). The corpus's misses on
+2026-11-01 were DATATABLE (10 uses), PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3),
+HOUR (2), and UNION, TIME, RAND, ISEMPTY, IFERROR and CEILING once each. Of those, only
+DATATABLE, UNION and IFERROR are still not evaluated. The corpus has not been rerun
+since.
 
 ### Beyond single functions
 
-- **FORMAT strings.** FORMAT is the most used function in the corpus (242 uses), and
-  charted takes only a fixed set of format strings. Custom number formats (sections
+- **FORMAT strings** (M11.8, open). FORMAT is the most used function in the corpus (242
+  uses), and charted takes only a fixed set of format strings. Custom number formats (sections
   `#,0;(#,0);-`, `0.0,,"M"`), more date and time codes and named formats need to work.
-- **Dynamic format strings** (GA October 2024): imported measures keep their static
-  format.
-- **Error handling:** IFERROR, ISERROR and ERROR. DAX errors are a value charted doesn't
-  model yet.
+- **Dynamic format strings** (GA October 2024; M11.9, open): imported measures keep
+  their static format.
+- **Error handling** (M11.7, open): IFERROR, ISERROR and ERROR. DAX errors are a value
+  charted doesn't model yet. A measure that errors fails its visual, as in Power BI.
 - **Many-to-many relationships** are stored but don't filter (`compiler/src/graph.rs`).
-- **Time intelligence edges:** DateTime columns that carry times, the year-end argument
-  (PREVIOUSYEAR, DATESYTD fiscal years), FIRSTNONBLANK/LASTNONBLANK.
+- **Time intelligence edges:** the year-end argument of PREVIOUSYEAR (DATESYTD and
+  TOTALYTD take one), FIRSTNONBLANK/LASTNONBLANK. DateTime values and date arithmetic
+  came with M11.4.
 - **Window functions** (GA 2023): OFFSET, INDEX, WINDOW, RANK, ROWNUMBER. They map well
   onto DuckDB window functions.
 - **Visual calculations** (GA May 2026): calculations on a visual's own grid
@@ -87,11 +97,13 @@ ISEMPTY, IFERROR and CEILING once each.
 
 ### Checked against Power BI itself
 
-Every function is checked against charted's own reference interpreter, never against
-Power BI. A conformance run would close that hole: export the golden measures as one
-DAX query (`EVALUATE` over the fixture model), run it in Power BI Desktop's DAX query
-view on the Windows VM, save the results as expected values, and fail the golden tests
-where charted disagrees. Redo it whenever a function family is added.
+Done in M11. Every golden measure in every golden shape is written as the DAX query a
+Power BI visual sends, run through the Power BI Service, and compared with charted's
+answer (`conformance/`, see its README). 3,547 of 3,550 queries agree. The three that
+differ are CONCATENATEX tie orders, listed in `conformance/known.json`. The reference
+interpreter still checks the random tests, and it is corrected whenever Power BI
+disagrees with it. The run is repeated whenever a function family is added; it needs a
+Power BI Pro sign-in.
 
 ## Report formatting (thin today)
 
@@ -225,19 +237,19 @@ import today).
 
 ## Milestones (after M10)
 
-**Planned in detail (docs/PLAN.md): M11 and M12 below. M13 onwards is the backlog,
-in priority order, to be planned when M12 is done.**
+**M11 is mostly done and M12 is not started; the specs for what is left of both are in
+docs/PLAN.md. M13 onwards is the backlog, in priority order. docs/LAUNCH-PLAN.md decides
+what happens before the public launch.**
 
 Each is measured by what real projects need, and checked against Power BI where it can
 be. Difficulty out of 10 in brackets.
 
-1. **M11: DAX that real models use (4).** The cheap families (math, text, date and time,
-   the IS-type tests), the statistics people use (MEDIAN(X), PERCENTILE(X), STDEV(X),
-   VAR(X), PRODUCT(X), the "A" aggregations), IFERROR / ISERROR / ERROR with DAX errors
-   modelled, DATATABLE and ROW, the full FORMAT string language and dynamic format
-   strings, and the conformance run against Power BI Desktop. Every function the corpus
-   uses evaluates.
-2. **M12: formatting depth (4).** The Format pane settings above for every chart,
+1. **M11: DAX that real models use (4).** Done: the cheap families (math, text, date
+   and time, the IS-type tests), the statistics people use (MEDIAN(X), PERCENTILE(X),
+   STDEV(X), VAR(X), PRODUCT(X), the "A" aggregations), and the conformance run against
+   Power BI. Still open: IFERROR / ISERROR / ERROR with DAX errors modelled, DATATABLE
+   and ROW, CROSSJOIN, the full FORMAT string language and dynamic format strings.
+2. **M12: formatting depth (4).** Not started. The Format pane settings above for every chart,
    per-series and per-point colours, conditional colour (fx), area and stacked area,
    all through PBIR both ways.
 3. **M13: data sources (5).** SQL Server, PostgreSQL verified, MySQL, cloud files and
@@ -245,11 +257,12 @@ be. Difficulty out of 10 in brackets.
    SharePoint/OneDrive and native Snowflake/BigQuery/Databricks as users ask. Plus the
    Power Query pieces real projects lean on: M parameters (server and database names
    live there), query groups, error cells.
-4. **M14: DAX semantics (8).** TREATAS, CROSSFILTER, many-to-many filtering,
-   HASONEFILTER, ISCROSSFILTERED, CONTAINS(ROW), ISEMPTY, UNION / INTERSECT / EXCEPT /
-   CROSSJOIN, FIRSTNONBLANK / LASTNONBLANK, the rest of time intelligence (fiscal year
-   ends, STARTOF / ENDOF, balances, DateTime columns), window functions,
-   USERPRINCIPALNAME. Only safe after M11's conformance run.
+4. **M14: DAX semantics (8).** TREATAS beyond a CALCULATE filter, CROSSFILTER,
+   many-to-many filtering, HASONEFILTER, ISCROSSFILTERED, CONTAINS(ROW), UNION /
+   INTERSECT / EXCEPT, FIRSTNONBLANK / LASTNONBLANK, the rest of time intelligence
+   (STARTOF / ENDOF, balances), window functions, USERPRINCIPALNAME. The conformance
+   run it depended on exists now. (TREATAS as a CALCULATE filter, ISEMPTY and DateTime
+   came with M11.)
 5. **M15: report depth (6), in two or three releases.** Matrix layouts and drill,
    hierarchy and other slicers, median/percentile/forecast lines, relative date
    filters in the pane, lock and hide filters, full bookmarks, grouping, a filled map
