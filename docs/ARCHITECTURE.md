@@ -84,6 +84,7 @@ recording script is in `ui/demo/`.
 
 A project is a plain folder:
 
+- `<name>.charted`: the manifest, and the file you open.
 - `model.ossie.yaml`: the semantic model as Apache Ossie.
 - `queries/`: one load query per table (source and steps).
 - `report/`: `report.json`, then `pages/<id>/page.json` and `visuals/<id>.json`, so
