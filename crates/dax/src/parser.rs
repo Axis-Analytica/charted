@@ -37,6 +37,8 @@ pub enum BinaryOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExprKind {
     Number(f64),
+    /// A whole-number literal that fits in a 64-bit integer.
+    Whole(i64),
     Text(String),
     Bool(bool),
     /// `Table[Column]`, or `[Name]` (a measure, or a column of the row context).
@@ -121,6 +123,7 @@ pub fn parse(src: &str) -> Parsed {
 fn describe(t: &Tok) -> String {
     match t {
         Tok::Number(n) => format!("number {n}"),
+        Tok::Whole(n) => format!("number {n}"),
         Tok::Text(_) => "text".into(),
         Tok::Ident(s) => format!("\"{s}\""),
         Tok::Quoted(s) => format!("'{s}'"),
@@ -318,6 +321,7 @@ impl Parser {
         let span = t.span;
         let kind = match t.tok {
             Tok::Number(n) => ExprKind::Number(n),
+            Tok::Whole(n) => ExprKind::Whole(n),
             Tok::Text(s) => ExprKind::Text(s),
             Tok::Minus | Tok::Plus => {
                 let op = if t.tok == Tok::Minus {
@@ -562,6 +566,7 @@ mod tests {
     fn show(e: &Expr) -> String {
         match &e.kind {
             ExprKind::Number(n) => n.to_string(),
+            ExprKind::Whole(n) => n.to_string(),
             ExprKind::Text(s) => format!("{s:?}"),
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Ref { table, name } => format!("{}[{name}]", table.as_deref().unwrap_or("")),
