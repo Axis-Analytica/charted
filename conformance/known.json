@@ -34,7 +34,5 @@
   "Region Quantities / by year": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
   "Region Quantities / by year and month": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
   "Region Quantities / card": "CONCATENATEX without an order by: Power BI uses storage order, charted sorts",
-  "Top 2 Products Qty / by month in 2025, camping": "TOPN ties: Power BI keeps every tied row",
-  "Top Tens Count / by month in 2025, camping": "TOPN over rows with no data: ties among blanks",
-  "Top Tens Count / by year and month": "TOPN over rows with no data: ties among blanks"
+  "Top 2 Products Qty / by month in 2025, camping": "July 2025 camping is 11 in Power BI and 10 in charted (Lamp 8, Stove 2, Tent 1). Those values are not tied, and blank-versus-zero sort does not apply"
 }
