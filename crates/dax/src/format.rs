@@ -3,9 +3,10 @@
 //! anything outside this small, well-defined subset is refused instead of guessed.
 
 /// A number as DAX writes it as text (`"" & x`, FORMAT's "General Number"), as the
-/// Power BI Service answered: rounded to 15 significant digits, in fixed notation
-/// unless that needs more than 15 digits before the point or after it, then as
-/// `3.33333333333333E-05`. The SQL compiler's `general_number_sql` is the same rule.
+/// Power BI Service answered: the exact decimal of the double, rounded to 15
+/// significant digits with halves away from zero, in fixed notation unless that
+/// needs more than 15 digits before the point or after it, then as
+/// `3.33333333333333E-05`. DuckDB calls the same function through `dax_general_number`.
 pub fn general_number(x: f64) -> String {
     if x == 0.0 {
         return "0".into();
@@ -21,47 +22,273 @@ pub fn general_number(x: f64) -> String {
         }
         .into();
     }
-    // Rounded to 15 significant digits first, halves away from zero as Power BI does
-    // (`{:.14e}` alone would round a tie to even); the SQL does the same with round().
-    let s = 14 - x.abs().log10().floor() as i32;
-    let r = if (-300..=300).contains(&s) {
-        let m = 10f64.powi(s.abs());
-        if s >= 0 {
-            (x.abs() * m).round() / m
-        } else {
-            (x.abs() / m).round() * m
-        }
+    // Scaling in f64 (`x * 10^k`, round, `/ 10^k`) lands on the wrong side of a
+    // 15-digit boundary: 4010/27 is 148.518518518519 in Power BI and was
+    // 148.518518518518 here. Round the exact decimal expansion instead.
+    let (digits, exp) = round_15(exact_digits(x.abs()));
+    let body = render_general(&digits, exp);
+    if x.is_sign_negative() {
+        format!("-{body}")
     } else {
-        x.abs()
+        body
+    }
+}
+
+/// Decimal digits of a finite positive double, with the exponent of the leading
+/// digit. `1.25` is `([1, 2, 5], 0)`; `0.0125` is `([1, 2, 5], -2)`.
+fn exact_digits(x: f64) -> (Vec<u8>, i32) {
+    let bits = x.to_bits();
+    let biased = ((bits >> 52) & 0x7ff) as i32;
+    let (mant, exp2) = if biased == 0 {
+        (bits & ((1u64 << 52) - 1), -1022 - 52)
+    } else {
+        (
+            (bits & ((1u64 << 52) - 1)) | (1u64 << 52),
+            biased - 1023 - 52,
+        )
     };
-    let sci = format!("{:.14e}", r);
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let e: i32 = exp.parse().unwrap_or(0);
-    let digits = mantissa.replace('.', "");
-    let digits = digits.trim_end_matches('0');
-    let k = digits.len() as i32;
-    let sign = if x < 0.0 { "-" } else { "" };
-    let body = if e < 15 && (e >= 0 || -e - 1 + k <= 15) {
+    if exp2 >= 0 {
+        let mut limbs = u64_limbs(mant);
+        shl_bits(&mut limbs, exp2 as u32);
+        let digits = to_dec_digits(limbs);
+        let exp = digits.len() as i32 - 1;
+        return (digits, exp);
+    }
+    let shift = (-exp2) as u32;
+    let ip = if shift >= 64 { 0 } else { mant >> shift };
+    let rem = if shift >= 64 {
+        mant
+    } else {
+        mant & ((1u64 << shift) - 1)
+    };
+    let mut digits = if ip == 0 {
+        Vec::new()
+    } else {
+        to_dec_digits(u64_limbs(ip))
+    };
+    let exp = if digits.is_empty() {
+        0
+    } else {
+        digits.len() as i32 - 1
+    };
+    if rem == 0 {
+        return (if digits.is_empty() { vec![0] } else { digits }, exp);
+    }
+    let mut rem_limbs = u64_limbs(rem);
+    let mut sh = shift;
+    let mut frac = Vec::new();
+    // rem / 2^sh. Each digit is floor(rem * 10 / 2^sh) = floor(rem * 5 / 2^(sh-1)).
+    while !is_zero(&rem_limbs) && sh > 0 {
+        mul_u32(&mut rem_limbs, 5);
+        sh -= 1;
+        frac.push(shr_split(&mut rem_limbs, sh) as u8);
+    }
+    if digits.is_empty() {
+        let zeros = frac.iter().take_while(|d| **d == 0).count() as i32;
+        let digs: Vec<u8> = frac.into_iter().skip(zeros as usize).collect();
+        return (if digs.is_empty() { vec![0] } else { digs }, -(zeros + 1));
+    }
+    digits.extend(frac);
+    (digits, exp)
+}
+
+/// 15 significant digits, halves away from zero. An all-nines carry grows the exponent.
+fn round_15((mut digits, mut exp): (Vec<u8>, i32)) -> (Vec<u8>, i32) {
+    if digits.len() <= 15 {
+        return strip_trailing_zeros(digits, exp);
+    }
+    if digits[15] >= 5 {
+        let mut i = 14;
+        loop {
+            if digits[i] < 9 {
+                digits[i] += 1;
+                break;
+            }
+            digits[i] = 0;
+            if i == 0 {
+                digits[0] = 1;
+                exp += 1;
+                break;
+            }
+            i -= 1;
+        }
+    }
+    digits.truncate(15);
+    strip_trailing_zeros(digits, exp)
+}
+
+fn strip_trailing_zeros(mut digits: Vec<u8>, exp: i32) -> (Vec<u8>, i32) {
+    while digits.len() > 1 && digits.last() == Some(&0) {
+        digits.pop();
+    }
+    if digits.is_empty() {
+        (vec![0], 0)
+    } else {
+        (digits, exp)
+    }
+}
+
+fn render_general(digits: &[u8], e: i32) -> String {
+    let text: String = digits.iter().map(|d| char::from(b'0' + d)).collect();
+    let k = text.len() as i32;
+    if e < 15 && (e >= 0 || -e - 1 + k <= 15) {
         if e >= 0 {
             let int = (e + 1) as usize;
-            if digits.len() <= int {
-                format!("{digits}{}", "0".repeat(int - digits.len()))
+            if text.len() <= int {
+                format!("{text}{}", "0".repeat(int - text.len()))
             } else {
-                format!("{}.{}", &digits[..int], &digits[int..])
+                format!("{}.{}", &text[..int], &text[int..])
             }
         } else {
-            format!("0.{}{digits}", "0".repeat((-e - 1) as usize))
+            format!("0.{}{text}", "0".repeat((-e - 1) as usize))
         }
     } else {
         let rest = if k > 1 {
-            format!(".{}", &digits[1..])
+            format!(".{}", &text[1..])
         } else {
             String::new()
         };
         let sign = if e < 0 { '-' } else { '+' };
-        format!("{}{rest}E{sign}{:02}", &digits[..1], e.abs())
-    };
-    format!("{sign}{body}")
+        format!("{}{rest}E{sign}{:02}", &text[..1], e.abs())
+    }
+}
+
+// Little-endian base-2^32 limbs. The mantissa fits in a u64; the exponent does not.
+fn u64_limbs(mut n: u64) -> Vec<u32> {
+    if n == 0 {
+        return vec![0];
+    }
+    let mut out = Vec::new();
+    while n > 0 {
+        out.push(n as u32);
+        n >>= 32;
+    }
+    out
+}
+
+fn is_zero(a: &[u32]) -> bool {
+    a.iter().all(|d| *d == 0)
+}
+
+fn trim(a: &mut Vec<u32>) {
+    while a.len() > 1 && a.last() == Some(&0) {
+        a.pop();
+    }
+    if a.is_empty() {
+        a.push(0);
+    }
+}
+
+fn mul_u32(a: &mut Vec<u32>, m: u32) {
+    let mut carry = 0u64;
+    for d in a.iter_mut() {
+        let t = *d as u64 * m as u64 + carry;
+        *d = t as u32;
+        carry = t >> 32;
+    }
+    if carry > 0 {
+        a.push(carry as u32);
+    }
+}
+
+fn shl_bits(a: &mut Vec<u32>, bits: u32) {
+    if bits == 0 || is_zero(a) {
+        return;
+    }
+    let extra = (bits / 32) as usize;
+    let bit = bits % 32;
+    if bit != 0 {
+        let mut carry = 0u32;
+        for d in a.iter_mut() {
+            let cur = *d;
+            *d = (cur << bit) | carry;
+            carry = cur >> (32 - bit);
+        }
+        if carry > 0 {
+            a.push(carry);
+        }
+    }
+    if extra > 0 {
+        let mut n = vec![0; extra];
+        n.append(a);
+        *a = n;
+    }
+}
+
+/// Split `a` into `a >> bits` (returned; a single decimal digit here) and
+/// `a mod 2^bits` (left in `a`).
+fn shr_split(a: &mut Vec<u32>, bits: u32) -> u32 {
+    if bits == 0 {
+        let q = a.first().copied().unwrap_or(0);
+        debug_assert!(a.iter().skip(1).all(|d| *d == 0) && q < 10);
+        a.clear();
+        a.push(0);
+        return q;
+    }
+    let mut shifted = a.clone();
+    shr_bits(&mut shifted, bits);
+    mask_low(a, bits);
+    debug_assert!(shifted.len() <= 1 && shifted.first().copied().unwrap_or(0) < 10);
+    shifted.first().copied().unwrap_or(0)
+}
+
+fn shr_bits(a: &mut Vec<u32>, bits: u32) {
+    let limb = (bits / 32) as usize;
+    let bit = bits % 32;
+    if limb >= a.len() {
+        a.clear();
+        a.push(0);
+        return;
+    }
+    a.drain(..limb);
+    if bit == 0 {
+        trim(a);
+        return;
+    }
+    let mut carry = 0u32;
+    for d in a.iter_mut().rev() {
+        let cur = *d;
+        *d = (cur >> bit) | carry;
+        carry = cur << (32 - bit);
+    }
+    trim(a);
+}
+
+fn mask_low(a: &mut Vec<u32>, bits: u32) {
+    let limb = (bits / 32) as usize;
+    let bit = bits % 32;
+    if bit == 0 {
+        a.truncate(limb);
+    } else if limb >= a.len() {
+        return;
+    } else {
+        a.truncate(limb + 1);
+        a[limb] &= (1u32 << bit) - 1;
+    }
+    trim(a);
+}
+
+fn to_dec_digits(mut a: Vec<u32>) -> Vec<u8> {
+    if is_zero(&a) {
+        return vec![0];
+    }
+    let mut rev = Vec::new();
+    while !is_zero(&a) {
+        rev.push(divmod10(&mut a));
+    }
+    rev.reverse();
+    rev
+}
+
+fn divmod10(a: &mut Vec<u32>) -> u8 {
+    let mut rem = 0u64;
+    for d in a.iter_mut().rev() {
+        let cur = (rem << 32) | *d as u64;
+        *d = (cur / 10) as u32;
+        rem = cur % 10;
+    }
+    trim(a);
+    rem as u8
 }
 
 /// A parsed FORMAT format string.
@@ -270,6 +497,13 @@ mod tests {
             (123456.5, "123456.5"),
             (0.0, "0"),
             (-0.0, "0"),
+            // The last digit sits on a boundary the old f64 scale rounded the wrong way.
+            (4010.0 / 27.0, "148.518518518519"),
+            (1409.0 / 22.0, "64.0454545454545"),
+            (776.0 / 11.0, "70.5454545454545"),
+            (-4010.0 / 27.0, "-148.518518518519"),
+            (f64::MIN_POSITIVE, "2.2250738585072E-308"),
+            (f64::MAX, "1.79769313486232E+308"),
         ] {
             assert_eq!(general_number(x), want, "{x:e}");
         }
@@ -293,6 +527,47 @@ mod tests {
             "--",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn general_number_rounds_the_exact_decimal() {
+        // Bit patterns, so the literals cannot collapse to a shorter double.
+        // Each string is the exact decimal of that double, rounded to 15
+        // significant digits, halves away from zero.
+        for (bits, want) in [
+            (0x0000_0000_0000_0001, "4.94065645841247E-324"),
+            (0x0010_0000_0000_0000, "2.2250738585072E-308"),
+            (0x7fef_ffff_ffff_ffff, "1.79769313486232E+308"),
+            (0x3ff0_0000_0000_0000, "1"),
+            (0x4024_0000_0000_0000, "10"),
+            (0x3fe0_0000_0000_0000, "0.5"),
+            (0x3fb9_9999_9999_999a, "0.1"),
+            (0x3f50_0000_0000_0000, "0.0009765625"),
+            (0x4163_12cf_f000_0000, "9999999.5"),
+            (0x4341_c379_37e0_8000, "1E+16"),
+            (0x91b7_584a_2265_b1f5, "-2.52275394624764E-223"),
+            (0xcd61_3e30_d8f1_6adf, "-5.67466491813622E+64"),
+            (0x1027_c4d1_c386_bbc4, "7.65492713388169E-231"),
+            (0x1e2f_eb89_414c_343c, "2.7715077941826E-163"),
+            (0xc2ce_6f44_7ed4_d57b, "-66926478731691"),
+            (0x78e5_1061_7311_d8a3, "2.27901217086052E+274"),
+            (0x612e_7696_a6ce_cc1b, "1.33839329922361E+160"),
+            (0x35bf_992d_c9e9_c616, "8.44549679551309E-50"),
+            (0x7ce4_2c82_1807_2e8c, "4.02638031361226E+293"),
+            (0xe4b0_6ce6_0741_c7a8, "-1.03999924608797E+177"),
+            (0x63ca_828d_d5f4_b3b2, "5.1224399926928E+172"),
+            (0x9b81_0e76_6ec9_d286, "-3.36730400878008E-176"),
+            (0xc464_7159_c324_c985, "-3.01682124348937E+21"),
+            (0xb222_1a58_008a_05a6, "-3.35737038523722E-67"),
+            (0x442e_3d43_7204_e52d, "2.78908409818195E+20"),
+            (0xcd44_7e35_b8b6_d8fe, "-1.68606683915097E+64"),
+            (0x9755_d4c1_3a90_2931, "-2.92050481310657E-196"),
+            (0x1a2b_8f1f_f1fd_42a2, "1.29717143044098E-182"),
+            (0x5143_1193_e6c3_f339, "2.89407019665052E+83"),
+            (0x05b6_e6e3_07d4_bedc, "3.94271699589739E-281"),
+        ] {
+            assert_eq!(general_number(f64::from_bits(bits)), want, "{bits:#x}");
         }
     }
 }
