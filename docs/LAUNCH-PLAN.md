@@ -105,7 +105,10 @@ M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
 - Windows: Azure Artifact Signing, organisation validation, 1 to 30 business days,
   about US$10 a month. Fallbacks: an OV certificate, SignPath Foundation, or the
   Microsoft Store.
-- Both use the legal company name (the Pty Ltd), not a trading name.
+- Both use the legal company name, Axis Intelligence Pty Ltd, not "Axis Analytica".
+- The company has been registered since February 2026. A three-year trading history
+  requirement for Azure Artifact Signing was reported but not confirmed; if it is real,
+  Windows signing falls back to an OV certificate, SignPath Foundation or the Store.
 - Total running cost is roughly A$350 a year.
 
 ### What Power BI users complain about
