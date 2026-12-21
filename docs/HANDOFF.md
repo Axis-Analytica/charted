@@ -416,6 +416,22 @@ ui/src/query/                 QueryEditor (ribbon menus, queries, SQL/M strip, p
 ui/e2e/m5.spec.ts             (fails on React render loops)
 ```
 
+JSON columns (branch `json-columns`, after M11): `Step::ExpandJsonColumns {column, fields,
+keep}` and `Step::ExpandJsonRows {column}` expand JSON held as text (DuckDB's JSON
+functions, built in; fields are read by JSON Pointer, so any key works; text that isn't
+JSON gives blanks, never an error). JSON stays text between steps, so each step's M
+(`steps::json_step_m`, a nested `let`) parses, expands and writes nested values back as
+text; `mquery.rs` reads that shape back by regenerating it, and Power BI's own
+`Json.Document` + `Table.ExpandRecordColumn` / `Table.ExpandListColumn`.
+`Analysis::Structure {column, format, all}` → `StructureInfo` (shape, counts, the objects'
+fields with a kind, sample and share) is what the *Parse JSON* dialog shows
+(`ui/src/query/json.ts`, the `structure` field kind in StepDialog); `format` is there for
+a second format. *Extract to a new table* copies the source and the steps up to the
+selected one into a new query (a reference can't see a column the first query then
+removes). Tests: `crates/core/tests/jsoncolumns.rs`, `ui/src/query/json.test.ts`,
+`ui/e2e/jsoncolumns.spec.ts` (it runs before m0, so it makes its own project and closes
+and forgets it afterwards). Demo: docs/demos/json-columns.md.
+
 New requests: `ApplyQueries`, `Refresh`, `AllowExtension`, `SetPassword`; data requests
 `QueryPreview`, `QueryInfo`, `QueryProfile`, `QueryAnalyze`, `ExcelSheets`,
 `SourceStatus`. `ApiError` gained `detail` (the extension or connection a fix needs).

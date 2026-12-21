@@ -102,6 +102,9 @@ in once from a terminal.
 - About 25 transforms: remove or keep rows, promote headers, change types, filter,
   replace values, split and merge columns, custom and conditional columns, group by,
   pivot and unpivot, fill down, merge and append queries, and more.
+- JSON inside a column (a CSV field holding objects or lists): *Parse JSON* shows the
+  fields it found, expands objects into typed columns and lists into rows, and can move
+  the column out into a table of its own, linked by the keys you pick.
 - Column profiles (quality and distribution) over the first 1,000 rows or all of them.
 - Sources: CSV, Excel (with a sheet navigator), JSON, Parquet, a folder of files, files
   on the web, and SQLite and PostgreSQL (their connectors are downloaded only after you
