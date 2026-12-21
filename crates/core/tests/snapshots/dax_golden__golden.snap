@@ -1935,7 +1935,7 @@ error: Cannot convert value 'a' of type Text to type Number.
 "Footwear" | "Black, Brown"
 
 ## Products By Qty — card
-"Cap, Scarf, Boots, Sandals, Jacket, Stove, Lamp, Tent, "
+"Cap, Scarf, Boots, Sandals, Stove, Jacket, Lamp, Tent, "
 
 ## Products By Qty — by category
 ∅ | ""

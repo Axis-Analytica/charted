@@ -332,11 +332,11 @@ pub fn support_markdown() -> String {
            descending by default. A blank order value sorts between zero and the negatives, \
            so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a \
            CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression \
-           sorts the rows (blank as zero or empty text) and breaks ties by the text. With no \
-           order expression, `VALUES` / `ALL` / `ALLSELECTED` of one text column follow that \
-           column's storage order: a blank stored in the column comes first, then the other \
-           values in the order they first appear, and a blank that exists only on the \
-           relationship's blank row comes last. A number column is not that order.\n\
+           sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of \
+           one text column follow that column's storage order, both with no order expression \
+           and to break an order expression's ties: a blank stored in the column comes first, \
+           then the other values in the order they first appear, and a blank that exists only \
+           on the relationship's blank row comes last. Any other source breaks ties by the text.\n\
          - **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated \
            where it is called), ignoring the filter context, and returns the result column's value; \
            several different values are an error unless there is an alternate result. \

@@ -3672,22 +3672,18 @@ impl<'a> Compiler<'a> {
         let (_, from) = self.render(&combined, &rel);
         let (v, _) = self.render(&value, &rel);
         let t = text_sql(&(v, value.ty));
-        // No order expression on one text column: dictionary order (blank data id 0,
-        // then first appearance in the whole table, role filters included). An order
-        // expression still breaks ties by the text. Numbers and whole tables stay on
-        // that text order.
-        let storage = if ord.is_none() {
-            match source.text_column_dictionary(self.model) {
-                Some((table_id, column)) => {
-                    let row = rf.rows.last().ok_or_else(|| {
-                        CompileError::Unsupported("CONCATENATEX has no row to order".into())
-                    })?;
-                    self.storage_rank_sql(table_id, column, row)?
-                }
-                None => None,
+        // One text column: dictionary order (blank data id 0, then first appearance in
+        // the whole table, role filters included) orders the rows when there is no order
+        // expression, and breaks the ties of one when there is. The rank is not reversed
+        // by a descending order expression. Numbers and whole tables stay on text order.
+        let storage = match source.text_column_dictionary(self.model) {
+            Some((table_id, column)) => {
+                let row = rf.rows.last().ok_or_else(|| {
+                    CompileError::Unsupported("CONCATENATEX has no row to order".into())
+                })?;
+                self.storage_rank_sql(table_id, column, row)?
             }
-        } else {
-            None
+            None => None,
         };
         let mut by = Vec::new();
         if let Some((o, asc)) = &ord {
@@ -3699,9 +3695,8 @@ impl<'a> Compiler<'a> {
                 x
             };
             by.push(format!("{x} {}", if *asc { "ASC" } else { "DESC" }));
-            by.push(format!("lower({t})"));
-            by.push(t.clone());
-        } else if let Some(storage) = storage {
+        }
+        if let Some(storage) = storage {
             by.push(storage);
         } else {
             by.push(format!("lower({t})"));
