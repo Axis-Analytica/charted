@@ -1,4 +1,4 @@
-use charted_compiler::steps::{Query, Source, Step};
+use charted_compiler::steps::{JsonField, Query, Source, Step};
 use charted_model::*;
 
 fn col(id: &str, name: &str, ty: DataType) -> Column {
@@ -640,7 +640,28 @@ fn the_project_comes_back_from_its_export() {
         source: Source::Parquet {
             path: "data/sales.parquet".into(),
         },
-        steps: vec![],
+        // JSON steps export as nested lets and are read back as the same steps.
+        steps: vec![
+            Step::ExpandJsonRows {
+                column: "Lines".into(),
+            },
+            Step::ExpandJsonColumns {
+                column: "Lines".into(),
+                fields: vec![
+                    JsonField {
+                        key: "unit price".into(),
+                        name: "Lines.unit price".into(),
+                        data_type: DataType::Double,
+                    },
+                    JsonField {
+                        key: "tags".into(),
+                        name: "Tags".into(),
+                        data_type: DataType::String,
+                    },
+                ],
+                keep: true,
+            },
+        ],
         step_names: Default::default(),
         no_load: false,
     }];

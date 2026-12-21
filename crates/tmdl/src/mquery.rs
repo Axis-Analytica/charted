@@ -1,10 +1,11 @@
 //! Understands the common shapes of Power Query (M) that load a table from a file —
 //! CSV, Excel, Parquet and JSON, with promoted headers, type changes, removed,
 //! selected and renamed columns, skipped and kept rows, distinct, sorted and grouped
-//! rows (including the first or last row of each group) — as a
+//! rows (including the first or last row of each group), and JSON columns parsed and
+//! expanded into columns or rows — as a
 //! charted source and steps. Anything else is reported, not guessed.
 
-use charted_compiler::steps::{Source, Step};
+use charted_compiler::steps::{JsonField, Source, Step};
 use charted_model::DataType;
 use std::collections::BTreeMap;
 
@@ -843,6 +844,93 @@ fn count(m: &M) -> Option<u32> {
     }
 }
 
+/// `{{"a", type text}, {"b", Int64.Type}}` as columns and their types.
+fn type_pairs(m: &M) -> Option<Vec<(String, DataType)>> {
+    let M::List(pairs) = m else { return None };
+    pairs
+        .iter()
+        .map(|p| match p {
+            M::List(kv) => match (kv.first(), kv.get(1).and_then(m_type)) {
+                (Some(M::Str(c)), Some(t)) => Some((c.clone(), t)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// The columns `Table.TransformColumns(t, {{"a", Json.Document}})` parses as JSON (one
+/// pair or a list of them), when that is all it does.
+fn json_parsed(m: &M) -> Option<Vec<String>> {
+    let pair = |p: &M| match p {
+        M::List(kv) => match kv.as_slice() {
+            [M::Str(c), M::Ident(f)] if f == "Json.Document" => Some(c.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let M::List(xs) = m else { return None };
+    match pair(m) {
+        Some(one) => Some(vec![one]),
+        None => xs.iter().map(pair).collect(),
+    }
+}
+
+/// charted's own JSON step: the nested `let` its export writes (see
+/// `steps::json_step_m`). The step is read from the calls inside, written out again, and
+/// taken only if that gives the same M, so nothing else passes for one.
+fn json_let(inner: &[(String, M)], whole: &M, prev: &str) -> Option<Step> {
+    let call = |name: &str| {
+        inner
+            .iter()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, e)| match e {
+                M::Call(f, args) => Some((name_of(f), args.as_slice())),
+                _ => None,
+            })
+    };
+    let str_at = |args: &[M], i: usize| match args.get(i) {
+        Some(M::Str(s)) => Some(s.clone()),
+        _ => None,
+    };
+    let (f, args) = call("Expanded")?;
+    let step = match f.as_str() {
+        "Table.ExpandListColumn" => Step::ExpandJsonRows {
+            column: str_at(args, 1)?,
+        },
+        "Table.ExpandRecordColumn" => {
+            let keys = texts(args.get(2)?)?;
+            let names = texts(args.get(3)?)?;
+            let types = type_pairs(call("Typed")?.1.get(1)?)?;
+            if keys.len() != names.len() || names.len() != types.len() {
+                return None;
+            }
+            let copied = call("Copied");
+            Step::ExpandJsonColumns {
+                column: match copied {
+                    Some((_, a)) => str_at(a, 1)?,
+                    None => str_at(args, 1)?,
+                },
+                fields: keys
+                    .into_iter()
+                    .zip(types)
+                    .map(|(key, (name, data_type))| JsonField {
+                        key,
+                        name,
+                        data_type,
+                    })
+                    .collect(),
+                keep: copied.is_some(),
+            }
+        }
+        _ => return None,
+    };
+    let text =
+        charted_compiler::steps::json_step_m(&step, &charted_compiler::steps::m_ident(prev))?;
+    let mut l = Lexer { s: &text, i: 0 };
+    (expr(&mut l).ok()? == *whole).then_some(step)
+}
+
 /// A source and steps for an M query that loads a file, or why it can't be.
 ///
 /// A query that starts from another one (`Source = #"Other"`) gives a
@@ -904,6 +992,9 @@ fn to_query_at(
     // A grouping that keeps one whole row per key: (its step, its column, the steps it
     // becomes once `Table.Combine` takes the rows back out).
     let mut picked: Option<(&str, String, Vec<Step>)> = None;
+    // Columns Power Query has parsed as JSON (`Json.Document`): records and lists there,
+    // still JSON text in charted, which parses when it expands.
+    let mut json: Vec<String> = Vec::new();
     for (name, e) in &steps[..=end] {
         let call = match e {
             M::Call(f, args) => Some((name_of(f), args.as_slice())),
@@ -1103,7 +1194,59 @@ fn to_query_at(
                     "step \"{name}\" uses grouped rows other than with Table.Combine"
                 ));
             }
+            // charted's own JSON steps: a nested `let` that parses, expands and types.
+            (Some(_), None, M::Let(inner, _)) => {
+                out.push(json_let(inner, e, prev.unwrap_or_default()).ok_or_else(|| {
+                    format!("step \"{name}\" is a nested let charted doesn't know")
+                })?);
+            }
             (Some(_), Some((f, args)), _) if on_prev(args) => match f.as_str() {
+                // Power Query's Parse > JSON: nothing changes here until it is expanded.
+                "Table.TransformColumns" if args.get(1).and_then(json_parsed).is_some() => {
+                    json.extend(args.get(1).and_then(json_parsed).unwrap_or_default());
+                }
+                "Table.ExpandRecordColumn" if matches!(args.get(1), Some(M::Str(c)) if json.contains(c)) =>
+                {
+                    let Some(M::Str(column)) = args.get(1) else {
+                        unreachable!()
+                    };
+                    let keys = args
+                        .get(2)
+                        .and_then(texts)
+                        .ok_or("its expanded fields aren't a list of names")?;
+                    let names = match args.get(3) {
+                        None | Some(M::Null) => keys.clone(),
+                        Some(m) => texts(m).ok_or("its expanded columns aren't a list of names")?,
+                    };
+                    if names.len() != keys.len() {
+                        return Err("it expands fields into a different number of columns".into());
+                    }
+                    json.retain(|c| c != column);
+                    // What is nested in the fields is JSON too.
+                    json.extend(names.iter().cloned());
+                    out.push(Step::ExpandJsonColumns {
+                        column: column.clone(),
+                        fields: keys
+                            .into_iter()
+                            .zip(names)
+                            .map(|(key, name)| JsonField {
+                                key,
+                                name,
+                                data_type: DataType::String,
+                            })
+                            .collect(),
+                        keep: false,
+                    });
+                }
+                "Table.ExpandListColumn" if matches!(args.get(1), Some(M::Str(c)) if json.contains(c)) =>
+                {
+                    let Some(M::Str(column)) = args.get(1) else {
+                        unreachable!()
+                    };
+                    out.push(Step::ExpandJsonRows {
+                        column: column.clone(),
+                    });
+                }
                 "Table.PromoteHeaders" if out.is_empty() => match source.as_mut() {
                     Some(Source::Csv { header, .. } | Source::Excel { header, .. }) if !*header => {
                         *header = true
@@ -1225,6 +1368,11 @@ fn to_query_at(
                         })
                         .collect::<Option<Vec<_>>>()
                         .ok_or("its renames aren't pairs of names")?;
+                    for (from, to) in &renames {
+                        if let Some(c) = json.iter_mut().find(|c| *c == from) {
+                            *c = to.clone();
+                        }
+                    }
                     out.push(Step::RenameColumns { renames });
                 }
                 "Table.Skip" => out.push(Step::RemoveTopRows {
@@ -1376,6 +1524,112 @@ in
         // Grouped tables left grouped aren't something charted can load.
         let left = m.replace("Latest = Table.Combine(Grouped[leg])", "Latest = Grouped");
         assert!(to_query(&left, &params).is_err());
+    }
+
+    #[test]
+    fn json_columns_parsed_and_expanded() {
+        // As Power BI writes it: Parse > JSON, expand to new rows, expand the records.
+        let m = r#"let
+    Source = Csv.Document(File.Contents("/data/orders.csv"), [Delimiter=",", Encoding=65001]),
+    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    #"Parsed JSON" = Table.TransformColumns(#"Promoted Headers",{{"items", Json.Document}}),
+    #"Expanded items" = Table.ExpandListColumn(#"Parsed JSON", "items"),
+    #"Expanded items1" = Table.ExpandRecordColumn(#"Expanded items", "items", {"sku", "size"}, {"items.sku", "items.size"}),
+    #"Renamed Columns" = Table.RenameColumns(#"Expanded items1",{{"items.size", "Size"}}),
+    #"Expanded Size" = Table.ExpandRecordColumn(#"Renamed Columns", "Size", {"w"}),
+    #"Changed Type" = Table.TransformColumnTypes(#"Expanded Size",{{"w", Int64.Type}})
+in
+    #"Changed Type""#;
+        let text = |key: &str, name: &str| JsonField {
+            key: key.into(),
+            name: name.into(),
+            data_type: DataType::String,
+        };
+        let (_, steps) = to_query(m, &BTreeMap::new()).unwrap();
+        assert_eq!(
+            steps,
+            vec![
+                Step::ExpandJsonRows {
+                    column: "items".into()
+                },
+                Step::ExpandJsonColumns {
+                    column: "items".into(),
+                    fields: vec![text("sku", "items.sku"), text("size", "items.size")],
+                    keep: false,
+                },
+                Step::RenameColumns {
+                    renames: vec![("items.size".into(), "Size".into())],
+                },
+                Step::ExpandJsonColumns {
+                    column: "Size".into(),
+                    fields: vec![text("w", "w")],
+                    keep: false,
+                },
+                Step::ChangeTypes {
+                    columns: vec![("w".into(), DataType::Int64)],
+                },
+            ]
+        );
+        // Expanding a column that wasn't parsed as JSON, or transforming one some other
+        // way, isn't guessed at.
+        let unparsed = m.replace(
+            r#"Table.TransformColumns(#"Promoted Headers",{{"items", Json.Document}})"#,
+            r#"Table.TransformColumns(#"Promoted Headers",{{"items", Text.Trim}})"#,
+        );
+        assert!(to_query(&unparsed, &BTreeMap::new()).is_err());
+
+        // charted's own export of its JSON steps comes back the same.
+        let own = vec![
+            Step::ExpandJsonRows {
+                column: "it\"ems".into(),
+            },
+            Step::ExpandJsonColumns {
+                column: "it\"ems".into(),
+                fields: vec![
+                    text("sku", "items.sku"),
+                    JsonField {
+                        key: "q ty".into(),
+                        name: "Qty".into(),
+                        data_type: DataType::Int64,
+                    },
+                    JsonField {
+                        key: "when".into(),
+                        name: "When".into(),
+                        data_type: DataType::DateTime,
+                    },
+                ],
+                keep: false,
+            },
+            Step::ExpandJsonColumns {
+                column: "Qty".into(),
+                fields: vec![text("a", "A")],
+                keep: true,
+            },
+            Step::RemoveColumns {
+                columns: vec!["A".into()],
+            },
+        ];
+        let q = charted_compiler::steps::Query {
+            id: "q".into(),
+            name: "Orders".into(),
+            table: "orders".into(),
+            source: Source::Parquet {
+                path: "/data/orders.parquet".into(),
+            },
+            steps: own.clone(),
+            step_names: Default::default(),
+            no_load: false,
+        };
+        let exported = charted_compiler::steps::to_m(&q, &[]);
+        assert_eq!(to_query(&exported, &BTreeMap::new()).unwrap().1, own);
+        // A nested let that only looks like one is refused.
+        let changed = exported.replace("Json.FromValue(_)", "Json.FromValue(_, 65001)");
+        assert_ne!(changed, exported);
+        assert!(
+            to_query(&changed, &BTreeMap::new())
+                .unwrap_err()
+                .contains("nested let")
+        );
     }
 
     #[test]

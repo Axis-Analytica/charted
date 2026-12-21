@@ -5,6 +5,7 @@ import type { Condition } from "./Condition";
 import type { DataType } from "./DataType";
 import type { Extract } from "./Extract";
 import type { JoinKind } from "./JoinKind";
+import type { JsonField } from "./JsonField";
 import type { Rule } from "./Rule";
 import type { SplitMode } from "./SplitMode";
 import type { TextOp } from "./TextOp";
@@ -32,4 +33,4 @@ columns: Array<string>,
 /**
  * Prefix for the added columns' names (Power Query uses the query name).
  */
-prefix: string | null, } | { "op": "appendQueries", queries: Array<string>, };
+prefix: string | null, } | { "op": "appendQueries", queries: Array<string>, } | { "op": "expandJsonColumns", column: string, fields: Array<JsonField>, keep: boolean, } | { "op": "expandJsonRows", column: string, };

@@ -28,6 +28,9 @@ How to work:
   then draft_query. Drafts are checked but not applied: tell the user to press Apply in
   the Agent pane (it reloads the data). Model and report changes can't use a drafted
   column until then.
+- A text column that holds JSON is expanded with draft_query's expandJsonRows (lists, one
+  row per item) and then expandJsonColumns (objects, one column per field you name); you
+  need the field names from the user or from data you may see.
 - Deleting a page, table, relationship, role, or a measure or column something uses asks the
   user first; if they say no, leave it and carry on.
 - You can also reshape charted itself for the user: describe_workspace, set_pane (dock a
