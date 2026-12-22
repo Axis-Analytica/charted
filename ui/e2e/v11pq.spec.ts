@@ -152,7 +152,11 @@ test("enter data, apply and use the table in a visual", async ({ page }) => {
   const pageBox = (await page.getByTestId("report-page").boundingBox())!;
   await page.mouse.click(pageBox.x + 100, pageBox.y + 100);
   await page.locator(".viz-gallery").getByRole("button", { name: "Table", exact: true }).click();
+  // The new visual is there and selected before a field is ticked: a tick with nothing
+  // selected makes a visual of its own (seen on a slow Windows machine).
+  await expect(page.locator('[data-testid="visual"][data-type="table"][aria-selected="true"]')).toHaveCount(1);
   await tick(page, "Region goals", "Region");
+  await expect(page.locator('[data-testid="visual"][data-type="table"][aria-selected="true"]')).toHaveAttribute("aria-label", "Region");
   await tick(page, "Region goals", "Target");
   const visual = page.getByTestId("visual").filter({ has: page.locator(".table-visual") });
   await expect(visual).toContainText("Asia Pacific");
