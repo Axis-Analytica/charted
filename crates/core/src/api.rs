@@ -41,6 +41,8 @@ pub enum Request {
         dir: Option<String>,
     },
     CloseProject,
+    /// Closes the project without its unsaved changes (no recovery is offered later).
+    DiscardAndClose,
     Commit {
         label: String,
         changes: Vec<Change>,
@@ -729,6 +731,11 @@ impl App {
                 self.open(&dir)?;
             }
             Request::CloseProject => self.session = None,
+            Request::DiscardAndClose => {
+                if let Some(s) = self.session.take() {
+                    s.discard_changes();
+                }
+            }
             Request::Commit { label, changes } => self.session_mut()?.commit(&label, changes)?,
             Request::Undo => self.session_mut()?.undo()?,
             Request::Redo => self.session_mut()?.redo()?,

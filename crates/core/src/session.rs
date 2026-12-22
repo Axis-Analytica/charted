@@ -1313,6 +1313,49 @@ impl Session {
         self.recovery = None;
     }
 
+    /// Ends the session keeping only what was saved: the autosaved model goes, and so does
+    /// the cached data of queries that differ from the saved ones (applied, never saved),
+    /// which the next open loads again from the saved definitions.
+    pub fn discard_changes(mut self) {
+        let _ = std::fs::remove_file(recovery_path(&self.project));
+        let Ok(saved) = Project::open(&self.project.manifest_path) else {
+            return;
+        };
+        let queries = &self.project.queries;
+        let mut stale: Vec<&Query> = queries
+            .iter()
+            .filter(|q| saved.queries.iter().find(|s| s.id == q.id) != Some(*q))
+            .collect();
+        // Queries reading a stale one were loaded from it.
+        loop {
+            let more: Vec<&Query> = queries
+                .iter()
+                .filter(|q| !stale.iter().any(|s| s.id == q.id))
+                .filter(|q| {
+                    q.references()
+                        .iter()
+                        .any(|r| stale.iter().any(|s| s.id == *r))
+                })
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            stale.extend(more);
+        }
+        for q in &stale {
+            if let Err(e) = self
+                .db
+                .execute(&format!("DROP TABLE IF EXISTS {}", sql::ident(&q.table)))
+            {
+                tracing::warn!("could not drop the discarded data of {}: {e}", q.name);
+            }
+            self.stamps.remove(&q.id);
+        }
+        if !stale.is_empty() {
+            crate::sources::write_stamps(&self.project.cache_dir(), &self.stamps);
+        }
+    }
+
     /// Resolves a Data view over a model table. The result runs its queries without
     /// borrowing the session, so callers can release their locks first.
     pub fn view(&self, spec: &ViewSpec) -> Result<View, CoreError> {

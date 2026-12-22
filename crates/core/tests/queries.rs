@@ -993,3 +993,56 @@ in
         ]
     );
 }
+
+#[test]
+fn closing_without_saving_forgets_applied_queries_and_model_changes() {
+    let mut fx = Fx::new();
+    let project = fx.dir.path().join("p").display().to_string();
+    std::fs::write(fx.data_dir().join("few.csv"), "name\na\nb\nc\n").unwrap();
+    let mut few = query("few", "Few", csv("data/few.csv", true), vec![]);
+    let state = fx.app.handle(Request::State).unwrap();
+    let mut all: Vec<Query> = state
+        .project
+        .unwrap()
+        .queries
+        .into_iter()
+        .map(|q| q.definition)
+        .collect();
+    all.push(few.clone());
+    fx.app
+        .handle(Request::ApplyQueries {
+            queries: all.clone(),
+        })
+        .unwrap();
+    fx.app.handle(Request::Save).unwrap();
+
+    // Applied but never saved: the cached data is the new query's, the file is the old one.
+    few.steps = vec![Step::KeepTopRows { count: 1 }];
+    *all.last_mut().unwrap() = few;
+    let state = fx
+        .app
+        .handle(Request::ApplyQueries { queries: all })
+        .unwrap();
+    let open = state.project.unwrap();
+    assert!(open.dirty);
+    let id = open
+        .model
+        .tables
+        .iter()
+        .find(|t| t.source == "few")
+        .unwrap()
+        .id
+        .clone();
+    assert_eq!(open.tables.iter().find(|t| t.id == id).unwrap().rows, 1);
+
+    let state = fx.app.handle(Request::DiscardAndClose).unwrap();
+    assert!(state.project.is_none());
+    let state = fx
+        .app
+        .handle(Request::OpenProject { path: project })
+        .unwrap();
+    let open = state.project.unwrap();
+    assert!(!open.dirty);
+    assert!(open.recovery.is_none());
+    assert_eq!(open.tables.iter().find(|t| t.id == id).unwrap().rows, 3);
+}
