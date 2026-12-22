@@ -324,7 +324,14 @@ section for the area you are about to change. The layout of the code is in
 - **Windows line endings.** `.gitattributes` keeps LF in Windows checkouts so the
   generated-file checks match.
 - **macOS GUI apps don't inherit the shell's PATH.** The app reads an interactive login
-  shell's PATH, plus the usual install folders, to find agents.
+  shell's PATH, plus the usual install folders, to find agents
+  (`charted_core::os::login_shell_path`). *Check again* in AI setup reads it anew into
+  `search_path()`; the environment itself is never changed after start-up, so find and
+  start agents through `provider::Launcher`, not `Command::new("claude")`.
+- **A check of an agent must stay passive.** No session, no MCP server, no sign-in, no
+  token: `--version` and the program's own status command only, and only after its
+  help lists that command. Never echo a program's output into an error (it can name
+  the account).
 - **The project lock checks whether a pid is alive** through `charted_core::os`, not
   `/proc`.
 - **Linux desktop integration is gated.** GTK, the portal file picker, WebKitGTK PDF and

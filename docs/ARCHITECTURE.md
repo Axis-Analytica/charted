@@ -37,7 +37,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `crates/engine` | The DuckDB wrapper (`db.rs`), Arrow IPC encoding, JSON and CSV output, SQL quoting. `tests/duckdb_behaviour.rs` pins the DuckDB behaviour the DAX work relies on. |
 | `crates/tmdl` | Power BI formats. `lib.rs` writes PBIP and TMDL. `read.rs` reads TMDL and `model.bim`. `mquery.rs` recognises the M charted can load. `pbir.rs` exports and imports PBIR and reads the legacy `report.json`. Microsoft's PBIR schemas are vendored in `schema/pbir`. |
 | `crates/core` | Everything with state. The project folder format (`project.rs`, `reportfile.rs`, `atomic.rs`), `Session` (history, recovery, lock, apply and refresh), the `App` and its request API (`api.rs`), and the feature modules listed below. |
-| `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
+| `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), the agents themselves as providers (`provider.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
 | `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
 | `crates/samplegen` | The deterministic "Harbor & Pine" sample (ChaCha8, seed 42), CC0. |
 | `crates/wasm` | A wasm-bindgen wrapper around `crates/dax` for the editor. Built by `bin/wasm` into `ui/src/dax/pkg` (not tracked). |
@@ -74,7 +74,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `model/` | The model view: pan and zoom canvas, elkjs layout in a worker, relationship and date table dialogs. |
 | `query/` | The query editor: `QueryEditor`, `transforms.ts` (every transform's fields and step), `StepDialog`, `PreviewTable`, Get Data (`NewSource.tsx`), *Enter data*, CSV options, JSON columns (`json.ts`), the source banner. |
 | `dax/` | The Monaco DAX editor and the wasm language service in a worker. Loaded lazily. |
-| `agent/` | The Agent pane, consent, and the off-screen page snapshot. |
+| `agent/` | The Agent pane, consent, AI setup, and the off-screen page snapshot. |
 | `design/`, `kit/`, `format/`, `i18n/` | Theme tokens and fonts; shared components (dialogs, menus, markdown); the display format-string engine; translations. |
 
 End-to-end specs are in `ui/e2e/` (Playwright, Chromium against the real core). The demo
@@ -241,6 +241,51 @@ checked by `tools/i18n-strings.mjs`), and CI.
 - Tests: `cargo test -p charted-agent`; `crates/cli/tests/agent.rs` with the stand-in
   agent `ui/e2e/fake-agent.mjs`; `ui/e2e/m7agent.spec.ts`. Playwright sets
   `CHARTED_AGENT_CMD`, so only the stand-in is offered.
+
+### AI setup: providers, checks and sign-in (launch stage 12, merged, not released)
+
+- **Providers.** Every agent is a `Provider` (`crates/agent/src/provider.rs`): its id
+  (also its command) and name, where it runs (`Runs::Pane` or `Runs::Terminal`), its
+  models, `probe`, `turn` (the command for one request, with its flags and its lockdown
+  to charted's tools), `parse` (its output), `home_env` (the account folder Omarchy
+  sets), `sign_in` (what to run in a terminal), `install_url`, and for terminal agents
+  `terminal` and `terminal_files`. `provider::all()` lists them; the host has no
+  agent names of its own. Claude Code and Codex start exactly as before.
+- **The seam for an agent built into charted** (stage 13, an API key and no program):
+  a provider whose `probe` answers from the keychain, and a third `Runs` variant that
+  the host runs in process instead of starting a program. Nothing else in the host or
+  the UI names a program.
+- **Credentials.** charted never reads, stores, shows or passes on a credential, and
+  never runs a command that prints one. Of `claude auth status` it reads two fields
+  (`loggedIn`, `authMethod`) and keeps nothing else; errors are charted's own words,
+  never the program's output. Nothing is labelled as signing in "with" a vendor.
+- **Checks are passive** and bounded (six seconds a command, `provider::run`):
+  `--version`, then the program's own check where its help lists one (`claude auth
+  --help` before `claude auth status`, `codex login --help` before `codex login
+  status`), so an old Claude Code is never handed "auth status" as a request. Codex is
+  signed out only if it says so; anything else is unknown. Terminal agents have no
+  check. Unknown counts as ready: charted doesn't block on a guess.
+- **Flow.** `AgentRequest::Probe` starts the checks on a thread (one per provider) and
+  answers at once with `checking`; a status event follows. Results are kept thirty
+  seconds unless `fresh` (*Check again*), which also reads PATH anew
+  (`charted_core::os::refresh_search_path`: the login shell's on macOS). Whether a
+  program is there is looked up on every status, so nothing needs a restart.
+  `charted_core::os::search_path` is the process's PATH plus the usual install folders,
+  and is what agents are found on and started with.
+- **Sign in** (`AgentRequest::SignIn`) opens the provider's own sign-in in a terminal,
+  the same way terminal agents open. **Install…** opens the provider's `install_url`
+  through the shell's `open_issue`, which allows charted's GitHub pages and exactly the
+  six addresses in `provider::VENDOR_PAGES`. **Test** (`AgentRequest::Test`) sends one
+  small request through the usual command and parser with a token that allows one
+  read-only tool (`list_visual_types`), with no project needed and none of it sent.
+- **UI.** `ui/src/agent/AgentSetup.tsx` (a dialog mounted in `App`, opened from the
+  pane's header, its picker, its empty state, the command palette and the Welcome
+  screen) and `ui/src/agent/setup.ts` (what a card shows, pure and unit-tested).
+- **Tests.** `provider.rs` checks fake programs written as shell scripts;
+  `crates/cli/tests/agentsetup.rs` and `ui/e2e/agentsetup.spec.ts` use stand-ins:
+  `CHARTED_AGENT_PROBE` (`ui/e2e/fake-probe.mjs`, the agents' programs for checks),
+  `CHARTED_AGENT_TERMINAL` (`fake-terminal.mjs`, the terminal) and the existing
+  `CHARTED_AGENT_CMD`. With any of them set, no real agent is found or started.
 
 ### M8: reshape the tool (v1.6.0)
 

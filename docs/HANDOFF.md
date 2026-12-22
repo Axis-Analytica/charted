@@ -42,8 +42,9 @@ writes Power BI projects (PBIP, TMDL, PBIR).
 The forward plan is [LAUNCH-PLAN.md](LAUNCH-PLAN.md): a staged plan to a public launch
 on Mac, Windows and Linux. Stages 1 and 2 (one trunk, conformance fixes) are done.
 Stage 3 (these docs and the Mac developer scripts) is this change. The next stages are
-platform basics and native chrome (4 and 5), signed releases (6), a designed default
-look (8) and the AI setup screen (12).
+platform basics and native chrome (4 and 5), signed releases (6) and a designed default
+look (8). The AI setup screen (12) is built and waits for a try with real agents on a
+Mac and on Windows ([demos/agent-setup.md](demos/agent-setup.md)).
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 

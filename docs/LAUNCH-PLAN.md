@@ -262,14 +262,29 @@ menus; the rest should. M to L. Standard.*
 
 ### Phase D: AI for everyone
 
-**Stage 12. AI setup screen.** *Launch. M. Standard.*
-- A provider registry in `crates/agent` replacing the hard-wired Claude and Codex
-  branches.
-- Cards for each provider: not installed, installed but not signed in, signed in,
-  update available. Passive checks only (`claude auth status`, the Codex equivalent).
-- "Set up" runs the vendor's installer and the vendor's own sign-in; charted never sees
-  a credential. "Check again" and a Test button.
-- Visible entry points: Welcome, the empty canvas, the toolbar.
+**Stage 12. AI setup screen.** *Built 2026-12-22, on stand-ins and Linux; real agents
+on Mac and Windows still to be tried. Launch. M. Standard.*
+- [x] A provider layer in `crates/agent` (`provider.rs`) replacing the hard-wired
+  Claude and Codex branches, with a seam for stage 13.
+- [x] Cards for each provider: not installed, installed but not signed in, signed in,
+  unknown. Passive checks only (`claude auth status`, `codex login status`).
+- [x] *Install…* opens the vendor's own page and *Sign in* the vendor's own sign-in in a
+  terminal; charted never sees a credential. *Check again* and a *Test* button.
+- [x] Entry points: the Agent pane (header, picker, empty state), the command palette
+  and the Welcome screen.
+- What remains:
+  - Try it with the real programs on a Mac and on Windows
+    ([demos/agent-setup.md](demos/agent-setup.md) is the script). Checked so far: Claude
+    Code 2.1.354 on Linux, signed in. Not checked anywhere: a signed-out Claude Code,
+    and Codex in any state (`codex login status` is read by its words; its exit code
+    is not trusted).
+  - The src-tauri changes (the opener's allow-list, `login_path`) are compiled only by
+    CI: this stage was built where the desktop crate does not build.
+  - *Sign in* on Windows opens a console that closes when the sign-in ends, so an
+    error there flashes past. On macOS it goes through Terminal.app.
+  - "Update available" on a card, and running the vendor's installer from charted, were
+    left out: install commands change, so *Install…* links to the vendor's page.
+  - No entry point on the empty canvas or the toolbar beyond the Agent pane's button.
 
 **Stage 13. Built-in agent with an API key.** *Launch if time allows; otherwise first
 after. L. Strong.*
