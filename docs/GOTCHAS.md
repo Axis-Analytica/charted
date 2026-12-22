@@ -343,6 +343,9 @@ section for the area you are about to change. The layout of the code is in
   Replace them with items of charted's own and typing loses its clipboard. Undo and
   Redo are charted's own items (so the label can name the change), and the UI undoes
   the typing itself when the keyboard is in a field.
+- **A ticked menu item flips itself when chosen** (muda's `CheckMenuItem`), whether or
+  not the app's state changed: choosing the view that is already open would untick it.
+  `src-tauri/src/menu.rs` puts the tick back to the model's value on every menu event.
 - **A menu label reads `&` as a mnemonic marker.** `shell::menu_label` doubles it, or
   "Harbor & Pine" under Open recent becomes "Harbor  Pine".
 - **`src-tauri` can be type-checked for macOS and Windows from Linux** (not built or

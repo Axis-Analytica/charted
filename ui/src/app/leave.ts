@@ -50,14 +50,22 @@ export function beforeSwitch(then: () => unknown) {
   else void then();
 }
 
+/** An answer is being carried out (a second press of the button must not send it again). */
+let answering = false;
+
 /** The dialog's Save or Don't save. It stays open if the core refuses (a failed save). */
 export async function answer(a: Answer) {
   const asking = useLeave.getState().asking;
-  if (!asking) return;
-  const plan = leavePlan(asking.intent, a);
-  for (const type of plan.requests) if (!(await useApp.getState().rpc({ type }))) return;
-  useLeave.setState({ asking: null });
-  discardOnSwitch = plan.discardLater;
+  if (!asking || answering) return;
+  answering = true;
+  try {
+    const plan = leavePlan(asking.intent, a);
+    for (const type of plan.requests) if (!(await useApp.getState().rpc({ type }))) return;
+    useLeave.setState({ asking: null });
+    discardOnSwitch = plan.discardLater;
+  } finally {
+    answering = false;
+  }
   if (asking.intent === "quit") return void transport.quit();
   await asking.then?.();
 }

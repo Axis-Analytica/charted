@@ -176,7 +176,9 @@ compares it with the bar on screen: the same items in the same places are change
 place (label, enabled, accelerator, tick), so "Undo Move visual" does not rebuild the
 menus; items that came or went rebuild the bar. Choosing an item emits `menu-command`
 with its id, and the UI runs the registered command (`menuAction`). The shell keeps two
-ids to itself: `quit` and `window-minimize`.
+ids to itself: `quit` and `window-minimize`. A tick shows the app's state: the toolkit
+flips a ticked item when it is chosen, and the shell puts it back to what the UI last
+sent (`shell::menu_checked`) until the next bar arrives.
 
 The model cannot name the system's Quit or Close Window items (`SystemItem` has neither),
 and the shell shows a small menu of its own from the first moment (`shell::startup_menu`),
