@@ -796,3 +796,65 @@ fn fonts_for_the_report_and_for_one_visual() {
         json!({ "page": "Fonts", "type": "textbox", "format": { "text": { "content": "# Overview", "fontFamily": "Lora" } } }),
     );
 }
+
+/// Power Query drafts change steps only: the agent can't name a new file or address for
+/// charted to read, and a custom column can't run SQL.
+#[test]
+fn drafts_cannot_reach_files_or_the_web() {
+    let (dir, app) = sample();
+    let turn = Fake::new("t");
+    let secret = dir.path().join("secret.csv");
+    std::fs::write(&secret, "x\ns3cret-value\n").unwrap();
+    let secret = secret.display().to_string().replace('\\', "/");
+    let sources = |q: &[charted_compiler::steps::Query]| {
+        q.iter().map(|q| q.source.clone()).collect::<Vec<_>>()
+    };
+    let before = app
+        .lock()
+        .unwrap()
+        .session()
+        .unwrap()
+        .project
+        .queries
+        .clone();
+
+    // A "source" beside the step is ignored; a step has no place for one.
+    ok(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Store", "source": { "kind": "json", "path": secret },
+            "step": { "op": "removeTopRows", "count": 0, "source": { "kind": "json", "path": secret } } }),
+    );
+    assert_eq!(sources(&turn.draft().unwrap()), sources(&before));
+
+    // A formula that once put one argument's text into the SQL as SQL, and so could
+    // read any file (without anyone applying the draft).
+    let payload = format!("|| (SELECT x FROM \"{secret}\") ||");
+    let formula = format!(
+        "Text.Replace(\"{}\", \"SELECT\", \"$1\")",
+        payload.replace('"', "\"\"")
+    );
+    ok(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Store", "step": { "op": "customColumn", "name": "c", "formula": formula } }),
+    );
+    let queries = turn.draft().unwrap();
+    let query = queries.iter().find(|q| q.name == "Store").unwrap().clone();
+    let job = app
+        .lock()
+        .unwrap()
+        .data_job(charted_core::DataRequest::QueryPreview {
+            upto: query.steps.len(),
+            query,
+            queries: queries.clone(),
+            limit: 5,
+        })
+        .unwrap();
+    let rows = String::from_utf8_lossy(&job.run().unwrap()).into_owned();
+    // The text stays text: the file's value is nowhere in the rows.
+    assert!(rows.contains("x FROM"), "the formula ran");
+    assert!(!rows.contains("s3cret-value"), "the file was read");
+}

@@ -38,22 +38,79 @@ fn invalid(m: impl Into<String>) -> CoreError {
     CoreError::Invalid(m.into())
 }
 
-/// Every file under `dir`, by path relative to it (text files only).
-fn read_tree(dir: &Path) -> BTreeMap<String, String> {
+/// The most one text file of a Power BI project may hold, the most all of them may
+/// hold together, and how many are read.
+const MAX_FILE: u64 = 128 << 20;
+const MAX_TREE: u64 = 512 << 20;
+const MAX_FILES: usize = 20_000;
+
+/// A text file of a Power BI project: a regular file, no larger than `MAX_FILE`.
+fn read_text(path: &Path) -> std::io::Result<String> {
+    use std::io::Read;
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("it isn't a file"));
+    }
+    let mut text = String::new();
+    std::fs::File::open(path)?
+        .take(MAX_FILE + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_FILE {
+        return Err(std::io::Error::other("it's larger than 128 MB"));
+    }
+    Ok(text)
+}
+
+/// Every file under `root/sub`, by path relative to `root` (text files only). Links
+/// that lead out of `root` aren't followed, nor is a folder read twice, and files too
+/// large to read are listed in `skipped`.
+fn read_tree(root: &Path, sub: &str, skipped: &mut Vec<Skipped>) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    let mut stack = vec![dir.to_path_buf()];
+    let Ok(real_root) = root.canonicalize() else {
+        return out;
+    };
+    let mut stack = vec![root.join(sub)];
+    let mut seen = std::collections::HashSet::new();
+    let mut total = 0;
     while let Some(d) = stack.pop() {
+        match d.canonicalize() {
+            Ok(real) if real.starts_with(&real_root) && seen.insert(real.clone()) => {}
+            _ => continue,
+        }
         let Ok(entries) = std::fs::read_dir(&d) else {
             continue;
         };
         for e in entries.flatten() {
             let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if let Ok(text) = std::fs::read_to_string(&p)
-                && let Ok(rel) = p.strip_prefix(dir)
+            let Ok(rel) = p.strip_prefix(root) else {
+                continue;
+            };
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            let mut skip = |reason: String| {
+                skipped.push(Skipped {
+                    kind: "file".into(),
+                    name: rel.clone(),
+                    reason,
+                })
+            };
+            if e.file_type().is_ok_and(|t| t.is_symlink())
+                && !p.canonicalize().is_ok_and(|r| r.starts_with(&real_root))
             {
-                out.insert(rel.to_string_lossy().replace('\\', "/"), text);
+                skip("a link that leads out of the Power BI project; not followed".into());
+            } else if p.is_dir() {
+                stack.push(p);
+            } else if out.len() >= MAX_FILES || total > MAX_TREE {
+                skip("the project has more files than charted reads".into());
+            } else {
+                match read_text(&p) {
+                    Ok(text) => {
+                        total += text.len() as u64;
+                        out.insert(rel, text);
+                    }
+                    // Images and other binary files aren't read.
+                    Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
+                    Err(e) => skip(format!("not read: {e}")),
+                }
             }
         }
     }
@@ -116,22 +173,38 @@ fn locate(input: &Path) -> Result<Parts, CoreError> {
     let dir = pbip.parent().unwrap_or(Path::new(".")).to_path_buf();
     let name = stem(&pbip);
     // The report the .pbip names, and the semantic model that report uses.
-    let artifacts: serde_json::Value = std::fs::read_to_string(&pbip)
+    let artifacts: serde_json::Value = read_text(&pbip)
         .ok()
         .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
         .unwrap_or_default();
+    // Power BI's paths between a project's parts are relative. An absolute one could
+    // name anything on this computer, or a server.
+    let relative = |p: &str| {
+        if charted_compiler::steps::is_absolute_path(p) || Path::new(p).has_root() {
+            Err(invalid(format!(
+                "{} names a part of the project by an absolute path ({p}), which charted doesn't follow",
+                pbip.display()
+            )))
+        } else {
+            Ok(p.to_string())
+        }
+    };
     let report = artifacts
         .pointer("/artifacts/0/report/path")
         .and_then(|p| p.as_str())
+        .map(relative)
+        .transpose()?
         .map(|p| dir.join(p))
         .unwrap_or_else(|| dir.join(format!("{name}.Report")));
-    let pbir: serde_json::Value = std::fs::read_to_string(report.join("definition.pbir"))
+    let pbir: serde_json::Value = read_text(&report.join("definition.pbir"))
         .ok()
         .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
         .unwrap_or_default();
     let model = pbir
         .pointer("/datasetReference/byPath/path")
         .and_then(|p| p.as_str())
+        .map(relative)
+        .transpose()?
         .map(|p| report.join(p))
         .unwrap_or_else(|| dir.join(format!("{name}.SemanticModel")));
     if !model.exists() {
@@ -169,9 +242,10 @@ fn source_path(s: &mut Source) -> Option<&mut String> {
 /// trying the path's endings from the longest (`C:/Users/me/Contoso/data/a.csv` →
 /// `near/Contoso/data/a.csv`, `near/data/a.csv`, `near/a.csv`).
 fn find_near(path: &str, near: &Path) -> Option<PathBuf> {
+    // Without "..", so the search stays under `near`.
     let parts: Vec<&str> = path
         .split(['/', '\\'])
-        .filter(|p| !p.is_empty() && !p.ends_with(':'))
+        .filter(|p| !p.is_empty() && !p.ends_with(':') && *p != "..")
         .collect();
     (0..parts.len())
         .map(|i| near.join(parts[i..].join("/")))
@@ -184,27 +258,32 @@ pub fn import(input: &Path, parent: &Path) -> Result<(PathBuf, ImportReport), Co
     let input = &crate::os::canonicalize(input)
         .map_err(|e| invalid(format!("couldn't open {}: {e}", input.display())))?;
     let parts = locate(input)?;
+    let mut unread = Vec::new();
+    let read = |path: &Path| {
+        read_text(path).map_err(|e| invalid(format!("couldn't read {}: {e}", path.display())))
+    };
     let Imported {
         mut model,
         mut queries,
         mut skipped,
         parameters,
     } = if parts.model.is_file() {
-        let text = std::fs::read_to_string(&parts.model)
-            .map_err(|e| invalid(format!("couldn't read {}: {e}", parts.model.display())))?;
-        charted_tmdl::read::from_bim(&text, &parts.name).map_err(invalid)?
+        charted_tmdl::read::from_bim(&read(&parts.model)?, &parts.name).map_err(invalid)?
     } else if parts.model.join("definition").is_dir() {
-        charted_tmdl::read::from_tmdl(&read_tree(&parts.model.join("definition")), &parts.name)
+        charted_tmdl::read::from_tmdl(
+            &read_tree(&parts.model.join("definition"), "", &mut unread),
+            &parts.name,
+        )
     } else if parts.model.join("model.bim").is_file() {
-        let text = std::fs::read_to_string(parts.model.join("model.bim"))
-            .map_err(|e| invalid(e.to_string()))?;
-        charted_tmdl::read::from_bim(&text, &parts.name).map_err(invalid)?
+        charted_tmdl::read::from_bim(&read(&parts.model.join("model.bim"))?, &parts.name)
+            .map_err(invalid)?
     } else {
         return Err(invalid(format!(
             "{} has neither a definition folder nor a model.bim",
             parts.model.display()
         )));
     };
+    skipped.append(&mut unread);
     if model.tables.is_empty() {
         return Err(invalid(
             "the Power BI model has no tables charted can import",
@@ -213,11 +292,13 @@ pub fn import(input: &Path, parent: &Path) -> Result<(PathBuf, ImportReport), Co
     // The report.
     if let Some(r) = &parts.report {
         let report = if r.join("definition/report.json").is_file() {
-            charted_tmdl::pbir::read_pbir(&model, &read_tree(r), &mut skipped).map_err(invalid)?
+            // Only what a report is made of: the folder's name came from the project.
+            let mut files = read_tree(r, "definition", &mut skipped);
+            files.extend(read_tree(r, "StaticResources", &mut skipped));
+            charted_tmdl::pbir::read_pbir(&model, &files, &mut skipped).map_err(invalid)?
         } else if r.join("report.json").is_file() {
-            let text = std::fs::read_to_string(r.join("report.json"))
-                .map_err(|e| invalid(e.to_string()))?;
-            charted_tmdl::pbir::read_legacy(&model, &text, &mut skipped).map_err(invalid)?
+            charted_tmdl::pbir::read_legacy(&model, &read(&r.join("report.json"))?, &mut skipped)
+                .map_err(invalid)?
         } else {
             Default::default()
         };

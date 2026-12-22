@@ -54,7 +54,10 @@
       }
     ],
     "resources": {
-      "lib/duckdb.dll": "duckdb.dll"
+      "lib/duckdb.dll": "duckdb.dll",
+      "../LICENSE": "LICENSE",
+      "../NOTICE": "NOTICE",
+      "../THIRD_PARTY_LICENSES.md": "THIRD_PARTY_LICENSES.md"
     }
   }
 }

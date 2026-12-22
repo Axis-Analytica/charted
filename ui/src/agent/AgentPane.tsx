@@ -80,6 +80,14 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
         <>
           <AgentPicker agents={status?.agents ?? []} agent={agent} model={status?.model ?? ""} disabled={!!status?.running} />
           <div className="pane-body agent-transcript" aria-live="polite">
+            {turns.length === 0 && !!status?.instructions.trim() && (
+              <Banner tone="info">
+                {t("This project has agent instructions.")}{" "}
+                <Button size="sm" variant="ghost" onPress={() => setEditing(true)}>
+                  {t("Read them")}
+                </Button>
+              </Banner>
+            )}
             {turns.length === 0 ? <Examples /> : turns.map((turn) => <TurnView key={turn.id} turn={turn} model={model} />)}
             <div ref={end} />
           </div>
@@ -92,6 +100,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
         <AgentConsent
           agent={agent.label}
           data={!!status?.data}
+          instructions={!!status?.instructions.trim()}
           onCancel={() => useAgent.getState().set({ consent: null })}
           onAgree={async () => {
             useAgent.getState().set({ consent: null });

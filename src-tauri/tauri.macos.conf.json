@@ -54,6 +54,11 @@
         "mimeType": "application/x-powerbi-project"
       }
     ],
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../NOTICE": "NOTICE",
+      "../THIRD_PARTY_LICENSES.md": "THIRD_PARTY_LICENSES.md"
+    },
     "macOS": {
       "minimumSystemVersion": "11.0",
       "frameworks": [

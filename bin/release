@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin/build
+bin/licenses
 version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
 arch="$(uname -m)"
 root="target/dist/charted-$version"
@@ -17,9 +18,11 @@ install -Dm644 pkgbuild/charted.svg "$root/usr/share/icons/hicolor/scalable/apps
 for s in 32 64 128 256; do
   install -Dm644 "pkgbuild/icons/$s.png" "$root/usr/share/icons/hicolor/${s}x${s}/apps/charted.png"
 done
-install -Dm644 LICENSE NOTICE -t "$root/usr/share/licenses/charted/"
+install -Dm644 LICENSE NOTICE THIRD_PARTY_LICENSES.md -t "$root/usr/share/licenses/charted/"
 install -Dm644 skill/SKILL.md "$root/usr/share/charted/skill/SKILL.md"
 out="target/dist/charted-$version-$arch.tar.gz"
 tar -C target/dist -czf "$out" "charted-$version"
+# Also attached to the release on its own.
+cp THIRD_PARTY_LICENSES.md target/dist/
 (cd target/dist && sha256sum "charted-$version-$arch.tar.gz" >> SHA256SUMS)
 ls -la "$out"
