@@ -213,7 +213,7 @@ pub enum AgentRequest {
 /// desktop's default terminal.
 #[cfg(target_os = "linux")]
 fn open_terminal(cmd: &[String], dir: &Path) -> std::io::Result<()> {
-    let mut launch = if on_path("omarchy-launch-tui") {
+    let mut launch = if charted_core::os::find_program("omarchy-launch-tui").is_some() {
         let mut c = Command::new("omarchy-launch-tui");
         c.arg("--app-id=org.omarchy.agent");
         c
@@ -262,10 +262,6 @@ fn open_terminal(cmd: &[String], dir: &Path) -> std::io::Result<()> {
         .creation_flags(CREATE_NEW_CONSOLE)
         .spawn()
         .map(drop)
-}
-
-fn on_path(cmd: &str) -> bool {
-    charted_core::os::find_program(cmd).is_some()
 }
 
 /// Runs `cmd` in a new terminal window, or hands it to `CHARTED_AGENT_TERMINAL` (the
