@@ -53,7 +53,7 @@ pub fn export_pbip(
         }
         atomic::write(&path, text.as_bytes()).map_err(io(&path))?;
     }
-    Ok(dir.join(format!("{name}.pbip")))
+    Ok(dir.join(format!("{}.pbip", charted_tmdl::project_file_name(name))))
 }
 
 /// How a Power BI project is exported.
@@ -80,6 +80,10 @@ fn copy_data(project: &Project, dir: &Path) -> Result<(), ProjectError> {
         if !q.source.is_file()
             || path.is_empty()
             || charted_compiler::steps::is_absolute_path(&path)
+            // "../x" is outside the project, and would be copied outside the export.
+            || Path::new(&path)
+                .components()
+                .any(|c| c == std::path::Component::ParentDir)
         {
             continue;
         }

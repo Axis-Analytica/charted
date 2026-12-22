@@ -477,6 +477,7 @@ fn logical_id(key: &str) -> String {
 /// The files of a PBIP project for `model`, named `project`. `source_folder` is the
 /// default for the `SourceFolder` parameter that M queries read files from.
 pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str) -> Vec<File> {
+    let project = &project_file_name(project);
     let sm = format!("{project}.SemanticModel");
     let rp = format!("{project}.Report");
     let def = format!("{sm}/definition");
@@ -617,6 +618,18 @@ fn pretty(v: &serde_json::Value) -> String {
     let mut s = serde_json::to_string_pretty(v).unwrap_or_default();
     s.push('\n');
     s
+}
+
+/// The project's name, safe to start file and folder names with: it comes from the
+/// manifest of a project someone else may have written.
+pub fn project_file_name(name: &str) -> String {
+    let name = file_name(name);
+    let name = name.trim_start_matches('.').trim();
+    if name.is_empty() {
+        "project".into()
+    } else {
+        name.to_string()
+    }
 }
 
 /// A table name usable as a file name.
