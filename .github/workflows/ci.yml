@@ -99,11 +99,11 @@ jobs:
         run: |
           cargo build --release --target wasm32-unknown-unknown -p charted-wasm
           wasm-bindgen --target web --out-dir ui/src/dax/pkg target/wasm32-unknown-unknown/release/charted_wasm.wasm
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: runner.os == 'macOS'
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: runner.os == 'macOS'
         with:
           node-version: 24
@@ -129,7 +129,7 @@ jobs:
           CHARTED_E2E_RETRIES: 1
       - name: Keep the end-to-end results of a failed run
         if: failure() && runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results-${{ matrix.os }}
           path: ui/test-results
