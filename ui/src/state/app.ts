@@ -7,15 +7,20 @@ import type { Change } from "../bridge/generated/Change";
 import type { EnvSnapshot } from "../bridge/generated/EnvSnapshot";
 import type { Model } from "../bridge/generated/Model";
 import type { Request } from "../bridge/generated/Request";
+import type { AppTheme } from "../design/appThemes";
 import { newer } from "./revision";
 import { toast } from "./toasts";
 
 interface Store {
   state: AppState | null;
   env: EnvSnapshot | null;
+  /** The app theme drawn now (a previewed one while the gallery shows it), or null
+   * while charted follows the Omarchy desktop. `choice` is what is in effect: "system",
+   * "omarchy" or a theme's id. */
+  look: { theme: AppTheme | null; choice: string; onOmarchy: boolean; desktop: EnvSnapshot["theme"] | null };
   /** Label of a long-running action, shown as a progress overlay. */
   busy: string | null;
-  setEnv(env: EnvSnapshot): void;
+  setEnv(env: EnvSnapshot, look: Store["look"]): void;
   rpc(request: Request, busy?: string): Promise<boolean>;
   commit(label: string, changes: Change[]): Promise<boolean>;
   /** Builds changes from the latest model once earlier edits have landed, then commits
@@ -34,8 +39,9 @@ export function applyState(state: AppState) {
 export const useApp = create<Store>()((set, get) => ({
   state: null,
   env: null,
+  look: { theme: null, choice: "omarchy", onOmarchy: false, desktop: null },
   busy: null,
-  setEnv: (env) => set({ env }),
+  setEnv: (env, look) => set({ env, look }),
   async rpc(request, busy) {
     if (busy) set({ busy });
     try {

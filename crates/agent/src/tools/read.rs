@@ -347,7 +347,7 @@ pub fn describe_report(m: &Model, page: Option<&str>) -> Res<String> {
             "theme: {}",
             r.theme
                 .as_ref()
-                .map_or("follows the desktop theme", |t| t.name.as_str())
+                .map_or("follows the app's theme", |t| t.name.as_str())
         );
         for f in &r.filters {
             let _ = writeln!(out, "report filter: {}", filter_text(m, f));
@@ -435,7 +435,10 @@ fn list_visual_types(cx: &Cx, ty: Option<&str>) -> Res<Done> {
         .filter_map(|t| t.get("name").and_then(Value::as_str))
         .collect::<Vec<_>>()
         .join(", ");
-    let _ = write!(out, "\nbuilt-in themes: {themes}");
+    let _ = write!(
+        out,
+        "\nbuilt-in themes (set_theme builtin): {themes}; \"app\" follows charted's own theme (set_app_theme changes that one)"
+    );
     let mut yours: Vec<String> = cx
         .lock()
         .state()

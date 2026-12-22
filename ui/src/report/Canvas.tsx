@@ -20,7 +20,7 @@ import { isActionVisual } from "./actions";
 import { paint, usePainter } from "./painter";
 import { withSync } from "./sync";
 import { CanvasScale, ThemeKey } from "./scale";
-import { themeStyle, themeTokens } from "./themes";
+import { effectiveTheme, themeStyle, themeTokens } from "./themes";
 import { setStyleDefaults, styleDefaults, textTokens } from "./themeStyles";
 import { useThemeDraft } from "../state/themedraft";
 import type { ReportTheme } from "../bridge/generated/ReportTheme";
@@ -32,10 +32,13 @@ export const VISUAL_MIME = "application/x-charted-visual";
 
 const GRID = 8;
 
-/** The report theme shown: the one being edited in the theme editor, else the report's. */
+/** The report theme shown: the one being edited in the theme editor or pointed at in
+ * the gallery, else the report's own; with neither, the app theme's (null: the report
+ * follows the Omarchy desktop, whose tokens the whole app has). */
 export function useReportTheme(model: Model): ReportTheme | null {
   const draft = useThemeDraft((s) => s.draft);
-  return draft !== undefined ? draft : (model.report.theme ?? null);
+  const app = useApp((s) => s.look.theme);
+  return useMemo(() => effectiveTheme(draft !== undefined ? draft : model.report.theme, app), [draft, model.report.theme, app]);
 }
 
 /** The report theme's tokens for page content, or null to follow the desktop. Also

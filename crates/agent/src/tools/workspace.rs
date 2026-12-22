@@ -57,6 +57,14 @@ pub fn defs() -> Vec<ToolDef> {
             input_schema: schema(json!({ "instruction": { "type": "string" } }), &["instruction"]),
         },
         ToolDef {
+            name: "set_app_theme",
+            description: format!(
+                "Changes the theme of charted itself for this user (the whole app, and every report that has no theme of its own): {}, \"system\" (Pine in light mode, Evergreen in dark, following the system), \"omarchy\" (follows the Omarchy desktop, on Linux) or \"default\". To give only this report a theme, use set_theme instead.",
+                charted_core::apptheme::NAMED.join(", ")
+            ),
+            input_schema: schema(json!({ "theme": { "type": "string" } }), &["theme"]),
+        },
+        ToolDef {
             name: "profile",
             description: "Layout profiles: create (a copy of the active one, made active), switch, rename (new_name), delete, or reset (a built-in back as it ships). Built-ins: Standard, Report + model, Two report pages.".into(),
             input_schema: schema(
@@ -76,6 +84,7 @@ pub fn call(cx: &Cx, name: &str, args: &Value) -> Option<Res<Done>> {
         "remember" => remember(cx, args),
         "hide_commands" => hide_commands(cx, args),
         "profile" => profile(cx, args),
+        "set_app_theme" => set_app_theme(cx, args),
         _ => return None,
     })
 }
@@ -102,6 +111,12 @@ fn describe(cx: &Cx) -> Res<Done> {
     let app = cx.lock();
     let w = &app.layouts().workspace;
     let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "app theme: {} (set_app_theme: system, omarchy, {})",
+        app.app_theme().unwrap_or("default"),
+        charted_core::apptheme::NAMED.join(", ")
+    );
     for p in &w.profiles {
         let _ = writeln!(
             out,
@@ -373,6 +388,25 @@ fn profile(cx: &Cx, args: &Value) -> Res<Done> {
     let step = Step::new(op, &[name]);
     Ok(Done {
         text: format!("{}.", step.text),
+        step: Some(step),
+    })
+}
+
+fn set_app_theme(cx: &Cx, args: &Value) -> Res<Done> {
+    let theme = str_arg(args, "theme")?;
+    let state = {
+        let mut app = cx.lock();
+        app.set_app_theme(Some(theme))
+            .map_err(|e| Fail(e.to_string()))?;
+        app.state().map_err(|e| Fail(e.to_string()))?
+    };
+    let name = state.app_theme.clone().unwrap_or_else(|| "default".into());
+    cx.turn.changed(&state);
+    let step = Step::new("Set charted's theme to %1", &[&name]);
+    Ok(Done {
+        text: format!(
+            "charted now uses the {name} theme. Reports without a theme of their own follow it."
+        ),
         step: Some(step),
     })
 }

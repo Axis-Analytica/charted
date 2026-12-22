@@ -184,7 +184,11 @@ export const VISUALS: VisualDef[] = [
     type: "card",
     label: "Card",
     icon: CreditCard,
-    roles: [{ name: "values", label: "Fields", kind: "value", max: 1 }],
+    roles: [
+      { name: "values", label: "Fields", kind: "value", max: 1 },
+      // A second measure shown under the value as a change: up or down, good or bad.
+      { name: "delta", label: "Change", kind: "value", max: 1 },
+    ],
     objects: [
       {
         name: "callout",
@@ -193,9 +197,26 @@ export const VISUALS: VisualDef[] = [
           { name: "fontSize", label: "Text size", type: "number", default: 36, min: 12, max: 96 },
           { name: "fontFamily", label: "Font", type: "font", default: "" },
           { name: "displayUnits", label: "Display units", type: "select", default: "auto", options: [{ value: "auto", label: "Auto" }, { value: "none", label: "None" }, { value: "K", label: "Thousands" }, { value: "M", label: "Millions" }, { value: "B", label: "Billions" }] },
+          { name: "align", label: "Alignment", type: "select", default: "center", options: [{ value: "left", label: "Left" }, { value: "center", label: "Center" }] },
         ],
       },
-      { name: "label", label: "Category label", toggle: "show", props: [{ name: "show", label: "Show", type: "bool", default: true }] },
+      {
+        name: "label",
+        label: "Category label",
+        toggle: "show",
+        props: [
+          { name: "show", label: "Show", type: "bool", default: true },
+          { name: "position", label: "Position", type: "select", default: "below", options: [{ value: "above", label: "Above the value" }, { value: "below", label: "Below the value" }] },
+        ],
+      },
+      {
+        name: "delta",
+        label: "Change",
+        props: [
+          { name: "label", label: "Text after the change", type: "text", default: "", placeholder: msg("vs last year") },
+          { name: "direction", label: "Direction", type: "select", default: "high", options: [{ value: "high", label: "High is good" }, { value: "low", label: "Low is good" }] },
+        ],
+      },
       { ...title, props: title.props.map((p) => (p.name === "show" ? { ...p, default: false } : p)) } as ObjectDef,
       background,
     ],

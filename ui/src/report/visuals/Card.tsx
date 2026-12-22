@@ -1,3 +1,4 @@
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { fontStack } from "../../design/fontNames";
 import type { Model } from "../../bridge/generated/Model";
 import type { Visual } from "../../bridge/generated/Visual";
@@ -20,12 +21,33 @@ export function Card({ visual, model, data }: { visual: Visual; model: Model; da
   const own = visual.objects?.title?.text;
   const repeated = prop<boolean>(visual.objects, def, "title", "show") && typeof own === "string" && own.trim().toLowerCase() === projectionName(model, p).toLowerCase();
   const text = raw === null || raw === undefined ? "(Blank)" : typeof raw === "number" && f.type !== "String" ? withUnits(raw, units, f, locale) : fmt(raw, f, locale);
+  const align = prop<string>(visual.objects, def, "callout", "align");
+  const above = prop<string>(visual.objects, def, "label", "position") === "above";
+  const label = prop<boolean>(visual.objects, def, "label", "show") && !repeated && <div className="card-label">{projectionName(model, p)}</div>;
+  // The change: a second measure, read as good or bad by its sign.
+  const d = visual.roles.delta?.[0];
+  const change = d ? data.columns.get("delta:0")?.get(0) : undefined;
+  const df = d ? projectionFormat(model, d) : f;
+  // A change too small to show is no change (not a red "+0.0%").
+  const sign = typeof change === "number" && fmt(change, df, locale) !== fmt(0, df, locale) && fmt(change, df, locale) !== fmt(-0, df, locale) ? Math.sign(change) : 0;
+  const good = sign === 0 ? null : (sign > 0) === (prop<string>(visual.objects, def, "delta", "direction") !== "low");
+  const after = prop<string>(visual.objects, def, "delta", "label");
   return (
-    <div className="card-visual">
+    <div className={`card-visual ${align === "left" ? "is-start" : ""}`}>
+      {above && label}
       <div className={`card-value tabular ${raw == null ? "is-blank" : ""}`} style={{ fontSize: size, fontFamily: fontStack(prop<string>(visual.objects, def, "callout", "fontFamily")) ?? "var(--report-callout-font, inherit)" }} title={raw == null ? undefined : fmt(raw, f, locale)}>
         {text}
       </div>
-      {prop<boolean>(visual.objects, def, "label", "show") && !repeated && <div className="card-label">{projectionName(model, p)}</div>}
+      {!above && label}
+      {d && change != null && (
+        <div className={`card-delta tabular ${good === null ? "" : good ? "is-good" : "is-bad"}`} data-testid="card-delta">
+          <span className="card-delta-value">
+            {sign > 0 ? <ArrowUpRight size={13} aria-hidden /> : sign < 0 ? <ArrowDownRight size={13} aria-hidden /> : null}
+            {fmt(sign === 0 && typeof change === "number" ? 0 : change, df, locale)}
+          </span>
+          {after && <span className="card-delta-label">{after}</span>}
+        </div>
+      )}
     </div>
   );
 }

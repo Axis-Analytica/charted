@@ -4,13 +4,14 @@ import type { Table } from "../bridge/generated/Table";
 import { useT } from "../i18n";
 import { formatNumber } from "../i18n";
 import { useApp } from "../state/app";
-import { followsSystem } from "../design/theme";
+import { useThemeGallery } from "../state/themedraft";
 import { useDataView } from "../state/dataview";
 import { currentPage, useReport } from "../state/report";
 
 export function StatusBar({ project, table }: { project: ProjectSnapshot; table: Table | null }) {
   const { t, tn } = useT();
   const env = useApp((s) => s.env);
+  const look = useApp((s) => s.look);
   const stats = table ? project.tables.find((s) => s.id === table.id) : undefined;
   const counts = useDataView((s) => s.counts);
   const selectedId = useDataView((s) => (table ? s.selected[table.id] : undefined));
@@ -53,9 +54,9 @@ export function StatusBar({ project, table }: { project: ProjectSnapshot; table:
       <span className="status-fill" />
       {env && (
         <>
-          <span title={env.theme.fromOmarchy ? t("Following your Omarchy theme") : followsSystem() ? t("Following the system's light or dark mode") : t("Using the default theme")}>
-            <Palette size={12} /> {env.theme.fromOmarchy ? (env.theme.name ?? t("Omarchy theme")) : t("Default theme")}
-          </span>
+          <button type="button" className="status-theme" data-testid="status-theme" title={look.choice === "omarchy" ? t("Following your Omarchy theme") : look.choice === "system" ? t("Following the system's light or dark mode") : t("Themes")} onClick={() => useThemeGallery.getState().set(true)}>
+            <Palette size={12} /> {look.choice === "omarchy" ? (env.theme.name ?? t("Omarchy theme")) : look.choice === "system" ? t("Match system (%1)", look.theme?.name ?? "") : (look.theme?.name ?? "")}
+          </button>
           <span className="status-sep" />
           <span>{env.language.code}</span>
         </>

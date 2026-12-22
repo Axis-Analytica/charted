@@ -59,6 +59,12 @@ pub enum Request {
     },
     UndoLayout,
     RedoLayout,
+    /// Changes the app theme (per user, not the project): "system", "omarchy" or a named
+    /// theme (`crate::apptheme::NAMED`); none puts the desktop's default back.
+    SetAppTheme {
+        #[serde(default)]
+        theme: Option<String>,
+    },
     SwitchProfile {
         profile: String,
     },
@@ -208,6 +214,10 @@ pub struct AppState {
     pub workspace: crate::workspace::Workspace,
     pub layout_undo: bool,
     pub layout_redo: bool,
+    /// The app theme the user chose ("system", "omarchy" or a named theme); none means
+    /// the desktop's default (Omarchy's theme there, "system" elsewhere).
+    #[serde(default)]
+    pub app_theme: Option<String>,
     /// Fonts the user added, and the open project's own.
     pub fonts: Vec<crate::fonts::FontFile>,
 }
@@ -552,6 +562,7 @@ pub struct App {
     revision: u64,
     layouts: crate::workspace::Layouts,
     commands: Vec<crate::workspace::CommandInfo>,
+    app_theme: Option<String>,
 }
 
 type RunningMap = HashMap<String, (u64, Arc<charted_engine::InterruptHandle>)>;
@@ -573,7 +584,9 @@ impl App {
     /// `state_dir` holds per-user state such as the recent-projects list.
     pub fn new(state_dir: PathBuf) -> Self {
         let layouts = crate::workspace::Layouts::read(&state_dir);
+        let app_theme = crate::apptheme::read(&state_dir);
         Self {
+            app_theme,
             session: None,
             state_dir,
             running: RUNNING.clone(),
@@ -630,6 +643,7 @@ impl App {
             workspace: self.layouts.workspace.clone(),
             layout_undo: self.layouts.can_undo(),
             layout_redo: self.layouts.can_redo(),
+            app_theme: self.app_theme.clone(),
             fonts: crate::fonts::list(
                 &self.state_dir,
                 self.session.as_ref().map(|s| s.project.dir.as_path()),
@@ -682,6 +696,22 @@ impl App {
     pub fn layouts_mut(&mut self) -> &mut crate::workspace::Layouts {
         self.revision += 1;
         &mut self.layouts
+    }
+
+    /// The app theme the user chose, if any.
+    pub fn app_theme(&self) -> Option<&str> {
+        self.app_theme.as_deref()
+    }
+
+    /// Sets the app theme and keeps it for next time. An unknown name is an error.
+    pub fn set_app_theme(&mut self, theme: Option<&str>) -> Result<(), CoreError> {
+        let theme = crate::apptheme::parse(theme).map_err(CoreError::Invalid)?;
+        if theme != self.app_theme {
+            self.revision += 1;
+            crate::apptheme::write(&self.state_dir, theme.as_deref());
+            self.app_theme = theme;
+        }
+        Ok(())
     }
 
     pub fn save_workspace(&self) {
@@ -751,6 +781,7 @@ impl App {
                 self.layouts.redo();
                 self.layouts.workspace.write(&self.state_dir);
             }
+            Request::SetAppTheme { theme } => self.set_app_theme(theme.as_deref())?,
             Request::SwitchProfile { profile } => self.profile(|l| l.switch(&profile))?,
             Request::AddProfile { name, from } => {
                 self.profile(|l| l.add(&name, from.as_deref()).map(|_| ()))?

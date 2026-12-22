@@ -24,6 +24,11 @@ revision: number,
  */
 workspace: Workspace, layoutUndo: boolean, layoutRedo: boolean, 
 /**
+ * The app theme the user chose ("system", "omarchy" or a named theme); none means
+ * the desktop's default (Omarchy's theme there, "system" elsewhere).
+ */
+appTheme: string | null, 
+/**
  * Fonts the user added, and the open project's own.
  */
 fonts: Array<FontFile>, };

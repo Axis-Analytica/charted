@@ -9,7 +9,8 @@ export interface Tokens {
 }
 
 /**
- * Derives the app's semantic design tokens from an Omarchy theme. Keys missing from a
+ * Derives the app's semantic design tokens from an Omarchy theme (the named app themes
+ * supply theirs: appThemes.ts), and a report page's from a report theme's colours. Keys missing from a
  * theme's colors.toml are derived from the ones present, and text colours are nudged
  * until they meet WCAG contrast against the surfaces they sit on.
  */
@@ -34,9 +35,12 @@ export function deriveTokens(theme: Theme, desktop: Desktop): Tokens {
     "--bg-sunken": sunken,
     "--bg-raised": raised,
     "--bg-panel": panel,
+    "--bg-page": bg,
+    "--bg-card": raised,
     "--bg-overlay": overlay,
     "--bg-hover": mix(bg, fg, dark ? 0.08 : 0.06),
     "--bg-active": mix(bg, fg, dark ? 0.13 : 0.1),
+    "--scrim": `color-mix(in srgb, ${overlay} 60%, transparent)`,
     "--fg": fg,
     "--fg-strong": c.bright_foreground ?? c.light_foreground ?? (dark ? mix(fg, "#ffffff", 0.5) : mix(fg, "#000000", 0.5)),
     "--fg-muted": muted,
@@ -56,11 +60,17 @@ export function deriveTokens(theme: Theme, desktop: Desktop): Tokens {
     "--warning-soft": mix(bg, c.yellow ?? "#f5a524", 0.16),
     "--radius": `${desktop.rounding}px`,
     "--radius-sm": `${Math.min(4, desktop.rounding)}px`,
+    // A visual's corners and the report page's: Hyprland's rounding, as the rest.
+    "--radius-visual": `${Math.min(4, desktop.rounding)}px`,
+    "--radius-page": "0px",
     "--shadow": dark ? "0 8px 28px rgb(0 0 0 / 0.45)" : "0 8px 28px rgb(0 0 0 / 0.14)",
   };
-  chartPalette(theme, bg).forEach((color, i) => {
+  tokens["--shadow-page"] = tokens["--shadow"]!;
+  const charts = chartPalette(theme, bg);
+  charts.forEach((color, i) => {
     tokens[`--chart-${i + 1}`] = color;
   });
+  tokens["--chart-count"] = String(charts.length);
   return tokens;
 }
 
@@ -91,29 +101,13 @@ export function chartPalette(theme: Theme, bg: string): string[] {
 /** macOS and Windows: there is no Omarchy theme or language to follow, so the system's. */
 export const followsSystem = () => !/Linux/.test(navigator.userAgent);
 
-const LIGHT: Record<string, string> = {
-  accent: "#ea580c",
-  background: "#fafafa",
-  foreground: "#18181b",
-  selection: "#e4e4e7",
-  muted: "#d4d4d8",
-  red: "#dc2626",
-  yellow: "#ca8a04",
-  green: "#16a34a",
-  cyan: "#0891b2",
-  blue: "#2563eb",
-  magenta: "#9333ea",
-  orange: "#ea580c",
-};
-
-/** The theme to show: Omarchy's, or off Linux the default one in the system's light or dark mode. */
-export function systemTheme(theme: Theme): Theme {
-  if (theme.fromOmarchy || !followsSystem() || !matchMedia("(prefers-color-scheme: light)").matches) return theme;
-  return { ...theme, mode: "light", colors: LIGHT };
-}
+let applied: string[] = [];
 
 export function applyTokens(tokens: Tokens, mode: string, animations: boolean) {
   const root = document.documentElement;
+  // A token the last theme set and this one doesn't must not linger.
+  for (const k of applied) if (!(k in tokens)) root.style.removeProperty(k);
+  applied = Object.keys(tokens);
   for (const [k, v] of Object.entries(tokens)) root.style.setProperty(k, v);
   root.style.colorScheme = mode === "light" ? "light" : "dark";
   root.dataset.motion = animations && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "on" : "off";
