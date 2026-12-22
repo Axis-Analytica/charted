@@ -4,11 +4,15 @@ import type { TurnRecord } from "./TurnRecord";
 
 export type AgentStatus = { 
 /**
- * Agents installed.
+ * Every agent charted can work with, installed or not.
  */
 agents: Array<AgentInfo>, 
 /**
- * The one picked (else Omarchy's default agent).
+ * A check of the agents is running (`AgentRequest::Probe`).
+ */
+checking: boolean, 
+/**
+ * The one picked (else Omarchy's default agent, else the first that is ready).
  */
 agent?: string, model: string, 
 /**

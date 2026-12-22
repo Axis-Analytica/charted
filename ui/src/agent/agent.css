@@ -58,3 +58,24 @@
 .agent-snapshot .page { box-shadow: none; }
 .agent-snapshot .visual-header, .agent-snapshot .visual-loading { display: none; }
 .agent-snapshot .visual.is-agent-touched { box-shadow: none; animation: none; }
+
+/* AI setup (AgentSetup.tsx) */
+.agent-setup { display: grid; gap: 10px; }
+.agent-setup > .field-hint { margin: 0; }
+/* The cards scroll; the title and the buttons stay. */
+.agent-cards { max-height: min(60vh, 560px); overflow-y: auto; padding-inline-end: 2px; }
+.agent-setup-intro { margin: 0; color: var(--fg-muted); line-height: 1.5; }
+.agent-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.agent-card { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.agent-card.is-used { border-color: var(--accent); }
+.agent-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.agent-card-head h3 { margin: 0; font-size: var(--text-base, inherit); font-weight: 600; color: var(--fg-strong); }
+.agent-card-version { color: var(--fg-faint); font-size: var(--text-xs); }
+.agent-card-what { margin: 0; color: var(--fg); line-height: 1.45; }
+.agent-card-terminal { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; color: var(--fg-faint); font-size: var(--text-xs); white-space: nowrap; }
+.agent-card .field-hint { margin: 0; }
+.agent-card .field-hint code { padding: 1px 5px; border-radius: 4px; background: var(--bg-sunken); color: var(--fg-muted); font: var(--text-xs) / 1.4 var(--omarchy-mono, monospace); }
+.agent-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 24px; }
+.agent-card-actions:not(:has(> :not(.status-fill))) { display: none; }
+.agent-card-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--success, var(--accent-text)); font-size: var(--text-sm); }
+.agent-card-model.select { height: 24px; font-size: var(--text-sm); }

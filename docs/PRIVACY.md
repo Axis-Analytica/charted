@@ -30,7 +30,7 @@ on a network share, which your system contacts to read it.
 
 ## The agent
 
-<!-- crates/agent/src/host.rs: send, command; ui/src/agent/AgentConsent.tsx. -->
+<!-- crates/agent/src/host.rs: send, command; provider.rs: Provider::turn; ui/src/agent/AgentConsent.tsx. -->
 The agent is off until you send it a request, and charted asks once for each agent
 before the first one. charted then starts the agent's command line tool on your
 computer. That tool sends what it is given, and what it reads from charted, to the AI
@@ -82,10 +82,23 @@ sends you cannot turn it on.
 
 ### Agents in a terminal
 
-<!-- crates/agent/src/host.rs: open_terminal, start_terminal, terminal_command. -->
+<!-- crates/agent/src/host.rs: open_terminal, start_terminal; provider.rs: Provider::terminal, terminal_files. -->
 Agents that open in a terminal have their own tools and permissions too. They can read
 files and run commands as that agent allows, and what they send is up to them. charted
 does not show its consent dialog for these.
+
+### AI setup
+
+<!-- crates/agent/src/provider.rs: probe_program, claude_auth, codex_auth; host.rs: probe, sign_in, test. -->
+To show whether an agent is installed and signed in, charted runs the agent's own
+program on your computer and asks for its version and its sign-in status. Of the answer
+it reads whether you are signed in and how (an account or an API key, as a word); it
+keeps nothing else, and never reads, stores or sends a password, key or token. *Sign in*
+opens the agent's own sign-in in a terminal, and *Install…* opens the vendor's own page
+in your browser: what you do there is between you and the vendor.
+
+*Test* sends the agent one fixed request, which reads charted's list of visual types.
+Nothing from a project goes with it, so it is sent without the consent dialog.
 
 ### `charted mcp --project`
 

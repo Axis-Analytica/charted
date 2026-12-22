@@ -22,8 +22,13 @@ interface AgentStore {
   draft: string;
   /** A page the agent asked to see, being drawn (agent/PageSnapshot.tsx). */
   snapshot: { id: string; page: string } | null;
-  set(patch: Partial<Pick<AgentStore, "consent" | "draft">>): void;
+  /** AI setup is open (agent/AgentSetup.tsx). */
+  setup: boolean;
+  set(patch: Partial<Pick<AgentStore, "consent" | "draft" | "setup">>): void;
   request(r: AgentRequest): Promise<boolean>;
+  /** Asks the core to check which agents are installed and signed in; the answer comes
+   * as a status. `fresh` is Check again: a new check, whatever the last one found. */
+  check(fresh: boolean): Promise<void>;
   send(text: string, page: string | null, visuals: string[]): Promise<boolean>;
 }
 
@@ -33,7 +38,15 @@ export const useAgent = create<AgentStore>()((set) => ({
   touched: {},
   draft: "",
   snapshot: null,
+  setup: false,
   set: (patch) => set(patch),
+  async check(fresh) {
+    try {
+      set({ status: await transport.agent({ type: "probe", fresh }) });
+    } catch {
+      // Nothing to say: the check runs unasked (on the Welcome screen too).
+    }
+  },
   async request(r) {
     try {
       set({ status: await transport.agent(r) });
