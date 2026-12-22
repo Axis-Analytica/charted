@@ -4,6 +4,7 @@ import type { Table } from "../bridge/generated/Table";
 import { useT } from "../i18n";
 import { formatNumber } from "../i18n";
 import { useApp } from "../state/app";
+import { followsSystem } from "../design/theme";
 import { useDataView } from "../state/dataview";
 import { currentPage, useReport } from "../state/report";
 
@@ -52,7 +53,7 @@ export function StatusBar({ project, table }: { project: ProjectSnapshot; table:
       <span className="status-fill" />
       {env && (
         <>
-          <span title={env.theme.fromOmarchy ? t("Following your Omarchy theme") : t("Not running on Omarchy; using the default theme")}>
+          <span title={env.theme.fromOmarchy ? t("Following your Omarchy theme") : followsSystem() ? t("Following the system's light or dark mode") : t("Using the default theme")}>
             <Palette size={12} /> {env.theme.fromOmarchy ? (env.theme.name ?? t("Omarchy theme")) : t("Default theme")}
           </span>
           <span className="status-sep" />

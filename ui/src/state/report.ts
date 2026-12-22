@@ -1,5 +1,5 @@
 // Report view state (not undoable): the current page, the selection, pane tabs, the
-// formula bar, where the pointer last was on the canvas (so inserts land under it).
+// formula bar.
 // Edits go through `commit` as model changes; the helpers here build those changes.
 import { create } from "zustand";
 import { hierarchy } from "./drill";
@@ -27,8 +27,6 @@ interface ReportStore {
   /** The report view the panes act on: the one last used. */
   slot: 0 | 1;
   vizTab: "build" | "format";
-  /** Last pointer position on the page, in page units. */
-  pointer: { x: number; y: number } | null;
   /** The measure being edited in the formula bar ("new:<tableId>" for a new one). */
   formula: string | null;
   /** The field selected in the Fields pane. */
@@ -45,6 +43,11 @@ interface ReportStore {
   select(ids: string[]): void;
 }
 
+/** Where the pointer last was on the page, in page units (so inserts land under it). It
+ * is written on every pointer move and only read when something is added, so it is kept
+ * out of the store: nothing re-renders for it. */
+export const canvasPointer: { at: { x: number; y: number } | null } = { at: null };
+
 export const useReport = create<ReportStore>()((set) => ({
   view: "report",
   page: null,
@@ -52,7 +55,6 @@ export const useReport = create<ReportStore>()((set) => ({
   page2: null,
   slot: 0,
   vizTab: "build",
-  pointer: null,
   formula: null,
   field: null,
   quick: null,

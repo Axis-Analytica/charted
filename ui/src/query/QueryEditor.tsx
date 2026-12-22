@@ -198,7 +198,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
 
   useShortcut(
     { id: "query-undo", keys: "Ctrl+Z", label: "Undo in the query editor", group: "Edit", run: () => useQueryDraft.getState().undo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().past.length > 0 },
-    { id: "query-redo", keys: "Ctrl+Shift+Z", label: "Redo in the query editor", group: "Edit", run: () => useQueryDraft.getState().redo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().future.length > 0 },
+    { id: "query-redo", keys: "Ctrl+Shift+Z", also: "Ctrl+Y", label: "Redo in the query editor", group: "Edit", run: () => useQueryDraft.getState().redo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().future.length > 0 },
   );
 
   const names = query ? stepDisplayNames(query) : [];

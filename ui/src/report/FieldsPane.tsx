@@ -49,7 +49,7 @@ import { ContextMenu, type ContextMenuState } from "../kit/ContextMenu";
 import type { MenuEntry } from "../kit/Menu";
 import { useApp } from "../state/app";
 import { useDataView } from "../state/dataview";
-import { editVisual, fieldKey, newId, newVisual, sameField, useReport, withField, withFields, withoutField } from "../state/report";
+import { canvasPointer, editVisual, fieldKey, newId, newVisual, sameField, useReport, withField, withFields, withoutField } from "../state/report";
 import { ColumnIcon, MeasureIcon, TableIcon } from "../views/icons";
 import { CalculationGroupDialog } from "./CalculationGroupDialog";
 import { FIELD_MIME } from "./Canvas";
@@ -137,7 +137,7 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
       return;
     }
     // No visual selected: a new one, under the pointer if it was on the page.
-    const v = newVisual(page, fields.length === 1 && fields[0]!.kind === "measure" ? "card" : "table", useReport.getState().pointer);
+    const v = newVisual(page, fields.length === 1 && fields[0]!.kind === "measure" ? "card" : "table", canvasPointer.at);
     const filled = withFields(model, v, fields) ?? v;
     if (await commit("Add visual", [{ op: "addVisual", page: page.id, visual: filled, index: null }])) select([v.id]);
   };

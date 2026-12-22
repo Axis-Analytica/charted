@@ -145,7 +145,7 @@ export function BookmarksPane({ model, page }: { model: Model; page: Page }) {
                     onClick={() => showBookmark(model, b)}
                     onKeyDown={(e) => {
                       if (e.key === "F2") (e.preventDefault(), setRenaming(b.id));
-                      else if (e.key === "Delete") (e.preventDefault(), remove(b), focusAt(Math.max(0, i - 1)));
+                      else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), remove(b), focusAt(Math.max(0, i - 1)));
                       else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
                         e.preventDefault();
                         move(b, e.key === "ArrowUp" ? -1 : 1);

@@ -23,6 +23,7 @@ export function ShortcutOverlay({ open, onClose }: { open: boolean; onClose(): v
                   <dt>{t(s.label)}</dt>
                   <dd>
                     <Kbd keys={s.keys} />
+                    {s.also && <Kbd keys={s.also} />}
                   </dd>
                 </div>
               ))}

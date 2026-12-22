@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
+import { AppBoundary } from "./app/AppBoundary";
 import "./design/base.css";
 import "./kit/kit.css";
 import "./app/shell.css";
@@ -22,5 +23,9 @@ useApp.subscribe((s, prev) => {
 
 // `?spike` opens the WebKitGTK performance spike page (development only).
 const spike = import.meta.env.DEV && (new URLSearchParams(location.search).has("spike") || import.meta.env.VITE_SPIKE === "1");
-const view = spike ? import("./spike/Spike").then((m) => <m.Spike />) : Promise.resolve(<App />);
+const view = spike ? import("./spike/Spike").then((m) => <m.Spike />) : Promise.resolve(
+  <AppBoundary>
+    <App />
+  </AppBoundary>,
+);
 view.then((el) => createRoot(root).render(<StrictMode>{el}</StrictMode>));

@@ -13,6 +13,7 @@ import type { TurnRecord } from "../bridge/generated/TurnRecord";
 import { formatNumber, msg, useT } from "../i18n";
 import { Button, IconButton } from "../kit/Button";
 import { ConfirmDialog, Dialog } from "../kit/Dialog";
+import { keyLabel } from "../kit/Kbd";
 import { Menu } from "../kit/Menu";
 import { Banner, EmptyState, Spinner } from "../kit/misc";
 import { useAgent } from "../state/agent";
@@ -46,6 +47,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
   }, [turns.length, last?.items.length, last?.status]);
 
   const agent = status?.agents.find((a) => a.name === status.agent) ?? null;
+  const omarchy = useApp((s) => s.env?.theme.fromOmarchy);
   return (
     <section className="pane agent-pane" aria-label={t("Agent")}>
       <div className="pane-head">
@@ -69,7 +71,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
       {status && !status.agents.length ? (
         <div className="pane-body">
           <EmptyState icon={<Sparkles size={22} />} title={t("No agent is installed")}>
-            {/Linux/.test(navigator.userAgent)
+            {omarchy
               ? t("Install Claude Code or Codex (Omarchy menu → Install → AI), sign in to it once in a terminal, then come back.")
               : t("Install Claude Code or Codex, sign in to it once in a terminal, then restart charted.")}
           </EmptyState>
@@ -240,14 +242,14 @@ function TurnView({ turn, model }: { turn: TurnRecord; model: Model }) {
             variant="ghost"
             icon={<Undo2 size={13} />}
             isDisabled={!latest}
-            aria-description={latest ? undefined : t("Things have changed since; undo step by step instead (Ctrl+Z).")}
+            aria-description={latest ? undefined : t("Things have changed since; undo step by step instead (%1).", keyLabel("Ctrl+Z"))}
             onPress={() => void useApp.getState().rpc({ type: "undoGroup", group: turn.group })}
           >
             {t("Undo this request")}
           </Button>
         )}
       </div>
-      {changed && !running && !latest && <p className="agent-note">{t("Things have changed since; undo step by step instead (Ctrl+Z).")}</p>}
+      {changed && !running && !latest && <p className="agent-note">{t("Things have changed since; undo step by step instead (%1).", keyLabel("Ctrl+Z"))}</p>}
     </article>
   );
 }

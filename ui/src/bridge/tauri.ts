@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AgentEvent } from "./generated/AgentEvent";
 import type { AppState } from "./generated/AppState";
 import type { EnvSnapshot } from "./generated/EnvSnapshot";
@@ -32,6 +33,7 @@ export const tauriTransport: Transport & { printPdf?(path: string, width: number
   initialPath: () => invoke<string | null>("initial_path"),
   onOpenFile: (callback) => subscribe<null>("open-file", () => callback()),
   quit: () => invoke("quit"),
+  setTitle: (title) => void getCurrentWindow().setTitle(title),
   openIssue: (url) => invoke("open_issue", { url }),
   ...(/Linux/.test(navigator.userAgent) ? { printPdf: (path: string, width: number, height: number) => invoke<void>("print_pdf", { path, width, height }) } : {}),
   print: () => invoke("print_dialog"),

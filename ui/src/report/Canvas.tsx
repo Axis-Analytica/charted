@@ -14,7 +14,7 @@ import { Database } from "lucide-react";
 import { Button } from "../kit/Button";
 import { useT } from "../i18n";
 import { useApp } from "../state/app";
-import { dropFields, newVisual, updateVisual, useReport, withFields } from "../state/report";
+import { canvasPointer, dropFields, newVisual, updateVisual, useReport, withFields } from "../state/report";
 import { useSelection } from "../state/selection";
 import { isActionVisual } from "./actions";
 import { paint, usePainter } from "./painter";
@@ -57,7 +57,6 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   const commit = useApp((s) => s.commit);
   const selected = useReport((s) => s.selected);
   const select = useReport((s) => s.select);
-  const setReport = useReport((s) => s.set);
   const scroller = useRef<HTMLDivElement>(null);
   const pageEl = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -175,9 +174,9 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
             aria-label={t("Page %1", page.name)}
             data-themed={tokens ? "" : undefined}
             style={{ ...pageStyle, width: page.width, height: page.height, transform: `scale(${scale})` }}
-            onPointerMove={(e) => setReport({ pointer: toPage(e.clientX, e.clientY) })}
+            onPointerMove={(e) => (canvasPointer.at = toPage(e.clientX, e.clientY))}
             onPointerDown={(e) => {
-              if (e.target === e.currentTarget && !e.shiftKey && !e.ctrlKey) {
+              if (e.target === e.currentTarget && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
                 select([]);
                 useSelection.getState().clear();
               }
@@ -329,7 +328,9 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
             }}
             onSelectEnd={(e) => {
               const ids = e.selected.map((el) => el.getAttribute("data-visual")!).filter(Boolean);
-              select(e.inputEvent.shiftKey ? [...new Set([...selected, ...ids])] : ids);
+              // Shift, Ctrl or Cmd adds to the selection, as when clicking visuals.
+              const { shiftKey, ctrlKey, metaKey } = e.inputEvent;
+              select(shiftKey || ctrlKey || metaKey ? [...new Set([...selected, ...ids])] : ids);
             }}
           />
         </div>

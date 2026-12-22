@@ -1,6 +1,6 @@
 [package]
 name = "charted"
-description = "A lightweight, local-first Power BI Desktop alternative for Omarchy"
+description = "A lightweight, local-first Power BI Desktop alternative"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -17,6 +17,7 @@ charted-cli = { path = "../crates/cli", default-features = false }
 charted-engine.workspace = true
 duckdb.workspace = true
 tauri.workspace = true
+tauri-plugin-window-state = "2"
 serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true
