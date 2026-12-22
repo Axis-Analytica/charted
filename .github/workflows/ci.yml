@@ -203,3 +203,31 @@ jobs:
           name: e2e-results-${{ matrix.os }}
           path: ui/test-results
           retention-days: 7
+
+  dependencies:
+    name: Rust dependency checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      # Advisories, licences and sources; the settings are in deny.toml.
+      - run: cargo deny check
+
+  ui-audit:
+    name: UI dependency audit
+    runs-on: ubuntu-24.04
+    # Reports for now without failing the build.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm audit --prod
+        working-directory: ui
