@@ -10,6 +10,37 @@ updates:
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
+    # Tauri's Linux stack. These crates bind the same system libraries (Cargo allows one
+    # version of each), so a minor or major bump of one alone does not build: they move
+    # together with tauri, by hand. Tauri 2.13 is such a move (GTK bindings 0.19). Patch
+    # updates still come.
+    ignore:
+      - dependency-name: "gtk*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "gdk*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "glib*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "gio*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "gobject-sys"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "cairo-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "pango*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "atk*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "webkit2gtk*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "soup3*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "javascriptcore-rs*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "tauri"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "tauri-build"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: npm
     directory: /ui
     schedule:
@@ -18,6 +49,13 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    # Kept on the minor of the Rust tauri crate (ignored above), which the Tauri CLI
+    # checks when it bundles.
+    ignore:
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@tauri-apps/cli"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
