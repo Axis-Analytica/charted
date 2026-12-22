@@ -242,6 +242,24 @@ pub fn menu_problem(bar: &MenuBar) -> Option<String> {
     walk(&bar.menus, &mut Vec::new())
 }
 
+/// Whether the item `id` of `bar` is ticked (`None` when it has no tick box). The menu
+/// toolkit flips a tick itself when its item is chosen; a tick here shows the app's
+/// state, so the shell puts it back to this until the UI sends a new bar.
+pub fn menu_checked(bar: &MenuBar, id: &str) -> Option<bool> {
+    fn walk(items: &[MenuBarItem], id: &str) -> Option<bool> {
+        items.iter().find_map(|item| match item {
+            MenuBarItem::Command {
+                id: item_id,
+                checked,
+                ..
+            } if item_id == id => *checked,
+            MenuBarItem::Submenu { items, .. } => walk(items, id),
+            _ => None,
+        })
+    }
+    walk(&bar.menus, id)
+}
+
 /// A label as the menu toolkit wants it: it reads `&` as "the next letter is the
 /// mnemonic", so a real ampersand (the project "Harbor & Pine" under Open Recent) is
 /// doubled.
@@ -587,6 +605,26 @@ mod tests {
                 label: None
             }
         );
+    }
+
+    #[test]
+    fn a_tick_is_read_back_from_the_bar() {
+        let ticked = |id: &str, checked| MenuBarItem::Command {
+            id: id.into(),
+            label: id.into(),
+            accelerator: None,
+            enabled: true,
+            checked,
+        };
+        let bar = bar(vec![
+            ticked("report-view", Some(true)),
+            menu("menu:panes", "Panes", vec![ticked("pane", Some(false))]),
+            ticked("save", None),
+        ]);
+        assert_eq!(menu_checked(&bar, "report-view"), Some(true));
+        assert_eq!(menu_checked(&bar, "pane"), Some(false));
+        assert_eq!(menu_checked(&bar, "save"), None);
+        assert_eq!(menu_checked(&bar, "nothing"), None);
     }
 
     #[test]

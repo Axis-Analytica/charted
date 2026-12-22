@@ -227,8 +227,25 @@ pub fn show(app: &AppHandle, state: &MenuState, bar: MenuBar) -> Result<(), Stri
     }
 }
 
+/// A tick shows the app's state, not that its item was chosen. The toolkit flips a
+/// check item itself on a click, so it is put back to what the UI last sent; if the
+/// click changed the app, the UI's next bar moves the tick.
+fn restore_tick(app: &AppHandle, id: &str) {
+    let state = app.state::<MenuState>();
+    let drawn = state.0.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(Handle::Check(item)) = drawn.items.get(id)
+        && let Some(checked) = drawn
+            .bar
+            .as_ref()
+            .and_then(|bar| shell::menu_checked(bar, id))
+    {
+        let _ = item.set_checked(checked);
+    }
+}
+
 /// An item was chosen (or its accelerator pressed, when the page left the key alone).
 pub fn on_event(app: &AppHandle, id: &str) {
+    restore_tick(app, id);
     match id {
         shell::QUIT => crate::leaving::request_later(app),
         shell::MINIMIZE => {
