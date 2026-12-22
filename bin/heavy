@@ -14,8 +14,10 @@
 set -euo pipefail
 [ $# -gt 0 ] || { echo "usage: bin/heavy command [args...]" >&2; exit 2; }
 # Already inside a heavy scope (bin/test running bin/wasm, say), or no systemd: run as is.
+# CHARTED_HEAVY is set either way: bin/wasm, bin/build and bin/test re-run themselves
+# through this script until they see it, which without systemd (macOS) never ended.
 if [ -n "${CHARTED_HEAVY:-}" ] || ! command -v systemd-run >/dev/null || [ ! -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
-  exec "$@"
+  CHARTED_HEAVY=1 exec "$@"
 fi
 
 lock="$XDG_RUNTIME_DIR/charted-heavy.lock"

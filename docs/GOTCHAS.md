@@ -1,0 +1,340 @@
+# Gotchas
+
+Traps found the hard way, grouped by area. Each is a rule and its reason. Read the
+section for the area you are about to change. The layout of the code is in
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Build and tooling
+
+- **Run builds and tests through `bin/heavy`.** Cargo, Playwright and Vitest runs are
+  memory-hungry (a full `bin/test` peaks at about 3 GB plus swap). On a small Linux
+  machine systemd-oomd kills the largest scope, and a run started from a terminal lives
+  in that terminal's scope, so the whole terminal goes. `bin/heavy CMD` runs CMD in its
+  own memory-capped scope, queued behind a machine-wide lock (limits:
+  `CHARTED_HEAVY_HIGH`, `CHARTED_HEAVY_MAX`, `CHARTED_HEAVY_SWAP`). Without systemd
+  (macOS, CI, containers) it just runs the command. `bin/test`, `bin/build`,
+  `bin/checkpoint`, `bin/screenshots` and `bin/wasm` wrap themselves.
+- **Never `pkill -f` or `pgrep -f` with a pattern that appears in your own command
+  line.** It kills the running shell. Use pid files, `pgrep -x <name>` or
+  `fuser -k <port>/tcp` (Linux; on macOS `lsof -ti tcp:<port>` finds the pid).
+- **Disk.** `target/` grows past 60 GB, and a full disk breaks linking. `bin/clean`
+  drops the incremental caches and agent worktrees' `target/`.
+- **Two binaries.** `target/debug/charted-headless` is the CLI and the development
+  server. `target/debug/charted` is the desktop app, and it is stale unless you ran
+  `cargo build -p charted`.
+- **Release builds need `--features custom-protocol`** (`bin/build` passes it), or the
+  binary still loads the UI from the Vite dev URL. `charted-cli` is a dependency
+  without default features there, so release builds have no WebSocket server.
+- **wasm-bindgen-cli must match the `wasm-bindgen` crate version in Cargo.lock**
+  (`bin/setup` installs it). `bin/wasm` runs before Vite, the tests and checkpoints. A
+  fresh clone without it fails to import `ui/src/dax/pkg`.
+- **There is no formatter for the UI.** Its code is hand-wrapped at about 200 columns.
+  Prettier's defaults rewrap whole files. Rust uses `cargo fmt --all`.
+- **ts-rs:** annotate `u64` fields `#[ts(type = "number")]` or they become `bigint`.
+  Enums with struct variants need `rename_all_fields = "camelCase"`. Two crates
+  exporting the same type name overwrite each other's file; use `#[ts(rename = …)]`.
+- **`rand` 0.10:** the methods live on `RngExt` (`use rand::RngExt`).
+- **The jsonschema crate can't resolve `#/definitions/DecomposedTree<…>`** in
+  Microsoft's bookmark schema. The PBIR test renames that definition when loading.
+- **i18n.** The string checker extracts only `t("…")`, `msg("…")` and `label: "…"`,
+  and unknown catalog keys fail the check. A string shown through a variable
+  (`t(role.label)`) must be marked with `msg("…")` where it is defined. Undo labels
+  passed to `commit("…", …)` are not extracted; wrap them in `msg()` to translate them.
+- **File watching.** Shared folders (a VM's host folder, some network mounts) deliver no
+  file-change events. Vite needs `CHARTED_POLL=1` there (`bin/dev` and `bin/checkpoint`
+  set it on Linux when the filesystem is not a local one). Source files are polled
+  every 3 s for the same reason. Any new watcher of project files needs a polling
+  fallback.
+- **The `notify` watcher:** watch stable parent directories once and only re-arm a
+  replaced directory. Re-watching the same path races with inotify's `IN_IGNORED` and
+  drops later events. Ignore `Access` events, or your own reads cause an event loop.
+- **The Power BI Service allows 8 refreshes a day per dataset.** If
+  `conformance/service.py` gets a 429 on refresh, delete `charted-conformance` in My
+  workspace and run it again: a new dataset has a fresh allowance. `executeQueries`
+  allows 120 queries a minute, so pace one-off probes (0.5 s apart) or 429s look like
+  errors. A long run can be resumed: `service.py --no-publish` continues from
+  `expected.json.progress`.
+- **`bin/heavy` must set `CHARTED_HEAVY` on every path.** `bin/wasm`, `bin/build`,
+  `bin/test`, `bin/checkpoint` and `bin/screenshots` re-run themselves through it until
+  they see the variable. Without systemd (macOS, containers) it used to run the command
+  without setting it, so the two scripts ran each other forever and `bin/dev` hung.
+- **macOS drops `DYLD_*` variables when `/bin/bash` starts**, so one can't be passed
+  through `bin/heavy` or any bash script; export it inside the script. `cargo test`
+  needs none (cargo supplies the library path), but a test binary run directly does.
+- **Building on macOS rewrites `src-tauri/gen/schemas/`** (`acl-manifests.json` changes
+  and `macOS-schema.json` appears). Don't commit those by accident.
+
+## DuckDB
+
+- **DuckDB is linked as the official prebuilt library** (`charted-engine` feature
+  `duckdb-download`, the default). The bundled C++ build takes hours on a small
+  machine, and its plain `bundled` feature omits Parquet and JSON. Binaries find the
+  library through rpaths in `.cargo/config.toml`. The Linux package installs
+  `libduckdb.so` to `/usr/lib/charted/`.
+- **Test binaries live in `target/debug/deps`, away from the app's rpath.** On macOS
+  and Windows CI points the loader at the library (`DYLD_FALLBACK_LIBRARY_PATH`, or
+  `PATH` on Windows) before `cargo test`.
+- **Never let the process exit while a DuckDB query runs on another thread.** `exit()`
+  runs libduckdb's static destructors, and a query still binding then calls into freed
+  memory (SIGBUS or SIGSEGV). The app calls `charted_core::api::shutdown` on
+  `RunEvent::Exit`: no new data jobs, running ones interrupted and waited for. Any new
+  binary that runs queries on threads must do the same.
+- **Behaviour the DAX work relies on** is asserted in
+  `crates/engine/tests/duckdb_behaviour.rs`:
+  - `TRY(CAST('a' AS INT))` and bad dates give NULL. `TRY(error('x'))` is refused at
+    bind time ("TRY can not be used in combination with a volatile function"), so
+    IFERROR can't wrap ERROR() or LOOKUPVALUE's `error()` in TRY. Those need their own
+    error flags (M11.7).
+  - `ieee_floating_point_ops` is on by default: `1/0` is `inf`, `-1.0/0` is `-inf`,
+    and `0.0/0`, `sqrt(-1)` and `ln(-1)` are NaN. Integer `//` by zero errors.
+  - NaN prints as `nan` on arm and macOS and as `-nan` on x86_64 Linux and Windows.
+    Accept both spellings in tests.
+  - `now()`, `current_timestamp` and `current_date` work with extension autoload off.
+  - The workspace `duckdb` dependency has the `vscalar` and `vscalar-arrow` features.
+    An arrow UDF registered on the main connection is seen by every `try_clone()` of
+    it, but not by another database. Register once in `Db::open`.
+  - `quantile_cont` doesn't accept a list; use `list_aggregate(l, 'quantile_cont', k)`.
+- **SQL dialect:** DuckDB 2.0 rejects `x -> f(x)` lambdas; write `lambda x: f(x)`.
+  `COLUMNS(*)` is not allowed in a window's PARTITION BY (remove duplicates uses
+  `GROUP BY ALL`), and in WHERE it expands with AND (blank rows use
+  `concat_ws('', *COLUMNS(*))`). `/` is float division; use `//` for integers.
+- **`'2.5'::BIGINT` rounds to 3.** Type detection checks a value is integral before
+  calling it whole.
+- **Row order.** Steps that depend on it (remove top rows, promote headers, fill down,
+  index, remove duplicates) number rows with `row_number() OVER ()`, which follows file
+  order.
+- **CSV detection** (`sources::detect_csv`):
+  - UTF-16 is found by its BOM, Western European text by invalid UTF-8.
+  - The decimal comma is detected only in semicolon files with no decimal points.
+  - Ragged bodies get `null_padding` and `parallel = false`. Padding every file breaks
+    DuckDB's title-row skipping, and it can't combine with quoted line breaks when
+    parallel.
+  - Whole-file typing (`sample_size = -1`) is only a retry after a conversion error; it
+    is 20 times slower on large files.
+- **Web files** (`https://` paths) need the httpfs extension, behind the same consent
+  as SQLite and PostgreSQL. Import doesn't load them; the first Refresh asks.
+- **Arrow JS decodes DECIMAL poorly.** `Session::preview` casts DECIMAL and HUGEINT to
+  DOUBLE for display only. Do the same in any display query.
+- **Locks.** The project lock is per process, and DuckDB allows one writer. A running
+  `charted-headless serve` that opened a project makes `charted open` of it fail with
+  "already open", and the command line cannot open a project the app has open. Tests
+  that call the CLI close the `App` first.
+
+## DAX compiler
+
+- **Change the SQL compiler and the interpreter together.** The reference interpreter
+  pins the semantics for the random tests. Run a long differential run before
+  committing (`CHARTED_DAX_CASES=3000 bin/heavy cargo test -p charted-core --test
+  dax_golden random`).
+- **Power BI is the final word.** When Power BI disagrees with the interpreter, fix the
+  interpreter first, then the SQL. A difference that has to wait goes in
+  `conformance/known.json` with its reason. That file should only shrink.
+- **After changing a golden measure or the fixture**
+  (`crates/core/tests/golden/mod.rs`), run
+  `CHARTED_UPDATE_CONFORMANCE=1 bin/heavy cargo test -p charted-core --test conformance`,
+  or `conformance_files_are_current` fails. The changed queries then report as needing
+  a new run against Power BI.
+- **Adding a plain function** (one of its arguments alone: no filter context, no
+  tables) goes through the `library!` table in `crates/dax/src/library.rs`: name,
+  argument kinds and return type.
+  - Check its blank, rounding and error behaviour against the Power BI Service first.
+    The argument kinds follow what it answered.
+  - The build then fails until there is an arm in `lib_template`
+    (`crates/compiler/src/visual.rs`), `lib_fn` (`interp.rs`) and `lib` (`ossie.rs`;
+    return None when there is no portable SQL).
+  - `lib_template` may use an argument several times. `lib_sql` computes it once
+    through `list_transform([struct_pack(a0 := …)], lambda _l: …)[1]`.
+  - Its placeholders are `\u{2}libN\u{2}`, because `\u{1}N\u{1}` already stands for
+    measure CTE values.
+  - Remove the name from `KNOWN` in `bind.rs`. The catalog test fails on duplicates.
+  - Add a golden measure, regenerate the conformance files, regenerate
+    `docs/dax-support.md` (`CHARTED_UPDATE_DOCS=1 bin/heavy cargo test -p charted-dax`)
+    and rebuild the editor's wasm (`bin/wasm`).
+- **Dates and date-times.** The SQL compiler types expressions (`ValueType::Date` is
+  DATE, `DateTime` is TIMESTAMP). The interpreter has no types: dates are ISO text
+  there, and `Interp::dated` decides from the expression whether `+` or `-` is date
+  arithmetic (a blank date plus 3 is 1900-01-02 in Power BI, so it can't be decided
+  from the values). Keep `dated` in step with the SQL typing when adding date
+  functions. Both engines add in whole microseconds since 1899-12-30. Tests fix NOW
+  and TODAY with `charted_compiler::clock::fix`.
+- **A SQL date set is computed even in SWITCH or IF branches that aren't taken.** An
+  error that belongs to a date shift (a gapped DATEADD) is therefore raised by the
+  CALCULATE that uses the shift, so an untaken branch stays quiet.
+- **What Power BI does, and charted matches.** Probe before assuming otherwise:
+  - Result rows are every combination of the grouped columns' values (existing ones
+    within a table, crossed between tables), minus rows where every value is blank.
+  - Text functions give blank for blank text. MOD by zero, `LEFT ( x, -1 )`,
+    `MID ( x, 0, … )`, `DATE ( y, m, 0 )` and years past 9999 are errors. Whole-number
+    arguments round (`RIGHT ( "abc", 1.9 )` is "bc"). Two-value MAX and MIN return the
+    blank when it wins.
+  - Numbers become text with 15 significant digits
+    (`charted_dax::format::general_number`), rounded from the exact decimal of the
+    double. Whole-number literals and `+`, `-`, `*` of them stay 64-bit integers, so
+    their text is the full decimal.
+  - `1/0` is Infinity, `-1/0` is -Infinity, `0/0` and `0/BLANK()` are NaN, and
+    `BLANK()/0` is blank. DIVIDE still gives blank. Comparisons with NaN are false
+    (only `<>` holds). SUMX propagates NaN. ROUND and INT of Infinity are errors.
+  - LOOKUPVALUE ignores every filter and searches only real rows with strict
+    equality: blank matches a blank cell, not "" or 0, and never the blank row.
+  - Context transition filters the row's expanded table: a Targets row also filters
+    Date and Store to the related rows, replacing their filters.
+  - `VALUES ( table )`, `ALL ( table )` and `ALLSELECTED ( table )` include the blank
+    row. The table itself and `DISTINCT ( table )` don't.
+  - MEDIAN and PERCENTILE keep blank values in the sorted list, first. STDEV, VAR,
+    GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and VAR.S of a single value
+    are NaN, of none blank.
+  - Math functions: a blank first argument is 0, and a result of 0 is then blank
+    (`ArgKind::NumBlank`), so `SQRT ( BLANK () )` is blank but `EXP ( BLANK () )` is 1.
+    `LN ( BLANK () )` is -Infinity where `LN ( 0 )` is an error. GCD and LCM round
+    their arguments. MIN and MAX of numbers with a NaN are NaN, of NaNs alone blank.
+    The SQL and the interpreter use the same formulas so that they agree exactly.
+  - DATEADD and SAMEPERIODLASTYEAR move the visible range, not each date. A range that
+    ends on a month end and has more than one date extends to the target month's last
+    day. A selection with gaps is an error. A DATESINPERIOD anchor before the column's
+    first date starts at that date. A row of a marked date table in an iterator
+    replaces every filter on the table.
+  - TOPN sorts a blank number between zero and the negatives. A bare measure as the
+    order under a same-table slicer is evaluated in the outer filter, so the rows tie
+    and TOPN keeps them all.
+  - CONCATENATEX with no order follows the text column's storage order: a blank
+    stored in the column first, then first appearance, and a relationship-only blank
+    last. The same order breaks ties of an order expression. Three tie cases still
+    differ (`known.json`).
+- **Reserved names.** Power BI refuses an unquoted table named like one of its
+  reserved functions (`Date[Date]`) and a variable with such a name (`VAR all`). The
+  parser refuses those variables (`RESERVED_VARS`), and the PBIP export quotes those
+  table names (`charted_dax::lexer::quote_tables`).
+- **A date table's date column must be `isKey` in the export,** or Power BI ignores
+  the marking.
+
+## UI and React
+
+- **Edits that depend on current state go through `useApp().edit(label, model =>
+  changes)`,** not `commit`. It queues behind earlier edits and builds from the latest
+  model. With plain `commit`, ticking two fields quickly lost the first one.
+- **A zustand selector must return stable references** (a shared empty array, not a
+  new one), or React re-renders forever.
+- **A hook keyed on an object built during render loops forever** if the object gets a
+  fresh random id each render. Build such objects with `useMemo` and stable ids.
+  `m5.spec.ts` fails on "Maximum update depth exceeded".
+- **React StrictMode double-mounts in development.** Effects run, clean up and run
+  again with the same memoised objects. Anything closed in a cleanup must be
+  reopenable (`BlockCache.open`).
+- **The sample's ids are deterministic,** so two sample projects share table ids. Key
+  per-table UI by project path too.
+- **The snapshot's `path` is the project's `.charted` file,** not its folder
+  (`projectDir()` in `ui/src/query/NewSource.tsx`). Split paths on both `/` and `\`.
+- **Layout:** use flex columns, not grid row templates, for containers with optional
+  children (banners), or rows shift and the main area collapses.
+- **Keyboard handlers that `preventDefault` on plain arrows** swallow global shortcuts
+  such as `Alt+ArrowDown`. Let modified keys through.
+- **Pointer drags on canvases must `preventDefault` on pointerdown,** and the area
+  needs `user-select: none`. Otherwise a text selection left by an earlier drag turns
+  the next drag into a native drag, which fires `pointercancel`.
+- **Moveable must live inside the scaled `.page`** with `zoom={1 / scale}`, and needs
+  `updateRect()` after positions change through the model. Its `bounds` option
+  misbehaves under the transform, so positions are clamped when committed.
+- **Charts under the zoomed canvas** render with `devicePixelRatio × scale` and are
+  remounted on zoom changes, to stay sharp.
+- **elkjs:** don't import `elk.bundled.js` inside your own worker; it detects the
+  worker scope and installs its own message handler. Use `elk-api.js` with
+  `workerFactory: () => new Worker(elkWorkerUrl)`.
+- **Glide Data Grid 6.0.3 declares React 18 as its newest peer.** It works with
+  React 19.
+- **In a table or matrix, `.table-visual th button` styles apply to every button in a
+  header cell.** Scope new buttons more specifically.
+- **Large slicers are slow.** A slicer's list is not virtualised: thousands of values
+  take seconds to draw. Tests that select thousands of values wait for the redraw.
+
+## Monaco
+
+- **Imports use the export map:** `monaco-editor/editor/editor.api` and
+  `monaco-editor/editor/editor.worker?worker`.
+- **The bare API has no editor features.** Import
+  `monaco-editor/features/<name>/register` for each (see `ui/src/dax/monaco.ts`). The
+  suggest widget also needs
+  `monaco-editor/editor/contrib/suggest/browser/suggestController`; no feature module
+  imports it.
+- **Create editors with `editContext: false`.** WebKitGTK has no EditContext, and
+  Chromium's EditContext input breaks Playwright's `fill`.
+- **In tests, set a formula like a paste.** Typed text mixes with the editor's bracket
+  closing and starting text.
+
+## End-to-end tests
+
+- **The specs share one sample project and one server.** A spec that changes the
+  project must undo the change, or later specs must avoid what it touches. Don't assume
+  page names: earlier specs rename and add pages. The layout persists too, so specs
+  that open panes close them in `afterEach`.
+- **Wait for the data, never retry on Linux.** Flakes have always been a read before
+  the data arrived: wait for the chart's data, the table's numbers or the slicer's
+  results. On CI's slower macOS and Windows machines a failing test gets one retry
+  (`CHARTED_E2E_RETRIES`); Linux stays strict.
+- **Presses can be lost to settling focus** on slow machines (Ctrl+Z, Ctrl+F, a save).
+  Use the button where there is one, or press again once the view is ready.
+- **Playwright runs `target/debug/charted-headless` as built.** After changing Rust, or
+  adding a `Request` variant, run `bin/heavy cargo build -p charted-cli` before running
+  one spec on its own, or the UI gets "unknown variant". `bin/test` builds it.
+- **Start Vite with `node node_modules/vite/bin/vite.js`, not `npx vite`.** In
+  Playwright's `webServer`, npx's shim resolved to a path that doesn't exist on CI's
+  Windows machines, and the server never started.
+- **The core is started by `ui/e2e/server.mjs`,** a node script, not POSIX shell, so it
+  runs on Windows. It makes a throwaway home, documents and state folder. On Linux the
+  home holds a copy of the desktop's Omarchy theme, so a test can rewrite `colors.toml`
+  and watch the UI follow; that test runs on Linux only.
+- **Glide's off-screen accessibility table is not rendered,** so tests cannot read grid
+  cells from the DOM. Read values through Copy (clipboard permission is granted) and
+  open column menus with `Alt+↓`.
+- **Click chart marks through the chart.** Every ECharts container carries its instance
+  as `.chart`, so a test can `convertToPixel` a data point (multiply by the canvas
+  zoom: bounding width ÷ offsetWidth).
+- **Drag and drop:** `locator.dragTo` works, but drops land after the commit round
+  trip, so assert with auto-waiting expectations. Controlled checkboxes that commit to
+  the core change after a round trip: use `click()`, not `check()`.
+- **Shortcuts in specs use `ControlOrMeta`,** so they press ⌘ on macOS. Read files
+  allowing for Windows line endings.
+- **A spec that runs before `m0`** (`jsoncolumns.spec.ts`, by name order) makes its own
+  project, then closes and forgets it.
+- **Kill a stray server with `fuser -k 7420/tcp`** (the development port; Playwright
+  uses 7421 and 1421) before opening the same project in the desktop app.
+
+## Platform
+
+- **macOS: no hardened runtime on an ad-hoc signed build.** With the hardened runtime,
+  macOS only loads libraries signed by the same team. An ad-hoc signature has no team,
+  so the bundled `libduckdb.dylib` in `Contents/Frameworks` was refused and the app
+  failed at launch ("cannot be opened because of a problem"). The preview build sets
+  `hardenedRuntime: false` in `src-tauri/tauri.macos.conf.json`. Turn it back on only
+  with Developer ID signing, and sign the library with the same identity.
+- **macOS: ad-hoc sign the app** (`signingIdentity: "-"`). An entirely unsigned download
+  is reported as "damaged"; an ad-hoc signed one gets the "unverified developer" prompt
+  with *Open Anyway*.
+- **Tauri's build checks that bundled files exist.** On macOS and Windows the bundle
+  settings name DuckDB's library in `src-tauri/lib/`. Build `charted-engine` first
+  (its build downloads the library) and copy it there. CI does this, and fetches it
+  again when the Rust cache dropped the library but kept the build script's result.
+- **The universal macOS build needs a universal `libduckdb.dylib`.** The release
+  workflow checks it with `lipo`.
+- **Windows paths.** `C:\data` is absolute: use `steps::is_absolute_path`, not a check
+  for a leading slash. Store project-relative paths with forward slashes. Canonical
+  paths go through `charted_core::os::canonicalize`, which drops the `\\?\` prefix.
+- **Windows: npm-installed programs are `.cmd` shims.** Find programs with
+  `charted_core::os::find_program` (it honours PATHEXT). An agent's shim is run as
+  `node <script>` instead, so instructions with line breaks reach it intact.
+- **Windows line endings.** `.gitattributes` keeps LF in Windows checkouts so the
+  generated-file checks match.
+- **macOS GUI apps don't inherit the shell's PATH.** The app reads an interactive login
+  shell's PATH, plus the usual install folders, to find agents.
+- **The project lock checks whether a pid is alive** through `charted_core::os`, not
+  `/proc`.
+- **Linux desktop integration is gated.** GTK, the portal file picker, WebKitGTK PDF and
+  screenshots, Hyprland and `omarchy-*` lookups are Linux only. Elsewhere Tauri's
+  dialog and opener plugins are used, and PDF export shows the system print dialog.
+- **Linux keyring links libdbus:** CI installs `libdbus-1-dev`.
+- **Hyprland 0.56 has a Lua config:** `hyprctl dispatch` takes Lua, so old-style
+  dispatch strings fail. README screenshots are taken in Chromium at 1600×1000
+  (`bin/screenshots`), not by resizing the real window.
+- **WebKitGTK screenshots:** the first load can race Vite's dependency optimisation.
+  Warm Vite first and allow a delay of 5 to 7 s.
+- **`makepkg` can't set permissions on some shared folders.** `bin/install` builds in a
+  temporary folder.

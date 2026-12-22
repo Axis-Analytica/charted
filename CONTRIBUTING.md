@@ -1,7 +1,7 @@
 # Contributing to charted
 
-Thanks for helping. charted is a local-first BI tool for Omarchy. Bug reports, Power BI
-files that don't import, ideas, and code are all welcome.
+Thanks for helping. charted is a local-first BI tool for Linux, macOS and Windows. Bug
+reports, Power BI files that don't import, ideas, and code are all welcome.
 
 - **Bugs and import problems:** [open an issue](https://github.com/Axis-Analytica/charted/issues/new/choose).
   For an import problem, the import report and a small sample project help most.
@@ -15,10 +15,16 @@ form an agent needs.
 ## Setup
 
 ```sh
-bin/setup   # Rust, pnpm, wasm-bindgen and the UI's dependencies, via mise
+bin/setup   # wasm-bindgen, the wasm target and the UI's dependencies
 . bin/env   # in each new shell: puts the toolchain on PATH
 bin/dev     # the app with hot reload
 ```
+
+`bin/setup` installs Rust and pnpm through [mise](https://mise.jdx.dev) when it is
+there (Omarchy ships it). Without mise, install Rust with rustup, Node.js and pnpm
+yourself first; on macOS you also need the Xcode command line tools. Development
+happens on Linux and macOS. The scripts are bash, so on Windows use the commands CI
+runs (`.github/workflows/ci.yml`).
 
 On a shared folder without file events (a VM's host folder), run with `CHARTED_POLL=1`.
 
@@ -30,12 +36,14 @@ catalogs, Vitest and the Playwright end-to-end tests. Run it before you open a p
 request.
 
 Builds and tests are memory-hungry. Run them through `bin/heavy` (as `bin/test` does), so
-that on a small machine they queue instead of getting the terminal killed:
-`bin/heavy cargo test -p charted-core`.
+that on a small Linux machine they queue instead of getting the terminal killed:
+`bin/heavy cargo test -p charted-core`. Without systemd it just runs the command.
 
 Focused runs:
 - **Rust:** `bin/heavy cargo test -p <crate> [--test <file>] [name]`.
 - **End-to-end:** `cd ui && CHROMIUM_PATH=$(command -v chromium) ../bin/heavy pnpm exec playwright test <spec>`.
+  Leave `CHROMIUM_PATH` out to use Playwright's own Chromium
+  (`pnpm exec playwright install chromium` once).
   The specs share one sample project, so a spec that changes it must undo the change.
 
 ## How the code is laid out
@@ -46,14 +54,18 @@ Focused runs:
 | `crates/dax` | The DAX parser, binder, language service and catalog |
 | `crates/compiler` | DAX and Power Query steps compiled to DuckDB SQL |
 | `crates/core` | Projects, sessions, the request API, Power BI import |
+| `crates/engine` | The DuckDB wrapper |
+| `conformance/` | DAX checked against Power BI's own answers |
 | `crates/tmdl`, `crates/ossie` | Power BI (TMDL, PBIR) and Apache Ossie formats |
 | `crates/agent` | The in-app agent's tools, control socket and runner |
 | `crates/cli` | The command line, `charted mcp` and the development server |
 | `src-tauri` | The desktop shell |
 | `ui/` | The React UI |
 
-[docs/HANDOFF.md](docs/HANDOFF.md) has the architecture and the current state, and
-[docs/PLAN.md](docs/PLAN.md) has what's next.
+[docs/HANDOFF.md](docs/HANDOFF.md) has the current state and a map of the docs,
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the architecture,
+[docs/GOTCHAS.md](docs/GOTCHAS.md) has the traps, and
+[docs/LAUNCH-PLAN.md](docs/LAUNCH-PLAN.md) has what's next.
 
 ## Conventions
 
