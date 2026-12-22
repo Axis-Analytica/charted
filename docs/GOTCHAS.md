@@ -318,6 +318,20 @@ section for the area you are about to change. The layout of the code is in
 
 ## Platform
 
+- **`dragDropEnabled` is off for the macOS and Windows windows.** With Tauri's own
+  file-drop handler on, HTML drag and drop never reaches the page: dragging a field
+  onto a visual did nothing on a Mac (Tauri's documentation says the same of Windows;
+  not tried there). charted uses no Tauri file-drop events, so nothing is lost. With
+  the handler off, a file dropped from the file manager replaced the whole app with the
+  file's contents, so `ui/src/main.tsx` refuses drags that carry "Files". Synthetic
+  drag events don't exercise this; it takes a real drop from Finder. A
+  future "drop a file on the window" feature has to use HTML drop events, or turn
+  the handler back on and move every in-app drag to pointer events.
+- **Codex needs charted's MCP tools pre-approved.** Under `approval_policy="never"`
+  codex-cli 0.170 refuses every MCP tool call ("requires approval, but approval policy
+  is never") and still answers, so the request looks as if it ran. charted passes
+  `mcp_servers.charted.default_tools_approval_mode="approve"`. The key came from the
+  0.170 binary, not from documentation; older versions were not tried.
 - **macOS: no hardened runtime on an ad-hoc signed build.** With the hardened runtime,
   macOS only loads libraries signed by the same team. An ad-hoc signature has no team,
   so the bundled `libduckdb.dylib` in `Contents/Frameworks` was refused and the app
