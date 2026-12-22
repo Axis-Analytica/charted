@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { workPage } from "./sample";
 
 const tmp = process.env.CHARTED_E2E_TMP ?? "/tmp/charted-e2e";
 const shots = process.env.CHARTED_SHOTS;
@@ -10,6 +11,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function save(page: Page) {

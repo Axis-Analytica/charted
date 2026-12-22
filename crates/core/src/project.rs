@@ -154,8 +154,11 @@ impl Project {
         self.dir.display().to_string()
     }
 
-    /// Writes every project file atomically, the manifest last, and bumps the generation.
-    pub fn save(&mut self) -> Result<(), ProjectError> {
+    /// Writes the project's files atomically, the manifest last, and bumps the
+    /// generation. A file whose contents would not change is left alone, so a save costs
+    /// what changed. Returns the files it wrote.
+    pub fn save(&mut self) -> Result<Vec<PathBuf>, ProjectError> {
+        let mut written = Vec::new();
         // Each measure also gets SQL that tools without DAX can evaluate.
         let mut generated = charted_ossie::GeneratedDialects::new();
         for m in self.model.tables.iter().flat_map(|t| &t.measures) {
@@ -167,11 +170,14 @@ impl Project {
             }
         }
         let model_path = self.dir.join(MODEL_FILE);
-        atomic::write(
+        if atomic::write_changed(
             &model_path,
             charted_ossie::write_string(&self.model, &generated).as_bytes(),
         )
-        .map_err(io(&model_path))?;
+        .map_err(io(&model_path))?
+        {
+            written.push(model_path.clone());
+        }
         let qdir = self.dir.join("queries");
         let mut keep = Vec::new();
         for q in &self.queries {
@@ -186,7 +192,9 @@ impl Project {
             }
             let mut json = serde_json::to_string_pretty(q).expect("queries serialise");
             json.push('\n');
-            atomic::write(&p, json.as_bytes()).map_err(io(&p))?;
+            if atomic::write_changed(&p, json.as_bytes()).map_err(io(&p))? {
+                written.push(p.clone());
+            }
             keep.push(p);
         }
         // Remove query files for queries that no longer exist.
@@ -198,7 +206,7 @@ impl Project {
                 }
             }
         }
-        crate::reportfile::write(&self.dir, &self.model.report)?;
+        written.extend(crate::reportfile::write(&self.dir, &self.model.report)?);
         let gi = self.dir.join(".gitignore");
         if !gi.exists() {
             atomic::write(&gi, b"# Rebuildable caches written by charted\n.cache/\n")
@@ -209,7 +217,8 @@ impl Project {
         let mut json = serde_json::to_string_pretty(&self.manifest).expect("manifest serialises");
         json.push('\n');
         atomic::write(&self.manifest_path, json.as_bytes()).map_err(io(&self.manifest_path))?;
-        Ok(())
+        written.push(self.manifest_path.clone());
+        Ok(written)
     }
 }
 

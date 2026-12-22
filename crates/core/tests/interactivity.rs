@@ -4,7 +4,7 @@
 
 use arrow_ipc::reader::StreamReader;
 use charted_compiler::visual::{QueryFilter, VisualQuery};
-use charted_core::api::{DataJob, Running};
+use charted_core::api::Running;
 use charted_core::{App, DataRequest, Request};
 use charted_model::*;
 use std::collections::HashMap;
@@ -59,7 +59,15 @@ impl Sample {
             dir: Some(dir.path().join("p").display().to_string()),
         })
         .unwrap();
-        let page = app.session().unwrap().project.model.report.pages[0]
+        let page = app
+            .session()
+            .unwrap()
+            .project
+            .model
+            .report
+            .pages
+            .last()
+            .unwrap()
             .id
             .clone();
         Self {
@@ -484,10 +492,10 @@ fn a_newer_tagged_query_cancels_the_running_one() {
     let slow = "SELECT count(*) FROM range(20000000000) AS a(x) WHERE x % 7 = 3";
     let first = {
         let (db, running) = (db.clone(), running.clone());
-        std::thread::spawn(move || DataJob::Tagged(db, slow.into(), running, "v1".into()).run())
+        std::thread::spawn(move || running.job(db, slow.into(), "v1").run())
     };
     std::thread::sleep(std::time::Duration::from_millis(400));
-    let second = DataJob::Tagged(db, "SELECT 42 AS x".into(), running, "v1".into()).run();
+    let second = running.job(db, "SELECT 42 AS x".into(), "v1").run();
     assert!(second.is_ok());
     let first = first.join().unwrap();
     assert_eq!(first.err().map(|e| e.code), Some("cancelled".into()));

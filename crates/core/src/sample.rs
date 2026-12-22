@@ -62,7 +62,8 @@ pub fn create(dir: &Path, scale: Scale) -> Result<Project, CoreError> {
         SAMPLE_NAME,
         Model {
             name: SAMPLE_NAME.into(),
-            // A new report starts with one empty page, as in Power BI.
+            // An empty page to build on; the designed "Sales overview" page goes in
+            // front of it once the model has its measures.
             report: charted_model::Report {
                 pages: vec![charted_model::Page {
                     id: stable_id("page/Page 1"),
@@ -129,6 +130,8 @@ pub fn create(dir: &Path, scale: Scale) -> Result<Project, CoreError> {
         });
     }
     decorate(&mut project.model);
+    let overview = overview_page(&project.model);
+    project.model.report.pages.insert(0, overview);
     project.save()?;
     Ok(project)
 }
@@ -161,6 +164,11 @@ fn measure(name: &str, expression: &str, format: &str, folder: Option<&str>) -> 
         extras: Default::default(),
     }
 }
+
+/// The display folder of the measures that compare with the year before.
+const COMPARE: &str = "Compared with last year";
+/// A change as a signed percentage.
+const GROWTH: &str = "+0.0%;-0.0%";
 
 /// Keys, formats, sort orders, relationships and starter measures.
 fn decorate(m: &mut Model) {
@@ -251,6 +259,48 @@ fn decorate(m: &mut Model) {
             "#,0",
             Some("Sales"),
         ),
+        measure(
+            "Gross Margin %",
+            "DIVIDE ( [Total Sales] - [Total Cost], [Total Sales] )",
+            "0.0%",
+            Some("Sales"),
+        ),
+        measure(
+            "Average Order Value",
+            "DIVIDE ( [Total Sales], [Orders] )",
+            "\\$#,0.00",
+            Some("Sales"),
+        ),
+        measure(
+            "Sales Last Year",
+            "CALCULATE ( [Total Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )",
+            "\\$#,0",
+            Some(COMPARE),
+        ),
+        measure(
+            "Sales Growth %",
+            "DIVIDE ( [Total Sales] - [Sales Last Year], [Sales Last Year] )",
+            GROWTH,
+            Some(COMPARE),
+        ),
+        measure(
+            "Orders Growth %",
+            "VAR LastYear = CALCULATE ( [Orders], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )\nRETURN DIVIDE ( [Orders] - LastYear, LastYear )",
+            GROWTH,
+            Some(COMPARE),
+        ),
+        measure(
+            "Gross Margin Change",
+            "VAR LastYear = CALCULATE ( [Gross Margin %], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )\nRETURN IF ( NOT ISBLANK ( LastYear ), ( [Gross Margin %] - LastYear ) * 100 )",
+            "+0.0 \"pts\";-0.0 \"pts\"",
+            Some(COMPARE),
+        ),
+        measure(
+            "Order Value Growth %",
+            "VAR LastYear = CALCULATE ( [Average Order Value], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )\nRETURN DIVIDE ( [Average Order Value] - LastYear, LastYear )",
+            GROWTH,
+            Some(COMPARE),
+        ),
     ];
     let targets_id = m.table_by_name("Targets").unwrap().id.clone();
     m.table_mut(&targets_id).unwrap().measures = vec![measure(
@@ -263,4 +313,202 @@ fn decorate(m: &mut Model) {
         "Harbor & Pine Outfitters, a fictional outdoor retailer. Synthetic sample data (CC0)."
             .into(),
     );
+}
+
+/// The page's name; the sample opens on it.
+pub const OVERVIEW: &str = "Sales overview";
+
+/// The sample's opening page, laid out on a 12 px grid inside 24 px margins (1280 by
+/// 720): a header with three slicers, four headline cards with the change on last year,
+/// sales by month against last year, by category and by region, and the top products.
+/// The Year slicer starts on the latest year so that "last year" means one thing.
+fn overview_page(m: &Model) -> Page {
+    use serde_json::{Value, json};
+    let column = |table: &str, column: &str| {
+        let (t, c) = col_id(m, table, column);
+        json!({ "field": { "kind": "column", "table": t, "column": c } })
+    };
+    let measure = |name: &str, shown: Option<&str>| {
+        let t = m.table_by_name("Sales").expect("sample table Sales");
+        let id = &t
+            .measures
+            .iter()
+            .find(|x| x.name == name)
+            .unwrap_or_else(|| panic!("sample measure {name}"))
+            .id;
+        let mut p = json!({ "field": { "kind": "measure", "table": t.id, "measure": id } });
+        if let Some(s) = shown {
+            p["displayName"] = json!(s);
+        }
+        p
+    };
+    let latest_year = "2025";
+    let mut z = 0;
+    let mut visual = |name: &str,
+                      kind: &str,
+                      at: (f64, f64, f64, f64),
+                      roles: Value,
+                      objects: Value,
+                      extra: Value| {
+        z += 1000;
+        let mut v = json!({
+            "id": stable_id(&format!("visual/{OVERVIEW}/{name}")),
+            "visualType": kind,
+            "position": { "x": at.0, "y": at.1, "width": at.2, "height": at.3, "z": z },
+            "roles": roles,
+            "filters": [],
+            "objects": objects,
+        });
+        if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
+            v.extend(extra.clone());
+        }
+        serde_json::from_value::<Visual>(v).unwrap_or_else(|e| panic!("sample visual {name}: {e}"))
+    };
+    // The grid: 24 px margins, 12 px gaps.
+    let (left, width, gap) = (24.0, 1232.0, 12.0);
+    let quarter = (width - 3.0 * gap) / 4.0;
+    let wide = 742.0;
+    let narrow = width - gap - wide;
+    let slicer = 172.0;
+    let slicer_x = |i: f64| left + width - (3.0 - i) * slicer - (2.0 - i) * gap;
+    let flat = json!({ "show": false, "border": false });
+    let outlined = json!({ "show": false, "border": true });
+    let mut visuals = vec![visual(
+        "Header",
+        "textbox",
+        (left, 20.0, 600.0, 64.0),
+        json!({}),
+        json!({ "text": { "content": "# Sales overview\nHarbor & Pine Outfitters: the selected year against the year before. Sample data.", "fontSize": 13 }, "background": flat }),
+        json!({}),
+    )];
+    for (i, (name, table, col, selection)) in [
+        (
+            "Year",
+            "Date",
+            "Year",
+            json!({ "kind": "basic", "values": [latest_year] }),
+        ),
+        ("Region", "Store", "Region", Value::Null),
+        ("Channel", "Store", "Channel", Value::Null),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        visuals.push(visual(
+            &format!("Slicer {name}"),
+            "slicer",
+            (slicer_x(i as f64), 20.0, slicer, 64.0),
+            json!({ "field": [column(table, col)] }),
+            json!({ "slicer": { "style": "dropdown" }, "selection": { "search": false }, "background": flat }),
+            json!({ "selection": selection }),
+        ));
+    }
+    for (i, (name, value, change, after, units)) in [
+        (
+            "Total sales",
+            "Total Sales",
+            "Sales Growth %",
+            "vs last year",
+            "auto",
+        ),
+        (
+            "Orders",
+            "Orders",
+            "Orders Growth %",
+            "vs last year",
+            "auto",
+        ),
+        (
+            "Gross margin",
+            "Gross Margin %",
+            "Gross Margin Change",
+            "vs last year",
+            "none",
+        ),
+        (
+            "Average order value",
+            "Average Order Value",
+            "Order Value Growth %",
+            "vs last year",
+            "none",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        visuals.push(visual(
+            &format!("Card {name}"),
+            "card",
+            (left + i as f64 * (quarter + gap), 96.0, quarter, 108.0),
+            json!({ "values": [measure(value, Some(name))], "delta": [measure(change, None)] }),
+            json!({
+                "callout": { "fontSize": 30, "align": "left", "displayUnits": units },
+                "label": { "show": true, "position": "above" },
+                "delta": { "label": after },
+            }),
+            json!({}),
+        ));
+    }
+    let (top, mid) = (216.0, 240.0);
+    visuals.push(visual(
+        "Sales by month",
+        "lineChart",
+        (left, top, wide, mid),
+        json!({
+            "category": [column("Date", "MonthName")],
+            "values": [measure("Total Sales", Some("Selected year")), measure("Sales Last Year", Some("Year before"))],
+        }),
+        json!({ "title": { "text": "Sales by month" }, "lines": { "width": 2 }, "background": outlined }),
+        json!({}),
+    ));
+    visuals.push(visual(
+        "Sales by category",
+        "barChart",
+        (left + wide + gap, top, narrow, mid),
+        json!({ "category": [column("Product", "Category")], "values": [measure("Total Sales", None)] }),
+        json!({
+            "title": { "text": "Sales by category" },
+            "legend": { "show": false },
+            "dataLabels": { "show": true },
+            "valueAxis": { "show": false, "gridlines": false },
+            "background": outlined,
+        }),
+        json!({ "sort": { "role": "values", "index": 0, "descending": true } }),
+    ));
+    let (bottom, low) = (top + mid + gap, 228.0);
+    visuals.push(visual(
+        "Sales by region",
+        "donutChart",
+        (left, bottom, narrow, low),
+        json!({ "legend": [column("Store", "Region")], "values": [measure("Total Sales", None)] }),
+        json!({ "title": { "text": "Sales by region" }, "dataLabels": { "content": "percent" }, "background": outlined }),
+        json!({}),
+    ));
+    let product = column("Product", "Product");
+    visuals.push(visual(
+        "Top products",
+        "table",
+        (left + narrow + gap, bottom, wide, low),
+        json!({ "columns": [
+            product.clone(),
+            column("Product", "Category"),
+            measure("Total Sales", Some("Sales")),
+            measure("Units", None),
+            measure("Sales Growth %", Some("vs last year")),
+        ] }),
+        json!({ "title": { "text": "Top products" }, "totals": { "show": false }, "background": outlined }),
+        json!({
+            "sort": { "role": "columns", "index": 2, "descending": true },
+            "filters": [{
+                "id": stable_id(&format!("filter/{OVERVIEW}/top products")),
+                "field": product,
+                "filter": { "kind": "topN", "count": 6, "by": measure("Total Sales", None) },
+            }],
+        }),
+    ));
+    Page {
+        id: stable_id(&format!("page/{OVERVIEW}")),
+        settings: PageSettings::named(OVERVIEW),
+        visuals,
+    }
 }

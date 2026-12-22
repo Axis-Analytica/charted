@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 // v1.2: the new visual types, Top N filters at every level, conditional formatting,
 // analytics lines, small multiples and report-page tooltips, built from the sample.
@@ -11,6 +12,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function newPage(page: Page, name: string) {

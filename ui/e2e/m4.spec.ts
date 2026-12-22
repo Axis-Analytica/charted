@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { openThemes, pickTheme, themeCard, workPage } from "./sample";
 
 const tmp = process.env.CHARTED_E2E_TMP ?? "/tmp/charted-e2e";
 const shots = process.env.CHARTED_SHOTS;
@@ -11,6 +12,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 /** A fresh page to work on (earlier specs leave visuals on Page 1). */
@@ -299,8 +301,7 @@ test("themes: built-in, a Power BI theme file, and a live Omarchy switch", async
   const bg = () => reportPage.evaluate((el) => getComputedStyle(el).backgroundColor);
   const omarchy = await bg();
 
-  await page.getByRole("button", { name: "Themes" }).click();
-  await page.getByRole("menuitem", { name: "Classic" }).click();
+  await pickTheme(page, "This report", "Classic");
   await expect.poll(bg).toBe("rgb(255, 255, 255)");
   await shot(page, "m4-10-theme-classic");
 
@@ -309,22 +310,26 @@ test("themes: built-in, a Power BI theme file, and a live Omarchy switch", async
   mkdirSync(`${tmp}/export`, { recursive: true });
   writeFileSync(file, JSON.stringify({ name: "Sunset", dataColors: ["#B23A48", "#F2A541", "#3D5A80", "#7FB069"], background: "#FFF8F0", foreground: "#2B2D42", tableAccent: "#B23A48" }));
   await page.evaluate((p) => ((window as unknown as { __chartedPick: () => string }).__chartedPick = () => p), file);
-  await page.getByRole("button", { name: "Themes" }).click();
-  await page.getByRole("menuitem", { name: "Browse for themes…" }).click();
+  const gallery = await openThemes(page);
+  await gallery.getByRole("button", { name: "Browse for themes…" }).click();
   await expect.poll(bg).toBe("rgb(255, 248, 240)");
   await page.evaluate(() => delete (window as unknown as { __chartedPick?: unknown }).__chartedPick);
-  await page.getByRole("button", { name: "Themes" }).click();
-  await expect(page.getByRole("menuitem", { name: "Sunset" })).toBeVisible();
+  await expect(themeCard(page, "This report", "Sunset")).toHaveAttribute("aria-checked", "true");
   await shot(page, "m4-11-theme-imported");
-  await page.getByRole("menuitem", { name: /^(Omarchy \(follows the desktop\)|Default theme|System \(follows light or dark mode\))$/ }).click();
+  // Back to following the app theme.
+  await pickTheme(page, "This report", "Follow the app");
   await expect.poll(bg).toBe(omarchy);
 
-  // Switch the desktop theme: the report follows it live.
+  // Switch the desktop theme: under Omarchy the app follows it, and the report with it.
   mkdirSync(themeDir, { recursive: true });
   const before = existsSync(`${themeDir}/colors.toml`) ? readFileSync(`${themeDir}/colors.toml`, "utf8") : null;
   writeFileSync(`${themeDir}/colors.toml`, 'mode = "light"\naccent = "#0f766e"\nbackground = "#f4f1ea"\nforeground = "#1c1917"\nblue = "#2563eb"\ngreen = "#15803d"\nred = "#b91c1c"\n');
   await expect.poll(bg, { timeout: 15_000 }).toBe("rgb(244, 241, 234)");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "omarchy");
   await shot(page, "m4-12-omarchy-live");
+  // The desktop as it was (no Omarchy theme at all on a machine without one), for the specs after this one.
   if (before !== null) writeFileSync(`${themeDir}/colors.toml`, before);
+  else rmSync(`${themeDir}/colors.toml`);
+  await expect.poll(bg, { timeout: 15_000 }).toBe(omarchy);
   await save(page);
 });

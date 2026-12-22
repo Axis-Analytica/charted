@@ -15,6 +15,7 @@ import { Button, IconButton } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { useThemeDraft } from "../state/themedraft";
+import { reportThemeOf } from "../design/appThemes";
 import { toast } from "../state/toasts";
 import { dataColors } from "./themes";
 
@@ -87,7 +88,10 @@ export function ThemeEditor({ model }: { model: Model }) {
   // Opening starts from the current theme (or the desktop's colours).
   useEffect(() => {
     if (!open) return;
-    const current = model.report.theme ?? desktopTheme(t("Custom theme"));
+    const app = useApp.getState().look.theme;
+    const own = model.report.theme;
+    // A report that follows the app starts from the app theme's colours.
+    const current = own && (own.json as Json).followDesktop !== true ? own : app ? { name: t("Custom theme"), json: { ...(own?.json as Json | undefined), ...(reportThemeOf(app).json as Json), followDesktop: undefined } } : (own ?? desktopTheme(t("Custom theme")));
     setStart(model.report.theme ?? null);
     setDraft({ name: current.name, json: { ...(current.json as Json), name: current.name } });
     // eslint-disable-next-line react-hooks/exhaustive-deps

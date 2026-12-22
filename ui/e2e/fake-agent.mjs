@@ -75,11 +75,11 @@ if (/connection test/i.test(prompt)) {
   await tool("page", { action: "add", name: "Agent e2e" });
   await tool("add_visual", { page: "Agent e2e", type: "lineChart", title: "Sales by month", fields: { category: ["'Date'[YearMonth]"], values: ["[Total Sales]"] } });
   // A misspelt field first, put right on the next try (the pane shows it as retried).
-  await tool("add_visual", { page: "Agent e2e", type: "donutChart", title: "Sales by category", fields: { legend: ["'Product'[Categry]"], values: ["[Total Sales]"] } });
-  await tool("add_visual", { page: "Agent e2e", type: "donutChart", title: "Sales by category", fields: { legend: ["'Product'[Category]"], values: ["[Total Sales]"] } });
+  await tool("add_visual", { page: "Agent e2e", type: "donutChart", title: "Share by category", fields: { legend: ["'Product'[Categry]"], values: ["[Total Sales]"] } });
+  await tool("add_visual", { page: "Agent e2e", type: "donutChart", title: "Share by category", fields: { legend: ["'Product'[Category]"], values: ["[Total Sales]"] } });
   await tool("add_visual", { page: "Agent e2e", type: "slicer", title: "Region", fields: { field: ["'Store'[Region]"] } });
   await tool("arrange_page", { page: "Agent e2e" });
-  await tool("query_visual", { visual: "Sales by category" });
+  await tool("query_visual", { visual: "Share by category" });
   said = "Built the page **Agent e2e** with sales by month, by category and a region slicer.";
 } else if (/\bslow\b/i.test(prompt)) {
   await tool("add_visual", { page: here(), type: "card", title: "Slow one", fields: { values: ["[Total Sales]"] } });

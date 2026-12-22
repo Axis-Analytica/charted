@@ -1,6 +1,7 @@
 // v1.4, row-level security: a role made in Manage roles, the report viewed as it
 // (cards and slicers see only its rows), and back.
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -16,6 +17,7 @@ async function openSample(page: Page) {
   }
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function newPage(page: Page, name: string) {

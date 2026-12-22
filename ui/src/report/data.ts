@@ -1,7 +1,8 @@
 // Loads a visual's data from the core: one request per visual, keyed by everything
 // that changes its query (including the page's slicers and the selection in another
 // visual), with a small cache so switching pages, undoing or clearing a selection is
-// instant. A newer request for the same visual cancels the one still running.
+// instant. A newer request for the same visual cancels the one still running, and so
+// does leaving before it answers (inflight.ts): a page's queries stop with the page.
 import { tableFromIPC, type Vector } from "apache-arrow";
 import { createContext, useContext, useEffect, useState } from "react";
 import { errorMessage, isApiError, transport } from "../bridge";
@@ -14,6 +15,7 @@ import { selectionEffect, useSelection } from "../state/selection";
 import { useSlicerSearch } from "../state/slicersearch";
 import { useApp } from "../state/app";
 import { useViewAs, viewedRoles } from "../state/viewas";
+import { createInflight } from "./inflight";
 
 export interface VisualData {
   rows: number;
@@ -32,6 +34,10 @@ export const ExtraFilters = createContext<QueryFilter[]>([]);
 
 const MAX_CACHED = 160;
 const cache = new Map<string, Promise<VisualData>>();
+const inflight = createInflight(
+  (tags) => void transport.data({ type: "cancel", tags }).catch(() => {}),
+  (key) => cache.delete(key),
+);
 
 /** Everything in the model that can change a visual's results. */
 export function modelSignature(model: Model): string {
@@ -91,9 +97,18 @@ export function useVisualData(visual: Visual, page: Page, model: Model, signatur
     let live = true;
     let p = cache.get(key);
     if (!p) {
-      p = load(visual, withTotals, effect.filters, effect.highlight, search, roles);
-      cache.set(key, p);
-      p.catch(() => cache.delete(key));
+      const sent = load(visual, withTotals, effect.filters, effect.highlight, search, roles);
+      p = sent;
+      cache.set(key, sent);
+      inflight.start(key, withTotals ? [visual.id, `${visual.id}:totals`] : [visual.id]);
+      sent.then(
+        () => inflight.finish(key),
+        () => {
+          inflight.finish(key);
+          // Unless the key was asked for again since.
+          if (cache.get(key) === sent) cache.delete(key);
+        },
+      );
       while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!);
     }
     // Keep showing the previous result while the next one loads.
@@ -106,8 +121,11 @@ export function useVisualData(visual: Visual, page: Page, model: Model, signatur
         if (live) setState({ key, data: null, error: errorMessage(e), loading: false });
       },
     );
+    // Nobody waiting any more (the page was left): the query stops.
+    const release = inflight.wait(key);
     return () => {
       live = false;
+      release();
     };
     // The key captures everything the query depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,35 +1,42 @@
-/* Base styles. Every colour comes from a token set by theme.ts at runtime; the values
-   here are only the pre-theme defaults so the first frame is never unstyled. */
+/* Base styles. Every colour comes from a token set at runtime (appThemes.ts for a named
+   theme, theme.ts for the Omarchy desktop's); the values here are only the pre-theme
+   defaults, so the first frame is never unstyled: Evergreen, or Pine in light mode. */
 @import "@fontsource-variable/inter";
 
 :root {
-  --bg: #121212;
-  --bg-sunken: #0d0d0d;
-  --bg-raised: #1a1a1a;
-  --bg-panel: #1a1a1a;
-  --bg-overlay: #0a0a0a;
-  --bg-hover: #222;
-  --bg-active: #2a2a2a;
-  --fg: #e8e8e8;
-  --fg-strong: #fff;
-  --fg-muted: #a0a0a0;
-  --fg-faint: #777;
-  --border: #2e2e2e;
-  --border-strong: #444;
-  --selection: #333;
-  --accent: #f97316;
-  --accent-fg: #000;
-  --accent-soft: #3a2010;
-  --accent-text: #f97316;
-  --danger: #ef5f5f;
-  --warning: #f5a524;
-  --success: #5fd38d;
-  --info: #6aa6ff;
-  --danger-soft: #3a1c1c;
-  --warning-soft: #3a2e14;
-  --radius: 0px;
-  --radius-sm: 0px;
-  --shadow: 0 8px 28px rgb(0 0 0 / 0.45);
+  --bg: #0f1a14;
+  --bg-sunken: #0f1a14;
+  --bg-raised: #14231b;
+  --bg-panel: #14231b;
+  --bg-page: #12201a;
+  --bg-card: #1a2d22;
+  --bg-overlay: #1c2b23;
+  --bg-hover: #212f27;
+  --bg-active: #2c3a32;
+  --scrim: rgb(0 0 0 / 0.55);
+  --fg: #eaf3ec;
+  --fg-strong: #f5f9f6;
+  --fg-muted: #a3b8a9;
+  --fg-faint: #8a9f90;
+  --border: #27402f;
+  --border-strong: #4a6352;
+  --selection: #224a33;
+  --accent: #4fbf7f;
+  --accent-fg: #06170d;
+  --accent-soft: #1e402d;
+  --accent-text: #4fbf7f;
+  --danger: #f08a80;
+  --warning: #e9b949;
+  --success: #4fbf7f;
+  --info: #7fb0ff;
+  --danger-soft: #3a2c26;
+  --warning-soft: #3a3a20;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-visual: 12px;
+  --radius-page: 14px;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-page: 0 1px 2px rgb(0 0 0 / 0.3);
 
   --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-mono: var(--omarchy-mono, ui-monospace), "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -44,7 +51,7 @@
   --gap: 8px;
   --motion: 120ms;
 
-  color-scheme: dark;
+  color-scheme: light dark;
   font-family: var(--font-ui);
   font-size: var(--text-md);
   line-height: 1.45;
@@ -53,6 +60,40 @@
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eef1e7;
+    --bg-sunken: #eef1e7;
+    --bg-raised: #f9faf4;
+    --bg-panel: #f9faf4;
+    --bg-page: #fcfdf8;
+    --bg-card: #eff3e6;
+    --bg-overlay: #f9faf4;
+    --bg-hover: #eaece5;
+    --bg-active: #dcdfd8;
+    --scrim: rgb(21 36 26 / 0.32);
+    --fg: #15241a;
+    --fg-strong: #0b130e;
+    --fg-muted: #526157;
+    --fg-faint: #5e6c62;
+    --border: #d3dac7;
+    --border-strong: #a8b3a0;
+    --selection: #c1d5c4;
+    --accent: #1b5e3a;
+    --accent-fg: #ffffff;
+    --accent-soft: #d9e4d6;
+    --accent-text: #1b5e3a;
+    --danger: #a8321f;
+    --warning: #8a5a00;
+    --success: #22683f;
+    --info: #1d5fd0;
+    --danger-soft: #efd9d0;
+    --warning-soft: #ebe0c8;
+    --shadow: 0 12px 32px rgb(20 30 25 / 0.14);
+    --shadow-page: 0 1px 2px rgb(20 30 25 / 0.05);
+  }
 }
 
 :root[data-motion="off"] {
@@ -97,6 +138,7 @@ textarea {
 
 .num,
 td.num,
+.is-num,
 .tabular {
   font-variant-numeric: tabular-nums;
 }

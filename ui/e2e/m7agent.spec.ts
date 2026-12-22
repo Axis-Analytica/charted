@@ -2,6 +2,7 @@
 // Code (e2e/fake-agent.mjs), which builds through charted's own tools. Its changes land
 // live, the canvas follows them, and a request undoes in one step.
 import { expect, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -24,6 +25,7 @@ async function openSample(page: Page) {
   }
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 const pane = (page: Page) => page.locator(".agent-pane");

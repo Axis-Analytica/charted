@@ -19,7 +19,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 3. Data travels separately: `transport.data(DataRequest)` returns Arrow IPC bytes (rows)
    or JSON bytes. Data jobs are resolved under the `App` lock and run without it
    (`App::data_job`, then `DataJob::run`), so pages load in parallel. A newer visual
-   query with the same tag interrupts the running one.
+   query with the same tag interrupts the running one, and `DataRequest::Cancel` stops
+   the queries of visuals that left the screen.
 4. Every change to the model or the report is a typed `Change` committed through
    `Session::commit`. Each has an exact inverse, so undo and redo come for free. The
    report lives in `Model.report`, so the model and the report share one history.
@@ -59,7 +60,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `fonts.rs` | The user's font library, copied into a project when the report uses a font. |
 | `os.rs` | Per-system helpers: home and state folders, canonical paths, program lookup with PATHEXT, npm shim to `node script` on Windows, process checks. |
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
-| `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation. |
+| `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |
+| `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation (the model, and its designed *Sales overview* page). |
 
 ## The UI (`ui/src`)
 
@@ -80,6 +82,44 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 End-to-end specs are in `ui/e2e/` (Playwright, Chromium against the real core). The demo
 recording script is in `ui/demo/`.
 
+## Themes
+
+Two things are themed, and one setting usually drives both.
+
+- **The app theme** is per user: `AppState.appTheme`, changed by
+  `Request::SetAppTheme`, kept in `<state dir>/settings.json`
+  (`crates/core/src/apptheme.rs`). Its values are `system`, `omarchy` and the named
+  themes; none stored means the desktop's default (`omarchy` there, `system`
+  elsewhere). The core keeps only the choice.
+- **The colours** are in `ui/src/design/appThemes.ts`: each named theme gives its
+  surfaces (app, panel, page, card), line, text, muted text, accent and on-accent, a
+  chart palette of eight, and its colours for better and worse. `appTokens` turns one
+  into the CSS custom properties every stylesheet reads, deriving only the secondary
+  states (hover, pressed, selection, strong borders) and setting the radii (8 px
+  controls, 12 px panels and cards, 14 px page). `appThemes.test.ts` pins the contrast
+  and the palette checks.
+- **Omarchy** keeps the older path: `deriveTokens` in `ui/src/design/theme.ts` derives
+  the same custom properties from the desktop's `colors.toml`, with Hyprland's
+  rounding.
+- **Applying it**: `useEnvironment` in `ui/src/app/App.tsx` resolves the choice (the
+  stored one, or the one the gallery is previewing, with the system's light or dark
+  mode), sets the properties on the root and `data-theme` on `<html>`, and puts the
+  result in `useApp().look`. Charts, the data grid and the DAX editor redraw because
+  `useApp().env` changes with it.
+- **A report's theme** (`Model.report.theme`) is Power BI theme JSON or nothing.
+  `effectiveTheme` in `ui/src/report/themes.ts` gives the theme a page draws with: the
+  report's own, else the app theme as a report theme (`reportThemeOf`), else nothing
+  under Omarchy, where the page simply inherits the app's properties. `themeTokens`
+  turns it into the page's own properties, reading Power BI's secondary colours when
+  the theme has them (`backgroundLight` for cards, `backgroundNeutral` for lines,
+  `foregroundNeutralSecondary` for muted text, `good` and `bad`). So a report that
+  follows Pine and one that pins Pine draw the same.
+- **The gallery** is `ui/src/report/ThemeGallery.tsx`, opened from the report toolbar,
+  the status bar and the command palette. Pointing at a card previews it through
+  `ui/src/state/themedraft.ts`.
+- **The agent**: `set_theme` takes the named themes (they are in `catalog.json`), and
+  `set_app_theme` changes the app theme.
+
 ## A project on disk
 
 A project is a plain folder:
@@ -88,7 +128,7 @@ A project is a plain folder:
 - `model.ossie.yaml`: the semantic model as Apache Ossie.
 - `queries/`: one load query per table (source and steps).
 - `report/`: `report.json`, then `pages/<id>/page.json` and `visuals/<id>.json`, so
-  changes diff well in git.
+  changes diff well in git. A save writes only the files whose contents changed.
 - `fonts/`: the user's fonts the report uses.
 - `agent.md`: the project's instructions for the agent.
 - The agent does not run in the project: its working folders are under
@@ -115,8 +155,12 @@ Do not reopen these without the owner.
   golden and random tests, and by Power BI itself through `conformance/`. When the two
   disagree, Power BI wins and the interpreter is fixed first.
 - Errors abort by default: a measure that errors fails its visual, as in Power BI.
-- On Linux under Omarchy, report pages follow the desktop theme live by default. On
-  macOS and Windows the default theme follows the system's light or dark setting.
+- The app theme is the user's, not the project's: one theme restyles charted and every
+  report that has no theme of its own. Under Omarchy the default follows the desktop
+  theme and Hyprland's rounding live. Elsewhere the default is *Match system*: Pine in
+  light mode, Evergreen in dark. Pine is the lead identity.
+- A report's own theme is always Power BI theme JSON, so a pinned theme exports and
+  imports like any other.
 - Network: only opt-in, consented DuckDB extension downloads (SQLite, PostgreSQL,
   httpfs for web files) and what the user's own agent does. No telemetry, ever.
 - The agent works only through charted's own tools. It gets no shell and no file

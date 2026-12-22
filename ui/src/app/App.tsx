@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { CrashNotice } from "./CrashNotice";
 import { NewProjectDialog, useNewProject } from "./NewProject";
 import { transport } from "../bridge";
-import { applyTokens, deriveTokens, followsSystem, systemTheme } from "../design/theme";
+import { appTokens, resolveAppTheme } from "../design/appThemes";
+import { applyTokens, deriveTokens, followsSystem } from "../design/theme";
+import { useThemeDraft, useThemeGallery } from "../state/themedraft";
+import { ThemeGallery } from "../report/ThemeGallery";
 import { useLanguage, useT } from "../i18n";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
@@ -18,33 +21,49 @@ import { installShortcutHandler, useShortcut } from "./shortcuts";
 import { ProjectView } from "../views/ProjectView";
 import { Welcome } from "../views/Welcome";
 
-/** Applies the desktop environment (theme, rounding, motion, language, font) live. */
+type Env = Awaited<ReturnType<typeof transport.env>>;
+
+/** Applies the desktop environment (motion, language, font) and the app theme, live:
+ * the theme the user chose (or the gallery is previewing), which off Omarchy follows the
+ * system's light or dark mode unless a named theme is picked. */
 function useEnvironment() {
   const setEnv = useApp((s) => s.setEnv);
+  const [raw, setRaw] = useState<Env | null>(null);
+  const [light, setLight] = useState(() => matchMedia("(prefers-color-scheme: light)").matches);
+  const stored = useApp((s) => s.state?.appTheme ?? null);
+  const preview = useThemeDraft((s) => s.app);
   useEffect(() => {
-    let last: Awaited<ReturnType<typeof transport.env>> | null = null;
-    const apply = (raw: Awaited<ReturnType<typeof transport.env>>) => {
-      last = raw;
-      const env = { ...raw, theme: systemTheme(raw.theme) };
-      setEnv(env);
-      applyTokens(deriveTokens(env.theme, env.desktop), env.theme.mode, env.desktop.animations);
-      if (env.monoFont) document.documentElement.style.setProperty("--omarchy-mono", `"${env.monoFont}"`);
-      if (followsSystem()) {
-        const locale = navigator.language || "en-US";
-        useLanguage.getState().set(locale.split("-")[0]!, locale, ["ar", "he", "fa", "ur"].includes(locale.split("-")[0]!));
-      } else useLanguage.getState().set(env.language.code, env.language.formatLocale, env.language.rtl);
-    };
-    transport.env().then(apply);
-    // Off Linux the theme follows the system's light or dark setting live.
+    transport.env().then(setRaw);
     const scheme = matchMedia("(prefers-color-scheme: light)");
-    const onScheme = () => last && apply(last);
+    const onScheme = () => setLight(scheme.matches);
     scheme.addEventListener("change", onScheme);
-    const off = transport.onEnv(apply);
+    const off = transport.onEnv(setRaw);
     return () => {
       scheme.removeEventListener("change", onScheme);
       off();
     };
-  }, [setEnv]);
+  }, []);
+  useEffect(() => {
+    if (!raw) return;
+    const onOmarchy = raw.theme.fromOmarchy;
+    const { choice, theme } = resolveAppTheme(preview ?? stored, onOmarchy, light);
+    if (theme) {
+      // Everything keyed on the environment's theme (charts, the grid, the editor)
+      // follows a named theme the same way it follows the desktop's.
+      const env = { ...raw, theme: { name: theme.name, mode: theme.mode, colors: { background: theme.app, foreground: theme.text, accent: theme.accent }, fromOmarchy: false } };
+      applyTokens(appTokens(theme), theme.mode, raw.desktop.animations);
+      setEnv(env, { theme, choice, onOmarchy, desktop: raw.theme });
+    } else {
+      applyTokens(deriveTokens(raw.theme, raw.desktop), raw.theme.mode, raw.desktop.animations);
+      setEnv(raw, { theme: null, choice, onOmarchy, desktop: raw.theme });
+    }
+    document.documentElement.dataset.theme = theme?.id ?? "omarchy";
+    if (raw.monoFont) document.documentElement.style.setProperty("--omarchy-mono", `"${raw.monoFont}"`);
+    if (followsSystem()) {
+      const locale = navigator.language || "en-US";
+      useLanguage.getState().set(locale.split("-")[0]!, locale, ["ar", "he", "fa", "ur"].includes(locale.split("-")[0]!));
+    } else useLanguage.getState().set(raw.language.code, raw.language.formatLocale, raw.language.rtl);
+  }, [raw, stored, preview, light, setEnv]);
   useEffect(() => transport.onState(applyState), []);
   useEffect(() => initAgent(), []);
   useEffect(() => installUseCounter(), []);
@@ -114,6 +133,7 @@ export function App() {
     { id: "quit", keys: "Ctrl+Q", label: "Quit", group: "General", run: quit, global: true },
     { id: "ai-setup", keys: "", label: "AI setup…", group: "General", run: () => useAgent.getState().set({ setup: true }) },
     { id: "new-project", keys: "Ctrl+N", label: "New project…", group: "File", run: () => useNewProject.getState().set(true), global: true },
+    { id: "themes", keys: "", label: "Themes…", group: "View", run: () => useThemeGallery.getState().set(true), global: true },
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
     { id: "kit", keys: "Ctrl+Alt+K", label: "Component kit", group: "View", run: () => setKit((k) => !k), global: true },
     { id: "kit-close", keys: "Escape", label: "", group: "View", run: () => setKit(false), enabled: () => kitOpen.current },
@@ -143,6 +163,7 @@ export function App() {
       {kit && <KitGallery onClose={() => setKit(false)} />}
       <ShortcutOverlay open={help} onClose={() => setHelp(false)} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      <ThemeGallery />
       <ConfirmDialog
         open={!!asking}
         title={asking === "quit" ? t("Save changes before quitting?") : t("Save changes before closing?")}

@@ -387,7 +387,8 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     const cellH = (H - top - bottom) / rows;
     const cell = (pi: number) => ({ x: (pi % cols) * cellW, y: top + Math.floor(pi / cols) * cellH });
     const grids = panels.map((_, pi) => {
-      if (!multiples) return { left: 8, right: secondary ? 8 : 16, top, bottom, containLabel: true };
+      // Room for the value written past the end of the longest bar.
+      if (!multiples) return { left: 8, right: secondary ? 8 : horizontal && labels && !stacked ? 16 + labelSize * 4 : 16, top, bottom, containLabel: true };
       const { x, y } = cell(pi);
       return { left: x + 4, width: cellW - 12, top: y + 18, height: Math.max(10, cellH - 26), containLabel: true };
     });
