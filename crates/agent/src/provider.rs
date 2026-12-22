@@ -599,6 +599,12 @@ impl Provider for Codex {
             "mcp_servers.charted.env={{CHARTED_AGENT_TOKEN={}}}",
             toml(spec.token)
         ));
+        // Codex asks before each call to an MCP tool, and with nobody to ask (approval
+        // policy "never") refuses it: "MCP tool call requires approval, but approval
+        // policy is never" (seen with codex-cli 0.170, on a Mac). Only charted's own
+        // server is approved; its tools ask the user themselves where that is needed.
+        c.arg("-c")
+            .arg("mcp_servers.charted.default_tools_approval_mode=\"approve\"");
         c.arg("-c")
             .arg(format!("developer_instructions={}", toml(spec.prompt)));
         if !spec.model.is_empty() {
@@ -1164,6 +1170,9 @@ mod tests {
         );
         assert_eq!(a.iter().filter(|x| *x == "--disable").count(), 11);
         assert!(a.contains(&"approval_policy=\"never\"".to_string()));
+        assert!(
+            a.contains(&"mcp_servers.charted.default_tools_approval_mode=\"approve\"".to_string())
+        );
         assert!(a.contains(&"mcp_servers.charted.command=\"/bin/charted\"".to_string()));
         assert!(a.contains(&"mcp_servers.charted.args=[\"mcp\",\"--socket\",\"/s\"]".to_string()));
         assert!(a.contains(&"mcp_servers.charted.env={CHARTED_AGENT_TOKEN=\"tok\"}".to_string()));
