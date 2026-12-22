@@ -1,10 +1,13 @@
-import { ChartColumnBig, Clock, FileInput, FilePlus2, FolderOpen, Sparkles, TriangleAlert } from "lucide-react";
+import { ChartColumnBig, ChevronRight, Clock, FileInput, FilePlus2, FolderOpen, Sparkles, TriangleAlert } from "lucide-react";
+import { useEffect } from "react";
+import { setupNeeded } from "../agent/setup";
 import { useNewProject } from "../app/NewProject";
 import { transport } from "../bridge";
 import type { AppState } from "../bridge/generated/AppState";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Kbd } from "../kit/Kbd";
+import { useAgent } from "../state/agent";
 import { useApp } from "../state/app";
 import { useShortcut } from "../app/shortcuts";
 
@@ -31,6 +34,10 @@ export function Welcome({ state }: { state: AppState }) {
     if (path) await rpc({ type: "openProject", path }, t("Opening…"));
   };
   const openSample = () => rpc({ type: "openSample", dir: null }, t("Preparing the Harbor & Pine sample…"));
+  // Offered until an agent is ready, then not again.
+  const aiSetup = useAgent((s) => setupNeeded(s.status));
+  const check = useAgent((s) => s.check);
+  useEffect(() => void check(false), [check]);
   useShortcut(
     { id: "open", keys: "Ctrl+O", label: "Open project", group: "File", run: openDialog },
     { id: "sample", keys: "", label: "Open the sample project", group: "File", run: openSample },
@@ -60,6 +67,16 @@ export function Welcome({ state }: { state: AppState }) {
             {t("Explore the sample")}
           </Button>
         </div>
+        {aiSetup && (
+          <button type="button" className="welcome-ai" onClick={() => useAgent.getState().set({ setup: true })}>
+            <Sparkles size={16} />
+            <span>
+              <strong>{t("Set up AI…")}</strong>
+              {t("Ask for pages, measures and changes in plain words, with the AI plan you already have.")}
+            </span>
+            <ChevronRight size={15} className="welcome-ai-go" />
+          </button>
+        )}
         <section className="welcome-recent" aria-labelledby="recent-title">
           <h2 id="recent-title">
             <Clock size={14} /> {t("Recent")}

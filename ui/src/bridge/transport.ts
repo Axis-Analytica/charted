@@ -35,7 +35,9 @@ export interface Transport {
   /** A file to open arrived while running (macOS's Finder); read it with initialPath. */
   onOpenFile?(callback: () => void): () => void;
   quit(): Promise<void>;
-  /** Opens a new GitHub issue for charted (a crash report) in the browser. */
+  /** Opens one of the few pages the app may open in the browser: charted's own GitHub
+   * issues and discussions, and the agents' install pages (AI setup). The shell refuses
+   * any other address. */
   openIssue(url: string): Promise<void>;
 }
 
