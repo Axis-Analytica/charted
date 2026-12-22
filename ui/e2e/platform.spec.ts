@@ -77,7 +77,9 @@ test("Backspace deletes like Delete, Ctrl+Y redoes, and a plain q does nothing",
   await expect(tabs(page)).toHaveCount(pages);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(tabs(page)).toHaveCount(pages + 1);
-  // The card and the page.
+  // Back on that page, take the card and the page away again.
+  await tabs(page).nth(pages).click();
+  await expect(visuals(page)).toHaveCount(1);
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(visuals(page)).toHaveCount(0);
   await page.getByRole("button", { name: /^Undo/ }).click();
