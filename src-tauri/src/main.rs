@@ -198,6 +198,23 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init());
+    // The window opens where and as large as it was left. Screenshots and PDF export
+    // keep the configured size.
+    let builder = if screenshot.is_none() && export_pdf.is_none() {
+        use tauri_plugin_window_state::StateFlags;
+        builder.plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    StateFlags::SIZE
+                        | StateFlags::POSITION
+                        | StateFlags::MAXIMIZED
+                        | StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
+    } else {
+        builder
+    };
     builder
         .manage(shared)
         .invoke_handler(tauri::generate_handler![

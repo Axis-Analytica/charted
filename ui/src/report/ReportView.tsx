@@ -36,7 +36,8 @@ import { type Shortcut, useShortcut } from "../app/shortcuts";
 import { msg, useT } from "../i18n";
 import { IconButton } from "../kit/Button";
 import { useApp } from "../state/app";
-import { currentPage, newId, newVisual, pageSettings, updateVisual, useReport } from "../state/report";
+import { followsSystem } from "../design/theme";
+import { canvasPointer, currentPage, newId, newVisual, pageSettings, updateVisual, useReport } from "../state/report";
 import { Canvas, usePageTheme } from "./Canvas";
 import { modelSignature, useVisualData } from "./data";
 import { CanvasScale, ThemeKey } from "./scale";
@@ -155,7 +156,7 @@ function PageTabs({ model, page, reading }: { model: Model; page: Page; reading:
                 onKeyDown={(e) => {
                   if (reading) return;
                   if (e.key === "F2") setRenaming(p.id);
-                  if (e.key === "Delete" && model.report.pages.length > 1) commit("Delete page", [{ op: "removePage", page: p.id }]);
+                  if ((e.key === "Delete" || e.key === "Backspace") && model.report.pages.length > 1) commit("Delete page", [{ op: "removePage", page: p.id }]);
                   if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
                     e.preventDefault();
                     const to = i + (e.key === "ArrowLeft" ? -1 : 1);
@@ -210,13 +211,16 @@ function ThemeMenu({ model }: { model: Model }) {
   const rpc = useApp((s) => s.rpc);
   const commit = useApp((s) => s.commit);
   const current = model.report.theme?.name ?? null;
+  // No report theme: Omarchy's, the system's light or dark mode off Linux, else the default.
+  const fromOmarchy = useApp((s) => s.env?.theme.fromOmarchy);
+  const unset = fromOmarchy ? t("Omarchy (follows the desktop)") : followsSystem() ? t("System (follows light or dark mode)") : t("Default theme");
   const mark = (on: boolean) => (on ? <Check size={14} /> : null);
   return (
     <Menu
       label={t("Themes")}
       trigger={<Palette size={15} />}
       items={[
-        { id: "omarchy", label: t("Omarchy (follows the desktop)"), icon: mark(!model.report.theme), run: () => model.report.theme && commit("Change theme", [{ op: "setTheme", theme: null }]) },
+        { id: "desktop", label: unset, icon: mark(!model.report.theme), run: () => model.report.theme && commit("Change theme", [{ op: "setTheme", theme: null }]) },
         ...BUILT_IN.map((th) => ({ id: `theme-${th.name}`, label: th.name, icon: mark(current === th.name), run: () => commit("Change theme", [{ op: "setTheme", theme: th }]) })),
         ...(current && !BUILT_IN.some((b) => b.name === current) ? [{ id: "current", label: current, icon: mark(true), run: () => {} }] : []),
         null,
@@ -396,7 +400,7 @@ export function ReportView({ model }: { model: Model }) {
       run: () => pageRef.current && void paint(pageRef.current.id, useReport.getState().selected),
       enabled: () => !!usePainter.getState().source && hasSelection(),
     },
-    { id: "visual-delete", keys: "Delete", label: "Delete selected visuals", group: "Edit", run: () => page && commit("Remove visuals", useReport.getState().selected.map((id): Change => ({ op: "removeVisual", page: page.id, visual: id }))), enabled: hasSelection },
+    { id: "visual-delete", keys: "Delete", also: "Backspace", label: "Delete selected visuals", group: "Edit", run: () => page && commit("Remove visuals", useReport.getState().selected.map((id): Change => ({ op: "removeVisual", page: page.id, visual: id }))), enabled: hasSelection },
     { id: "visual-left", keys: "ArrowLeft", label: "Nudge left", group: "Edit", run: () => nudge(-1, 0), enabled: hasSelection },
     { id: "visual-right", keys: "ArrowRight", label: "Nudge right", group: "Edit", run: () => nudge(1, 0), enabled: hasSelection },
     { id: "visual-up", keys: "ArrowUp", label: "Nudge up", group: "Edit", run: () => nudge(0, -1), enabled: hasSelection },
@@ -444,7 +448,7 @@ export function ReportView({ model }: { model: Model }) {
       group: "Edit" as const,
       run: async () => {
         if (!page) return;
-        const v = newVisual(page, d.type, useReport.getState().pointer);
+        const v = newVisual(page, d.type, canvasPointer.at);
         if (await commit("Add visual", [{ op: "addVisual", page: page.id, visual: v, index: null }])) select([v.id]);
       },
       enabled: () => onScreen() && !!page,

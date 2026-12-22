@@ -10,6 +10,7 @@ import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
+import { followsSystem } from "../design/theme";
 import { toast } from "../state/toasts";
 import { analyze, clearQueryCache, usePreview } from "./data";
 import { headerNames } from "./transforms";
@@ -241,7 +242,7 @@ function SourceForm({ state, queries, onDone }: { state: Exclude<SourceDialogSta
               {input("user", t("User name"))}
               {input("password", t("Password"), "password")}
             </div>
-            <p className="qe-hint">{t("The password is kept in your desktop keyring, never in the project.")}</p>
+            <p className="qe-hint">{followsSystem() ? t("The password is kept in your system's keychain, never in the project.") : t("The password is kept in your desktop keyring, never in the project.")}</p>
           </>
         )}
         {error && <p className="qe-error">{error}</p>}

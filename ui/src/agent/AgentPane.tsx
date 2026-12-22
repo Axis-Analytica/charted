@@ -13,6 +13,7 @@ import type { TurnRecord } from "../bridge/generated/TurnRecord";
 import { formatNumber, msg, useT } from "../i18n";
 import { Button, IconButton } from "../kit/Button";
 import { ConfirmDialog, Dialog } from "../kit/Dialog";
+import { keyLabel } from "../kit/Kbd";
 import { Menu } from "../kit/Menu";
 import { Banner, EmptyState, Spinner } from "../kit/misc";
 import { useAgent } from "../state/agent";
@@ -254,14 +255,14 @@ function TurnView({ turn, model }: { turn: TurnRecord; model: Model }) {
             variant="ghost"
             icon={<Undo2 size={13} />}
             isDisabled={!latest}
-            aria-description={latest ? undefined : t("Things have changed since; undo step by step instead (Ctrl+Z).")}
+            aria-description={latest ? undefined : t("Things have changed since; undo step by step instead (%1).", keyLabel("Ctrl+Z"))}
             onPress={() => void useApp.getState().rpc({ type: "undoGroup", group: turn.group })}
           >
             {t("Undo this request")}
           </Button>
         )}
       </div>
-      {changed && !running && !latest && <p className="agent-note">{t("Things have changed since; undo step by step instead (Ctrl+Z).")}</p>}
+      {changed && !running && !latest && <p className="agent-note">{t("Things have changed since; undo step by step instead (%1).", keyLabel("Ctrl+Z"))}</p>}
     </article>
   );
 }

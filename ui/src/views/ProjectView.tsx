@@ -14,7 +14,7 @@ import { PageSnapshot } from "../agent/PageSnapshot";
 // The data, model and query views load on first use, keeping the initial download small.
 const DataView = lazy(() => import("./data/DataView").then((m) => ({ default: m.DataView })));
 import { useDataView } from "../state/dataview";
-import { type View, useReport } from "../state/report";
+import { canvasPointer, type View, useReport } from "../state/report";
 import { ReportView } from "../report/ReportView";
 import { ReportSlot } from "../report/slot";
 import { setLayout, useLayout } from "../app/layout";
@@ -43,13 +43,15 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   // Sort, filters and selection belong to the project they were made in.
   useEffect(() => {
     useDataView.getState().reset();
-    useReport.getState().set({ page: null, selected: [], formula: null, field: null, pointer: null });
+    useReport.getState().set({ page: null, selected: [], formula: null, field: null });
+    canvasPointer.at = null;
   }, [project.path]);
 
   const save = async () => {
     if (await rpc({ type: "save" })) toast({ kind: "success", title: t("Saved %1", project.name) });
   };
-  const close = () => (project.dirty ? toast({ kind: "info", title: t("Save or undo your changes before closing") }) : rpc({ type: "closeProject" }));
+  // With unsaved changes the app asks what to do with them first.
+  const close = () => (useApp.getState().state?.project?.dirty ? window.dispatchEvent(new Event("charted:close-project")) : rpc({ type: "closeProject" }));
   const undo = () => rpc({ type: "undo" });
   const redo = () => rpc({ type: "redo" });
   useEffect(preloadDaxEditor, []);
@@ -61,12 +63,12 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     { id: "save", keys: "Ctrl+S", label: "Save", group: "File", run: save, global: true },
     // The query editor has its own undo for its draft.
     { id: "undo", keys: "Ctrl+Z", label: "Undo", group: "Edit", run: undo, enabled: () => !!useApp.getState().state?.project?.undoLabel && useReport.getState().view !== "query" },
-    { id: "redo", keys: "Ctrl+Shift+Z", label: "Redo", group: "Edit", run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" },
+    { id: "redo", keys: "Ctrl+Shift+Z", also: "Ctrl+Y", label: "Redo", group: "Edit", run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" },
     { id: "report-view", keys: "Ctrl+1", label: "Report view", group: "View", run: () => setView("report"), global: true },
     { id: "data-view", keys: "Ctrl+2", label: "Data view", group: "View", run: () => setView("data"), global: true },
     { id: "model-view", keys: "Ctrl+3", label: "Model view", group: "View", run: () => setView("model"), global: true },
     { id: "query-view", keys: "Ctrl+4", label: "Transform data", group: "View", run: () => setView("query"), global: true },
-    { id: "close", keys: "Ctrl+W", label: "Close project", group: "File", run: () => rpc({ type: "closeProject" }), enabled: () => !useApp.getState().state?.project?.dirty },
+    { id: "close", keys: "Ctrl+W", label: "Close project", group: "File", run: close },
   );
 
   const table = project.model.tables.find((x) => x.id === selected) ?? null;

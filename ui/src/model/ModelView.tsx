@@ -163,7 +163,7 @@ export function ModelView({ model }: { model: Model }) {
   useShortcut(
     { id: "model-new-relationship", keys: "", label: "New relationship…", group: "Edit", run: () => newRelationship() },
     { id: "model-edit-relationship", keys: "Enter", label: "Edit relationship", group: "Edit", run: () => selectedRel && setDialog({ r: selectedRel, isNew: false }), enabled: () => !!selectedRel },
-    { id: "model-delete-relationship", keys: "Delete", label: "Delete relationship", group: "Edit", run: () => selectedRel && edit("Delete relationship", () => [{ op: "removeRelationship", relationship: selectedRel.id }]), enabled: () => !!selectedRel },
+    { id: "model-delete-relationship", keys: "Delete", also: "Backspace", label: "Delete relationship", group: "Edit", run: () => selectedRel && edit("Delete relationship", () => [{ op: "removeRelationship", relationship: selectedRel.id }]), enabled: () => !!selectedRel && !dialog },
     { id: "model-fit", keys: "Ctrl+0", label: "Fit diagram", group: "View", run: fit },
     { id: "model-date-table", keys: "", label: "New date table", group: "Edit", run: () => setDateTable(true) },
     { id: "model-arrange", keys: "", label: "Arrange the diagram", group: "View", run: () => resetLayout() },

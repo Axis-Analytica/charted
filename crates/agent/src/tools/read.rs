@@ -347,7 +347,7 @@ pub fn describe_report(m: &Model, page: Option<&str>) -> Res<String> {
             "theme: {}",
             r.theme
                 .as_ref()
-                .map_or("follows the desktop (Omarchy)", |t| t.name.as_str())
+                .map_or("follows the desktop theme", |t| t.name.as_str())
         );
         for f in &r.filters {
             let _ = writeln!(out, "report filter: {}", filter_text(m, f));

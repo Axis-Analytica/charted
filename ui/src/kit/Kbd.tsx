@@ -1,5 +1,5 @@
 const MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform || navigator.userAgent);
-const MAC_KEYS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
+const MAC_KEYS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧", Backspace: "⌫" };
 
 /** A shortcut as the keyboard shows it: on macOS "Ctrl+Shift+Z" is "⌘⇧Z". */
 export function keyLabel(keys: string): string {

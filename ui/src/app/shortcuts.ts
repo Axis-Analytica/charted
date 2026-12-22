@@ -7,6 +7,8 @@ export interface Shortcut {
   id: string;
   /** e.g. "Ctrl+Z", "Ctrl+Shift+Z", "?", "Q", "F6". */
   keys: string;
+  /** A second binding for the same thing (Backspace for Delete, Ctrl+Y for redo). */
+  also?: string;
   /** English label; translated when shown. */
   label: string;
   group: "General" | "Edit" | "File" | "View" | "Navigate";
@@ -60,7 +62,7 @@ export function installShortcutHandler(): () => void {
     const keys = eventKeys(e);
     const typing = isTyping(e.target);
     for (const s of useShortcuts.getState().shortcuts.values()) {
-      if (s.keys.toUpperCase() !== keys.toUpperCase()) continue;
+      if (![s.keys, s.also].some((k) => k?.toUpperCase() === keys.toUpperCase())) continue;
       if (typing && !s.global) continue;
       if (s.enabled && !s.enabled()) continue;
       e.preventDefault();
