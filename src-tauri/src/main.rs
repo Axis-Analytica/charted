@@ -1,6 +1,8 @@
 // Prevents an extra console window on Windows release builds; harmless elsewhere.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod leaving;
+mod menu;
 mod pdf;
 mod pick;
 mod screenshot;
@@ -13,7 +15,7 @@ use clap::Parser;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 struct Shared {
     app: Arc<Mutex<App>>,
@@ -21,6 +23,8 @@ struct Shared {
     agent: Mutex<Option<Arc<Host>>>,
     initial: Mutex<Option<String>>,
     env: EnvPaths,
+    /// Decides whether a close or an exit may go ahead (`leaving.rs`).
+    quit: charted_core::shell::QuitGuard,
 }
 
 fn lock(app: &Arc<Mutex<App>>) -> std::sync::MutexGuard<'_, App> {
@@ -138,9 +142,33 @@ fn open_url(url: &str) -> Result<(), String> {
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Quits when nothing is unsaved; otherwise the UI is told to ask (`close-requested`)
+/// and calls this again once the changes are saved or given up.
 #[tauri::command]
-fn quit(handle: tauri::AppHandle) {
-    handle.exit(0);
+async fn quit(handle: tauri::AppHandle) -> Result<(), ApiError> {
+    blocking(move || {
+        leaving::request(&handle);
+        Ok(())
+    })
+    .await
+}
+
+/// The native menu bar, as the UI built it from its commands (macOS; a no-op elsewhere,
+/// where the menus are in the window).
+#[tauri::command]
+fn set_menu(
+    handle: tauri::AppHandle,
+    state: tauri::State<'_, menu::MenuState>,
+    bar: charted_core::shell::MenuBar,
+) -> Result<(), ApiError> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    menu::show(&handle, &state, bar).map_err(|message| ApiError {
+        code: "menu".into(),
+        message,
+        detail: None,
+    })
 }
 
 /// Spike command used by the WebKitGTK performance page (`?spike`).
@@ -186,11 +214,16 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
     charted_core::crash::install_hook(state_dir());
     let app = Arc::new(Mutex::new(App::new(state_dir())));
     let shared = Shared {
-        app: app.clone(),
+        app,
         agent: Mutex::new(None),
         initial: Mutex::new(initial),
         env: EnvPaths::from_env(),
+        quit: Default::default(),
     };
+    // A screenshot or PDF run has nobody to answer "save changes?": its exit is final.
+    if screenshot.is_some() || export_pdf.is_some() {
+        shared.quit.confirm();
+    }
 
     let builder = tauri::Builder::default();
     // Linux uses the desktop portal and xdg-open instead.
@@ -215,8 +248,14 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
     } else {
         builder
     };
+    // macOS: charted's own menu bar from the start, so that Tauri's default one (whose
+    // Quit exits without asking) is never shown. The UI replaces it with the full one.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::startup);
     builder
         .manage(shared)
+        .manage(menu::MenuState::default())
+        .on_menu_event(|handle, event| menu::on_event(handle, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             rpc,
             data,
@@ -225,6 +264,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             initial_path,
             pick,
             quit,
+            set_menu,
             open_issue,
             spike_arrow,
             pdf::print_pdf,
@@ -265,12 +305,9 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             }
             Ok(())
         })
-        .on_window_event(move |window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && lock(&app).is_dirty()
-            {
-                api.prevent_close();
-                let _ = window.emit("close-requested", ());
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                leaving::on_close(window, api);
             }
         })
         .build(tauri::generate_context!())
@@ -279,7 +316,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             // macOS hands files opened from the Finder to the running app, not as
             // arguments; the UI opens the next one it takes from initial_path.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = &event
+            if let RunEvent::Opened { urls } = &event
                 && let Some(path) = urls.iter().find_map(|u| u.to_file_path().ok())
             {
                 *app_handle
@@ -289,9 +326,13 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
                     .unwrap_or_else(|p| p.into_inner()) = Some(path.display().to_string());
                 let _ = app_handle.emit("open-file", ());
             }
+            // An exit nobody confirmed is stopped while work is unsaved, and asked about.
+            if let RunEvent::ExitRequested { code, api, .. } = &event {
+                leaving::on_exit(app_handle, *code, api);
+            }
             // Let queries still running on other threads finish (or stop) before the
             // process exits and DuckDB's static data goes away.
-            if let tauri::RunEvent::Exit = event {
+            if let RunEvent::Exit = event {
                 if let Some(host) = app_handle
                     .state::<Shared>()
                     .agent
