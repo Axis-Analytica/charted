@@ -177,7 +177,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
             style={{ ...pageStyle, width: page.width, height: page.height, transform: `scale(${scale})` }}
             onPointerMove={(e) => setReport({ pointer: toPage(e.clientX, e.clientY) })}
             onPointerDown={(e) => {
-              if (e.target === e.currentTarget && !e.shiftKey && !e.ctrlKey) {
+              if (e.target === e.currentTarget && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
                 select([]);
                 useSelection.getState().clear();
               }

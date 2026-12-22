@@ -61,7 +61,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     { id: "save", keys: "Ctrl+S", label: "Save", group: "File", run: save, global: true },
     // The query editor has its own undo for its draft.
     { id: "undo", keys: "Ctrl+Z", label: "Undo", group: "Edit", run: undo, enabled: () => !!useApp.getState().state?.project?.undoLabel && useReport.getState().view !== "query" },
-    { id: "redo", keys: "Ctrl+Shift+Z", label: "Redo", group: "Edit", run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" },
+    { id: "redo", keys: "Ctrl+Shift+Z", also: "Ctrl+Y", label: "Redo", group: "Edit", run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" },
     { id: "report-view", keys: "Ctrl+1", label: "Report view", group: "View", run: () => setView("report"), global: true },
     { id: "data-view", keys: "Ctrl+2", label: "Data view", group: "View", run: () => setView("data"), global: true },
     { id: "model-view", keys: "Ctrl+3", label: "Model view", group: "View", run: () => setView("model"), global: true },

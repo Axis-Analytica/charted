@@ -155,7 +155,7 @@ function PageTabs({ model, page, reading }: { model: Model; page: Page; reading:
                 onKeyDown={(e) => {
                   if (reading) return;
                   if (e.key === "F2") setRenaming(p.id);
-                  if (e.key === "Delete" && model.report.pages.length > 1) commit("Delete page", [{ op: "removePage", page: p.id }]);
+                  if ((e.key === "Delete" || e.key === "Backspace") && model.report.pages.length > 1) commit("Delete page", [{ op: "removePage", page: p.id }]);
                   if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
                     e.preventDefault();
                     const to = i + (e.key === "ArrowLeft" ? -1 : 1);
@@ -396,7 +396,7 @@ export function ReportView({ model }: { model: Model }) {
       run: () => pageRef.current && void paint(pageRef.current.id, useReport.getState().selected),
       enabled: () => !!usePainter.getState().source && hasSelection(),
     },
-    { id: "visual-delete", keys: "Delete", label: "Delete selected visuals", group: "Edit", run: () => page && commit("Remove visuals", useReport.getState().selected.map((id): Change => ({ op: "removeVisual", page: page.id, visual: id }))), enabled: hasSelection },
+    { id: "visual-delete", keys: "Delete", also: "Backspace", label: "Delete selected visuals", group: "Edit", run: () => page && commit("Remove visuals", useReport.getState().selected.map((id): Change => ({ op: "removeVisual", page: page.id, visual: id }))), enabled: hasSelection },
     { id: "visual-left", keys: "ArrowLeft", label: "Nudge left", group: "Edit", run: () => nudge(-1, 0), enabled: hasSelection },
     { id: "visual-right", keys: "ArrowRight", label: "Nudge right", group: "Edit", run: () => nudge(1, 0), enabled: hasSelection },
     { id: "visual-up", keys: "ArrowUp", label: "Nudge up", group: "Edit", run: () => nudge(0, -1), enabled: hasSelection },
