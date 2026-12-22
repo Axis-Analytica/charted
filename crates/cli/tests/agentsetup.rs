@@ -4,7 +4,8 @@
 
 use charted_agent::host::{AgentInfo, AgentRequest, AgentStatus, AgentTest, Host};
 use charted_agent::provider::SignIn;
-use charted_core::api::App;
+use charted_agent::transcript::Item;
+use charted_core::api::{App, Request};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -54,7 +55,7 @@ fn agents_are_checked_signed_in_to_and_tested() {
     }
     let set = |claude: &str| std::fs::write(&state, format!(r#"{{"claude":"{claude}"}}"#)).unwrap();
     let app = Arc::new(Mutex::new(App::new(dir.path().join("state"))));
-    let host = Host::start(app, |_| {}).unwrap();
+    let host = Host::start(app.clone(), |_| {}).unwrap();
     let check = |fresh: bool| {
         host.handle(AgentRequest::Probe { fresh }).unwrap();
         until(&host, "the check didn't end", |s| !s.checking)
@@ -144,6 +145,57 @@ fn agents_are_checked_signed_in_to_and_tested() {
             agent: agent.into(),
         });
         assert!(r.is_err(), "{agent}");
+    }
+
+    // A request runs in charted's own folder, never in the project: nothing that came
+    // with a project (an agent's settings, hooks, instructions files) is picked up.
+    let project = dir.path().join("p");
+    app.lock()
+        .unwrap()
+        .handle(Request::OpenSample {
+            dir: Some(project.display().to_string()),
+        })
+        .unwrap();
+    // A project that arrives with a session id that is really an option.
+    let chat = project.join(".cache/agent");
+    std::fs::create_dir_all(&chat).unwrap();
+    std::fs::write(
+        chat.join("chat.json"),
+        r#"{"resume":{"claude":"--dangerously-skip-permissions"},"turns":[]}"#,
+    )
+    .unwrap();
+    host.handle(AgentRequest::Consent).unwrap();
+    host.handle(AgentRequest::Send {
+        text: "where are you".into(),
+        page: None,
+        visuals: vec![],
+    })
+    .unwrap();
+    let s = until(&host, "the request didn't end", |s| !s.running);
+    let said = s.turns.last().unwrap().items.iter().find_map(|i| match i {
+        Item::Text { text } => Some(text.clone()),
+        _ => None,
+    });
+    let said = said.expect("the stand-in said where it ran");
+    let cwd = said
+        .strip_prefix("cwd=")
+        .and_then(|s| s.split(" sources=").next())
+        .unwrap();
+    let cwd = std::fs::canonicalize(cwd).unwrap();
+    let project = std::fs::canonicalize(&project).unwrap();
+    let state_dir = std::fs::canonicalize(dir.path().join("state")).unwrap();
+    assert!(!cwd.starts_with(&project), "{}", cwd.display());
+    assert!(
+        cwd.starts_with(state_dir.join("agent-work")),
+        "{}",
+        cwd.display()
+    );
+    // The option never reached the agent's command line as a session.
+    let kept = std::fs::read_to_string(chat.join("chat.json")).unwrap();
+    assert!(!kept.contains("dangerously"), "{kept}");
+    // The test's folder and the sign-in's are charted's own too.
+    for d in ["agent-test", "agent-setup"] {
+        assert!(dir.path().join("state").join(d).is_dir(), "{d}");
     }
     host.shutdown();
 }

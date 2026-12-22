@@ -1,16 +1,51 @@
 //! `.chartedz` bundles: a project folder in one zip file, for sending to someone.
 //! The cache (loaded data, recovery, lock) stays out; it is rebuilt on open. Data files
 //! inside the project folder travel with it; sources elsewhere keep their paths.
+//!
+//! A bundle is someone else's file. Unpacking writes only inside the new folder, never
+//! the cache (loaded data, the recovery file, the agent's chat and settings), never Git's
+//! folder or a coding agent's settings, and stops at the size and file count limits
+//! whatever the zip says about itself.
 
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::project::CACHE_DIR;
 use crate::session::CoreError;
 
 pub const EXTENSION: &str = "chartedz";
-/// Bundles larger than this aren't opened (a zip bomb guard).
+/// Bundles that unpack to more than this, or hold more entries, aren't opened (zip bomb
+/// guards).
 const MAX_UNPACKED: u64 = 8 << 30;
+const MAX_ENTRIES: usize = 100_000;
+
+/// Folders and files never taken out of a bundle: charted's cache and Git's folder
+/// (both left out when writing one), and settings that coding agents run commands from.
+const NOT_UNPACKED: &[&str] = &[
+    CACHE_DIR,
+    ".git",
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".gemini",
+    ".mcp.json",
+    "opencode.json",
+];
+
+/// Whether any part of `path` names something in `NOT_UNPACKED`, as any file system
+/// charted runs on would read it: macOS and Windows ignore case, and Windows ignores
+/// trailing dots and spaces and anything after a colon.
+fn left_out(path: &Path) -> bool {
+    path.components().any(|c| {
+        let Component::Normal(name) = c else {
+            return false;
+        };
+        let name = name.to_string_lossy().to_lowercase();
+        let name = name.split(':').next().unwrap_or_default();
+        let name = name.trim_end_matches(['.', ' ']);
+        NOT_UNPACKED.contains(&name)
+    })
+}
 
 fn invalid(m: impl Into<String>) -> CoreError {
     CoreError::Invalid(m.into())
@@ -64,15 +99,37 @@ pub fn write(dir: &Path, out: &Path) -> Result<(), CoreError> {
 /// Unpacks a bundle into a new folder under `parent` (named after the bundle) and
 /// returns that folder.
 pub fn unpack(bundle: &Path, parent: &Path) -> Result<PathBuf, CoreError> {
+    unpack_within(bundle, parent, MAX_UNPACKED, MAX_ENTRIES)
+}
+
+fn too_large(limit: u64) -> CoreError {
+    invalid(format!(
+        "the bundle unpacks to more than {} GB",
+        limit >> 30
+    ))
+}
+
+fn unpack_within(
+    bundle: &Path,
+    parent: &Path,
+    max_bytes: u64,
+    max_entries: usize,
+) -> Result<PathBuf, CoreError> {
     let file = std::fs::File::open(bundle)
         .map_err(|e| invalid(format!("couldn't open {}: {e}", bundle.display())))?;
     let mut zip = zip::ZipArchive::new(file)
         .map_err(|e| invalid(format!("{} isn't a charted bundle: {e}", bundle.display())))?;
-    let total: u64 = (0..zip.len())
+    if zip.len() > max_entries {
+        return Err(invalid(format!(
+            "the bundle holds more than {max_entries} files"
+        )));
+    }
+    // What the zip says first, so an honest bundle that is too large writes nothing.
+    let total = (0..zip.len())
         .filter_map(|i| zip.by_index(i).ok().map(|f| f.size()))
-        .sum();
-    if total > MAX_UNPACKED {
-        return Err(invalid("the bundle unpacks to more than 8 GB"));
+        .fold(0u64, u64::saturating_add);
+    if total > max_bytes {
+        return Err(too_large(max_bytes));
     }
     let has_manifest = zip
         .file_names()
@@ -96,12 +153,29 @@ pub fn unpack(bundle: &Path, parent: &Path) -> Result<PathBuf, CoreError> {
     }
     std::fs::create_dir_all(&dir)
         .map_err(|e| invalid(format!("couldn't create {}: {e}", dir.display())))?;
+    let extracted = extract(&mut zip, &dir, max_bytes);
+    if extracted.is_err() {
+        // Half a project is no use, and may be large. The folder is one we just made.
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    extracted.map(|()| dir)
+}
+
+fn extract(
+    zip: &mut zip::ZipArchive<std::fs::File>,
+    dir: &Path,
+    max_bytes: u64,
+) -> Result<(), CoreError> {
+    let mut left = max_bytes;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(|e| invalid(e.to_string()))?;
-        // Only paths inside the folder (no "..", no absolute paths).
+        // Only paths inside the folder (no "..", no absolute paths), and no links.
         let Some(rel) = f.enclosed_name() else {
             continue;
         };
+        if left_out(&rel) || f.is_symlink() {
+            continue;
+        }
         let path = dir.join(rel);
         if f.is_dir() {
             std::fs::create_dir_all(&path).map_err(|e| invalid(e.to_string()))?;
@@ -112,9 +186,22 @@ pub fn unpack(bundle: &Path, parent: &Path) -> Result<PathBuf, CoreError> {
         }
         let mut out = std::fs::File::create(&path)
             .map_err(|e| invalid(format!("couldn't write {}: {e}", path.display())))?;
-        std::io::copy(&mut f, &mut out).map_err(|e| invalid(e.to_string()))?;
+        // Count what comes out, not what the entry claims: no entry writes more than
+        // it declared, nor all of them more than the total.
+        let declared = f.size();
+        let limit = declared.min(left);
+        let written = std::io::copy(&mut (&mut f).take(limit.saturating_add(1)), &mut out)
+            .map_err(|e| invalid(e.to_string()))?;
+        if written > limit {
+            return Err(if limit < declared {
+                too_large(max_bytes)
+            } else {
+                invalid("the bundle is damaged: a file is larger than it says")
+            });
+        }
+        left -= written;
     }
-    Ok(dir)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -152,5 +239,87 @@ mod tests {
         );
         std::fs::write(tmp.path().join("bad.chartedz"), "nope").unwrap();
         assert!(unpack(&tmp.path().join("bad.chartedz"), tmp.path()).is_err());
+    }
+
+    fn zip_of(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, data) in entries {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn a_crafted_bundle_cannot_plant_a_cache_or_agent_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let b = tmp.path().join("Bad.chartedz");
+        let planted = [
+            ".cache/data.duckdb",
+            ".cache/agent/chat.json",
+            ".cache/agent/settings.json",
+            ".cache/agent/work/.claude/settings.json",
+            "./.cache/recovery.json",
+            ".Cache/a",
+            ".cache./b",
+            "sub/.cache/c",
+            ".git/config",
+            ".claude/settings.json",
+            ".codex/config.toml",
+            ".mcp.json",
+            "../escaped",
+            "a/../../escaped",
+            "/escaped-root",
+        ];
+        let mut entries: Vec<(&str, &[u8])> = vec![("Bad.charted", b"{}"), ("agent.md", b"hi")];
+        entries.extend(planted.iter().map(|n| (*n, b"x".as_slice())));
+        zip_of(&b, &entries);
+        let out = unpack(&b, &tmp.path().join("opened")).unwrap();
+        fn files(d: &Path, root: &Path, out: &mut Vec<String>) {
+            for e in std::fs::read_dir(d).unwrap().flatten() {
+                if e.path().is_dir() {
+                    files(&e.path(), root, out);
+                } else {
+                    let rel = e.path().strip_prefix(root).unwrap().to_path_buf();
+                    out.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        let mut got = Vec::new();
+        files(&out, &out, &mut got);
+        got.sort();
+        // An absolute name lands inside the folder or nowhere.
+        got.retain(|n| n != "escaped-root");
+        assert_eq!(got, ["Bad.charted", "agent.md"]);
+        assert!(!tmp.path().join("escaped").exists());
+        assert!(!tmp.path().join("opened/escaped").exists());
+        assert!(!Path::new("/escaped-root").exists());
+    }
+
+    #[test]
+    fn limits_hold_whatever_the_zip_says() {
+        let tmp = tempfile::tempdir().unwrap();
+        let b = tmp.path().join("Big.chartedz");
+        let big = vec![0u8; 100_000];
+        zip_of(&b, &[("Big.charted", b"{}"), ("data/a.csv", &big)]);
+        let opened = tmp.path().join("opened");
+        assert!(unpack_within(&b, &opened, 1000, 10).is_err());
+        assert!(unpack_within(&b, &opened, 1 << 20, 1).is_err());
+
+        // The same zip, claiming in every header that the large file holds 10 bytes.
+        let mut bytes = std::fs::read(&b).unwrap();
+        let claimed = 100_000u32.to_le_bytes();
+        let mut patched = 0;
+        for i in 0..bytes.len() - 3 {
+            if bytes[i..i + 4] == claimed {
+                bytes[i..i + 4].copy_from_slice(&10u32.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert!(patched >= 2);
+        std::fs::write(&b, bytes).unwrap();
+        assert!(unpack_within(&b, &opened, 1000, 10).is_err());
+        assert!(!opened.join("Big").exists(), "nothing half unpacked stays");
     }
 }

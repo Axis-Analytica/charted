@@ -102,6 +102,7 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 | [GAPS.md](GAPS.md) | charted against Power BI Desktop, and the backlog after M12. |
 | [ROADMAP.md](ROADMAP.md) | The v1.x roadmap as it was built, and what importing real projects showed. |
 | [powerbi.md](powerbi.md) | For users: what comes across on import and export. |
+| [PRIVACY.md](PRIVACY.md) | For users: what leaves the machine, and when. |
 | [dax-support.md](dax-support.md) | Generated: every DAX function charted evaluates or recognises. Do not edit. |
 | [perf.md](perf.md) | Performance measurements. |
 | [demos/](demos/) | A demo script per milestone. |

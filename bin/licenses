@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+// Writes THIRD_PARTY_LICENSES.md: the licences of what charted is shipped with, which are
+// DuckDB, the bundled fonts, the Rust crates built into the app (from `cargo metadata`)
+// and the UI's production packages (from `pnpm licenses`). Each distinct licence or
+// notice file is printed once, under the packages it came with.
+//
+//   bin/licenses            (needs cargo, pnpm and `pnpm install` done in ui/)
+"use strict";
+const { execFileSync } = require("node:child_process");
+const { readdirSync, readFileSync, statSync, writeFileSync } = require("node:fs");
+const { dirname, join } = require("node:path");
+
+const root = join(__dirname, "..");
+const ui = join(root, "ui");
+const TARGETS = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "wasm32-unknown-unknown",
+];
+// What ships: the app, and the DAX language service the UI loads.
+const SHIPPED = ["charted", "charted-wasm"];
+
+function run(cmd, args, cwd) {
+  return execFileSync(cmd, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 256 << 20,
+    // pnpm is a .cmd script on Windows.
+    shell: process.platform === "win32",
+  });
+}
+
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The licence and notice files at the top of a package. */
+function licenceFiles(dir) {
+  return readdirSync(dir)
+    .filter((f) => /^(licen[cs]e|copying|notice|unlicense|copyright)/i.test(f))
+    .filter((f) => statSync(join(dir, f)).isFile())
+    .sort(byName)
+    .map((f) => readFileSync(join(dir, f), "utf8").replace(/\r\n?/g, "\n").trim());
+}
+
+/** The Rust crates linked into what ships, on any platform it ships on. */
+function crates() {
+  const found = new Map();
+  for (const target of TARGETS) {
+    const meta = JSON.parse(run("cargo", ["metadata", "--format-version", "1", "--locked", "--filter-platform", target], root));
+    const packages = new Map(meta.packages.map((p) => [p.id, p]));
+    const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
+    const todo = meta.packages.filter((p) => SHIPPED.includes(p.name) && meta.workspace_members.includes(p.id)).map((p) => p.id);
+    const seen = new Set(todo);
+    while (todo.length) {
+      const id = todo.pop();
+      const p = packages.get(id);
+      // charted's own crates have no registry source.
+      if (p.source) found.set(`${p.name} ${p.version}`, p);
+      for (const d of nodes.get(id).deps) {
+        // Normal dependencies only: build and test dependencies aren't shipped.
+        if (!seen.has(d.pkg) && d.dep_kinds.some((k) => k.kind === null)) {
+          seen.add(d.pkg);
+          todo.push(d.pkg);
+        }
+      }
+    }
+  }
+  return [...found.keys()].sort(byName).map((key) => {
+    const p = found.get(key);
+    return { name: key, licence: p.license || "see its licence file", files: licenceFiles(dirname(p.manifest_path)), url: p.repository };
+  });
+}
+
+/** The UI's production packages, fonts included. */
+function packages() {
+  const listing = JSON.parse(run("pnpm", ["licenses", "list", "--prod", "--json"], ui));
+  const out = [];
+  for (const [licence, list] of Object.entries(listing)) {
+    for (const p of list) {
+      for (const dir of p.paths) {
+        const { name, version } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+        out.push({ name: `${name} ${version}`, id: name, licence, files: licenceFiles(dir), url: p.homepage });
+      }
+    }
+  }
+  return out.sort((a, b) => byName(a.name, b.name));
+}
+
+/** A table of packages, then each licence text once with the packages it came with. */
+function section(list) {
+  const lines = ["| Package | Licence | Source |", "|---|---|---|"];
+  for (const p of list) lines.push(`| ${p.name} | ${p.licence} | ${p.url || ""} |`);
+  const texts = new Map();
+  for (const p of list) {
+    for (const text of p.files) {
+      if (!texts.has(text)) texts.set(text, []);
+      texts.get(text).push(p.name);
+    }
+  }
+  for (const [text, names] of texts) {
+    // A fence longer than any in the text.
+    const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+    lines.push("", `### ${names.join(", ")}`, "", `${fence}text`, text, fence);
+  }
+  const bare = list.filter((p) => !p.files.length).map((p) => p.name);
+  if (bare.length) lines.push("", `Published without a licence file (see the licence named above): ${bare.join(", ")}.`);
+  return lines.join("\n");
+}
+
+const rust = crates();
+const npm = packages();
+
+const fontNames = Object.keys(JSON.parse(readFileSync(join(ui, "package.json"), "utf8")).dependencies)
+  .filter((n) => /^@fontsource(-variable)?\//.test(n))
+  .sort(byName);
+const fonts = fontNames.map((n) => {
+  const p = npm.find((x) => x.id === n);
+  if (!p || !p.files.length) throw new Error(`no licence text for the font ${n}; is \`pnpm install\` done in ui/?`);
+  return p;
+});
+
+const duckdbLicence = `Copyright 2018-2026 Stichting DuckDB Foundation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+
+const out = `# Third-party licences
+
+charted is Apache-2.0 (see LICENSE). It is shipped with the software and fonts below,
+each under its own licence. Generated by \`bin/licenses\`; do not edit.
+
+## DuckDB
+
+The database engine, shipped as DuckDB's library (<https://github.com/duckdb/duckdb>),
+under the MIT licence:
+
+\`\`\`text
+${duckdbLicence}
+\`\`\`
+
+The library includes third-party code under its own licences; see
+<https://github.com/duckdb/duckdb/tree/main/third_party>.
+
+## Fonts
+
+The fonts bundled with the app, packaged by Fontsource. The texts are the licence files
+of the packages.
+
+${section(fonts)}
+
+## Rust crates
+
+${section(rust)}
+
+## UI packages
+
+${section(npm.filter((p) => !fontNames.includes(p.id)))}
+`;
+
+writeFileSync(join(root, "THIRD_PARTY_LICENSES.md"), out);
+console.log(`THIRD_PARTY_LICENSES.md: ${rust.length} crates, ${npm.length - fonts.length} UI packages, ${fonts.length} fonts`);

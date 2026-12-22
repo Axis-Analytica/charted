@@ -98,8 +98,9 @@ sign-in, and picks up either as soon as it is done.
 - Projects as plain folders: the model in `model.ossie.yaml`, load queries in `queries/`,
   the report in `report/` (one small JSON file per page and visual, so changes diff
   well in git), data cached in DuckDB. Atomic saves, crash recovery, unlimited undo.
-- No telemetry. The network is used only for what you ask for: database connectors
-  (downloaded once you agree) and data files you read from the web.
+- No telemetry. The network is used for database connectors (downloaded once you
+  agree), the sources a project reads from the web or a server, and your agent if you
+  use one: see [docs/PRIVACY.md](docs/PRIVACY.md).
 
 **Getting and shaping data**
 - Start a new project (Ctrl+N) and get data into it, or open an existing one.
@@ -224,6 +225,8 @@ and the DAX support list, `docs/HANDOFF.md` for the current state and
 [CONTRIBUTING.md](CONTRIBUTING.md) (and [AGENTS.md](AGENTS.md) if you work with a coding
 agent). Problems go in [issues](https://github.com/Axis-Analytica/charted/issues/new/choose);
 ideas and questions in [Discussions](https://github.com/Axis-Analytica/charted/discussions).
+Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says. Releases are
+listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap
 

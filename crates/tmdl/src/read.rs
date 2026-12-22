@@ -161,6 +161,10 @@ struct Node {
     children: Vec<Node>,
 }
 
+/// Lines indented deeper than this count as this deep: TMDL nests a few levels, and
+/// unbounded nesting would overflow the stack.
+const MAX_DEPTH: usize = 128;
+
 /// Indentation depth: tabs, or groups of spaces (TMDL can be written with either).
 fn depth_of(line: &str, unit: usize) -> usize {
     let mut d = 0;
@@ -214,7 +218,7 @@ fn parse_tree(text: &str) -> Vec<Node> {
         if raw.trim().is_empty() {
             continue;
         }
-        let depth = depth_of(raw, unit);
+        let depth = depth_of(raw, unit).min(MAX_DEPTH);
         let t = raw.trim();
         if let Some(d) = t.strip_prefix("///") {
             doc.push(d.trim().to_string());

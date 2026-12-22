@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use ts_rs::TS;
 
 use crate::provider::{self, Launcher, Probe, Provider, Runs, SignIn, TerminalSpec, TurnSpec};
-use crate::settings::{ProjectSettings, UserSettings};
+use crate::settings::UserSettings;
 use crate::stream::Event;
 use crate::tools::{self, Step, Turn};
 use crate::transcript::{Item, Transcript, TurnRecord, TurnStatus};
@@ -327,6 +327,8 @@ struct Inner {
     running: Option<Running>,
     /// The project the transcript is for, and it.
     chat: Option<(PathBuf, Transcript)>,
+    /// Files written with a terminal agent's token, removed when charted closes.
+    token_files: Vec<PathBuf>,
     /// Questions waiting for the user.
     pending: HashMap<String, Sender<bool>>,
     /// Pages the agent asked to see, waiting for the window to draw them.
@@ -356,7 +358,10 @@ pub struct TurnCtx {
     turn: String,
     group: String,
     label: String,
-    data: bool,
+    /// Turning "Let the agent see data" off ends it for live requests too.
+    data: AtomicBool,
+    /// The project the request was made in; its tools work on no other.
+    project: Option<PathBuf>,
     /// The one tool this request may use (a *Test*), and whether it has.
     only: Option<&'static str>,
     called: AtomicBool,
@@ -370,7 +375,7 @@ impl Turn for TurnCtx {
         &self.label
     }
     fn data(&self) -> bool {
-        self.data
+        self.data.load(Ordering::Relaxed)
     }
     fn confirm(&self, what: &str) -> bool {
         let Some(host) = self.host.upgrade() else {
@@ -449,6 +454,36 @@ fn runtime_dir(state_dir: &Path) -> PathBuf {
     }
 }
 
+/// Compares every byte, so the time taken says nothing about where they differ.
+fn same_token(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+/// Where the agent for `project` runs: in charted's state folder, never in the project,
+/// so nothing that came with a project (an agent's settings and hooks, CLAUDE.md) is
+/// picked up, and no token is written into a folder that gets shared.
+fn agent_home(state_dir: &Path, project: &Path) -> PathBuf {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in crate::settings::project_key(project).bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    state_dir.join("agent-work").join(format!("{h:016x}"))
+}
+
+/// Writes a file only this user can read (it holds a token).
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(path);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(text.as_bytes())
+}
+
 fn token() -> String {
     format!(
         "{}{}",
@@ -478,6 +513,7 @@ impl Host {
                 tokens: HashMap::new(),
                 running: None,
                 chat: None,
+                token_files: Vec::new(),
                 pending: HashMap::new(),
                 snapshots: HashMap::new(),
                 draft: None,
@@ -510,6 +546,13 @@ impl Host {
         let testing = self.lock().testing.take();
         if let Some(child) = testing {
             self.kill(&child);
+        }
+        {
+            let mut inner = self.lock();
+            inner.tokens.clear();
+            for f in inner.token_files.drain(..) {
+                let _ = std::fs::remove_file(f);
+            }
         }
         transport::remove(&self.socket);
     }
@@ -615,9 +658,7 @@ impl Host {
             .or_else(|| omarchy_default().filter(installed))
             .or_else(|| agents.iter().find(|a| a.ready).map(|a| a.name.clone()))
             .or_else(|| agents.iter().find(|a| a.installed).map(|a| a.name.clone()));
-        let data = self
-            .project_dir()
-            .is_some_and(|d| ProjectSettings::load(&d).data);
+        let data = self.project_dir().is_some_and(|d| user.sees_data(&d));
         let (running, checking) = {
             let inner = self.lock();
             (inner.running.is_some(), inner.checking)
@@ -694,7 +735,15 @@ impl Host {
             }
             AgentRequest::SetData { on } => {
                 let dir = self.project_dir().ok_or("no project is open")?;
-                ProjectSettings { data: on }.save(&dir);
+                let sd = self.state_dir();
+                let mut u = UserSettings::load(&sd);
+                u.set_data(&dir, on);
+                u.save(&sd);
+                if !on {
+                    for c in self.lock().tokens.values() {
+                        c.data.store(false, Ordering::Relaxed);
+                    }
+                }
             }
             AgentRequest::SetAgent { agent, model } => {
                 let sd = self.state_dir();
@@ -764,12 +813,14 @@ impl Host {
         only: Option<&'static str>,
     ) -> (String, Arc<TurnCtx>) {
         let t = token();
+        let project = self.project_dir();
         let ctx = Arc::new(TurnCtx {
             host: self.me.clone(),
             turn: turn.into(),
             group: turn.into(),
             label: label.into(),
-            data,
+            data: AtomicBool::new(data),
+            project,
             only,
             called: AtomicBool::new(false),
         });
@@ -863,7 +914,10 @@ impl Host {
         };
         let session = self.with_chat(|c| {
             c.turns.push(record.clone());
-            c.sessions.get(&agent).cloned()
+            c.sessions
+                .get(&agent)
+                .filter(|s| provider::plain_id(s))
+                .cloned()
         });
         let (tok, _) = self.new_turn(&label, status.data, &turn_id);
         let mut prompt = match &ctx {
@@ -878,14 +932,23 @@ impl Host {
                 instructions.trim()
             ));
         }
-        let work = crate::transcript::dir(&dir).join("work");
-        let mut cmd = self.command(p, &status.model, session.flatten(), &tok, &work)?;
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("couldn't start {agent}: {e}"))?;
+        let work = agent_home(&self.state_dir(), &dir).join("work");
+        let started = self
+            .command(p, &status.model, session.flatten(), &tok, &work)
+            .and_then(|mut cmd| {
+                cmd.stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| format!("couldn't start {agent}: {e}"))
+            });
+        let mut child = match started {
+            Ok(c) => c,
+            Err(e) => {
+                self.lock().tokens.remove(&tok);
+                return Err(e);
+            }
+        };
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(prompt.as_bytes());
         }
@@ -1020,7 +1083,8 @@ impl Host {
                 mcp_args: &mcp_args,
                 token: tok,
                 model,
-                session: session.as_deref(),
+                // Only an id goes on the command line, never an option in its place.
+                session: session.as_deref().filter(|s| provider::plain_id(s)),
                 prompt: include_str!("prompt.md"),
             },
         )?;
@@ -1093,13 +1157,28 @@ impl Host {
         let dir = self.project_dir().ok_or("open a project first")?;
         let turn = uuid::Uuid::new_v4().to_string();
         let (tok, _) = self.new_turn("Agent (terminal)", status.data, &turn);
+        let opened = self.start_terminal(text, &agent, &dir, &turn, &tok);
+        if opened.is_err() {
+            self.lock().tokens.remove(&tok);
+        }
+        opened
+    }
+
+    fn start_terminal(
+        &self,
+        text: &str,
+        agent: &str,
+        dir: &Path,
+        turn: &str,
+        tok: &str,
+    ) -> Result<(), String> {
         self.with_chat(|c| {
             c.turns.push(TurnRecord {
-                id: turn.clone(),
-                group: turn.clone(),
+                id: turn.into(),
+                group: turn.into(),
                 request: text.into(),
                 context: None,
-                agent: agent.clone(),
+                agent: agent.into(),
                 model: None,
                 status: TurnStatus::Running,
                 cost_usd: None,
@@ -1107,23 +1186,33 @@ impl Host {
             })
         });
         let p =
-            provider::get(&agent).ok_or_else(|| format!("{agent} isn't an agent charted knows"))?;
+            provider::get(agent).ok_or_else(|| format!("{agent} isn't an agent charted knows"))?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let work = crate::transcript::dir(&dir).join("terminal");
+        // Outside the project, like a request's folder.
+        let work = agent_home(&self.state_dir(), dir).join("terminal");
         std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-        // Project-local MCP settings and instructions, in the form the agent reads.
+        // MCP settings and instructions, in the form the agent reads. The settings hold
+        // the token: private to this user, and removed when charted closes.
         let spec = TerminalSpec {
             exe: &exe,
             socket: &self.socket,
-            token: &tok,
+            token: tok,
             prompt: include_str!("prompt.md"),
         };
-        for (name, text) in p.terminal_files(&spec) {
-            let file = work.join(name);
-            if let Some(d) = file.parent() {
+        for file in p.terminal_files(&spec) {
+            let path = work.join(file.name);
+            if let Some(d) = path.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
-            let _ = std::fs::write(file, text);
+            if file.secret {
+                let _ = write_private(&path, &file.text);
+                let mut inner = self.lock();
+                if !inner.token_files.contains(&path) {
+                    inner.token_files.push(path);
+                }
+            } else {
+                let _ = std::fs::write(&path, &file.text);
+            }
         }
         let prompt = if text.trim().is_empty() {
             "Use charted's tools to help me with my report.".to_string()
@@ -1350,7 +1439,15 @@ impl Host {
         let tok = serde_json::from_str::<Value>(&hello)
             .ok()
             .and_then(|v| v["hello"].as_str().map(str::to_string));
-        let ctx = tok.and_then(|t| self.lock().tokens.get(&t).cloned());
+        let ctx = tok.and_then(|t| {
+            let mut found = None;
+            for (live, c) in &self.lock().tokens {
+                if same_token(live, &t) {
+                    found = Some(c.clone());
+                }
+            }
+            found
+        });
         let Some(ctx) = ctx else {
             let _ = writeln!(
                 out,
@@ -1366,14 +1463,18 @@ impl Host {
             };
             let id = req["id"].clone();
             let live = self.lock().tokens.values().any(|c| Arc::ptr_eq(c, &ctx));
+            let elsewhere = ctx.project.is_some() && ctx.project != self.project_dir();
             let result = match req["method"].as_str() {
                 _ if !live => {
                     json!({ "content": [{ "type": "text", "text": "The user stopped this request; stop working." }], "isError": true })
                 }
+                Some("tools/call") if elsewhere => {
+                    json!({ "content": [{ "type": "text", "text": "The user has opened another project since this request; stop working." }], "isError": true })
+                }
                 Some("tools/list") => {
                     let list: Vec<Value> = tools::list()
                         .into_iter()
-                        .filter(|t| ctx.data || !tools::DATA_TOOLS.contains(&t.name))
+                        .filter(|t| ctx.data() || !tools::DATA_TOOLS.contains(&t.name))
                         .filter(|t| ctx.only.is_none_or(|only| only == t.name))
                         .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                         .collect();
@@ -1426,5 +1527,92 @@ impl Host {
     pub fn test_token(&self, label: &str, data: bool) -> String {
         let turn = uuid::Uuid::new_v4().to_string();
         self.new_turn(label, data, &turn).0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_are_compared_whole() {
+        assert!(same_token("abc", "abc"));
+        assert!(!same_token("abc", "abd"));
+        assert!(!same_token("abc", "ab"));
+        assert!(!same_token("", "a"));
+    }
+
+    #[test]
+    fn the_agents_folder_is_never_in_the_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = tmp.path().join("state");
+        let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let home = agent_home(&state, &a);
+        assert!(home.starts_with(state.join("agent-work")));
+        assert!(!home.starts_with(&a));
+        // One folder for a project however it is named, and its own for each.
+        assert_eq!(home, agent_home(&state, &a.join("../a")));
+        assert_ne!(home, agent_home(&state, &b));
+    }
+
+    /// A terminal agent's settings hold its token: they are written outside the
+    /// project, for this user only, and go when charted closes or the start fails.
+    #[cfg(unix)]
+    #[test]
+    fn a_terminal_agents_settings_are_private_and_outside_the_project() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let state = tmp.path().join("state");
+        let project = tmp.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        // SAFETY: only this test reads these, and it is the only one that starts a host.
+        unsafe {
+            std::env::set_var("XDG_RUNTIME_DIR", tmp.path().join("run"));
+            // A stand-in for the terminal: nothing opens.
+            std::env::set_var("CHARTED_AGENT_TERMINAL", "true");
+        }
+        let app = Arc::new(Mutex::new(App::new(state.clone())));
+        let host = Host::start(app, |_| {}).unwrap();
+        let work = agent_home(&state, &project).join("terminal");
+        for (agent, settings) in [
+            ("gemini", ".gemini/settings.json"),
+            ("copilot", ".mcp.json"),
+            ("cursor-agent", ".cursor/mcp.json"),
+            ("opencode", "opencode.json"),
+        ] {
+            let (tok, _) = host.new_turn("Agent (terminal)", false, "turn");
+            host.start_terminal("hi", agent, &project, "turn", &tok)
+                .unwrap();
+            let file = work.join(settings);
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(text.contains(&tok), "{agent}");
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{agent}");
+            assert!(host.lock().token_files.contains(&file), "{agent}");
+            // Instructions hold no token.
+            assert!(
+                !std::fs::read_to_string(work.join("AGENTS.md"))
+                    .unwrap()
+                    .contains(&tok)
+            );
+        }
+        // Nothing was written into the project.
+        assert_eq!(std::fs::read_dir(&project).unwrap().count(), 0);
+        // An agent that can't be opened leaves no token behind.
+        let before = host.lock().tokens.len();
+        assert!(host.open_terminal("hi").is_err());
+        assert_eq!(host.lock().tokens.len(), before);
+        host.shutdown();
+        for settings in [
+            ".gemini/settings.json",
+            ".mcp.json",
+            ".cursor/mcp.json",
+            "opencode.json",
+        ] {
+            assert!(!work.join(settings).exists(), "{settings}");
+        }
+        assert!(host.lock().tokens.is_empty());
     }
 }

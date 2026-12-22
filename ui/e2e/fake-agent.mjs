@@ -12,6 +12,7 @@
 //   rules  — says which project instructions it was given, and remembers one more
 //   look   — takes a picture of the page the user is on (needs data access)
 //   fail   — exits with an error
+//   where  — says which folder it was started in
 // AI setup's Test (its request says "connection test") reads the visual catalog and says OK.
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -66,6 +67,9 @@ let said = "Nothing to do.";
 if (/connection test/i.test(prompt)) {
   const r = await tool("list_visual_types", { type: "card" });
   said = r.error ? "I couldn't reach the tool." : "OK";
+} else if (/\bwhere\b/i.test(prompt)) {
+  // The folder charted started it in, and the settings it was told to read.
+  said = `cwd=${process.cwd()} sources=${flag("--setting-sources")}`;
 } else if (/\bbuild\b/i.test(prompt)) {
   await tool("describe_model", {});
   await tool("page", { action: "add", name: "Agent e2e" });

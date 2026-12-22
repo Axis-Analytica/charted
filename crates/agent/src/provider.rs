@@ -134,6 +134,43 @@ pub struct TerminalSpec<'a> {
     pub prompt: &'a str,
 }
 
+/// A file a terminal agent reads from its working directory.
+pub struct TerminalFile {
+    /// Its path there.
+    pub name: &'static str,
+    pub text: String,
+    /// It holds the request's token: written for this user only, and removed when
+    /// charted closes.
+    pub secret: bool,
+}
+
+impl TerminalFile {
+    fn settings(name: &'static str, text: String) -> Self {
+        TerminalFile {
+            name,
+            text,
+            secret: true,
+        }
+    }
+    fn instructions(name: &'static str, text: &str) -> Self {
+        TerminalFile {
+            name,
+            text: text.to_string(),
+            secret: false,
+        }
+    }
+}
+
+/// Whether a session id (read from the project's chat, which someone else may have
+/// written) is an id, not an option for the agent's command line.
+pub fn plain_id(s: &str) -> bool {
+    !s.is_empty()
+        && !s.starts_with('-')
+        && s.len() <= 128
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 impl TerminalSpec<'_> {
     fn server(&self) -> Value {
         json!({ "command": self.exe, "args": ["mcp", "--socket", self.socket], "env": { "CHARTED_AGENT_TOKEN": self.token } })
@@ -180,9 +217,9 @@ pub trait Provider: Sync {
     fn terminal(&self, _prompt: &str) -> Option<Vec<String>> {
         None
     }
-    /// The MCP settings and instructions it reads from the working directory, as
-    /// relative paths and contents.
-    fn terminal_files(&self, _spec: &TerminalSpec) -> Vec<(&'static str, String)> {
+    /// The MCP settings and instructions it reads from the working directory (which is
+    /// never the project's folder).
+    fn terminal_files(&self, _spec: &TerminalSpec) -> Vec<TerminalFile> {
         vec![]
     }
 }
@@ -474,7 +511,7 @@ impl Provider for Claude {
         if !spec.model.is_empty() {
             c.args(["--model", spec.model]);
         }
-        match spec.session {
+        match spec.session.filter(|s| plain_id(s)) {
             Some(s) => c.args(["--resume", s]),
             None => c.args(["--session-id", &uuid::Uuid::new_v4().to_string()]),
         };
@@ -537,7 +574,7 @@ impl Provider for Codex {
     }
     fn turn(&self, mut c: Command, spec: &TurnSpec) -> Result<Command, String> {
         c.arg("exec");
-        if let Some(s) = spec.session {
+        if let Some(s) = spec.session.filter(|s| plain_id(s)) {
             c.args(["resume", s]);
         }
         c.args(["--json", "--skip-git-repo-check", "-s", "read-only"]);
@@ -623,19 +660,19 @@ impl Provider for TerminalAgent {
             _ => return None,
         })
     }
-    fn terminal_files(&self, spec: &TerminalSpec) -> Vec<(&'static str, String)> {
+    fn terminal_files(&self, spec: &TerminalSpec) -> Vec<TerminalFile> {
         let servers = json!({ "mcpServers": { "charted": spec.server() } }).to_string();
-        let mut files = vec![("AGENTS.md", spec.prompt.to_string())];
+        let mut files = vec![TerminalFile::instructions("AGENTS.md", spec.prompt)];
         match self.id {
-            "opencode" => files.push((
+            "opencode" => files.push(TerminalFile::settings(
                 "opencode.json",
                 json!({ "mcp": { "charted": { "type": "local", "command": [spec.exe, "mcp", "--socket", spec.socket], "environment": { "CHARTED_AGENT_TOKEN": spec.token } } } }).to_string(),
             )),
-            "cursor-agent" => files.push((".cursor/mcp.json", servers)),
-            "copilot" => files.push((".mcp.json", servers)),
+            "cursor-agent" => files.push(TerminalFile::settings(".cursor/mcp.json", servers)),
+            "copilot" => files.push(TerminalFile::settings(".mcp.json", servers)),
             "gemini" => {
-                files.push((".gemini/settings.json", servers));
-                files.push(("GEMINI.md", spec.prompt.to_string()));
+                files.push(TerminalFile::settings(".gemini/settings.json", servers));
+                files.push(TerminalFile::instructions("GEMINI.md", spec.prompt));
             }
             _ => {}
         }
@@ -1136,6 +1173,45 @@ mod tests {
     }
 
     #[test]
+    fn a_session_id_is_never_an_option() {
+        for ok in [
+            "fake-session",
+            "0199a213-81c0-7800-8aa1-bbab2a035a53",
+            "a_b",
+        ] {
+            assert!(plain_id(ok), "{ok}");
+        }
+        let long = "a".repeat(129);
+        for bad in [
+            "",
+            "--dangerously-skip-permissions",
+            "-c",
+            "a b",
+            "a;b",
+            "a/b",
+            "a\nb",
+            &long,
+        ] {
+            assert!(!plain_id(bad), "{bad}");
+        }
+        let mcp = ["mcp".to_string()];
+        let spec = TurnSpec {
+            exe: Path::new("/bin/charted"),
+            mcp_args: &mcp,
+            token: "tok",
+            model: "",
+            session: Some("--dangerously-skip-permissions"),
+            prompt: "PROMPT",
+        };
+        // Whatever the caller checked, neither agent is handed it.
+        let a = args(&Claude.turn(Command::new("claude"), &spec).unwrap());
+        assert!(!a.iter().any(|x| x.contains("dangerously")) && !a.contains(&"--resume".into()));
+        assert_eq!(a[a.len() - 2], "--session-id");
+        let a = args(&Codex.turn(Command::new("codex"), &spec).unwrap());
+        assert!(!a.iter().any(|x| x.contains("dangerously")) && !a.contains(&"resume".into()));
+    }
+
+    #[test]
     fn terminal_agents_get_their_own_settings() {
         let spec = TerminalSpec {
             exe: Path::new("/bin/charted"),
@@ -1144,7 +1220,7 @@ mod tests {
             prompt: "PROMPT",
         };
         let names = |p: &TerminalAgent| -> Vec<&str> {
-            p.terminal_files(&spec).iter().map(|f| f.0).collect()
+            p.terminal_files(&spec).iter().map(|f| f.name).collect()
         };
         assert_eq!(names(&OPENCODE), ["AGENTS.md", "opencode.json"]);
         assert_eq!(names(&CURSOR), ["AGENTS.md", ".cursor/mcp.json"]);
@@ -1153,8 +1229,15 @@ mod tests {
             names(&GEMINI),
             ["AGENTS.md", ".gemini/settings.json", "GEMINI.md"]
         );
+        // Whatever holds the token is marked, so the host keeps it private and removes it.
+        for p in [&OPENCODE, &CURSOR, &COPILOT, &GEMINI] {
+            for f in p.terminal_files(&spec) {
+                assert_eq!(f.secret, f.text.contains("tok"), "{} {}", p.id, f.name);
+                assert_eq!(f.secret, !f.name.ends_with(".md"), "{} {}", p.id, f.name);
+            }
+        }
         let files = COPILOT.terminal_files(&spec);
-        let v: Value = serde_json::from_str(&files[1].1).unwrap();
+        let v: Value = serde_json::from_str(&files[1].text).unwrap();
         assert_eq!(
             v["mcpServers"]["charted"]["args"],
             json!(["mcp", "--socket", "/s"])

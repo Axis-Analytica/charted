@@ -39,6 +39,22 @@ enum M {
 struct Lexer<'a> {
     s: &'a str,
     i: usize,
+    /// How deep the parser is in the expression being read (see `MAX_DEPTH`).
+    depth: usize,
+}
+
+/// How deep an M expression may nest (brackets, calls, chains of operators): deeper
+/// would overflow the stack rather than fail.
+const MAX_DEPTH: usize = 200;
+
+impl Lexer<'_> {
+    fn deeper(&mut self) -> Result<(), String> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err("it's nested too deeply".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,7 +106,8 @@ impl<'a> Lexer<'a> {
                 out.push(ch);
                 j += ch.len_utf8();
             }
-            self.i += j + 1;
+            // An unclosed string ends with the text.
+            self.i += (j + 1).min(rest.len());
             return if c == '"' {
                 Tok::Str(out)
             } else {
@@ -198,6 +215,9 @@ fn primary(l: &mut Lexer) -> Result<M, String> {
     };
     // Calls, items and fields.
     loop {
+        if matches!(l.peek(), Tok::Sym('(' | '{' | '[')) {
+            l.deeper()?;
+        }
         match l.peek() {
             Tok::Sym('(') => {
                 l.next();
@@ -246,6 +266,7 @@ fn items(l: &mut Lexer, close: char) -> Result<Vec<M>, String> {
 
 /// After `type`: `nullable text`, `table [A = text]`, `number`…
 fn type_expr(l: &mut Lexer) -> Result<M, String> {
+    l.deeper()?;
     match l.next() {
         Tok::Ident(n) if n == "nullable" => type_expr(l),
         Tok::Ident(n) if n == "table" && l.peek() == Tok::Sym('[') => match primary(l)? {
@@ -290,21 +311,32 @@ fn product(l: &mut Lexer) -> Result<M, String> {
     let mut e = primary(l)?;
     while let Tok::Sym(c @ ('*' | '/')) = l.peek() {
         l.next();
+        l.deeper()?;
         e = M::Bin(Box::new(e), c, Box::new(primary(l)?));
     }
     Ok(e)
 }
 
 fn expr(l: &mut Lexer) -> Result<M, String> {
+    let depth = l.depth;
+    l.deeper()?;
+    let e = concatenation(l);
+    l.depth = depth;
+    e
+}
+
+fn concatenation(l: &mut Lexer) -> Result<M, String> {
     let mut e = product(l)?;
     loop {
         match l.peek() {
             Tok::Sym('&') => {
                 l.next();
+                l.deeper()?;
                 e = M::Concat(Box::new(e), Box::new(product(l)?));
             }
             Tok::Sym(c @ ('+' | '-')) => {
                 l.next();
+                l.deeper()?;
                 e = M::Bin(Box::new(e), c, Box::new(product(l)?));
             }
             _ => break,
@@ -320,7 +352,11 @@ fn expr(l: &mut Lexer) -> Result<M, String> {
 
 /// A `let … in …` document as its named steps and the name it returns.
 fn document(text: &str) -> Result<(Vec<(String, M)>, String), String> {
-    let mut l = Lexer { s: text, i: 0 };
+    let mut l = Lexer {
+        s: text,
+        i: 0,
+        depth: 0,
+    };
     if l.peek() != Tok::Ident("let".into()) {
         let e = expr(&mut l)?;
         return Ok((vec![("Source".into(), e)], "Source".into()));
@@ -334,7 +370,11 @@ fn document(text: &str) -> Result<(Vec<(String, M)>, String), String> {
 
 /// A text value: a literal, or a literal with `meta` (a parameter's definition).
 pub fn string_literal(text: &str) -> Option<String> {
-    let mut l = Lexer { s: text, i: 0 };
+    let mut l = Lexer {
+        s: text,
+        i: 0,
+        depth: 0,
+    };
     match expr(&mut l).ok()? {
         M::Str(s) => Some(s),
         _ => None,
@@ -449,6 +489,16 @@ enum V {
     Bool(bool),
 }
 
+/// The years M's dates can hold.
+const YEARS: std::ops::RangeInclusive<i64> = 1..=9999;
+
+/// A date from days since 1970-01-01, when it is one M can hold (0001 to 9999).
+fn date_value(days: i64) -> Option<V> {
+    (-719_162..=2_932_896)
+        .contains(&days)
+        .then_some(V::Date(days))
+}
+
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
@@ -515,8 +565,12 @@ fn eval(m: &M, env: &BTreeMap<String, V>) -> Option<V> {
             (V::Num(a), '/', V::Num(b)) if b != 0.0 => V::Num(a / b),
             // Durations are numbers of days.
             (V::Date(a), '-', V::Date(b)) => V::Num((a - b) as f64),
-            (V::Date(a), '+', V::Num(b)) if b.fract() == 0.0 => V::Date(a + b as i64),
-            (V::Date(a), '-', V::Num(b)) if b.fract() == 0.0 => V::Date(a - b as i64),
+            (V::Date(a), '+', V::Num(b)) if b.fract() == 0.0 => {
+                date_value(a.saturating_add(b as i64))?
+            }
+            (V::Date(a), '-', V::Num(b)) if b.fract() == 0.0 => {
+                date_value(a.saturating_sub(b as i64))?
+            }
             _ => return None,
         },
         M::Call(f, args) => {
@@ -525,7 +579,10 @@ fn eval(m: &M, env: &BTreeMap<String, V>) -> Option<V> {
             match (f.as_str(), args.len()) {
                 ("#date", 3) => {
                     let (y, mo, d) = (num(arg(0)?)?, num(arg(1)?)?, num(arg(2)?)?);
-                    if !(1.0..=12.0).contains(&mo) || !(1.0..=31.0).contains(&d) {
+                    if !YEARS.contains(&(y as i64))
+                        || !(1.0..=12.0).contains(&mo)
+                        || !(1.0..=31.0).contains(&d)
+                    {
                         return None;
                     }
                     V::Date(days_from_civil(y as i64, mo as i64, d as i64))
@@ -553,7 +610,13 @@ fn eval(m: &M, env: &BTreeMap<String, V>) -> Option<V> {
                             .map(|x| x.parse().ok())
                             .collect::<Option<_>>()?;
                         match p[..] {
-                            [y, mo, d] => V::Date(days_from_civil(y, mo, d)),
+                            [y, mo, d]
+                                if YEARS.contains(&y)
+                                    && (1..=12).contains(&mo)
+                                    && (1..=31).contains(&d) =>
+                            {
+                                V::Date(days_from_civil(y, mo, d))
+                            }
                             _ => return None,
                         }
                     }
@@ -570,10 +633,16 @@ fn eval(m: &M, env: &BTreeMap<String, V>) -> Option<V> {
                 ("Date.EndOfYear", 1) => {
                     V::Date(days_from_civil(civil_from_days(date(arg(0)?)?).0, 12, 31))
                 }
-                ("Date.AddDays", 2) => V::Date(date(arg(0)?)? + num(arg(1)?)? as i64),
+                ("Date.AddDays", 2) => {
+                    date_value(date(arg(0)?)?.saturating_add(num(arg(1)?)? as i64))?
+                }
                 ("Date.AddYears", 2) => {
                     let (y, mo, d) = civil_from_days(date(arg(0)?)?);
-                    V::Date(days_from_civil(y + num(arg(1)?)? as i64, mo, d.min(28)))
+                    let y = y.saturating_add(num(arg(1)?)? as i64);
+                    if !YEARS.contains(&y) {
+                        return None;
+                    }
+                    V::Date(days_from_civil(y, mo, d.min(28)))
                 }
                 _ => return None,
             }
@@ -829,6 +898,7 @@ fn order_text(body: &str) -> Option<M> {
     let mut l = Lexer {
         s: &body[start..],
         i: 0,
+        depth: 0,
     };
     // `_`, then the order.
     if l.next() != Tok::Ident("_".into()) || l.next() != Tok::Sym(',') {
@@ -927,7 +997,11 @@ fn json_let(inner: &[(String, M)], whole: &M, prev: &str) -> Option<Step> {
     };
     let text =
         charted_compiler::steps::json_step_m(&step, &charted_compiler::steps::m_ident(prev))?;
-    let mut l = Lexer { s: &text, i: 0 };
+    let mut l = Lexer {
+        s: &text,
+        i: 0,
+        depth: 0,
+    };
     (expr(&mut l).ok()? == *whole).then_some(step)
 }
 
@@ -1020,7 +1094,11 @@ fn to_query_at(
                             .into(),
                     );
                 };
-                if by != 1.0 || n < 1.0 || n.fract() != 0.0 {
+                if by != 1.0
+                    || n < 1.0
+                    || n.fract() != 0.0
+                    || date_value(start.saturating_add(n as i64 - 1)).is_none()
+                {
                     return Err("its list of dates isn't one row per day".into());
                 }
                 source = Some(Source::Calendar {
@@ -1851,5 +1929,33 @@ in
                 .as_deref(),
             Some("C:\\\\data\\\\")
         );
+    }
+
+    /// Broken or hostile M is refused with a reason: no panic, no stack overflow.
+    #[test]
+    fn malformed_queries_are_refused() {
+        let deep = 100_000;
+        for m in [
+            "let Source = \"never closed".to_string(),
+            "let Source = #\"never closed".to_string(),
+            "let Source = Csv.Document(File.Contents(\"".to_string(),
+            format!("let Source = {}1", "(".repeat(deep)),
+            format!("let Source = {}", "{".repeat(deep)),
+            format!("let Source = f{}", "()".repeat(deep)),
+            format!("let Source = 1{}", " + 1".repeat(deep)),
+            format!("let Source = \"a\"{}", " & \"a\"".repeat(deep)),
+            format!("let Source = type {}text", "nullable ".repeat(deep)),
+            format!("{}1", "let a = ".repeat(deep)),
+            "let D = List.Dates(#date(1e300, 1, 1), 1, #duration(1, 0, 0, 0)) in D".to_string(),
+            "let D = List.Dates(#date(2020, 1, 1), 1e300, #duration(1, 0, 0, 0)) in D".to_string(),
+            "let a = Date.AddDays(#date(2020,1,1), 1e300), D = List.Dates(a, 2, #duration(1,0,0,0)) in D"
+                .to_string(),
+            "let a = Date.AddYears(#date(2020,1,1), 1e300), D = List.Dates(a, 2, #duration(1,0,0,0)) in D"
+                .to_string(),
+        ] {
+            let got = to_query(&m, &BTreeMap::new());
+            assert!(got.is_err(), "{:?}", &m[..m.len().min(60)]);
+            let _ = string_literal(&m);
+        }
     }
 }
