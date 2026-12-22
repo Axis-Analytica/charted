@@ -17,9 +17,10 @@ fi
 # build checks the file is there. The engine's build downloads it.
 if [ "$(uname -s)" = Darwin ]; then
   host="$(rustc -vV | sed -n 's/^host: //p')"
+  duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
   bin/heavy cargo build -p charted-engine
   mkdir -p src-tauri/lib
-  cp "target/duckdb-download/$host/v2.0.0/libduckdb.dylib" src-tauri/lib/
+  cp "target/duckdb-download/$host/$duckdb/libduckdb.dylib" src-tauri/lib/
 fi
 bin/heavy cargo build -p charted
 bin/wasm
