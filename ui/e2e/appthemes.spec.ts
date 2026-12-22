@@ -132,9 +132,9 @@ test("a report that pins a theme keeps it when the app theme changes", async ({ 
   await openThemes(page);
   await expect(themeCard(page, "This report", "Follow the app")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(() => reportPage(page)).toBe(PINE.page);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(() => reportPage(page)).toBe(EMBER.page);
   await expect(page.locator(".dirty-dot")).toHaveCount(0);
   await expect.poll(() => bg(page, ".topbar")).toBe(EMBER.panel);

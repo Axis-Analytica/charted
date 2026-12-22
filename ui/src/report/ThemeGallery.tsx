@@ -153,6 +153,14 @@ export function ThemeGallery() {
   // The editor lives in the report view.
   const inReport = useReport((s) => s.view === "report");
 
+  // The keyboard starts on the theme in use, whatever opened the gallery (the command
+  // palette hands its focus back as it closes, so wait for that).
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => document.querySelector<HTMLElement>('.theme-gallery [role="radio"][aria-checked="true"]')?.focus(), 60);
+    return () => clearTimeout(timer);
+  }, [open]);
+
   // Nothing stays previewed once the gallery is gone.
   useEffect(() => {
     if (open) return;
