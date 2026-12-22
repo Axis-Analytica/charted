@@ -99,6 +99,7 @@ export function wsTransport(): Transport {
     },
     initialPath: async () => params.get("open"),
     quit: () => call("quit"),
+    setTitle: (title) => void (document.title = title),
     openIssue: async (url) => void window.open(url, "_blank", "noopener"),
   };
 }

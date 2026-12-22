@@ -25,7 +25,7 @@
 .agent-step-text { flex: 1; min-width: 0; padding: 1px 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted); text-align: start; overflow-wrap: anywhere; }
 .agent-step-text:enabled:hover { background: var(--bg-hover); color: var(--fg); }
 .agent-step-more.icon-btn { width: 20px; height: 20px; }
-.agent-step-detail { margin: 2px 0 4px 19px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--fg-muted); font: var(--text-xs) / 1.45 var(--omarchy-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-step-detail { margin: 2px 0 4px 19px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--fg-muted); font: var(--text-xs) / 1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-confirm { margin: 4px 0; padding: 8px 10px; border: 1px solid var(--warning, var(--border)); border-radius: var(--radius-sm); background: var(--bg); }
 .agent-confirm p { margin: 0 0 6px; }
 .agent-confirm-actions { display: flex; justify-content: flex-end; gap: 6px; }

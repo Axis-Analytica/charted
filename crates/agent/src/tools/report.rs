@@ -113,7 +113,7 @@ pub fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "set_theme",
-            description: "Sets the report's theme: a built-in (Classic, Daylight, Nightfall), \"desktop\" to follow the Omarchy theme, or custom colours; and/or its fonts (alone, fonts change only the current theme's fonts; list_visual_types lists them).".into(),
+            description: "Sets the report's theme: a built-in (Classic, Daylight, Nightfall), \"desktop\" to follow the system's theme, or custom colours; and/or its fonts (alone, fonts change only the current theme's fonts; list_visual_types lists them).".into(),
             input_schema: schema(
                 json!({
                     "builtin": { "type": "string" },

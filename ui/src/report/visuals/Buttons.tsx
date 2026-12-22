@@ -6,6 +6,7 @@ import type { Model } from "../../bridge/generated/Model";
 import type { Page } from "../../bridge/generated/Page";
 import type { Visual } from "../../bridge/generated/Visual";
 import { useT } from "../../i18n";
+import { keyLabel } from "../../kit/Kbd";
 import { useReport } from "../../state/report";
 import { buttonAction, goToPage, navigatorPages, runAction } from "../actions";
 import { prop, visualDef } from "../registry";
@@ -25,7 +26,7 @@ export function ActionButton({ visual, page, model }: { visual: Visual; page: Pa
   const Icon = ICONS[kind as keyof typeof ICONS];
   const text = String(p("button", "text") ?? "");
   const action = buttonAction(visual);
-  const tip = action.tooltip || (reading ? "" : t("Ctrl+click to use the button"));
+  const tip = action.tooltip || (reading ? "" : t("%1+click to use the button", keyLabel("Ctrl")));
   const style = {
     "--btn-fill": (p("button", "fill") as string) || undefined,
     "--btn-color": (p("button", "color") as string) || undefined,
@@ -75,7 +76,7 @@ export function PageNavigator({ visual, page, model }: { visual: Visual; page: P
           type="button"
           className={`page-nav-button ${x.id === page.id ? "is-current" : ""}`}
           aria-current={x.id === page.id ? "page" : undefined}
-          title={reading ? undefined : t("Ctrl+click to go to %1", x.name)}
+          title={reading ? undefined : t("%1+click to go to %2", keyLabel("Ctrl"), x.name)}
           onClick={(e) => {
             if (!acts(e, reading)) return;
             e.stopPropagation();

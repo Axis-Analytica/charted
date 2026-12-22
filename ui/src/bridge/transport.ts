@@ -35,6 +35,8 @@ export interface Transport {
   /** A file to open arrived while running (macOS's Finder); read it with initialPath. */
   onOpenFile?(callback: () => void): () => void;
   quit(): Promise<void>;
+  /** The window's title (the browser tab's, outside the app). */
+  setTitle(title: string): void;
   /** Opens a new GitHub issue for charted (a crash report) in the browser. */
   openIssue(url: string): Promise<void>;
 }

@@ -7,6 +7,7 @@ import type { ViewKind } from "../bridge/generated/ViewKind";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
+import { keyLabel } from "../kit/Kbd";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { transport } from "../bridge";
 import { useApp } from "../state/app";
@@ -156,7 +157,7 @@ function HiddenDialog({ hidden, onClose }: { hidden: string[]; onClose(): void }
         </>
       }
     >
-      <p className="field-hint">{t("Hidden buttons are still in the command palette (Ctrl+K).")}</p>
+      <p className="field-hint">{t("Hidden buttons are still in the command palette (%1).", keyLabel("Ctrl+K"))}</p>
       <div className="hidden-commands">
         {places.map((place) => (
           <fieldset key={place}>

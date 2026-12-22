@@ -10,8 +10,9 @@ import type { Page } from "../bridge/generated/Page";
 import type { Projection } from "../bridge/generated/Projection";
 import type { Visual } from "../bridge/generated/Visual";
 import { useT } from "../i18n";
+import { keyLabel } from "../kit/Kbd";
 import { useApp } from "../state/app";
-import { aggregationLabel, columnOf, dropFields, editVisual, newVisual, pageSettings, projectionName, updateVisual, useReport, withField, withFields, withoutField } from "../state/report";
+import { canvasPointer, aggregationLabel, columnOf, dropFields, editVisual, newVisual, pageSettings, projectionName, updateVisual, useReport, withField, withFields, withoutField } from "../state/report";
 import { FIELD_MIME, VISUAL_MIME } from "./Canvas";
 import { FormatEditor } from "./formatEditors";
 import { TooltipPageSettings } from "./tooltipPages";
@@ -57,7 +58,7 @@ export function VisualizationsPane({ model, page }: { model: Model; page: Page }
       if (visual.visualType !== type) await commit("Change visual type", [updateVisual(page.id, convert(model, visual, type))]);
       return;
     }
-    const v = newVisual(page, type, useReport.getState().pointer);
+    const v = newVisual(page, type, canvasPointer.at);
     if (await commit("Add visual", [{ op: "addVisual", page: page.id, visual: v, index: null }])) select([v.id]);
   };
 
@@ -268,7 +269,8 @@ function Control({ p, value: shown, onChange }: { p: PropDef; value: unknown; on
       return (
         <label className="check">
           <input type="checkbox" checked={!!value} ref={(el) => void (el && (el.indeterminate = mixed))} onChange={(e) => onChange(e.target.checked)} />
-          {t(p.label)}
+          {/* "Multi-select without Ctrl" names the key this keyboard has. */}
+          {t(p.label).replace("Ctrl", keyLabel("Ctrl"))}
         </label>
       );
     case "text":

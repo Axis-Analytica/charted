@@ -316,7 +316,7 @@ test("themes: built-in, a Power BI theme file, and a live Omarchy switch", async
   await page.getByRole("button", { name: "Themes" }).click();
   await expect(page.getByRole("menuitem", { name: "Sunset" })).toBeVisible();
   await shot(page, "m4-11-theme-imported");
-  await page.getByRole("menuitem", { name: "Omarchy (follows the desktop)" }).click();
+  await page.getByRole("menuitem", { name: /^(Omarchy \(follows the desktop\)|Default theme|System \(follows light or dark mode\))$/ }).click();
   await expect.poll(bg).toBe(omarchy);
 
   // Switch the desktop theme: the report follows it live.

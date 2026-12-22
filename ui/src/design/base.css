@@ -32,7 +32,7 @@
   --shadow: 0 8px 28px rgb(0 0 0 / 0.45);
 
   --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
-  --font-mono: var(--omarchy-mono, "JetBrainsMono Nerd Font"), "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: var(--omarchy-mono, ui-monospace), "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
   --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;

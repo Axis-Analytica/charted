@@ -21,6 +21,8 @@ const OSSIE = [{ name: "Apache Ossie", extensions: ["yaml", "yml"] }];
 const REPO = "https://github.com/Axis-Analytica/charted";
 export const POWER_BI = [{ name: "Power BI project", extensions: ["pbip", "bim"] }];
 const BUNDLE = [{ name: "charted bundle", extensions: ["chartedz"] }];
+/** Opens the choice of GitHub issues in the browser. */
+export const reportProblem = () => void transport.openIssue(`${REPO}/issues/new/choose`);
 
 /** Imports a Power BI project as a new charted project (shown with its import report). */
 export async function importPowerBi(t: (s: string) => string) {
@@ -81,7 +83,7 @@ export function FileMenu({ project, onSave, onClose }: { project: ProjectSnapsho
     { id: "import-pbip", keys: "", label: "Import Power BI project…", group: "File", run: () => importPowerBi(t) },
     { id: "save-bundle", keys: "", label: "Save as bundle…", group: "File", run: saveBundle },
     { id: "export-pdf", keys: "", label: "Export to PDF…", group: "File", run: () => void exportPdf(t) },
-    { id: "report-problem", keys: "", label: "Report a problem…", group: "General", run: () => void transport.openIssue(`${REPO}/issues/new/choose`) },
+    { id: "report-problem", keys: "", label: "Report a problem…", group: "General", run: reportProblem },
     { id: "discussions", keys: "", label: "Ideas and questions…", group: "General", run: () => void transport.openIssue(`${REPO}/discussions`) },
   );
 
@@ -102,7 +104,7 @@ export function FileMenu({ project, onSave, onClose }: { project: ProjectSnapsho
           { id: "export-pdf", command: "file-export-pdf", label: t("Export to PDF…"), icon: <FileText size={14} />, run: () => void exportPdf(t) },
           { id: "import-ossie", command: "file-import-ossie", label: t("Import Apache Ossie model…"), icon: <FileUp size={14} />, run: importOssie },
           null,
-          { id: "report-problem", command: "file-report-problem", label: t("Report a problem…"), icon: <Bug size={14} />, run: () => void transport.openIssue(`${REPO}/issues/new/choose`) },
+          { id: "report-problem", command: "file-report-problem", label: t("Report a problem…"), icon: <Bug size={14} />, run: reportProblem },
           { id: "discussions", command: "file-discussions", label: t("Ideas and questions…"), icon: <MessagesSquare size={14} />, run: () => void transport.openIssue(`${REPO}/discussions`) },
           null,
           { id: "close", label: t("Close project"), icon: <X size={14} />, shortcut: "Ctrl+W", run: onClose },

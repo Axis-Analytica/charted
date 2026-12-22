@@ -36,7 +36,8 @@ import { type Shortcut, useShortcut } from "../app/shortcuts";
 import { msg, useT } from "../i18n";
 import { IconButton } from "../kit/Button";
 import { useApp } from "../state/app";
-import { currentPage, newId, newVisual, pageSettings, updateVisual, useReport } from "../state/report";
+import { followsSystem } from "../design/theme";
+import { canvasPointer, currentPage, newId, newVisual, pageSettings, updateVisual, useReport } from "../state/report";
 import { Canvas, usePageTheme } from "./Canvas";
 import { modelSignature, useVisualData } from "./data";
 import { CanvasScale, ThemeKey } from "./scale";
@@ -210,13 +211,16 @@ function ThemeMenu({ model }: { model: Model }) {
   const rpc = useApp((s) => s.rpc);
   const commit = useApp((s) => s.commit);
   const current = model.report.theme?.name ?? null;
+  // No report theme: Omarchy's, the system's light or dark mode off Linux, else the default.
+  const fromOmarchy = useApp((s) => s.env?.theme.fromOmarchy);
+  const unset = fromOmarchy ? t("Omarchy (follows the desktop)") : followsSystem() ? t("System (follows light or dark mode)") : t("Default theme");
   const mark = (on: boolean) => (on ? <Check size={14} /> : null);
   return (
     <Menu
       label={t("Themes")}
       trigger={<Palette size={15} />}
       items={[
-        { id: "omarchy", label: t("Omarchy (follows the desktop)"), icon: mark(!model.report.theme), run: () => model.report.theme && commit("Change theme", [{ op: "setTheme", theme: null }]) },
+        { id: "desktop", label: unset, icon: mark(!model.report.theme), run: () => model.report.theme && commit("Change theme", [{ op: "setTheme", theme: null }]) },
         ...BUILT_IN.map((th) => ({ id: `theme-${th.name}`, label: th.name, icon: mark(current === th.name), run: () => commit("Change theme", [{ op: "setTheme", theme: th }]) })),
         ...(current && !BUILT_IN.some((b) => b.name === current) ? [{ id: "current", label: current, icon: mark(true), run: () => {} }] : []),
         null,
@@ -444,7 +448,7 @@ export function ReportView({ model }: { model: Model }) {
       group: "Edit" as const,
       run: async () => {
         if (!page) return;
-        const v = newVisual(page, d.type, useReport.getState().pointer);
+        const v = newVisual(page, d.type, canvasPointer.at);
         if (await commit("Add visual", [{ op: "addVisual", page: page.id, visual: v, index: null }])) select([v.id]);
       },
       enabled: () => onScreen() && !!page,
