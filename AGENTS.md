@@ -21,7 +21,8 @@ rules agents most often break.
   on Linux), and otherwise its own (`pnpm -C ui exec playwright install chromium`).
 - **Disk:** if a link fails or the disk is nearly full, run `bin/clean`.
 - **Killing processes:** never `pkill -f` or `pgrep -f` with a pattern that also appears
-  in your own command line; it kills your shell. Use pid files or `fuser -k PORT/tcp`.
+  in your own command line; it kills your shell. Use pid files or `fuser -k PORT/tcp`
+  (Linux; on macOS find the pid with `lsof -ti tcp:PORT`).
 
 ## Editing
 

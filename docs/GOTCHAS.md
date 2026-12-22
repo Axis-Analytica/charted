@@ -16,7 +16,7 @@ section for the area you are about to change. The layout of the code is in
   `bin/checkpoint`, `bin/screenshots` and `bin/wasm` wrap themselves.
 - **Never `pkill -f` or `pgrep -f` with a pattern that appears in your own command
   line.** It kills the running shell. Use pid files, `pgrep -x <name>` or
-  `fuser -k <port>/tcp`.
+  `fuser -k <port>/tcp` (Linux; on macOS `lsof -ti tcp:<port>` finds the pid).
 - **Disk.** `target/` grows past 60 GB, and a full disk breaks linking. `bin/clean`
   drops the incremental caches and agent worktrees' `target/`.
 - **Two binaries.** `target/debug/charted-headless` is the CLI and the development
@@ -54,6 +54,15 @@ section for the area you are about to change. The layout of the code is in
   allows 120 queries a minute, so pace one-off probes (0.5 s apart) or 429s look like
   errors. A long run can be resumed: `service.py --no-publish` continues from
   `expected.json.progress`.
+- **`bin/heavy` must set `CHARTED_HEAVY` on every path.** `bin/wasm`, `bin/build`,
+  `bin/test`, `bin/checkpoint` and `bin/screenshots` re-run themselves through it until
+  they see the variable. Without systemd (macOS, containers) it used to run the command
+  without setting it, so the two scripts ran each other forever and `bin/dev` hung.
+- **macOS drops `DYLD_*` variables when `/bin/bash` starts**, so one can't be passed
+  through `bin/heavy` or any bash script; export it inside the script. `cargo test`
+  needs none (cargo supplies the library path), but a test binary run directly does.
+- **Building on macOS rewrites `src-tauri/gen/schemas/`** (`acl-manifests.json` changes
+  and `macOS-schema.json` appears). Don't commit those by accident.
 
 ## DuckDB
 
