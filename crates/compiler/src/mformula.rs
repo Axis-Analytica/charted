@@ -270,6 +270,10 @@ struct Parser {
 /// How deep a formula may nest (brackets, `if`, `not`, `-`, chains of operators):
 /// deeper would overflow the stack rather than fail.
 const MAX_DEPTH: usize = 200;
+/// What one bracket, argument or `if` counts for: it goes through every precedence
+/// level, about ten calls, where an operator in a chain is one. So 25 levels of
+/// brackets, which a 2 MB test thread on arm64 holds with room (100 levels did not).
+const NEST: usize = 8;
 
 impl Parser {
     fn peek(&self) -> Option<&Tok> {
@@ -308,6 +312,7 @@ impl Parser {
 
     fn expr(&mut self) -> Result<Expr, FormulaError> {
         let depth = self.depth;
+        self.depth += NEST - 1;
         self.deeper()?;
         let e = self.branch();
         self.depth = depth;
@@ -763,5 +768,7 @@ mod injection_tests {
             assert!(parse(&f, &[]).is_err());
         }
         assert!(parse(&format!("1{}", " + 1".repeat(150)), &[]).is_ok());
+        assert!(parse(&format!("{}1{}", "(".repeat(20), ")".repeat(20)), &[]).is_ok());
+        assert!(parse(&format!("{}1{}", "(".repeat(30), ")".repeat(30)), &[]).is_err());
     }
 }
