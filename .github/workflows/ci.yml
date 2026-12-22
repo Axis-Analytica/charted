@@ -21,7 +21,7 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System libraries for the desktop shell
         run: |
           sudo apt-get update
@@ -47,7 +47,7 @@ jobs:
         os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The Power BI conformance runner can only run for real next to Power BI Desktop;
       # here its JSON writing is checked.
       - name: Conformance runner (PowerShell)
@@ -99,11 +99,11 @@ jobs:
         run: |
           cargo build --release --target wasm32-unknown-unknown -p charted-wasm
           wasm-bindgen --target web --out-dir ui/src/dax/pkg target/wasm32-unknown-unknown/release/charted_wasm.wasm
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: runner.os == 'macOS'
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: runner.os == 'macOS'
         with:
           node-version: 24
@@ -129,7 +129,7 @@ jobs:
           CHARTED_E2E_RETRIES: 1
       - name: Keep the end-to-end results of a failed run
         if: failure() && runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results-${{ matrix.os }}
           path: ui/test-results
@@ -139,7 +139,7 @@ jobs:
     name: UI and end-to-end
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System libraries (the keyring talks D-Bus)
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev
       - uses: dtolnay/rust-toolchain@stable
@@ -155,10 +155,10 @@ jobs:
         run: |
           cargo build --release --target wasm32-unknown-unknown -p charted-wasm
           wasm-bindgen --target web --out-dir ui/src/dax/pkg target/wasm32-unknown-unknown/release/charted_wasm.wasm
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -184,7 +184,7 @@ jobs:
         working-directory: ui
       - name: Keep the end-to-end results of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results
           path: ui/test-results
@@ -204,7 +204,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -216,10 +216,10 @@ jobs:
         run: |
           cargo build --release --target wasm32-unknown-unknown -p charted-wasm
           wasm-bindgen --target web --out-dir ui/src/dax/pkg target/wasm32-unknown-unknown/release/charted_wasm.wasm
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -250,7 +250,7 @@ jobs:
           CHARTED_E2E_RETRIES: 1
       - name: Keep the end-to-end results of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results-${{ matrix.os }}
           path: ui/test-results
@@ -260,7 +260,7 @@ jobs:
     name: Rust dependency checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
@@ -272,11 +272,11 @@ jobs:
     name: UI dependency audit
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       # Reports for now without failing: the findings are in this step's log. On the step,

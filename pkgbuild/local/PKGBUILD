@@ -22,8 +22,10 @@ pkgver() {
 
 package() {
   local arch_triple="${CARCH}-unknown-linux-gnu"
+  local duckdb
+  duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' "$_root/.cargo/config.toml" | grep -o 'v[0-9.]*$')"
   install -Dm755 "$_root/target/release/charted" "$pkgdir/usr/bin/charted"
-  install -Dm644 "$_root/target/duckdb-download/$arch_triple/v2.0.0/libduckdb.so" "$pkgdir/usr/lib/charted/libduckdb.so"
+  install -Dm644 "$_root/target/duckdb-download/$arch_triple/$duckdb/libduckdb.so" "$pkgdir/usr/lib/charted/libduckdb.so"
   install -Dm644 "$_root/pkgbuild/charted.desktop" "$pkgdir/usr/share/applications/charted.desktop"
   install -Dm644 "$_root/pkgbuild/charted.xml" "$pkgdir/usr/share/mime/packages/charted.xml"
   install -Dm644 "$_root/pkgbuild/charted.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/charted.svg"
