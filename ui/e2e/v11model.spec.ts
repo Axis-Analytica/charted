@@ -3,6 +3,7 @@
 // a bin and a list group used in visuals; and a calculated table made, edited and deleted
 // in the formula bar. Everything it adds to the shared sample is removed again at the end.
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -18,6 +19,7 @@ async function openSample(page: Page) {
   }
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function newPage(page: Page, name: string) {

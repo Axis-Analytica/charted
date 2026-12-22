@@ -59,6 +59,12 @@ pub enum Request {
     },
     UndoLayout,
     RedoLayout,
+    /// Changes the app theme (per user, not the project): "system", "omarchy" or a named
+    /// theme (`crate::apptheme::NAMED`); none puts the desktop's default back.
+    SetAppTheme {
+        #[serde(default)]
+        theme: Option<String>,
+    },
     SwitchProfile {
         profile: String,
     },
@@ -208,6 +214,10 @@ pub struct AppState {
     pub workspace: crate::workspace::Workspace,
     pub layout_undo: bool,
     pub layout_redo: bool,
+    /// The app theme the user chose ("system", "omarchy" or a named theme); none means
+    /// the desktop's default (Omarchy's theme there, "system" elsewhere).
+    #[serde(default)]
+    pub app_theme: Option<String>,
     /// Fonts the user added, and the open project's own.
     pub fonts: Vec<crate::fonts::FontFile>,
 }
@@ -307,6 +317,12 @@ pub enum DataRequest {
         /// The roles the report is viewed as: only the rows they see count.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         roles: Vec<Id>,
+    },
+    /// Stops the tagged queries nobody is waiting for any more (the visuals of a page the
+    /// user left): running ones are interrupted, and ones not started yet don't start.
+    /// They answer with the error code "cancelled".
+    Cancel {
+        tags: Vec<String>,
     },
     /// Values of a column for a filter card, under the other filters (JSON
     /// `DistinctValues`, counts are zero).
@@ -411,8 +427,9 @@ pub enum DataJob {
     Arrow(Database, String),
     /// Query editor work on a prepared query.
     Query(Box<QueryJob>),
-    /// A query that a later one with the same tag cancels.
-    Tagged(Database, String, Running, String),
+    /// A query that a later one with the same tag cancels, and `DataRequest::Cancel`
+    /// too. The number orders it among the tagged queries.
+    Tagged(Database, String, Running, String, u64),
     FieldValues(Database, String),
     Relationship(Database, String),
     Ready(Vec<u8>),
@@ -477,14 +494,24 @@ impl DataJob {
         let (v, request) = match self {
             DataJob::View(v, r) => (v, r),
             DataJob::Arrow(db, sql) => return Ok(db.arrow(&sql).map_err(CoreError::from)?),
-            DataJob::Tagged(db, sql, running, tag) => {
-                let id = running
-                    .next
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            DataJob::Tagged(db, sql, running, tag, id) => {
+                let cancelled = || ApiError {
+                    code: "cancelled".into(),
+                    message: "the request was cancelled, or a newer one replaced it".into(),
+                    detail: None,
+                };
+                if running.is_cancelled(&tag, id) {
+                    return Err(cancelled());
+                }
                 let result = db.arrow_interruptible(&sql, |handle| {
                     let mut m = running.lock();
-                    if let Some((_, old)) = m.insert(tag.clone(), (id, handle)) {
+                    if let Some((_, old)) = m.insert(tag.clone(), (id, handle.clone())) {
                         old.interrupt();
+                    }
+                    drop(m);
+                    // Cancelled between the check above and here.
+                    if running.is_cancelled(&tag, id) {
+                        handle.interrupt();
                     }
                 });
                 let mut m = running.lock();
@@ -494,11 +521,7 @@ impl DataJob {
                 drop(m);
                 return result.map_err(|e| {
                     if e.to_string().contains("INTERRUPT") {
-                        ApiError {
-                            code: "cancelled".into(),
-                            message: "a newer request replaced this one".into(),
-                            detail: None,
-                        }
+                        cancelled()
                     } else {
                         CoreError::from(e).into()
                     }
@@ -552,6 +575,7 @@ pub struct App {
     revision: u64,
     layouts: crate::workspace::Layouts,
     commands: Vec<crate::workspace::CommandInfo>,
+    app_theme: Option<String>,
 }
 
 type RunningMap = HashMap<String, (u64, Arc<charted_engine::InterruptHandle>)>;
@@ -561,11 +585,53 @@ type RunningMap = HashMap<String, (u64, Arc<charted_engine::InterruptHandle>)>;
 pub struct Running {
     queries: Arc<Mutex<RunningMap>>,
     next: Arc<std::sync::atomic::AtomicU64>,
+    /// By tag: queries numbered below this were cancelled (they may not have started).
+    cancelled: Arc<Mutex<HashMap<String, u64>>>,
 }
 
 impl Running {
     fn lock(&self) -> MutexGuard<'_, RunningMap> {
         self.queries.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The number of the next tagged query.
+    fn number(&self) -> u64 {
+        self.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// A query under `tag`: a later one with the same tag cancels it, and so does
+    /// `cancel`.
+    pub fn job(&self, db: Database, sql: String, tag: &str) -> DataJob {
+        DataJob::Tagged(db, sql, self.clone(), tag.to_string(), self.number())
+    }
+
+    /// Stops every query with one of these tags that was asked for before now.
+    pub fn cancel(&self, tags: &[String]) {
+        let mark = self.next.load(std::sync::atomic::Ordering::SeqCst);
+        let mut c = self.cancelled.lock().unwrap_or_else(|p| p.into_inner());
+        for t in tags {
+            c.insert(t.clone(), mark);
+        }
+        drop(c);
+        let mut m = self.lock();
+        for t in tags {
+            if let Some((_, handle)) = m.remove(t) {
+                handle.interrupt();
+            }
+        }
+    }
+
+    fn is_cancelled(&self, tag: &str, id: u64) -> bool {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(tag)
+            .is_some_and(|mark| id < *mark)
+    }
+
+    /// Whether a query with this tag is running now.
+    pub fn has(&self, tag: &str) -> bool {
+        self.lock().contains_key(tag)
     }
 }
 
@@ -573,7 +639,9 @@ impl App {
     /// `state_dir` holds per-user state such as the recent-projects list.
     pub fn new(state_dir: PathBuf) -> Self {
         let layouts = crate::workspace::Layouts::read(&state_dir);
+        let app_theme = crate::apptheme::read(&state_dir);
         Self {
+            app_theme,
             session: None,
             state_dir,
             running: RUNNING.clone(),
@@ -630,6 +698,7 @@ impl App {
             workspace: self.layouts.workspace.clone(),
             layout_undo: self.layouts.can_undo(),
             layout_redo: self.layouts.can_redo(),
+            app_theme: self.app_theme.clone(),
             fonts: crate::fonts::list(
                 &self.state_dir,
                 self.session.as_ref().map(|s| s.project.dir.as_path()),
@@ -682,6 +751,27 @@ impl App {
     pub fn layouts_mut(&mut self) -> &mut crate::workspace::Layouts {
         self.revision += 1;
         &mut self.layouts
+    }
+
+    /// The tagged queries running now (for `shutdown`, and to cancel them).
+    pub fn running(&self) -> &Running {
+        &self.running
+    }
+
+    /// The app theme the user chose, if any.
+    pub fn app_theme(&self) -> Option<&str> {
+        self.app_theme.as_deref()
+    }
+
+    /// Sets the app theme and keeps it for next time. An unknown name is an error.
+    pub fn set_app_theme(&mut self, theme: Option<&str>) -> Result<(), CoreError> {
+        let theme = crate::apptheme::parse(theme).map_err(CoreError::Invalid)?;
+        if theme != self.app_theme {
+            self.revision += 1;
+            crate::apptheme::write(&self.state_dir, theme.as_deref());
+            self.app_theme = theme;
+        }
+        Ok(())
     }
 
     pub fn save_workspace(&self) {
@@ -751,6 +841,7 @@ impl App {
                 self.layouts.redo();
                 self.layouts.workspace.write(&self.state_dir);
             }
+            Request::SetAppTheme { theme } => self.set_app_theme(theme.as_deref())?,
             Request::SwitchProfile { profile } => self.profile(|l| l.switch(&profile))?,
             Request::AddProfile { name, from } => {
                 self.profile(|l| l.add(&name, from.as_deref()).map(|_| ()))?
@@ -903,6 +994,10 @@ impl App {
 
     /// Resolves a data request; run the job after releasing any lock on the `App`.
     pub fn data_job(&self, request: DataRequest) -> Result<DataJob, ApiError> {
+        if let DataRequest::Cancel { tags } = &request {
+            self.running.cancel(tags);
+            return Ok(DataJob::Ready(Vec::new()));
+        }
         if let DataRequest::ReadFont { file } = &request {
             let project = self.session.as_ref().map(|s| s.project.dir.as_path());
             return Ok(DataJob::Ready(crate::fonts::read(
@@ -948,7 +1043,7 @@ impl App {
                 )?;
                 let db = s.database().clone();
                 return Ok(match tag {
-                    Some(tag) => DataJob::Tagged(db, sql, self.running.clone(), tag.clone()),
+                    Some(tag) => self.running.job(db, sql, tag),
                     None => DataJob::Arrow(db, sql),
                 });
             }
@@ -981,7 +1076,9 @@ impl App {
                 return Ok(DataJob::Relationship(s.database().clone(), sql));
             }
             DataRequest::ReadImage { path } => return Ok(DataJob::Ready(read_image(path)?)),
-            DataRequest::ReadFont { .. } => unreachable!("read before the session is needed"),
+            DataRequest::ReadFont { .. } | DataRequest::Cancel { .. } => {
+                unreachable!("answered before the session is needed")
+            }
             DataRequest::QueryPreview {
                 query,
                 queries,

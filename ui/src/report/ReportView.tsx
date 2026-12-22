@@ -3,7 +3,6 @@ import {
   Sparkles,
   BookOpen,
   Bookmark as BookmarkIcon,
-  Check,
   MousePointerClick,
   Paintbrush,
   Palette,
@@ -36,30 +35,27 @@ import { type Shortcut, useShortcut } from "../app/shortcuts";
 import { msg, useT } from "../i18n";
 import { IconButton } from "../kit/Button";
 import { useApp } from "../state/app";
-import { followsSystem } from "../design/theme";
 import { canvasPointer, currentPage, newId, newVisual, pageSettings, updateVisual, useReport } from "../state/report";
 import { Canvas, usePageTheme } from "./Canvas";
 import { modelSignature, useVisualData } from "./data";
 import { CanvasScale, ThemeKey } from "./scale";
-import { BUILT_IN } from "./themes";
 import { copyPayload, pasteVisuals, readClipboard, writeClipboard } from "./clipboard";
 import { paint, usePainter } from "./painter";
 import { toast } from "../state/toasts";
 import { DataTable, VisualContainer } from "./VisualContainer";
-import { Menu } from "../kit/Menu";
 import { Button } from "../kit/Button";
 import { useSelection } from "../state/selection";
 import { drillBack, useDrillThrough } from "../state/drillthrough";
 import { BookmarksPane, useBookmarkShortcuts } from "./BookmarksPane";
 import { projectionName } from "../state/report";
-import { transport } from "../bridge";
 import { FieldsPane } from "./FieldsPane";
 import { FiltersPane } from "./FiltersPane";
 import { FormulaBar } from "./FormulaBar";
 import { QuickMeasureDialog } from "./QuickMeasure";
 import { PrintLayout } from "./PrintLayout";
 import { ManageRolesDialog, RolesMenu, useRolesDialog, ViewAsBanner, ViewAsDialog } from "./Roles";
-import { ThemeEditor, useThemeEditor } from "./ThemeEditor";
+import { ThemeEditor } from "./ThemeEditor";
+import { useThemeGallery } from "../state/themedraft";
 import { SelectionPane } from "./SelectionPane";
 import { SyncSlicersPane } from "./SyncSlicersPane";
 import { VISUALS } from "./registry";
@@ -205,36 +201,13 @@ function FocusView({ model, page, visual, table, signature }: { model: Model; pa
   );
 }
 
-/** The report theme: the desktop's (live), a built-in one, or a Power BI theme file. */
-function ThemeMenu({ model }: { model: Model }) {
+/** Opens the theme gallery: the app theme, and this report's own. */
+function ThemeButton() {
   const { t } = useT();
-  const rpc = useApp((s) => s.rpc);
-  const commit = useApp((s) => s.commit);
-  const current = model.report.theme?.name ?? null;
-  // No report theme: Omarchy's, the system's light or dark mode off Linux, else the default.
-  const fromOmarchy = useApp((s) => s.env?.theme.fromOmarchy);
-  const unset = fromOmarchy ? t("Omarchy (follows the desktop)") : followsSystem() ? t("System (follows light or dark mode)") : t("Default theme");
-  const mark = (on: boolean) => (on ? <Check size={14} /> : null);
   return (
-    <Menu
-      label={t("Themes")}
-      trigger={<Palette size={15} />}
-      items={[
-        { id: "desktop", label: unset, icon: mark(!model.report.theme), run: () => model.report.theme && commit("Change theme", [{ op: "setTheme", theme: null }]) },
-        ...BUILT_IN.map((th) => ({ id: `theme-${th.name}`, label: th.name, icon: mark(current === th.name), run: () => commit("Change theme", [{ op: "setTheme", theme: th }]) })),
-        ...(current && !BUILT_IN.some((b) => b.name === current) ? [{ id: "current", label: current, icon: mark(true), run: () => {} }] : []),
-        null,
-        { id: "customize", label: t("Customize current theme…"), run: () => useThemeEditor.getState().set(true) },
-        {
-          id: "browse",
-          label: t("Browse for themes…"),
-          run: async () => {
-            const path = await transport.pick({ title: t("Import a Power BI theme"), filters: [{ name: t("Power BI theme"), extensions: ["json"] }] });
-            if (path) await rpc({ type: "importTheme", path });
-          },
-        },
-      ]}
-    />
+    <Button variant="ghost" size="sm" className="menu-trigger" aria-label={t("Themes")} onPress={() => useThemeGallery.getState().set(true)}>
+      <Palette size={15} />
+    </Button>
   );
 }
 
@@ -503,7 +476,7 @@ export function ReportView({ model }: { model: Model }) {
       sep: true,
     },
     { id: "edit-interactions", label: "Edit interactions", icon: <MousePointerClick size={15} />, pressed: editInteractions, run: () => set({ editInteractions: !editInteractions }) },
-    { id: "theme", label: "Theme", node: <ThemeMenu model={model} /> },
+    { id: "theme", label: "Theme", node: <ThemeButton /> },
     { id: "security", label: "Security", node: <RolesMenu model={model} /> },
     { id: "reading-view", label: "Reading view", icon: <BookOpen size={15} />, run: () => set({ reading: true, selected: [], editInteractions: false }), fill: true },
     { id: "pane-bookmarks", label: "Bookmarks pane", icon: <BookmarkIcon size={15} />, pressed: shown("bookmarks"), run: () => togglePane("bookmarks") },

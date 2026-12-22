@@ -113,7 +113,7 @@ pub fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "set_theme",
-            description: "Sets the report's theme: a built-in (Classic, Daylight, Nightfall), \"desktop\" to follow the system's theme, or custom colours; and/or its fonts (alone, fonts change only the current theme's fonts; list_visual_types lists them).".into(),
+            description: "Sets this report's theme: a built-in by name (Pine, Evergreen, Harbor, Paper, Graphite, Ember, Orchid, Classic, Daylight, Nightfall; list_visual_types lists them), \"app\" to follow charted's own theme again (the default), or custom colours; and/or its fonts (alone, fonts change only the current theme's fonts; list_visual_types lists them). To change the look of charted itself, use set_app_theme.".into(),
             input_schema: schema(
                 json!({
                     "builtin": { "type": "string" },
@@ -1043,15 +1043,16 @@ fn set_theme(cx: &Cx, args: &Value) -> Res<Done> {
     cx.change(|m, _| {
         let fonts = args.get("fonts").and_then(Value::as_object).filter(|f| !f.is_empty());
         let (theme, name) = if let Some(b) = opt_str(args, "builtin") {
-            if b.eq_ignore_ascii_case("desktop") || b.eq_ignore_ascii_case("omarchy") {
-                (None, "the desktop theme".to_string())
+            if ["app", "desktop", "omarchy", "system", "default"].iter().any(|k| b.eq_ignore_ascii_case(k)) {
+                (None, "the app's theme".to_string())
             } else {
                 let Some(json) = catalog::catalog()
                     .themes
                     .iter()
                     .find(|t| t.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(b)))
                 else {
-                    return fail(format!("there's no built-in theme {b}; there are Classic, Daylight and Nightfall (or \"desktop\")"));
+                    let names = catalog::catalog().themes.iter().filter_map(|t| t.get("name").and_then(Value::as_str)).collect::<Vec<_>>().join(", ");
+                    return fail(format!("there's no built-in theme {b}; there are {names} (or \"app\" to follow charted's theme)"));
                 };
                 let name = json["name"].as_str().unwrap_or(b).to_string();
                 (Some(ReportTheme { name: name.clone(), json: json.clone() }), name)
@@ -1075,7 +1076,7 @@ fn set_theme(cx: &Cx, args: &Value) -> Res<Done> {
             (Some(ReportTheme { name: name.clone(), json }), name)
         } else if fonts.is_some() {
             let current = m.report.theme.clone();
-            let name = current.as_ref().map_or("the desktop theme".to_string(), |t| t.name.clone());
+            let name = current.as_ref().map_or("the app's theme".to_string(), |t| t.name.clone());
             (current, name)
         } else {
             return fail("give builtin, custom or fonts");

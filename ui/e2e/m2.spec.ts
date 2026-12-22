@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
+import { workPage } from "./sample";
 
 const tmp = process.env.CHARTED_E2E_TMP ?? "/tmp/charted-e2e";
 const shots = process.env.CHARTED_SHOTS;
@@ -11,6 +12,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 const fieldsPane = (page: Page) => page.locator(".fields-pane");
@@ -50,7 +52,7 @@ test("build the Overview page: card, column, line, table, a DIVIDE measure, a pa
   await page.getByRole("tab", { name: "Page 1" }).dblclick();
   await page.getByRole("textbox", { name: "Page name" }).fill("Overview");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible();
 
   // A new measure with DIVIDE, typed in the formula bar.
   await page.locator(".report-center").click({ position: { x: 10, y: 10 } });
@@ -146,7 +148,8 @@ test("build the Overview page: card, column, line, table, a DIVIDE measure, a pa
   const pagesDir = `${project}/report/pages`;
   const snapshot = () => readdirSync(pagesDir, { recursive: true }).sort().map(String);
   const files = snapshot();
-  expect(files.filter((f) => f.endsWith(".json"))).toHaveLength(1 + 5);
+  // This page and its five visuals, beside the sample's own page of twelve.
+  expect(files.filter((f) => f.endsWith(".json"))).toHaveLength(1 + 5 + 1 + 12);
   const yaml = readFileSync(`${project}/model.ossie.yaml`, "utf8");
   expect(yaml).toContain("name: Margin %");
   expect(yaml).toContain("DIVIDE ( [Total Sales] - [Total Cost], [Total Sales] )");
@@ -157,7 +160,8 @@ test("build the Overview page: card, column, line, table, a DIVIDE measure, a pa
   await page.keyboard.press("ControlOrMeta+w");
   await expect(page.getByRole("button", { name: "Explore the sample" })).toBeVisible();
   await page.getByRole("button", { name: /Harbor & Pine/ }).first().click();
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
   await expect(visuals(page)).toHaveCount(5);
   await expect.poll(titles).toEqual(before.titles);
   await expect(visuals(page).first().locator(".card-value")).toHaveText(before.card!);

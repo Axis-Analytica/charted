@@ -148,7 +148,7 @@ pub enum Change {
     SetDiagram {
         positions: std::collections::BTreeMap<Id, DiagramPosition>,
     },
-    /// Sets the report theme (`None` follows the desktop theme).
+    /// Sets the report theme (`None` follows the app theme).
     SetTheme {
         theme: Option<ReportTheme>,
     },

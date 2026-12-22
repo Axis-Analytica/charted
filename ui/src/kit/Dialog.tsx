@@ -11,11 +11,13 @@ export interface DialogProps {
   width?: number;
   /** Prevents closing by clicking outside, for dialogs that guard unsaved work. */
   modal?: boolean;
+  /** Sits at the side with nothing dimmed, so what it changes shows behind it. */
+  side?: boolean;
 }
 
-export function Dialog({ open, onOpenChange, title, children, footer, width = 440, modal }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, children, footer, width = 440, modal, side }: DialogProps) {
   return (
-    <ModalOverlay className="overlay" isOpen={open} onOpenChange={onOpenChange} isDismissable={!modal}>
+    <ModalOverlay className={side ? "overlay is-side" : "overlay"} isOpen={open} onOpenChange={onOpenChange} isDismissable={!modal}>
       <Modal className="modal" style={{ width }}>
         <AriaDialog className="dialog">
           <Heading slot="title" className="dialog-title">

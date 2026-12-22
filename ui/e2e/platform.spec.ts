@@ -1,6 +1,7 @@
 // Platform basics: the keys a Mac and Windows have (Backspace, Ctrl+Y), what closing
 // with unsaved changes asks, the window's title, and the screen for a render error.
 import { expect, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const NAME = `Closing ${Date.now()}`;
 
@@ -10,6 +11,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 const visuals = (page: Page) => page.getByTestId("visual");

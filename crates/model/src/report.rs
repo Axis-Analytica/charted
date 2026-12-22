@@ -23,7 +23,7 @@ pub struct Report {
     /// position are laid out automatically.
     #[serde(default)]
     pub diagram: std::collections::BTreeMap<Id, DiagramPosition>,
-    /// The report theme; `None` follows the Omarchy desktop theme live.
+    /// The report theme; `None` follows the app theme (the user's choice, or the Omarchy desktop's) live.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<ReportTheme>,
     /// Saved views of the report, in order.

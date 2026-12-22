@@ -21,7 +21,15 @@ fn sample() -> Sample {
         dir: Some(dir.path().join("sample").display().to_string()),
     })
     .unwrap();
-    let page = app.session().unwrap().project.model.report.pages[0]
+    let page = app
+        .session()
+        .unwrap()
+        .project
+        .model
+        .report
+        .pages
+        .last()
+        .unwrap()
         .id
         .clone();
     Sample {
@@ -270,7 +278,7 @@ fn top_n_filters_on_pages_and_the_report() {
     };
     // Top 3 on the page: the three biggest, still ranked.
     let model = s.model();
-    let mut settings = model.report.pages[0].settings.clone();
+    let mut settings = model.report.pages.last().unwrap().settings.clone();
     settings.filters = vec![top(3, false)];
     let page = s.page.clone();
     s.commit(vec![Change::SetPage { page, settings }]);
@@ -282,7 +290,7 @@ fn top_n_filters_on_pages_and_the_report() {
     assert_eq!(got, all[..3]);
     // Bottom 2 on the report, with the page's Top 3 off.
     let model = s.model();
-    let mut settings = model.report.pages[0].settings.clone();
+    let mut settings = model.report.pages.last().unwrap().settings.clone();
     settings.filters = vec![];
     let page = s.page.clone();
     s.commit(vec![

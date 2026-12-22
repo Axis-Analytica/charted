@@ -5,6 +5,7 @@
 //! and integration with the Omarchy desktop.
 
 pub mod api;
+pub mod apptheme;
 mod atomic;
 pub mod bundle;
 pub mod calcgraph;

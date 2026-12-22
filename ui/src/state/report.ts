@@ -1,6 +1,7 @@
 // Report view state (not undoable): the current page, the selection, pane tabs, the
 // formula bar.
 // Edits go through `commit` as model changes; the helpers here build those changes.
+import { START_PAGE } from "./startPage";
 import { create } from "zustand";
 import { hierarchy } from "./drill";
 import type { Aggregation } from "../bridge/generated/Aggregation";
@@ -271,9 +272,9 @@ export function pageSettings(p: Page): PageSettings {
   return settings;
 }
 
-/** The page shown: the chosen one if it still exists, else the first. */
+/** The page shown: the chosen one if it still exists, else the one a report opens on. */
 export function currentPage(model: Model, id: string | null): Page | null {
-  return model.report.pages.find((p) => p.id === id) ?? model.report.pages[0] ?? null;
+  return model.report.pages.find((p) => p.id === id) ?? model.report.pages[START_PAGE] ?? model.report.pages[0] ?? null;
 }
 
 /** A visual in the latest model (for `edit`). */
