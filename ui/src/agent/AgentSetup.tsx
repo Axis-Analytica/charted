@@ -78,7 +78,11 @@ function AgentCard({ agent, status }: { agent: AgentInfo; status: AgentStatus })
       <div className="agent-card-head">
         <h3>{agent.label}</h3>
         <Badge tone={state.tone}>{t(state.text, ...state.args)}</Badge>
-        {agent.version && <span className="agent-card-version">{t("Version %1", agent.version)}</span>}
+        {agent.version && (
+          <span className="agent-card-version" title={agent.path ?? undefined}>
+            {t("Version %1", agent.version)}
+          </span>
+        )}
         <span className="status-fill" />
         {used && <Badge tone="accent">{t("In use")}</Badge>}
       </div>

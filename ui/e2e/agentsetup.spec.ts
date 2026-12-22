@@ -34,7 +34,28 @@ async function welcome(page: Page) {
   await expect(explore).toBeVisible();
 }
 
-// The other specs find Claude Code installed and signed in, as before any of this ran.
+/** Sends the core one request, outside the page's own connection. */
+const rpc = (page: Page, request: unknown) =>
+  page.evaluate(
+    ([url, req]) =>
+      new Promise<unknown>((resolve, reject) => {
+        const ws = new WebSocket(url as string);
+        ws.onerror = () => reject(new Error("no connection to the core"));
+        ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "rpc", params: req }));
+        ws.onmessage = (ev) => {
+          if (typeof ev.data !== "string") return;
+          const m = JSON.parse(ev.data);
+          if (m.id !== 1) return;
+          ws.close();
+          if ("err" in m) reject(new Error(JSON.stringify(m.err)));
+          else resolve(m.ok);
+        };
+      }),
+    [`ws://127.0.0.1:${Number(process.env.CHARTED_E2E_PORT ?? 7421)}/?token=`, request] as const,
+  );
+
+// The specs after this one find things as they would without it: Claude Code installed
+// and signed in, the Agent pane closed, no project open and none among the recent ones.
 test.afterEach(async ({ page }) => {
   claudeIs("signedIn");
   if (await setup(page).isVisible()) {
@@ -43,6 +64,11 @@ test.afterEach(async ({ page }) => {
   }
   const toggle = page.getByRole("button", { name: "Agent pane", exact: true });
   if ((await toggle.count()) && (await toggle.first().getAttribute("aria-pressed")) === "true") await toggle.first().click();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Explore the sample" }).or(page.locator(".shell"))).toBeVisible();
+  if (await page.locator(".shell").isVisible()) await rpc(page, { type: "closeProject" });
+  const state = (await rpc(page, { type: "state" })) as { recent: { path: string }[] };
+  for (const r of state.recent) await rpc(page, { type: "forgetRecent", path: r.path });
 });
 
 test("AI setup takes Claude Code from not installed to signed in and working", async ({ page }) => {

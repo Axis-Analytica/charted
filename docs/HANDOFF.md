@@ -34,7 +34,7 @@ writes Power BI projects (PBIP, TMDL, PBIR).
 - **Conformance.** 3,547 of 3,550 queries agree with the Power BI Service
   (`conformance/expected.json`). The three known differences are CONCATENATEX tie
   orders, listed in `conformance/known.json`.
-- **Tests.** 53 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
+- **Tests.** 54 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
 
 ## What is next
