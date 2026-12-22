@@ -7,7 +7,7 @@ version = "1.7.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/Axis-Analytica/charted"
-rust-version = "1.90"
+rust-version = "1.91"
 
 [workspace.dependencies]
 # DuckDB 2.0. How it is linked is chosen by charted-engine's features: development
@@ -24,7 +24,7 @@ thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
 toml = "1"
-notify = "8"
+notify = "9"
 clap = { version = "4.6", features = ["derive", "env"] }
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 rand = "0.10"
