@@ -1432,5 +1432,8 @@
   "In %1% of the objects": "في %1% من الكائنات",
   "Object": "كائن",
   "List": "قائمة",
-  "Column name for %1": "اسم العمود لـ %1"
+  "Column name for %1": "اسم العمود لـ %1",
+  "This project has agent instructions (agent.md). They are sent with each request and the agent is told to follow them: read them first if the project came from someone else.": "يحتوي هذا المشروع على تعليمات للوكيل (agent.md). تُرسَل مع كل طلب ويُطلَب من الوكيل اتباعها: اقرأها أولاً إذا كان المشروع من شخص آخر.",
+  "This project has agent instructions.": "يحتوي هذا المشروع على تعليمات للوكيل.",
+  "Read them": "اقرأها"
 }

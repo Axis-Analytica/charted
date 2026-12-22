@@ -1392,5 +1392,8 @@
   "In %1% of the objects": "I %1% af objekterne",
   "Object": "Objekt",
   "List": "Liste",
-  "Column name for %1": "Kolonnenavn for %1"
+  "Column name for %1": "Kolonnenavn for %1",
+  "This project has agent instructions (agent.md). They are sent with each request and the agent is told to follow them: read them first if the project came from someone else.": "Dette projekt har instruktioner til agenten (agent.md). De sendes med hver anmodning, og agenten får besked på at følge dem: læs dem først, hvis projektet kommer fra en anden.",
+  "This project has agent instructions.": "Dette projekt har instruktioner til agenten.",
+  "Read them": "Læs dem"
 }

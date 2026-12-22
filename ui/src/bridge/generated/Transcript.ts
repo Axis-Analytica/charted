@@ -4,5 +4,7 @@ import type { TurnRecord } from "./TurnRecord";
 export type Transcript = { 
 /**
  * The agent's own session for each agent (claude, codex), so a follow-up continues it.
+ * (Saved as `resume`: an agent finds a session by the folder it ran in, and the
+ * `sessions` older charted saved were run inside the project.)
  */
-sessions: { [key in string]: string }, turns: Array<TurnRecord>, };
+resume: { [key in string]: string }, turns: Array<TurnRecord>, };

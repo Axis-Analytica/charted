@@ -13,7 +13,9 @@ use crate::tools::Step;
 #[ts(export)]
 pub struct Transcript {
     /// The agent's own session for each agent (claude, codex), so a follow-up continues it.
-    #[serde(default)]
+    /// (Saved as `resume`: an agent finds a session by the folder it ran in, and the
+    /// `sessions` older charted saved were run inside the project.)
+    #[serde(default, rename = "resume")]
     pub sessions: BTreeMap<String, String>,
     #[serde(default)]
     pub turns: Vec<TurnRecord>,
@@ -101,6 +103,8 @@ impl Transcript {
         let d = dir(project);
         if std::fs::create_dir_all(&d).is_ok() {
             let tmp = d.join("chat.json.part");
+            // Never written through a link that came with the folder.
+            let _ = std::fs::remove_file(&tmp);
             if std::fs::write(&tmp, serde_json::to_vec(self).unwrap_or_default()).is_ok() {
                 let _ = std::fs::rename(tmp, d.join("chat.json"));
             }

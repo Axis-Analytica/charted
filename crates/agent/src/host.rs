@@ -11,11 +11,12 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, Weak};
 use ts_rs::TS;
 
-use crate::settings::{ProjectSettings, UserSettings};
+use crate::settings::UserSettings;
 use crate::stream::{self, Event};
 use crate::tools::{self, Step, Turn};
 use crate::transcript::{Item, Transcript, TurnRecord, TurnStatus};
@@ -316,6 +317,8 @@ struct Inner {
     running: Option<Running>,
     /// The project the transcript is for, and it.
     chat: Option<(PathBuf, Transcript)>,
+    /// Files written with a terminal agent's token, removed when charted closes.
+    token_files: Vec<PathBuf>,
     /// Questions waiting for the user.
     pending: HashMap<String, Sender<bool>>,
     /// Pages the agent asked to see, waiting for the window to draw them.
@@ -338,7 +341,10 @@ pub struct TurnCtx {
     turn: String,
     group: String,
     label: String,
-    data: bool,
+    /// Turning "Let the agent see data" off ends it for live requests too.
+    data: AtomicBool,
+    /// The project the request was made in; its tools work on no other.
+    project: Option<PathBuf>,
 }
 
 impl Turn for TurnCtx {
@@ -349,7 +355,7 @@ impl Turn for TurnCtx {
         &self.label
     }
     fn data(&self) -> bool {
-        self.data
+        self.data.load(Ordering::Relaxed)
     }
     fn confirm(&self, what: &str) -> bool {
         let Some(host) = self.host.upgrade() else {
@@ -428,6 +434,45 @@ fn runtime_dir(state_dir: &Path) -> PathBuf {
     }
 }
 
+/// Compares every byte, so the time taken says nothing about where they differ.
+fn same_token(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+/// Where the agent for `project` runs: in charted's state folder, never in the project,
+/// so nothing that came with a project (an agent's settings and hooks, CLAUDE.md) is
+/// picked up, and no token is written into a folder that gets shared.
+fn agent_home(state_dir: &Path, project: &Path) -> PathBuf {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in crate::settings::project_key(project).bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    state_dir.join("agent-work").join(format!("{h:016x}"))
+}
+
+/// Whether a session id from the project's chat is one, not an option for the agent's
+/// command line.
+fn plain_id(s: &str) -> bool {
+    !s.starts_with('-')
+        && s.len() <= 128
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Writes a file only this user can read (it holds a token).
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(path);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(text.as_bytes())
+}
+
 fn token() -> String {
     format!(
         "{}{}",
@@ -457,6 +502,7 @@ impl Host {
                 tokens: HashMap::new(),
                 running: None,
                 chat: None,
+                token_files: Vec::new(),
                 pending: HashMap::new(),
                 snapshots: HashMap::new(),
                 draft: None,
@@ -481,6 +527,13 @@ impl Host {
     /// Stops the agent and removes the socket (the app is closing).
     pub fn shutdown(&self) {
         self.stop();
+        {
+            let mut inner = self.lock();
+            inner.tokens.clear();
+            for f in inner.token_files.drain(..) {
+                let _ = std::fs::remove_file(f);
+            }
+        }
         transport::remove(&self.socket);
     }
 
@@ -539,9 +592,7 @@ impl Host {
             .filter(|a| agents.iter().any(|x| &x.name == a))
             .or_else(|| omarchy_default().filter(|a| agents.iter().any(|x| &x.name == a)))
             .or_else(|| agents.first().map(|a| a.name.clone()));
-        let data = self
-            .project_dir()
-            .is_some_and(|d| ProjectSettings::load(&d).data);
+        let data = self.project_dir().is_some_and(|d| user.sees_data(&d));
         let running = self.lock().running.is_some();
         let draft = self.drafted();
         let instructions = self
@@ -614,7 +665,15 @@ impl Host {
             }
             AgentRequest::SetData { on } => {
                 let dir = self.project_dir().ok_or("no project is open")?;
-                ProjectSettings { data: on }.save(&dir);
+                let sd = self.state_dir();
+                let mut u = UserSettings::load(&sd);
+                u.set_data(&dir, on);
+                u.save(&sd);
+                if !on {
+                    for c in self.lock().tokens.values() {
+                        c.data.store(false, Ordering::Relaxed);
+                    }
+                }
             }
             AgentRequest::SetAgent { agent, model } => {
                 let sd = self.state_dir();
@@ -671,12 +730,14 @@ impl Host {
 
     fn new_turn(&self, label: &str, data: bool, turn: &str) -> (String, Arc<TurnCtx>) {
         let t = token();
+        let project = self.project_dir();
         let ctx = Arc::new(TurnCtx {
             host: self.me.clone(),
             turn: turn.into(),
             group: turn.into(),
             label: label.into(),
-            data,
+            data: AtomicBool::new(data),
+            project,
         });
         self.lock().tokens.insert(t.clone(), ctx.clone());
         (t, ctx)
@@ -765,7 +826,7 @@ impl Host {
         };
         let session = self.with_chat(|c| {
             c.turns.push(record.clone());
-            c.sessions.get(&agent).cloned()
+            c.sessions.get(&agent).filter(|s| plain_id(s)).cloned()
         });
         let (tok, _) = self.new_turn(&label, status.data, &turn_id);
         let mut prompt = match &ctx {
@@ -780,13 +841,22 @@ impl Host {
                 instructions.trim()
             ));
         }
-        let mut cmd = self.command(&agent, &status.model, session.flatten(), &tok, &dir)?;
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("couldn't start {agent}: {e}"))?;
+        let started = self
+            .command(&agent, &status.model, session.flatten(), &tok, &dir)
+            .and_then(|mut cmd| {
+                cmd.stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| format!("couldn't start {agent}: {e}"))
+            });
+        let mut child = match started {
+            Ok(c) => c,
+            Err(e) => {
+                self.lock().tokens.remove(&tok);
+                return Err(e);
+            }
+        };
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(prompt.as_bytes());
         }
@@ -897,7 +967,7 @@ impl Host {
         tok: &str,
         project: &Path,
     ) -> Result<Command, String> {
-        let work = crate::transcript::dir(project).join("work");
+        let work = agent_home(&self.state_dir(), project).join("work");
         std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
         let exe = std::env::var_os("CHARTED_AGENT_MCP")
             .map(PathBuf::from)
@@ -1100,13 +1170,28 @@ impl Host {
         let dir = self.project_dir().ok_or("open a project first")?;
         let turn = uuid::Uuid::new_v4().to_string();
         let (tok, _) = self.new_turn("Agent (terminal)", status.data, &turn);
+        let opened = self.start_terminal(text, &agent, &dir, &turn, &tok);
+        if opened.is_err() {
+            self.lock().tokens.remove(&tok);
+        }
+        opened
+    }
+
+    fn start_terminal(
+        &self,
+        text: &str,
+        agent: &str,
+        dir: &Path,
+        turn: &str,
+        tok: &str,
+    ) -> Result<(), String> {
         self.with_chat(|c| {
             c.turns.push(TurnRecord {
-                id: turn.clone(),
-                group: turn.clone(),
+                id: turn.into(),
+                group: turn.into(),
                 request: text.into(),
                 context: None,
-                agent: agent.clone(),
+                agent: agent.into(),
                 model: None,
                 status: TurnStatus::Running,
                 cost_usd: None,
@@ -1114,28 +1199,28 @@ impl Host {
             })
         });
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let work = crate::transcript::dir(&dir).join("terminal");
+        let work = agent_home(&self.state_dir(), dir).join("terminal");
         std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
         let server = json!({ "command": exe, "args": ["mcp", "--socket", self.socket], "env": { "CHARTED_AGENT_TOKEN": tok } });
         // Project-local MCP settings, in the forms the agents read.
-        let _ = std::fs::write(
-            work.join(".mcp.json"),
-            json!({ "mcpServers": { "charted": server } }).to_string(),
-        );
-        let _ = std::fs::create_dir_all(work.join(".cursor"));
-        let _ = std::fs::write(
-            work.join(".cursor/mcp.json"),
-            json!({ "mcpServers": { "charted": server } }).to_string(),
-        );
-        let _ = std::fs::write(
-            work.join("opencode.json"),
-            json!({ "mcp": { "charted": { "type": "local", "command": [exe, "mcp", "--socket", self.socket], "environment": { "CHARTED_AGENT_TOKEN": tok } } } }).to_string(),
-        );
-        let _ = std::fs::create_dir_all(work.join(".gemini"));
-        let _ = std::fs::write(
-            work.join(".gemini/settings.json"),
-            json!({ "mcpServers": { "charted": server } }).to_string(),
-        );
+        let servers = json!({ "mcpServers": { "charted": server } }).to_string();
+        let opencode = json!({ "mcp": { "charted": { "type": "local", "command": [exe, "mcp", "--socket", self.socket], "environment": { "CHARTED_AGENT_TOKEN": tok } } } }).to_string();
+        for (file, text) in [
+            (".mcp.json", &servers),
+            (".cursor/mcp.json", &servers),
+            ("opencode.json", &opencode),
+            (".gemini/settings.json", &servers),
+        ] {
+            let path = work.join(file);
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = write_private(&path, text);
+            let mut inner = self.lock();
+            if !inner.token_files.contains(&path) {
+                inner.token_files.push(path);
+            }
+        }
         let _ = std::fs::write(work.join("AGENTS.md"), include_str!("prompt.md"));
         let _ = std::fs::write(work.join("GEMINI.md"), include_str!("prompt.md"));
         let prompt = if text.trim().is_empty() {
@@ -1143,7 +1228,7 @@ impl Host {
         } else {
             text.to_string()
         };
-        let cmd = terminal_command(&agent, &prompt)
+        let cmd = terminal_command(agent, &prompt)
             .ok_or_else(|| format!("{agent} can't be opened from charted"))?;
         open_terminal(&cmd, &work).map_err(|e| format!("couldn't open a terminal: {e}"))
     }
@@ -1159,7 +1244,15 @@ impl Host {
         let tok = serde_json::from_str::<Value>(&hello)
             .ok()
             .and_then(|v| v["hello"].as_str().map(str::to_string));
-        let ctx = tok.and_then(|t| self.lock().tokens.get(&t).cloned());
+        let ctx = tok.and_then(|t| {
+            let mut found = None;
+            for (live, c) in &self.lock().tokens {
+                if same_token(live, &t) {
+                    found = Some(c.clone());
+                }
+            }
+            found
+        });
         let Some(ctx) = ctx else {
             let _ = writeln!(
                 out,
@@ -1175,14 +1268,18 @@ impl Host {
             };
             let id = req["id"].clone();
             let live = self.lock().tokens.values().any(|c| Arc::ptr_eq(c, &ctx));
+            let elsewhere = ctx.project.is_some() && ctx.project != self.project_dir();
             let result = match req["method"].as_str() {
                 _ if !live => {
                     json!({ "content": [{ "type": "text", "text": "The user stopped this request; stop working." }], "isError": true })
                 }
+                Some("tools/call") if elsewhere => {
+                    json!({ "content": [{ "type": "text", "text": "The user has opened another project since this request; stop working." }], "isError": true })
+                }
                 Some("tools/list") => {
                     let list: Vec<Value> = tools::list()
                         .into_iter()
-                        .filter(|t| ctx.data || !tools::DATA_TOOLS.contains(&t.name))
+                        .filter(|t| ctx.data() || !tools::DATA_TOOLS.contains(&t.name))
                         .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                         .collect();
                     json!({ "tools": list })
