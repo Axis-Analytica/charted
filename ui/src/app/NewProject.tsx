@@ -8,6 +8,7 @@ import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
+import { dropUnsaved } from "./leave";
 import { create } from "zustand";
 
 /** Whether the New project dialog is open (Ctrl+N, the welcome screen, File). */
@@ -34,6 +35,8 @@ export function NewProjectDialog() {
     setBusy(true);
     setError(null);
     try {
+      // "Don't save" for the project this one replaces takes effect now.
+      if (!(await dropUnsaved())) return;
       const state = await transport.rpc({ type: "newProject", name: name.trim(), dir });
       useApp.setState({ state });
       useReport.getState().set({ view: "report", page: null, selected: [] });

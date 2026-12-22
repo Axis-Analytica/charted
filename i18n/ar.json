@@ -1498,5 +1498,21 @@
   "Text after the change": "النص بعد التغيّر",
   "Themes…": "السمات…",
   "This report": "هذا التقرير",
-  "vs last year": "مقارنة بالعام الماضي"
+  "vs last year": "مقارنة بالعام الماضي",
+  "%1 isn't signed in, so it can't answer requests.": "لم يُسجَّل الدخول إلى %1، لذا لا يمكنه الرد على الطلبات.",
+  "%1 — Edited": "%1 — تم التعديل",
+  "About %1": "حول %1",
+  "Bring all to front": "إحضار الكل إلى الأمام",
+  "Close window": "إغلاق النافذة",
+  "Copy": "نسخ",
+  "Cut": "قص",
+  "Enter full screen": "دخول ملء الشاشة",
+  "Help": "مساعدة",
+  "Hide others": "إخفاء الآخرين",
+  "Minimize": "تصغير",
+  "Open recent": "فتح الحديثة",
+  "Paste": "لصق",
+  "Quit %1": "إنهاء %1",
+  "Services": "الخدمات",
+  "Window": "نافذة"
 }

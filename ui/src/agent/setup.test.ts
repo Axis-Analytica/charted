@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentInfo } from "../bridge/generated/AgentInfo";
 import type { AgentStatus } from "../bridge/generated/AgentStatus";
-import { blocker, canSignIn, canTest, chip, methodLabel, modelLabel, setupNeeded } from "./setup";
+import { blocker, canSignIn, canTest, chip, methodLabel, modelLabel, setupNeeded, signedOutAgent } from "./setup";
 
 // Named apart from the objects, so the string extractor doesn't take them for labels to translate.
 const CLAUDE = "Claude Code";
@@ -79,6 +79,20 @@ describe("whether setup is needed", () => {
     expect(blocker(status([signedOut, codex], { agent: "codex" }))).toBe(codex);
     expect(setupNeeded(status([missing]))).toBe(true);
     expect(setupNeeded(status([signedOut]))).toBe(true);
+  });
+  it("says when the selected agent is signed out though another is ready", () => {
+    const codex = agent({ name: "codex", label: CODEX, signIn: { state: "signedIn", method: "chatgpt" } });
+    // Nothing blocks the pane, but the request would go to the signed-out agent.
+    const both = status([signedOut, codex], { agent: "claude" });
+    expect(blocker(both)).toBeNull();
+    expect(signedOutAgent(both)).toEqual({ agent: signedOut, other: codex });
+    // The other one selected, or the selected one signed in: nothing to say.
+    expect(signedOutAgent(status([signedOut, codex], { agent: "codex" }))).toBeNull();
+    expect(signedOutAgent(status([signedIn, codex]))).toBeNull();
+    // No other agent ready: that is the blocker's screen, not a notice.
+    expect(signedOutAgent(status([signedOut, missing]))).toBeNull();
+    expect(blocker(status([signedOut, missing]))).toBe(signedOut);
+    expect(signedOutAgent(null)).toBeNull();
   });
   it("waits for the first check before saying anything", () => {
     const unchecked = { ...missing, checked: false };

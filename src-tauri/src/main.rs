@@ -143,9 +143,18 @@ fn open_url(url: &str) -> Result<(), String> {
 }
 
 /// Quits when nothing is unsaved; otherwise the UI is told to ask (`close-requested`)
-/// and calls this again once the changes are saved or given up.
+/// and calls this again once the changes are saved or given up. `force` quits without
+/// asking: the UI's error screen cannot show the question (the changes stay in the
+/// project's recovery file).
 #[tauri::command]
-async fn quit(handle: tauri::AppHandle) -> Result<(), ApiError> {
+async fn quit(
+    handle: tauri::AppHandle,
+    state: tauri::State<'_, Shared>,
+    force: Option<bool>,
+) -> Result<(), ApiError> {
+    if force == Some(true) {
+        state.quit.confirm();
+    }
     blocking(move || {
         leaving::request(&handle);
         Ok(())

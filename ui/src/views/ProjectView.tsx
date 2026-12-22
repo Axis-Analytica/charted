@@ -21,6 +21,8 @@ import { setLayout, useLayout } from "../app/layout";
 import { LayoutMenu } from "../app/LayoutMenu";
 import { TablesPanel } from "./TablesPanel";
 import { FileMenu } from "../app/FileMenu";
+import { closeProject } from "../app/leave";
+import { nativeFrame, nativeMenu } from "../app/platform";
 import { ImportReportDialog } from "../app/ImportReport";
 const ModelView = lazy(() => import("../model/ModelView").then((m) => ({ default: m.ModelView })));
 const QueryEditor = lazy(() => import("../query/QueryEditor").then((m) => ({ default: m.QueryEditor })));
@@ -51,7 +53,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     if (await rpc({ type: "save" })) toast({ kind: "success", title: t("Saved %1", project.name) });
   };
   // With unsaved changes the app asks what to do with them first.
-  const close = () => (useApp.getState().state?.project?.dirty ? window.dispatchEvent(new Event("charted:close-project")) : rpc({ type: "closeProject" }));
+  const close = closeProject;
   const undo = () => rpc({ type: "undo" });
   const redo = () => rpc({ type: "redo" });
   useEffect(preloadDaxEditor, []);
@@ -68,7 +70,6 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     { id: "data-view", keys: "Ctrl+2", label: "Data view", group: "View", run: () => setView("data"), global: true },
     { id: "model-view", keys: "Ctrl+3", label: "Model view", group: "View", run: () => setView("model"), global: true },
     { id: "query-view", keys: "Ctrl+4", label: "Transform data", group: "View", run: () => setView("query"), global: true },
-    { id: "close", keys: "Ctrl+W", label: "Close project", group: "File", run: close },
   );
 
   const table = project.model.tables.find((x) => x.id === selected) ?? null;
@@ -106,10 +107,16 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     <div className="shell">
       <header className="topbar">
         <div className="topbar-title">
-          <ChartColumnBig size={18} className="topbar-mark" />
-          <span className="project-name">{project.name}</span>
-          {project.dirty && <span className="dirty-dot" title={t("Unsaved changes")} aria-label={t("Unsaved changes")} />}
-          <FileMenu project={project} onSave={save} onClose={close} />
+          {/* On macOS the title bar names the project (and says when it has changes) and the
+              system's menu bar has the File menu: neither is drawn a second time here. */}
+          {!nativeMenu && (
+            <>
+              <ChartColumnBig size={18} className="topbar-mark" />
+              <span className="project-name">{project.name}</span>
+              {project.dirty && <span className="dirty-dot" title={t("Unsaved changes")} aria-label={t("Unsaved changes")} />}
+            </>
+          )}
+          <FileMenu project={project} onSave={save} onClose={close} bare={nativeMenu} />
           <LayoutMenu />
         </div>
         <div className="topbar-actions">
@@ -119,7 +126,9 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
           <span className="topbar-sep" />
           <IconButton label={t("Command palette")} shortcut="Ctrl+K" icon={<Command size={16} />} onPress={() => window.dispatchEvent(new Event("charted:palette"))} />
           <IconButton label={t("Keyboard shortcuts")} shortcut="?" icon={<Keyboard size={16} />} onPress={() => window.dispatchEvent(new Event("charted:help"))} />
-          <IconButton label={t("Close project")} shortcut="Ctrl+W" icon={<X size={16} />} onPress={close} />
+          {/* Under a native title bar an X here would sit right below (Windows) the window's
+              own close button and read as it; Close project is in the File menu and on its key. */}
+          {!nativeFrame && <IconButton label={t("Close project")} shortcut="Ctrl+W" icon={<X size={16} />} onPress={close} />}
         </div>
       </header>
       {project.recovery && (

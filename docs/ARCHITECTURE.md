@@ -61,6 +61,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `os.rs` | Per-system helpers: home and state folders, canonical paths, program lookup with PATHEXT, npm shim to `node script` on Windows, process checks. |
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
 | `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |
+| `shell.rs` | What the desktop shell decides without a window toolkit, so it is tested where the app can't be built: the native menu bar as data and the smallest update to it, and whether a close or an exit may go ahead (`QuitGuard`). |
 | `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation (the model, and its designed *Sales overview* page). |
 
 ## The UI (`ui/src`)
@@ -69,7 +70,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 |---|---|
 | `bridge/` | The transport (Tauri or WebSocket) and the generated types. |
 | `state/` | zustand stores: the app mirror and `edit()` (`app.ts`), report view state (`report.ts`), the data selection for cross-filtering (`selection.ts`), drill, drill-through, slicer search, the agent, the theme draft, *View as*. |
-| `app/` | The shell: `App.tsx`, the shortcuts and command registries, the layout model (`layout.ts`, `layoutModel.ts`, `LayoutMenu.tsx`), the File menu, import report, crash notice, F6 regions. |
+| `app/` | The shell: `App.tsx`, the shortcuts and command registries, the layout model (`layout.ts`, `layoutModel.ts`, `LayoutMenu.tsx`), the File menu, the native menu bar (`nativeMenu.ts`, `menuSync.ts`), leaving a changed project (`leave.ts`, `projects.ts`), what frames the window (`platform.ts`), import report, crash notice, F6 regions. |
 | `views/` | Welcome, `ProjectView` (the views and the split), the tables panel, the status bar, and `data/` (the Data view on Glide Data Grid). |
 | `report/` | The report view: canvas (Moveable and Selecto), `VisualContainer`, the visual registry (`registry.ts`, `moreVisuals.ts`), the Fields, Visualizations, Filters, Bookmarks, Selection and Sync slicers panes, `PaneHost`, the formula bar, quick measures, themes and the theme editor, conditional formatting, parameters, calculation groups, roles, and `visuals/`. |
 | `report/visuals/` | Card, multi-row card, Cartesian charts (ECharts), pie, scatter, waterfall, funnel, treemap, gauge, KPI, table, matrix, slicer, buttons, and text box, image and shape (`Decor.tsx`). |
@@ -135,6 +136,91 @@ A project is a plain folder:
   `<state dir>/agent-work/`, and the data access switch is in `<state dir>/agent.json`.
 - `.cache/`: the DuckDB database, the lock, recovery, source stamps and the agent's
   chat. Never shared; a `.chartedz` bundle leaves it out.
+
+## Keys, menus and leaving
+
+### Who owns a key
+
+Every shortcut is declared once, in the registry (`ui/src/app/shortcuts.ts`); the
+keyboard handler, the `?` overlay, the command palette and the native menu bar all read
+it. A key has one owner:
+
+| Key | Owner | How |
+|---|---|---|
+| A `global` shortcut: Ctrl+Q, Ctrl+W, Ctrl+S, Ctrl+N, Ctrl+O, Ctrl+K, Ctrl+1 to 4, Ctrl+F, F6 (⌘ on a Mac) | The page, in the capture phase | The window sees the key on its way down, before the focused control. No input, dialog or editor can swallow it, and the handler ends the event (`preventDefault` and `stopPropagation`). |
+| Any other shortcut (Ctrl+Z, Delete, arrows, Ctrl+C on the canvas…) | The page, in the bubble phase | The focused control goes first. The handler skips the key while typing (a text field, the DAX editor) or when a control called it handled. |
+| Cut, Copy, Paste, Select All in a text field or the editor | The web view (and on macOS the system's Edit items) | The page leaves these keys alone there. |
+| ⌘Z and ⌘⇧Z in a plain text field, on macOS | The native Edit > Undo and Redo items | The page leaves the key alone, the item's accelerator fires, and the UI undoes the typing (`document.execCommand`). The DAX editor handles its own undo keys. |
+| ⌘H, ⌥⌘H, ⌃⌘F | macOS (Hide, Hide Others, Enter Full Screen) | System items; charted binds none of these. |
+
+On macOS a key reaches the page before the menu bar, and a native item's accelerator
+only fires when the page did not call `preventDefault`. The handler always does when it
+runs a shortcut, so a key never runs both the page's shortcut and a menu item. The
+accelerators the menu shows are read from the registry, so they are the keys the page
+handles. A shortcut that is not `global`, pressed in a text field, is left alone by the
+page and then runs through its menu item on macOS: once, but there it also works while
+typing. ⌘M is *New measure*, so charted's Window > Minimize has no accelerator.
+
+### The native menu bar (macOS)
+
+The UI builds the menu bar as data (`ui/src/app/nativeMenu.ts`, pure and unit-tested)
+from the registry, the app state, the language and the commands a layout profile hides,
+and sends it whole (`set_menu`, types in `crates/core/src/shell.rs`). It is built in
+the UI because all of that lives there; building it with `@tauri-apps/api/menu` would
+have needed the menu permissions in the capability file and a resource to free per
+item, where one custom command needs neither. `menuSync.ts` rebuilds the data when a
+store, the focus or the selection may have changed, and sends it only when it differs.
+
+The shell (`src-tauri/src/menu.rs`) draws it with `tauri::menu`. `shell::menu_update`
+compares it with the bar on screen: the same items in the same places are changed in
+place (label, enabled, accelerator, tick), so "Undo Move visual" does not rebuild the
+menus; items that came or went rebuild the bar. Choosing an item emits `menu-command`
+with its id, and the UI runs the registered command (`menuAction`). The shell keeps two
+ids to itself: `quit` and `window-minimize`.
+
+The model cannot name the system's Quit or Close Window items (`SystemItem` has neither),
+and the shell shows a small menu of its own from the first moment (`shell::startup_menu`),
+so Tauri's default menu, whose Quit exits without asking, never appears. Windows and
+Linux have no native menu bar; their menus stay in the window.
+
+### Closing and quitting
+
+One guard decides (`charted_core::shell::QuitGuard`, wired in
+`src-tauri/src/leaving.rs`), and one dialog asks (`ui/src/app/leave.ts`, drawn by
+`App.tsx`): Save, Don't save, Cancel.
+
+- **Quit** (⌘Q or Ctrl+Q from any focus, the Quit menu item): the UI asks first when it
+  knows of changes; otherwise it calls the `quit` command. The shell reads the core
+  under its lock and exits only when nothing is unsaved. If something is, it emits
+  `close-requested`, the UI reads the state again and asks, saves or discards, and
+  calls `quit` again.
+- **The window's close button, Alt+F4, the window manager:** `CloseRequested` goes to
+  the guard. Unsaved changes, or a core too busy to say, stop the close and emit
+  `close-requested`.
+- **Any other exit** (`RunEvent::ExitRequested` with a code): stopped unless the guard
+  confirmed it or nothing is unsaved. An exit with no window left is always let through,
+  as nobody could answer.
+- **Close project** (⌘W or Ctrl+W from any focus, the File menu): back to Welcome,
+  asking first. With no project open the same key closes the window, which quits
+  (charted has one window). Under Omarchy it does nothing there, as before.
+- **Replacing the project** (New, Open, a recent project, the sample, a Power BI
+  import, a file from the Finder): asks first, with the closing wording. *Don't save*
+  discards only when the next project really takes its place (`dropUnsaved`), so
+  backing out of the file dialog loses nothing.
+
+`RunEvent::Exit` still stops the agent and calls `charted_core::api::shutdown` before
+the process ends. Screenshot and PDF runs confirm their exit up front; the UI's error
+screen quits with `force`.
+
+### One title area
+
+`ui/src/app/platform.ts` says what frames the window. On macOS the native title bar
+names the project ("Sales — Edited" with changes) and the system menu bar has File, so
+the window's top bar leaves out the logo, the name, the unsaved dot and the File menu.
+On Windows the native title bar has the only close button: the top bar's *Close project*
+X is gone there and on macOS (the File menu and Ctrl+W remain). Linux and a browser keep
+the full top bar. `?chrome=mac` or `?chrome=windows` in the address shows either in a
+browser.
 
 ## Decisions already made
 

@@ -3,7 +3,10 @@
 // it answers `--version`, `auth --help` and `auth status` as Claude Code does, from the
 // state a test writes to CHARTED_FAKE_AGENT_STATE (a JSON file):
 //   { "claude": "missing" | "signedOut" | "signedIn" | "garbage" | "slow" }
-// With no file Claude Code is installed and signed in. Every other agent is missing.
+// and for Codex `--version`, `login --help` and `login status`, from
+//   { "codex": "missing" | "signedOut" | "signedIn" }
+// With no file Claude Code is installed and signed in and Codex is missing. Every other
+// agent is always missing.
 import { readFileSync } from "node:fs";
 
 const [agent, ...args] = process.argv.slice(2);
@@ -15,7 +18,24 @@ try {
 }
 const is = state[agent] ?? (agent === "claude" ? "signedIn" : "missing");
 // What a shell answers for a command that isn't there.
-if (agent !== "claude" || is === "missing") process.exit(127);
+if ((agent !== "claude" && agent !== "codex") || is === "missing") process.exit(127);
+
+if (agent === "codex") {
+  const asked = args.join(" ");
+  if (asked === "--version") console.log("codex-cli 0.98.0");
+  else if (asked === "login --help") console.log("Usage: codex login [OPTIONS] [COMMAND]\n\nCommands:\n  status  Show login status");
+  else if (asked === "login status") {
+    if (is === "signedIn") console.log("Logged in using ChatGPT");
+    else {
+      console.error("Not logged in");
+      process.exit(1);
+    }
+  } else {
+    console.error(`fake-probe: unexpected arguments: ${asked}`);
+    process.exit(64);
+  }
+  process.exit(0);
+}
 
 const line = args.join(" ");
 if (is === "slow") await new Promise((r) => setTimeout(r, 60_000));

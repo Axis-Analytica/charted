@@ -616,6 +616,10 @@ impl Host {
                 let (probe, checked) = match (found, cached) {
                     // A stand-in's check says what is installed.
                     (_, Some(c)) if launch.faked() => (c.clone(), true),
+                    // Before a stand-in's first check, only the stand-in agent is there.
+                    (Some(_), None) if launch.faked() && p.id() != provider::STAND_IN => {
+                        (Probe::missing(p), false)
+                    }
                     (None, _) => (Probe::missing(p), cached.is_some()),
                     (Some(path), Some(c)) if c.path.as_ref() == Some(&path) => (c.clone(), true),
                     (Some(path), _) => {

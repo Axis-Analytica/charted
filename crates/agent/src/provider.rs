@@ -743,10 +743,12 @@ impl Launcher {
         self.stand_in.is_some() || self.probe.is_some()
     }
 
-    /// Where `id`'s program is. With stand-ins, only [`STAND_IN`] exists.
+    /// Where `id`'s program is. With stand-ins nothing real is looked for: [`STAND_IN`]
+    /// exists, and with a stand-in for checks every other provider is asked of it too
+    /// (it answers "not installed" itself, with exit code 127).
     pub fn find(&self, id: &str) -> Option<PathBuf> {
         if self.faked() {
-            return (id == STAND_IN).then(|| PathBuf::from(id));
+            return (id == STAND_IN || self.probe.is_some()).then(|| PathBuf::from(id));
         }
         match &self.path {
             Some(p) => charted_core::os::find_program_in(p, id),
@@ -1486,6 +1488,29 @@ echo '{{"loggedIn":false}}'; exit 1"#
             assert_eq!(p.sign_in, SignIn::SignedOut);
             assert_eq!(p.path, None);
             assert!(!Codex.probe(&l).installed);
+            assert!(!reached.exists());
+
+            // A stand-in that answers for Codex as well: it is installed and signed in
+            // by the stand-in's word, and the real program is still not reached.
+            fake(
+                dir.path(),
+                "stand-in-both",
+                r#"[ "$1" = "codex" ] || exit 127
+shift
+if [ "$1" = "--version" ]; then echo "codex-cli 0.98.0"; exit 0; fi
+if [ "$1 $2" = "login --help" ]; then printf 'Commands:\n  status  Show login status\n'; exit 0; fi
+if [ "$1 $2" = "login status" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+exit 64"#,
+            );
+            let both = Launcher {
+                probe: Some(vec![dir.path().join("stand-in-both").display().to_string()]),
+                ..launcher(dir.path(), WAIT)
+            };
+            let p = Codex.probe(&both);
+            assert!(p.installed && p.ready());
+            assert!(matches!(p.sign_in, SignIn::SignedIn { .. }));
+            assert_eq!(p.path, None);
+            assert!(!Claude.probe(&both).installed);
             assert!(!reached.exists());
 
             // A stand-in agent alone: Claude Code is there, and nothing is run.

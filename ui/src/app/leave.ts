@@ -1,0 +1,78 @@
+// Leaving a project with unsaved changes: closing it, quitting charted, or replacing it
+// with another (new, open, import). All three ask the same question, in one dialog
+// (App.tsx draws it): Save, Don't save, Cancel.
+import { create } from "zustand";
+import { transport } from "../bridge";
+import type { Request } from "../bridge/generated/Request";
+import { useApp } from "../state/app";
+import { type Answer, type Intent, leavePlan } from "./leavePlan";
+
+export type { Answer, Intent };
+
+interface Leave {
+  /** The question on screen, and what follows a "switch" once it is answered. */
+  asking: { intent: Intent; then?: () => unknown } | null;
+}
+
+export const useLeave = create<Leave>(() => ({ asking: null }));
+
+/** "Don't save" was the answer for the project about to be replaced. */
+let discardOnSwitch = false;
+const dirty = () => !!useApp.getState().state?.project?.dirty;
+
+/** Closes the project (back to the Welcome screen), asking first when it has changes. */
+export function closeProject() {
+  if (dirty()) useLeave.setState({ asking: { intent: "close" } });
+  else void useApp.getState().rpc({ type: "closeProject" });
+}
+
+/** Quits charted, asking first when the project has changes. The shell has the last
+ * word: it quits only when nothing is unsaved, and otherwise sends `closeRequested`. */
+export function quit() {
+  if (dirty()) useLeave.setState({ asking: { intent: "quit" } });
+  else void transport.quit();
+}
+
+/** The shell stopped the window from closing, or the app from exiting, because the core
+ * has unsaved changes (or was busy and couldn't say). The core's state is read anew, so
+ * that a state this window hasn't seen yet can't send the two back and forth. */
+export async function closeRequested() {
+  await useApp.getState().rpc({ type: "state" });
+  if (dirty()) useLeave.setState({ asking: { intent: "quit" } });
+  else void transport.quit();
+}
+
+/** Runs `then` (which replaces the project: new, open, import), asking first when the
+ * open project has changes. */
+export function beforeSwitch(then: () => unknown) {
+  discardOnSwitch = false;
+  if (dirty()) useLeave.setState({ asking: { intent: "switch", then } });
+  else void then();
+}
+
+/** The dialog's Save or Don't save. It stays open if the core refuses (a failed save). */
+export async function answer(a: Answer) {
+  const asking = useLeave.getState().asking;
+  if (!asking) return;
+  const plan = leavePlan(asking.intent, a);
+  for (const type of plan.requests) if (!(await useApp.getState().rpc({ type }))) return;
+  useLeave.setState({ asking: null });
+  discardOnSwitch = plan.discardLater;
+  if (asking.intent === "quit") return void transport.quit();
+  await asking.then?.();
+}
+
+export const cancelLeave = () => useLeave.setState({ asking: null });
+
+/** Call right before a request that replaces the project: gives up the changes if that
+ * was the answer. False when the core refused. */
+export async function dropUnsaved(): Promise<boolean> {
+  if (!discardOnSwitch) return true;
+  discardOnSwitch = false;
+  return dirty() ? useApp.getState().rpc({ type: "discardAndClose" }) : true;
+}
+
+/** Sends a request that replaces the open project. */
+export async function replaceProject(request: Request, busy?: string): Promise<boolean> {
+  return (await dropUnsaved()) && useApp.getState().rpc(request, busy);
+}
