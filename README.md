@@ -85,8 +85,10 @@ The builds aren't signed yet, so the system will warn the first time:
 
 On macOS and Windows, charted follows the system's light or dark mode and language,
 and PDF export goes through the system's print dialog (choose "Save as PDF"). The
-agent needs [Claude Code](https://claude.com/claude-code) or Codex installed and signed
-in once from a terminal.
+agent runs [Claude Code](https://claude.com/claude-code) or Codex, which you install and
+sign in to yourself; *AI setup* (in the Agent pane, the command palette and the Welcome
+screen) shows what is installed and signed in, opens the vendor's own install page and
+sign-in, and picks up either as soon as it is done.
 
 ## What works today
 
@@ -194,8 +196,10 @@ in once from a terminal.
   totals it checks, and rows only if you let it. With data access it can also look at a
   page to check the layout. Rules for a project ("always use the Date table", "titles in
   sentence case") go in its instructions (`agent.md`), which it follows on every request.
-  It uses your agent's own account; other agents open in a terminal with the same tools,
-  and `charted mcp --project DIR` serves them to agents run elsewhere.
+  It runs the agent's own app with your own sign-in to it, which charted never sees;
+  *AI setup* shows each agent's state and lets you test it. Other agents open in a
+  terminal with the same tools, and `charted mcp --project DIR` serves them to agents
+  run elsewhere.
 - **Make it yours.** Layout profiles (Standard, Report + model, Two report pages, and
   your own): dock panes left or right or float them, put the model (or a second report
   page) beside the report, and hide buttons and menu items you never use. Profiles export

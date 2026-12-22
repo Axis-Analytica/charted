@@ -2,7 +2,7 @@
 // report and model, and watch it work. Its changes land live and each request undoes in
 // one step; its steps are listed as it goes, and Stop ends it. What it may see is set
 // here too (Let the agent see data), and asked once per agent (AgentConsent).
-import { Check, ChevronDown, ChevronRight, Database, FileCog, MessageSquarePlus, NotebookPen, RotateCcw, Send, Sparkles, Square, SquareTerminal, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Database, FileCog, MessageSquarePlus, NotebookPen, RotateCcw, Send, Settings2, Sparkles, Square, SquareTerminal, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentInfo } from "../bridge/generated/AgentInfo";
 import type { Item } from "../bridge/generated/Item";
@@ -21,6 +21,7 @@ import { useApp, useProject } from "../state/app";
 import { showPage, useReport, visualTitle } from "../state/report";
 import { Markdown } from "../kit/Markdown";
 import { AgentConsent } from "./AgentConsent";
+import { blocker, modelLabel } from "./setup";
 import "./agent.css";
 
 const EXAMPLES = [
@@ -37,9 +38,12 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
   const end = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
 
+  // The status, and a check of which agents are installed and signed in (kept a while).
   useEffect(() => {
-    void request({ type: "status" });
+    void request({ type: "probe", fresh: false });
   }, [request]);
+  const setup = () => useAgent.getState().set({ setup: true });
+  const blocked = blocker(status);
   const turns = status?.turns ?? [];
   const last = turns[turns.length - 1];
   useEffect(() => {
@@ -47,7 +51,6 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
   }, [turns.length, last?.items.length, last?.status]);
 
   const agent = status?.agents.find((a) => a.name === status.agent) ?? null;
-  const omarchy = useApp((s) => s.env?.theme.fromOmarchy);
   return (
     <section className="pane agent-pane" aria-label={t("Agent")}>
       <div className="pane-head">
@@ -66,19 +69,33 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
             onPress={() => setEditing(true)}
           />
           <IconButton label={t("New chat")} icon={<MessageSquarePlus size={14} />} isDisabled={!turns.length || !!status?.running} onPress={() => void request({ type: "newChat" })} />
+          <IconButton label={t("AI setup")} icon={<Settings2 size={14} />} onPress={setup} />
         </span>
       </div>
-      {status && !status.agents.length ? (
+      {blocked ? (
         <div className="pane-body">
-          <EmptyState icon={<Sparkles size={22} />} title={t("No agent is installed")}>
-            {omarchy
-              ? t("Install Claude Code or Codex (Omarchy menu → Install → AI), sign in to it once in a terminal, then come back.")
-              : t("Install Claude Code or Codex, sign in to it once in a terminal, then restart charted.")}
+          <EmptyState
+            icon={<Sparkles size={22} />}
+            title={blocked === "none" ? t("No AI agent is set up yet") : t("%1 isn't signed in", blocked.label)}
+            actions={
+              <>
+                <Button variant="ghost" isDisabled={!!status?.checking} onPress={() => void useAgent.getState().check(true)}>
+                  {status?.checking ? t("Checking…") : t("Check again")}
+                </Button>
+                <Button variant="primary" icon={<Settings2 size={15} />} onPress={setup}>
+                  {t("Set up AI…")}
+                </Button>
+              </>
+            }
+          >
+            {blocked === "none"
+              ? t("charted works with Claude Code, Codex and other agents that you install and sign in to yourself. AI setup shows what is installed and what to do next.")
+              : t("%1 is installed, but it says you aren't signed in. AI setup opens its own sign-in.", blocked.label)}
           </EmptyState>
         </div>
       ) : (
         <>
-          <AgentPicker agents={status?.agents ?? []} agent={agent} model={status?.model ?? ""} disabled={!!status?.running} />
+          <AgentPicker agents={(status?.agents ?? []).filter((a) => a.installed)} agent={agent} model={status?.model ?? ""} disabled={!!status?.running} onSetup={setup} />
           <div className="pane-body agent-transcript" aria-live="polite">
             {turns.length === 0 && !!status?.instructions.trim() && (
               <Banner tone="info">
@@ -148,12 +165,8 @@ function InstructionsDialog({ text, onClose }: { text: string; onClose(): void }
   );
 }
 
-function modelLabel(m: string, t: (s: string) => string) {
-  return m ? m[0]!.toUpperCase() + m.slice(1) : t("Default model");
-}
-
 /** Which agent, and which of its models. */
-function AgentPicker({ agents, agent, model, disabled }: { agents: AgentInfo[]; agent: AgentInfo | null; model: string; disabled: boolean }) {
+function AgentPicker({ agents, agent, model, disabled, onSetup }: { agents: AgentInfo[]; agent: AgentInfo | null; model: string; disabled: boolean; onSetup(): void }) {
   const { t } = useT();
   const request = useAgent((s) => s.request);
   const items = agents.flatMap((a) =>
@@ -186,7 +199,7 @@ function AgentPicker({ agents, agent, model, disabled }: { agents: AgentInfo[]; 
             <ChevronDown size={13} />
           </>
         }
-        items={items}
+        items={[...items, null, { id: "setup", label: t("AI setup…"), icon: <Settings2 size={14} />, run: onSetup }]}
       />
     </div>
   );

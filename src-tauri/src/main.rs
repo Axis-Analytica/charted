@@ -103,14 +103,17 @@ async fn pick(
     })
 }
 
-/// Opens a new GitHub issue for charted in the browser (a crash report the user
-/// reads and sends themselves). No other page can be opened.
+/// Opens one of the few pages the app may open in the browser: a new GitHub issue for
+/// charted (a crash report the user reads and sends themselves), its discussions, and
+/// the agents' own install pages (AI setup). No other page can be opened.
 #[tauri::command]
 fn open_issue(url: String) -> Result<(), ApiError> {
-    if !charted_core::crash::is_project_page(&url) {
+    if !charted_core::crash::is_project_page(&url) && !charted_agent::provider::is_vendor_page(&url)
+    {
         return Err(ApiError {
             code: "invalid".into(),
-            message: "only charted's GitHub issues and discussions can be opened".into(),
+            message: "only charted's GitHub pages and the agents' install pages can be opened"
+                .into(),
             detail: None,
         });
     }
@@ -304,60 +307,11 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
 }
 
 /// Apps opened from the Finder get launchd's short PATH, without Homebrew or
-/// `~/.local/bin` where the agents are installed. Take the one an interactive login
-/// shell has (installers add to `~/.zshrc`, which a non-interactive shell skips), and
-/// add the usual install folders in case the shell's setup fails or is slow.
+/// `~/.local/bin` where the agents are installed: take the login shell's
+/// (`charted_core::os::login_shell_path`, which AI setup's "Check again" reads anew).
 #[cfg(target_os = "macos")]
 fn login_path() {
-    use std::io::Read;
-    use std::time::{Duration, Instant};
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut from_shell = None;
-    // Markers, since an interactive shell's setup may print its own text.
-    if let Ok(mut child) = std::process::Command::new(&shell)
-        .args(["-l", "-i", "-c", "printf '__PATH__%s__PATH__' \"$PATH\""])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-    {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(3) {
-            if let Ok(Some(_)) = child.try_wait() {
-                let mut out = String::new();
-                if let Some(mut s) = child.stdout.take() {
-                    let _ = s.read_to_string(&mut out);
-                }
-                from_shell = out.split("__PATH__").nth(1).map(str::to_string);
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let _ = child.kill();
-    }
-    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-    for p in [from_shell, std::env::var("PATH").ok()]
-        .into_iter()
-        .flatten()
-    {
-        dirs.extend(std::env::split_paths(&p));
-    }
-    if let Some(home) = charted_core::os::home_dir() {
-        for d in [
-            ".local/bin",
-            ".claude/local",
-            ".npm-global/bin",
-            ".bun/bin",
-            ".volta/bin",
-            ".cargo/bin",
-        ] {
-            dirs.push(home.join(d));
-        }
-    }
-    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(std::path::PathBuf::from));
-    let mut seen = std::collections::HashSet::new();
-    dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
-    if let Ok(path) = std::env::join_paths(dirs) {
+    if let Some(path) = charted_core::os::login_shell_path() {
         // SAFETY: still single-threaded, before Tauri starts.
         unsafe { std::env::set_var("PATH", path) };
     }

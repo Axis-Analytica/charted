@@ -10,7 +10,8 @@ import { useLanguage, useT } from "../i18n";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { Toasts } from "../kit/Toasts";
-import { initAgent } from "../state/agent";
+import { AgentSetup } from "../agent/AgentSetup";
+import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";
 import { FrameHud } from "./FrameMeter";
@@ -130,6 +131,7 @@ export function App() {
     { id: "help", keys: "?", label: "Show keyboard shortcuts", group: "General", run: () => setHelp(true) },
     { id: "palette", keys: "Ctrl+K", label: "Command palette", group: "General", run: () => setPalette(true), global: true },
     { id: "quit", keys: "Ctrl+Q", label: "Quit", group: "General", run: quit, global: true },
+    { id: "ai-setup", keys: "", label: "AI setup…", group: "General", run: () => useAgent.getState().set({ setup: true }) },
     { id: "new-project", keys: "Ctrl+N", label: "New project…", group: "File", run: () => useNewProject.getState().set(true), global: true },
     { id: "themes", keys: "", label: "Themes…", group: "View", run: () => useThemeGallery.getState().set(true), global: true },
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
@@ -150,6 +152,7 @@ export function App() {
       )}
       {state?.crash && <CrashNotice crash={state.crash} />}
       <NewProjectDialog />
+      <AgentSetup />
       {busy && (
         <div className="busy" role="status">
           <Spinner size={18} />

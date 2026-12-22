@@ -1,11 +1,13 @@
 // Starts the Rust core for the end-to-end tests (playwright.config.ts): a fresh
 // throwaway folder whose home holds a copy of the desktop's Omarchy theme (so tests can
 // switch it), documents and state folders, and the scripted stand-in agent. Node rather
-// than shell, so it runs on Windows too.
+// than shell, so it runs on Windows too. The agents' own programs and the terminal that
+// sign-in opens have stand-ins as well (fake-probe.mjs, fake-terminal.mjs), steered by
+// the file agent-state.json that agentsetup.spec.ts writes.
 import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const { CHARTED_E2E_TMP: tmp, CHARTED_E2E_BIN: bin, CHARTED_E2E_PORT: port, CHARTED_E2E_AGENT: agent } = process.env;
 const home = join(tmp, "home");
@@ -23,6 +25,8 @@ try {
 }
 
 const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_DOCUMENTS_DIR: join(tmp, "docs"), XDG_RUNTIME_DIR: join(tmp, "run"), CHARTED_AGENT_CMD: `node ${agent}` };
+const beside = (name) => join(dirname(agent), name);
+Object.assign(env, { CHARTED_AGENT_PROBE: `node ${beside("fake-probe.mjs")}`, CHARTED_AGENT_TERMINAL: `node ${beside("fake-terminal.mjs")}`, CHARTED_FAKE_AGENT_STATE: join(tmp, "agent-state.json") });
 // The desktop's Hyprland is hidden, so motion is on as on CI (Hyprland may turn it off).
 delete env.HYPRLAND_INSTANCE_SIGNATURE;
 const exe = process.platform === "win32" && !bin.endsWith(".exe") ? `${bin}.exe` : bin;

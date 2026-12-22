@@ -37,7 +37,9 @@ export interface Transport {
   quit(): Promise<void>;
   /** The window's title (the browser tab's, outside the app). */
   setTitle(title: string): void;
-  /** Opens a new GitHub issue for charted (a crash report) in the browser. */
+  /** Opens one of the few pages the app may open in the browser: charted's own GitHub
+   * issues and discussions, and the agents' install pages (AI setup). The shell refuses
+   * any other address. */
   openIssue(url: string): Promise<void>;
 }
 
