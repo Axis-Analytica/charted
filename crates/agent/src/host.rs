@@ -11,12 +11,15 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
 use ts_rs::TS;
 
+use crate::provider::{self, Launcher, Probe, Provider, Runs, SignIn, TerminalSpec, TurnSpec};
 use crate::settings::{ProjectSettings, UserSettings};
-use crate::stream::{self, Event};
+use crate::stream::Event;
 use crate::tools::{self, Step, Turn};
 use crate::transcript::{Item, Transcript, TurnRecord, TurnStatus};
 use crate::transport::{self, Listener};
@@ -60,6 +63,8 @@ pub enum AgentEvent {
     Snapshot { id: String, page: String },
 }
 
+/// One agent charted can work with (a `provider::Provider`), and what the last check of it
+/// found.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -71,15 +76,53 @@ pub struct AgentInfo {
     pub headless: bool,
     /// Models to offer ("" is the agent's own default).
     pub models: Vec<String>,
+    pub installed: bool,
+    /// Where its program is.
+    #[ts(optional)]
+    pub path: Option<String>,
+    #[ts(optional)]
+    pub version: Option<String>,
+    pub sign_in: SignIn,
+    /// Why the check couldn't finish.
+    #[ts(optional)]
+    pub error: Option<String>,
+    /// The version and sign-in are from a check (else only whether it is installed is
+    /// known).
+    pub checked: bool,
+    /// Requests can be sent to it: installed, and not known to be signed out.
+    pub ready: bool,
+    /// The vendor's own page on installing it.
+    pub install_url: String,
+    /// The vendor's own sign-in, as *Sign in* runs it in a terminal.
+    pub sign_in_command: String,
+    /// The last *Test* of it.
+    #[ts(optional)]
+    pub test: Option<AgentTest>,
+}
+
+/// A *Test* of an agent: one small real request that calls one of charted's tools.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum AgentTest {
+    Running,
+    Passed,
+    Failed { message: String },
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AgentStatus {
-    /// Agents installed.
+    /// Every agent charted can work with, installed or not.
     pub agents: Vec<AgentInfo>,
-    /// The one picked (else Omarchy's default agent).
+    /// A check of the agents is running (`AgentRequest::Probe`).
+    pub checking: bool,
+    /// The one picked (else Omarchy's default agent, else the first that is ready).
     #[ts(optional)]
     pub agent: Option<String>,
     pub model: String,
@@ -147,41 +190,22 @@ pub enum AgentRequest {
         #[serde(default)]
         error: Option<String>,
     },
-}
-
-const AGENTS: &[(&str, &str, bool)] = &[
-    ("claude", "Claude Code", true),
-    ("codex", "Codex", true),
-    // These open in a terminal (terminal_command): only agents whose MCP set-up from a
-    // working directory is known, so they start with charted's tools.
-    ("opencode", "OpenCode", false),
-    ("cursor-agent", "Cursor CLI", false),
-    ("copilot", "GitHub Copilot", false),
-    ("gemini", "Gemini CLI", false),
-];
-
-/// How a terminal agent starts in charted's working directory with the request, its MCP
-/// settings read from there (written by `open_terminal`). No permission-skipping flags:
-/// the agent asks in its terminal as usual.
-fn terminal_command(agent: &str, prompt: &str) -> Option<Vec<String>> {
-    let p = prompt.to_string();
-    Some(match agent {
-        // opencode.json in the working directory.
-        "opencode" => vec!["opencode".into(), "--prompt".into(), p],
-        // .cursor/mcp.json.
-        "cursor-agent" => vec!["cursor-agent".into(), "agent".into(), "--".into(), p],
-        // A workspace .mcp.json loads only once the folder is trusted, so it's named.
-        "copilot" => vec![
-            "copilot".into(),
-            "--additional-mcp-config".into(),
-            "@.mcp.json".into(),
-            "--interactive".into(),
-            p,
-        ],
-        // .gemini/settings.json.
-        "gemini" => vec!["gemini".into(), "--prompt-interactive".into(), p],
-        _ => return None,
-    })
+    /// Checks which agents are installed and signed in, off this request: the answer
+    /// says `checking`, and a status follows when it is done. A check from the last
+    /// while is kept unless `fresh` (*Check again*), which also reads PATH anew.
+    Probe {
+        #[serde(default)]
+        fresh: bool,
+    },
+    /// Opens the vendor's own sign-in for `agent` in a terminal. charted sees none of it.
+    SignIn {
+        agent: String,
+    },
+    /// Sends `agent` one small real request that calls one read-only tool of charted's
+    /// (nothing of the project's goes with it). The result arrives in its `AgentInfo`.
+    Test {
+        agent: String,
+    },
 }
 
 /// Runs `cmd` in a new terminal window, in `dir`. On Linux in Omarchy's terminal for
@@ -232,7 +256,7 @@ fn open_terminal(cmd: &[String], dir: &Path) -> std::io::Result<()> {
     let (first, rest) = cmd
         .split_first()
         .ok_or_else(|| std::io::Error::other("no command"))?;
-    program(first)
+    provider::program(first)
         .args(rest)
         .current_dir(dir)
         .creation_flags(CREATE_NEW_CONSOLE)
@@ -244,56 +268,43 @@ fn on_path(cmd: &str) -> bool {
     charted_core::os::find_program(cmd).is_some()
 }
 
-/// Starts `cmd` from PATH, by its full path. On Windows an npm `.cmd` shim is skipped
-/// for the node script it runs, since cmd.exe mangles arguments with line breaks (the
-/// agent's instructions).
-fn program(cmd: &str) -> Command {
-    let Some(path) = charted_core::os::find_program(cmd) else {
-        return Command::new(cmd);
-    };
-    if cfg!(windows)
-        && path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("cmd"))
-        && let Some(dir) = path.parent()
-        && let Ok(shim) = std::fs::read_to_string(&path)
-        && let Some(script) = charted_core::os::npm_shim_script(&shim, dir)
-        && script.is_file()
-    {
-        let node = Some(dir.join("node.exe"))
-            .filter(|n| n.is_file())
-            .or_else(|| charted_core::os::find_program("node"));
-        if let Some(node) = node {
-            let mut c = Command::new(node);
-            c.arg(script);
-            return c;
-        }
+/// Runs `cmd` in a new terminal window, or hands it to `CHARTED_AGENT_TERMINAL` (the
+/// tests' stand-in for a terminal). With a stand-in agent no real terminal opens.
+fn launch_terminal(cmd: &[String], dir: &Path) -> std::io::Result<()> {
+    let stand_in: Vec<String> = std::env::var("CHARTED_AGENT_TERMINAL")
+        .map(|v| v.split_whitespace().map(str::to_string).collect())
+        .unwrap_or_default();
+    if let Some((first, rest)) = stand_in.split_first() {
+        return Command::new(first)
+            .args(rest)
+            .args(cmd)
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .spawn()
+            .map(drop);
     }
-    Command::new(path)
+    if Launcher::from_env().faked() {
+        return Err(std::io::Error::other("a test doesn't open a terminal"));
+    }
+    open_terminal(cmd, dir)
 }
 
-/// The agents installed. `CHARTED_AGENT_CMD` (the tests' stand-in) is Claude Code.
-pub fn installed() -> Vec<AgentInfo> {
-    // With the stand-in, nothing real is offered: a test never starts a real agent.
-    let fake = std::env::var_os("CHARTED_AGENT_CMD").is_some();
-    AGENTS
-        .iter()
-        .filter(|(c, _, _)| if fake { *c == "claude" } else { on_path(c) })
-        .map(|(c, l, h)| AgentInfo {
-            name: c.to_string(),
-            label: l.to_string(),
-            headless: *h,
-            models: match *c {
-                "claude" => ["", "opus", "sonnet", "haiku"].map(String::from).to_vec(),
-                _ => vec![String::new()],
-            },
-        })
-        .collect()
-}
+/// How long a check of the agents is kept before one that isn't `fresh` runs again.
+const PROBE_KEPT: Duration = Duration::from_secs(30);
+
+/// How long a *Test* may take.
+const TEST_WAIT: Duration = Duration::from_secs(120);
+
+/// The read-only tool a *Test* calls: the visual catalog, which holds nothing of the
+/// user's.
+const TEST_TOOL: &str = "list_visual_types";
+
+const TEST_PROMPT: &str = "This is a connection test from charted's AI setup. Call the tool list_visual_types once with the type \"card\", then reply with the single word OK. Do nothing else.";
 
 /// Omarchy's default agent, when one is set.
 #[cfg(target_os = "linux")]
 fn omarchy_default() -> Option<String> {
+    charted_core::os::find_program("omarchy-default-agent")?;
     let out = Command::new("omarchy-default-agent").output().ok()?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!s.is_empty()).then_some(s)
@@ -322,6 +333,13 @@ struct Inner {
     snapshots: HashMap<String, Sender<Result<String, String>>>,
     /// The agent's drafted queries, for the project they're for.
     draft: Option<(PathBuf, Vec<charted_compiler::steps::Query>)>,
+    /// What the last check of the agents found, by provider, and when it ended.
+    probes: HashMap<&'static str, Probe>,
+    checked_at: Option<Instant>,
+    checking: bool,
+    /// The last test of each agent, and the one running.
+    tests: HashMap<String, AgentTest>,
+    testing: Option<Arc<Mutex<Child>>>,
 }
 
 pub struct Host {
@@ -339,6 +357,9 @@ pub struct TurnCtx {
     group: String,
     label: String,
     data: bool,
+    /// The one tool this request may use (a *Test*), and whether it has.
+    only: Option<&'static str>,
+    called: AtomicBool,
 }
 
 impl Turn for TurnCtx {
@@ -460,6 +481,11 @@ impl Host {
                 pending: HashMap::new(),
                 snapshots: HashMap::new(),
                 draft: None,
+                probes: HashMap::new(),
+                checked_at: None,
+                checking: false,
+                tests: HashMap::new(),
+                testing: None,
             }),
             me: me.clone(),
         });
@@ -481,6 +507,10 @@ impl Host {
     /// Stops the agent and removes the socket (the app is closing).
     pub fn shutdown(&self) {
         self.stop();
+        let testing = self.lock().testing.take();
+        if let Some(child) = testing {
+            self.kill(&child);
+        }
         transport::remove(&self.socket);
     }
 
@@ -530,19 +560,68 @@ impl Host {
         self.update_turn(turn, |t| t.items.push(item));
     }
 
+    /// Every agent, with what is known of it. Whether a program is there is looked up
+    /// each time (so one installed a moment ago shows); its version and sign-in are the
+    /// last check's, while that was of the same program.
+    fn agents(&self) -> Vec<AgentInfo> {
+        let launch = Launcher::from_env();
+        let (probes, tests) = {
+            let inner = self.lock();
+            (inner.probes.clone(), inner.tests.clone())
+        };
+        provider::all()
+            .into_iter()
+            .map(|p| {
+                let cached = probes.get(p.id());
+                let found = launch.find(p.id());
+                let (probe, checked) = match (found, cached) {
+                    // A stand-in's check says what is installed.
+                    (_, Some(c)) if launch.faked() => (c.clone(), true),
+                    (None, _) => (Probe::missing(p), cached.is_some()),
+                    (Some(path), Some(c)) if c.path.as_ref() == Some(&path) => (c.clone(), true),
+                    (Some(path), _) => {
+                        let path = (!launch.faked()).then_some(path);
+                        (Probe::found(p, path), false)
+                    }
+                };
+                AgentInfo {
+                    name: p.id().into(),
+                    label: p.label().into(),
+                    headless: p.runs() == Runs::Pane,
+                    models: p.models(),
+                    ready: probe.ready(),
+                    installed: probe.installed,
+                    path: probe.path.map(|p| p.display().to_string()),
+                    version: probe.version,
+                    sign_in: probe.sign_in,
+                    error: probe.error,
+                    checked,
+                    install_url: p.install_url().into(),
+                    sign_in_command: probe.sign_in_command.join(" "),
+                    test: tests.get(p.id()).cloned(),
+                }
+            })
+            .collect()
+    }
+
     pub fn status(&self) -> AgentStatus {
         let user = UserSettings::load(&self.state_dir());
-        let agents = installed();
+        let agents = self.agents();
+        let installed = |a: &String| agents.iter().any(|x| &x.name == a && x.installed);
         let agent = user
             .agent
             .clone()
-            .filter(|a| agents.iter().any(|x| &x.name == a))
-            .or_else(|| omarchy_default().filter(|a| agents.iter().any(|x| &x.name == a)))
-            .or_else(|| agents.first().map(|a| a.name.clone()));
+            .filter(installed)
+            .or_else(|| omarchy_default().filter(installed))
+            .or_else(|| agents.iter().find(|a| a.ready).map(|a| a.name.clone()))
+            .or_else(|| agents.iter().find(|a| a.installed).map(|a| a.name.clone()));
         let data = self
             .project_dir()
             .is_some_and(|d| ProjectSettings::load(&d).data);
-        let running = self.lock().running.is_some();
+        let (running, checking) = {
+            let inner = self.lock();
+            (inner.running.is_some(), inner.checking)
+        };
         let draft = self.drafted();
         let instructions = self
             .project_dir()
@@ -557,6 +636,7 @@ impl Host {
             consented: agent.as_ref().is_some_and(|a| user.consent.contains_key(a)),
             agent,
             agents,
+            checking,
             data,
             running,
             turns,
@@ -665,11 +745,24 @@ impl Host {
                 let dir = self.project_dir().ok_or("open a project first")?;
                 crate::settings::set_instructions(&dir, &text)?;
             }
+            AgentRequest::Probe { fresh } => self.probe(fresh),
+            AgentRequest::SignIn { agent } => self.sign_in(&agent)?,
+            AgentRequest::Test { agent } => self.test(&agent)?,
         }
         Ok(self.push_status())
     }
 
     fn new_turn(&self, label: &str, data: bool, turn: &str) -> (String, Arc<TurnCtx>) {
+        self.new_turn_with(label, data, turn, None)
+    }
+
+    fn new_turn_with(
+        &self,
+        label: &str,
+        data: bool,
+        turn: &str,
+        only: Option<&'static str>,
+    ) -> (String, Arc<TurnCtx>) {
         let t = token();
         let ctx = Arc::new(TurnCtx {
             host: self.me.clone(),
@@ -677,6 +770,8 @@ impl Host {
             group: turn.into(),
             label: label.into(),
             data,
+            only,
+            called: AtomicBool::new(false),
         });
         self.lock().tokens.insert(t.clone(), ctx.clone());
         (t, ctx)
@@ -728,15 +823,18 @@ impl Host {
         if !status.consented {
             return Err("consent".into());
         }
-        let info = status
-            .agents
-            .iter()
-            .find(|a| a.name == agent)
+        let p = provider::get(&agent)
+            .filter(|p| {
+                status
+                    .agents
+                    .iter()
+                    .any(|a| a.name == p.id() && a.installed)
+            })
             .ok_or("that agent isn't installed")?;
-        if !info.headless {
+        if p.runs() != Runs::Pane {
             return Err(format!(
                 "{} runs in a terminal; use Open in terminal",
-                info.label
+                p.label()
             ));
         }
         let first = text.lines().next().unwrap_or(text);
@@ -780,7 +878,8 @@ impl Host {
                 instructions.trim()
             ));
         }
-        let mut cmd = self.command(&agent, &status.model, session.flatten(), &tok, &dir)?;
+        let work = crate::transcript::dir(&dir).join("work");
+        let mut cmd = self.command(p, &status.model, session.flatten(), &tok, &work)?;
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -817,15 +916,10 @@ impl Host {
             });
         }
         std::thread::spawn(move || {
-            let parse = if agent == "codex" {
-                stream::codex
-            } else {
-                stream::claude
-            };
             let mut finished: Option<(bool, Option<String>)> = None;
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 let Some(h) = me.upgrade() else { return };
-                for ev in parse(&line) {
+                for ev in p.parse(&line) {
                     match ev {
                         Event::Session(s) => {
                             h.with_chat(|c| c.sessions.insert(agent.clone(), s));
@@ -888,17 +982,16 @@ impl Host {
         Ok(())
     }
 
-    /// The command that runs `agent` for one request.
+    /// The command that runs `p` for one request, in `work`.
     fn command(
         &self,
-        agent: &str,
+        p: &dyn Provider,
         model: &str,
         session: Option<String>,
         tok: &str,
-        project: &Path,
+        work: &Path,
     ) -> Result<Command, String> {
-        let work = crate::transcript::dir(project).join("work");
-        std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(work).map_err(|e| e.to_string())?;
         let exe = std::env::var_os("CHARTED_AGENT_MCP")
             .map(PathBuf::from)
             .or_else(|| std::env::current_exe().ok())
@@ -908,130 +1001,30 @@ impl Host {
             "--socket".to_string(),
             self.socket.clone(),
         ];
-        let prompt = include_str!("prompt.md");
-        let fake = std::env::var("CHARTED_AGENT_CMD")
-            .ok()
-            .filter(|_| agent == "claude");
-        let mut cmd = match (agent, fake) {
-            ("claude", fake) => {
-                let config = json!({ "mcpServers": { "charted": { "command": exe, "args": mcp_args, "env": { "CHARTED_AGENT_TOKEN": tok } } } });
-                let mut c = match fake {
-                    Some(f) => {
-                        let mut parts = f.split_whitespace();
-                        let mut c = Command::new(parts.next().ok_or("CHARTED_AGENT_CMD is empty")?);
-                        c.args(parts);
-                        c
-                    }
-                    None => program("claude"),
-                };
-                c.args(["-p", "--output-format", "stream-json", "--verbose"])
-                    .arg("--mcp-config")
-                    .arg(config.to_string())
-                    .args([
-                        "--strict-mcp-config",
-                        "--tools",
-                        "",
-                        "--allowedTools",
-                        "mcp__charted__*",
-                    ])
-                    .args([
-                        "--permission-mode",
-                        "dontAsk",
-                        "--setting-sources",
-                        "project",
-                    ])
-                    .arg("--max-turns")
-                    .arg(MAX_TURNS.to_string())
-                    .arg("--append-system-prompt")
-                    .arg(prompt);
-                if !model.is_empty() {
-                    c.args(["--model", model]);
-                }
-                match session {
-                    Some(s) => c.args(["--resume", &s]),
-                    None => c.args(["--session-id", &uuid::Uuid::new_v4().to_string()]),
-                };
+        let launch = Launcher::from_env();
+        let program = match &launch.stand_in {
+            Some(words) if p.id() == provider::STAND_IN => {
+                let mut c = Command::new(&words[0]);
+                c.args(&words[1..]);
+                provider::prepare(&mut c, p);
                 c
             }
-            ("codex", _) => {
-                let mut c = program("codex");
-                c.arg("exec");
-                if let Some(s) = &session {
-                    c.args(["resume", s]);
-                }
-                c.args(["--json", "--skip-git-repo-check", "-s", "read-only"]);
-                for f in [
-                    "shell_tool",
-                    "unified_exec",
-                    "view_image",
-                    "apps",
-                    "plugins",
-                    "browser_use",
-                    "browser_use_external",
-                    "computer_use",
-                    "image_generation",
-                    "multi_agent",
-                    "in_app_browser",
-                ] {
-                    c.args(["--disable", f]);
-                }
-                let toml = |v: &str| serde_json::to_string(v).expect("a string");
-                c.arg("-c").arg("approval_policy=\"never\"");
-                c.arg("-c").arg(format!(
-                    "mcp_servers.charted.command={}",
-                    toml(&exe.display().to_string())
-                ));
-                c.arg("-c").arg(format!(
-                    "mcp_servers.charted.args=[{}]",
-                    mcp_args
-                        .iter()
-                        .map(|a| toml(a))
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ));
-                c.arg("-c").arg(format!(
-                    "mcp_servers.charted.env={{CHARTED_AGENT_TOKEN={}}}",
-                    toml(tok)
-                ));
-                c.arg("-c")
-                    .arg(format!("developer_instructions={}", toml(prompt)));
-                if !model.is_empty() {
-                    c.args(["-m", model]);
-                }
-                c.arg("-");
-                c
-            }
-            (a, _) => return Err(format!("{a} can't run inside charted")),
+            // With a stand-in, nothing real starts.
+            _ if launch.faked() => return Err(format!("{} can't run in a test", p.label())),
+            _ => launch.program(p),
         };
-        cmd.current_dir(&work);
-        // A charted started from an agent's terminal mustn't pass that agent's session on.
-        for (k, _) in std::env::vars_os() {
-            let k = k.to_string_lossy().to_string();
-            if k == "CLAUDECODE"
-                || k == "CLAUDE_PID"
-                || k == "CLAUDE_EFFORT"
-                || k.starts_with("CLAUDE_CODE_")
-            {
-                cmd.env_remove(&k);
-            }
-        }
-        // The account Omarchy has active for the agent.
-        let home_env = if agent == "codex" {
-            "CODEX_HOME"
-        } else {
-            "CLAUDE_CONFIG_DIR"
-        };
-        if cfg!(target_os = "linux")
-            && std::env::var_os(home_env).is_none()
-            && let Ok(out) = Command::new("omarchy-agent-account-home")
-                .arg(agent)
-                .output()
-        {
-            let home = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !home.is_empty() {
-                cmd.env(home_env, home);
-            }
-        }
+        let mut cmd = p.turn(
+            program,
+            &TurnSpec {
+                exe: &exe,
+                mcp_args: &mcp_args,
+                token: tok,
+                model,
+                session: session.as_deref(),
+                prompt: include_str!("prompt.md"),
+            },
+        )?;
+        cmd.current_dir(work);
         // Its own process group, so Stop reaches everything it started.
         #[cfg(unix)]
         {
@@ -1113,39 +1106,237 @@ impl Host {
                 items: vec![],
             })
         });
+        let p =
+            provider::get(&agent).ok_or_else(|| format!("{agent} isn't an agent charted knows"))?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let work = crate::transcript::dir(&dir).join("terminal");
         std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-        let server = json!({ "command": exe, "args": ["mcp", "--socket", self.socket], "env": { "CHARTED_AGENT_TOKEN": tok } });
-        // Project-local MCP settings, in the forms the agents read.
-        let _ = std::fs::write(
-            work.join(".mcp.json"),
-            json!({ "mcpServers": { "charted": server } }).to_string(),
-        );
-        let _ = std::fs::create_dir_all(work.join(".cursor"));
-        let _ = std::fs::write(
-            work.join(".cursor/mcp.json"),
-            json!({ "mcpServers": { "charted": server } }).to_string(),
-        );
-        let _ = std::fs::write(
-            work.join("opencode.json"),
-            json!({ "mcp": { "charted": { "type": "local", "command": [exe, "mcp", "--socket", self.socket], "environment": { "CHARTED_AGENT_TOKEN": tok } } } }).to_string(),
-        );
-        let _ = std::fs::create_dir_all(work.join(".gemini"));
-        let _ = std::fs::write(
-            work.join(".gemini/settings.json"),
-            json!({ "mcpServers": { "charted": server } }).to_string(),
-        );
-        let _ = std::fs::write(work.join("AGENTS.md"), include_str!("prompt.md"));
-        let _ = std::fs::write(work.join("GEMINI.md"), include_str!("prompt.md"));
+        // Project-local MCP settings and instructions, in the form the agent reads.
+        let spec = TerminalSpec {
+            exe: &exe,
+            socket: &self.socket,
+            token: &tok,
+            prompt: include_str!("prompt.md"),
+        };
+        for (name, text) in p.terminal_files(&spec) {
+            let file = work.join(name);
+            if let Some(d) = file.parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+            let _ = std::fs::write(file, text);
+        }
         let prompt = if text.trim().is_empty() {
             "Use charted's tools to help me with my report.".to_string()
         } else {
             text.to_string()
         };
-        let cmd = terminal_command(&agent, &prompt)
+        let cmd = p
+            .terminal(&prompt)
             .ok_or_else(|| format!("{agent} can't be opened from charted"))?;
-        open_terminal(&cmd, &work).map_err(|e| format!("couldn't open a terminal: {e}"))
+        launch_terminal(&cmd, &work).map_err(|e| format!("couldn't open a terminal: {e}"))
+    }
+
+    /// Checks every agent, on a thread of its own (each check on its own, with a time
+    /// limit): the window gets a status when it is done.
+    fn probe(&self, fresh: bool) {
+        {
+            let mut inner = self.lock();
+            let kept = inner.checked_at.is_some_and(|t| t.elapsed() < PROBE_KEPT);
+            if inner.checking || (kept && !fresh) {
+                return;
+            }
+            inner.checking = true;
+        }
+        let me = self.me.clone();
+        std::thread::spawn(move || {
+            if fresh {
+                charted_core::os::refresh_search_path();
+            }
+            let launch = Launcher::from_env();
+            let probes: Vec<(&'static str, Probe)> = std::thread::scope(|s| {
+                let checks: Vec<_> = provider::all()
+                    .into_iter()
+                    .map(|p| {
+                        let launch = &launch;
+                        s.spawn(move || (p.id(), p.probe(launch)))
+                    })
+                    .collect();
+                checks.into_iter().filter_map(|c| c.join().ok()).collect()
+            });
+            let Some(h) = me.upgrade() else { return };
+            {
+                let mut inner = h.lock();
+                inner.probes = probes.into_iter().collect();
+                inner.checked_at = Some(Instant::now());
+                inner.checking = false;
+            }
+            h.push_status();
+        });
+    }
+
+    /// Opens the vendor's own sign-in in a terminal. What is typed there, and what the
+    /// program keeps, is between the user and the vendor.
+    fn sign_in(&self, agent: &str) -> Result<(), String> {
+        let p = provider::get(agent).ok_or("there's no such agent")?;
+        let cmd = {
+            let mut inner = self.lock();
+            // The next check runs anew: the user is about to change what it finds.
+            inner.checked_at = None;
+            inner.tests.remove(p.id());
+            inner.probes.get(p.id()).map(|c| c.sign_in_command.clone())
+        }
+        .unwrap_or_else(|| p.sign_in(false));
+        let dir = self.state_dir().join("agent-setup");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        launch_terminal(&cmd, &dir).map_err(|e| format!("couldn't open a terminal: {e}"))
+    }
+
+    /// Tries `agent` for real: one request through the usual runner, which may call one
+    /// read-only tool and nothing else. No project is needed, and none of it is sent.
+    fn test(&self, agent: &str) -> Result<(), String> {
+        let p = provider::get(agent).ok_or("there's no such agent")?;
+        if p.runs() != Runs::Pane {
+            return Err(format!("{} runs in a terminal; try it there", p.label()));
+        }
+        let info = self.agents().into_iter().find(|a| a.name == p.id());
+        let info = info.filter(|a| a.installed);
+        let info = info.ok_or_else(|| format!("{} isn't installed", p.label()))?;
+        if info.sign_in == SignIn::SignedOut {
+            return Err(format!("sign in to {} first", p.label()));
+        }
+        if self.lock().testing.is_some() {
+            return Err("a test is already running".into());
+        }
+        let sd = self.state_dir();
+        let model = UserSettings::load(&sd)
+            .models
+            .get(p.id())
+            .cloned()
+            .unwrap_or_default();
+        let turn = uuid::Uuid::new_v4().to_string();
+        let (tok, ctx) = self.new_turn_with("Agent (test)", false, &turn, Some(TEST_TOOL));
+        let fail = |h: &Host, message: String| {
+            let mut inner = h.lock();
+            inner.tokens.retain(|_, c| c.turn != turn);
+            inner.testing = None;
+            inner
+                .tests
+                .insert(p.id().into(), AgentTest::Failed { message });
+        };
+        let mut cmd = match self.command(p, &model, None, &tok, &sd.join("agent-test")) {
+            Ok(c) => c,
+            Err(e) => {
+                fail(self, e);
+                return Ok(());
+            }
+        };
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                fail(self, format!("couldn't start {}: {e}", p.label()));
+                return Ok(());
+            }
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(TEST_PROMPT.as_bytes());
+        }
+        let stdout = child.stdout.take().expect("piped");
+        let stderr = child.stderr.take().expect("piped");
+        let child = Arc::new(Mutex::new(child));
+        {
+            let mut inner = self.lock();
+            inner.testing = Some(child.clone());
+            inner.tests.insert(p.id().into(), AgentTest::Running);
+        }
+        let err_last = Arc::new(Mutex::new(None::<String>));
+        {
+            let last = err_last.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    if !line.trim().is_empty() {
+                        *last.lock().unwrap_or_else(|p| p.into_inner()) = Some(line);
+                    }
+                }
+            });
+        }
+        // Ended when its time is up.
+        let (done, wait) = channel::<()>();
+        let late = Arc::new(AtomicBool::new(false));
+        {
+            let (me, child, late) = (self.me.clone(), child.clone(), late.clone());
+            std::thread::spawn(move || {
+                if wait.recv_timeout(TEST_WAIT).is_err()
+                    && let Some(h) = me.upgrade()
+                {
+                    late.store(true, Ordering::SeqCst);
+                    h.kill(&child);
+                }
+            });
+        }
+        let me = self.me.clone();
+        std::thread::spawn(move || {
+            let mut finished: Option<(bool, Option<String>)> = None;
+            let mut forbidden = None;
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let Some(h) = me.upgrade() else { return };
+                for ev in p.parse(&line) {
+                    match ev {
+                        Event::Forbidden(tool) => {
+                            forbidden = Some(tool);
+                            h.kill(&child);
+                        }
+                        Event::Finished { ok, message } => finished = Some((ok, message)),
+                        Event::Session(_) | Event::Text(_) | Event::Cost(_) => {}
+                    }
+                }
+            }
+            let code = child.lock().unwrap_or_else(|p| p.into_inner()).wait().ok();
+            let _ = done.send(());
+            let Some(h) = me.upgrade() else { return };
+            let called = ctx.called.load(Ordering::SeqCst);
+            let label = p.label();
+            let result = match (forbidden, finished) {
+                (Some(tool), _) => Err(format!(
+                    "{label} offered its own tool {tool}, which could read files; charted stopped it."
+                )),
+                _ if late.load(Ordering::SeqCst) => Err(format!(
+                    "{label} didn't finish within {} seconds",
+                    TEST_WAIT.as_secs()
+                )),
+                (None, Some((true, _))) if called => Ok(()),
+                (None, Some((true, _))) => Err(format!(
+                    "{label} answered, but didn't reach charted's tools"
+                )),
+                (None, Some((false, Some(m)))) => Err(m),
+                (None, _) => {
+                    let last = err_last.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                    Err(match last {
+                        Some(l) => format!("{label} stopped: {l}"),
+                        None => format!(
+                            "{label} stopped ({})",
+                            code.map_or("no exit code".into(), |c| c.to_string())
+                        ),
+                    })
+                }
+            };
+            {
+                let mut inner = h.lock();
+                inner.tokens.retain(|_, c| c.turn != ctx.turn);
+                inner.testing = None;
+                inner.tests.insert(
+                    p.id().into(),
+                    match result {
+                        Ok(()) => AgentTest::Passed,
+                        Err(message) => AgentTest::Failed { message },
+                    },
+                );
+            }
+            h.push_status();
+        });
+        Ok(())
     }
 
     /// Serves one connection of `charted mcp`: `{"hello": token}`, then tool calls.
@@ -1183,6 +1374,7 @@ impl Host {
                     let list: Vec<Value> = tools::list()
                         .into_iter()
                         .filter(|t| ctx.data || !tools::DATA_TOOLS.contains(&t.name))
+                        .filter(|t| ctx.only.is_none_or(|only| only == t.name))
                         .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                         .collect();
                     json!({ "tools": list })
@@ -1191,6 +1383,15 @@ impl Host {
                     let name = req["params"]["name"].as_str().unwrap_or("");
                     let args = req["params"]["arguments"].clone();
                     let args = if args.is_null() { json!({}) } else { args };
+                    if let Some(only) = ctx.only.filter(|only| *only != name) {
+                        let text = format!("This is a connection test: only {only} can be called.");
+                        let result = json!({ "content": [{ "type": "text", "text": text }], "isError": true });
+                        if writeln!(out, "{}", json!({ "id": id, "result": result })).is_err() {
+                            break;
+                        }
+                        continue;
+                    }
+                    ctx.called.store(true, Ordering::SeqCst);
                     let o = tools::call(&self.app, &*ctx, name, &args);
                     if let Some(step) = o.step {
                         self.record(

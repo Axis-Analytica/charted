@@ -25,13 +25,123 @@ pub fn state_dir() -> PathBuf {
         .join("charted")
 }
 
-/// `name` on PATH, as `which` finds it. On Windows also `name.exe`, `name.cmd` and the
-/// rest of PATHEXT, which is how npm installs agents there.
-pub fn find_program(name: &str) -> Option<PathBuf> {
-    find_in(&std::env::var_os("PATH")?, name)
+/// A PATH read again after the app started (`refresh_search_path`), which wins over the
+/// process's own. The environment itself is never changed once threads are running.
+static SEARCH_PATH: std::sync::RwLock<Option<std::ffi::OsString>> = std::sync::RwLock::new(None);
+
+/// Folders agents and other tools install themselves into, which a PATH taken when the
+/// user logged in (or the app started) may not hold yet.
+fn install_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(home) = home_dir() {
+        for d in [
+            ".local/bin",
+            ".claude/local",
+            ".npm-global/bin",
+            ".bun/bin",
+            ".volta/bin",
+            ".cargo/bin",
+        ] {
+            dirs.push(home.join(d));
+        }
+    }
+    if cfg!(windows) {
+        // Where npm puts global commands.
+        if let Some(d) = std::env::var_os("APPDATA") {
+            dirs.push(PathBuf::from(d).join("npm"));
+        }
+    } else if cfg!(target_os = "macos") {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    dirs
 }
 
-fn find_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
+fn join_dirs(lists: impl IntoIterator<Item = std::ffi::OsString>) -> Option<std::ffi::OsString> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for l in lists {
+        dirs.extend(std::env::split_paths(&l));
+    }
+    dirs.extend(install_dirs());
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
+    std::env::join_paths(dirs).ok()
+}
+
+/// Where programs are looked for and what the programs charted starts get as PATH: the
+/// PATH read last (`refresh_search_path`) or the process's own, then the usual install
+/// folders. So a program installed while charted runs is found without a restart.
+pub fn search_path() -> Option<std::ffi::OsString> {
+    let read = SEARCH_PATH
+        .read()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    join_dirs(read.into_iter().chain(std::env::var_os("PATH")))
+}
+
+/// The PATH an interactive login shell has, then the process's own and the usual install
+/// folders. Apps opened from the Finder get launchd's short PATH, without Homebrew or
+/// `~/.local/bin` where the agents are installed; installers add to `~/.zshrc`, which a
+/// non-interactive shell skips. The shell gets three seconds (its setup may fail or be
+/// slow); without an answer the rest still stands.
+#[cfg(unix)]
+pub fn login_shell_path() -> Option<std::ffi::OsString> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let from_shell = shell_path(&shell, std::time::Duration::from_secs(3));
+    join_dirs(
+        from_shell
+            .map(std::ffi::OsString::from)
+            .into_iter()
+            .chain(std::env::var_os("PATH")),
+    )
+}
+
+#[cfg(unix)]
+fn shell_path(shell: &str, wait: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    // Markers, since an interactive shell's setup may print its own text.
+    let mut child = std::process::Command::new(shell)
+        .args(["-l", "-i", "-c", "printf '__PATH__%s__PATH__' \"$PATH\""])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let start = std::time::Instant::now();
+    let mut found = None;
+    while start.elapsed() < wait {
+        if let Ok(Some(_)) = child.try_wait() {
+            let mut out = String::new();
+            if let Some(mut s) = child.stdout.take() {
+                let _ = s.read_to_string(&mut out);
+            }
+            found = out.split("__PATH__").nth(1).map(str::to_string);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    found.filter(|p| !p.is_empty())
+}
+
+/// Reads the PATH again, for a program installed since charted started. On macOS that
+/// asks the login shell (up to three seconds); elsewhere the install folders
+/// `search_path` always adds are what a new install lands in.
+pub fn refresh_search_path() {
+    #[cfg(target_os = "macos")]
+    if let Some(path) = login_shell_path() {
+        *SEARCH_PATH.write().unwrap_or_else(|p| p.into_inner()) = Some(path);
+    }
+}
+
+/// `name` on the search path, as `which` finds it. On Windows also `name.exe`, `name.cmd`
+/// and the rest of PATHEXT, which is how npm installs agents there.
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    find_program_in(&search_path()?, name)
+}
+
+/// `name` in the folders of `path` (a PATH), as `find_program` looks for it.
+pub fn find_program_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
     let exts: Vec<String> = if cfg!(windows) {
         let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
         std::iter::once(String::new())
@@ -128,6 +238,50 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn reads_a_login_shells_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        // A shell whose setup prints text of its own before the answer.
+        let shell = dir.path().join("shell");
+        std::fs::write(
+            &shell,
+            "#!/bin/sh\necho 'welcome back'\nPATH=/from/shell:/usr/bin\neval \"$4\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let wait = std::time::Duration::from_secs(10);
+        assert_eq!(
+            shell_path(&shell.display().to_string(), wait).as_deref(),
+            Some("/from/shell:/usr/bin")
+        );
+        // A shell that never answers is given up on.
+        let slow = dir.path().join("slow");
+        std::fs::write(&slow, "#!/bin/sh\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let short = std::time::Duration::from_millis(200);
+        assert_eq!(shell_path(&slow.display().to_string(), short), None);
+        assert_eq!(shell_path("/no/such/shell", short), None);
+    }
+
+    #[test]
+    fn the_search_path_adds_install_folders_once() {
+        let home = home_dir().unwrap();
+        let local = home.join(".local/bin");
+        let joined = join_dirs([std::env::join_paths([
+            PathBuf::from("/usr/bin"),
+            local.clone(),
+            PathBuf::from("/usr/bin"),
+        ])
+        .unwrap()])
+        .unwrap();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&joined).collect();
+        assert_eq!(dirs[..2], [PathBuf::from("/usr/bin"), local.clone()]);
+        assert_eq!(dirs.iter().filter(|d| **d == local).count(), 1);
+        assert!(dirs.contains(&home.join(".bun/bin")));
+    }
+
     #[test]
     fn finds_programs_on_path() {
         let dir = tempfile::tempdir().unwrap();
@@ -137,8 +291,8 @@ mod tests {
             "fake-agent"
         };
         std::fs::write(dir.path().join(name), "").unwrap();
-        let found = find_in(dir.path().as_os_str(), "fake-agent");
-        let missing = find_in(dir.path().as_os_str(), "not-an-agent");
+        let found = find_program_in(dir.path().as_os_str(), "fake-agent");
+        let missing = find_program_in(dir.path().as_os_str(), "not-an-agent");
         assert_eq!(found, Some(dir.path().join(name)));
         assert_eq!(missing, None);
     }

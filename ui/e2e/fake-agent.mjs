@@ -12,6 +12,7 @@
 //   rules  — says which project instructions it was given, and remembers one more
 //   look   — takes a picture of the page the user is on (needs data access)
 //   fail   — exits with an error
+// AI setup's Test (its request says "connection test") reads the visual catalog and says OK.
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
@@ -62,7 +63,10 @@ const tool = async (name, args) => {
 
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1" } });
 let said = "Nothing to do.";
-if (/\bbuild\b/i.test(prompt)) {
+if (/connection test/i.test(prompt)) {
+  const r = await tool("list_visual_types", { type: "card" });
+  said = r.error ? "I couldn't reach the tool." : "OK";
+} else if (/\bbuild\b/i.test(prompt)) {
   await tool("describe_model", {});
   await tool("page", { action: "add", name: "Agent e2e" });
   await tool("add_visual", { page: "Agent e2e", type: "lineChart", title: "Sales by month", fields: { category: ["'Date'[YearMonth]"], values: ["[Total Sales]"] } });
