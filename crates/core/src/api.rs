@@ -318,6 +318,12 @@ pub enum DataRequest {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         roles: Vec<Id>,
     },
+    /// Stops the tagged queries nobody is waiting for any more (the visuals of a page the
+    /// user left): running ones are interrupted, and ones not started yet don't start.
+    /// They answer with the error code "cancelled".
+    Cancel {
+        tags: Vec<String>,
+    },
     /// Values of a column for a filter card, under the other filters (JSON
     /// `DistinctValues`, counts are zero).
     FieldValues {
@@ -421,8 +427,9 @@ pub enum DataJob {
     Arrow(Database, String),
     /// Query editor work on a prepared query.
     Query(Box<QueryJob>),
-    /// A query that a later one with the same tag cancels.
-    Tagged(Database, String, Running, String),
+    /// A query that a later one with the same tag cancels, and `DataRequest::Cancel`
+    /// too. The number orders it among the tagged queries.
+    Tagged(Database, String, Running, String, u64),
     FieldValues(Database, String),
     Relationship(Database, String),
     Ready(Vec<u8>),
@@ -487,14 +494,24 @@ impl DataJob {
         let (v, request) = match self {
             DataJob::View(v, r) => (v, r),
             DataJob::Arrow(db, sql) => return Ok(db.arrow(&sql).map_err(CoreError::from)?),
-            DataJob::Tagged(db, sql, running, tag) => {
-                let id = running
-                    .next
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            DataJob::Tagged(db, sql, running, tag, id) => {
+                let cancelled = || ApiError {
+                    code: "cancelled".into(),
+                    message: "the request was cancelled, or a newer one replaced it".into(),
+                    detail: None,
+                };
+                if running.is_cancelled(&tag, id) {
+                    return Err(cancelled());
+                }
                 let result = db.arrow_interruptible(&sql, |handle| {
                     let mut m = running.lock();
-                    if let Some((_, old)) = m.insert(tag.clone(), (id, handle)) {
+                    if let Some((_, old)) = m.insert(tag.clone(), (id, handle.clone())) {
                         old.interrupt();
+                    }
+                    drop(m);
+                    // Cancelled between the check above and here.
+                    if running.is_cancelled(&tag, id) {
+                        handle.interrupt();
                     }
                 });
                 let mut m = running.lock();
@@ -504,11 +521,7 @@ impl DataJob {
                 drop(m);
                 return result.map_err(|e| {
                     if e.to_string().contains("INTERRUPT") {
-                        ApiError {
-                            code: "cancelled".into(),
-                            message: "a newer request replaced this one".into(),
-                            detail: None,
-                        }
+                        cancelled()
                     } else {
                         CoreError::from(e).into()
                     }
@@ -572,11 +585,53 @@ type RunningMap = HashMap<String, (u64, Arc<charted_engine::InterruptHandle>)>;
 pub struct Running {
     queries: Arc<Mutex<RunningMap>>,
     next: Arc<std::sync::atomic::AtomicU64>,
+    /// By tag: queries numbered below this were cancelled (they may not have started).
+    cancelled: Arc<Mutex<HashMap<String, u64>>>,
 }
 
 impl Running {
     fn lock(&self) -> MutexGuard<'_, RunningMap> {
         self.queries.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The number of the next tagged query.
+    fn number(&self) -> u64 {
+        self.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// A query under `tag`: a later one with the same tag cancels it, and so does
+    /// `cancel`.
+    pub fn job(&self, db: Database, sql: String, tag: &str) -> DataJob {
+        DataJob::Tagged(db, sql, self.clone(), tag.to_string(), self.number())
+    }
+
+    /// Stops every query with one of these tags that was asked for before now.
+    pub fn cancel(&self, tags: &[String]) {
+        let mark = self.next.load(std::sync::atomic::Ordering::SeqCst);
+        let mut c = self.cancelled.lock().unwrap_or_else(|p| p.into_inner());
+        for t in tags {
+            c.insert(t.clone(), mark);
+        }
+        drop(c);
+        let mut m = self.lock();
+        for t in tags {
+            if let Some((_, handle)) = m.remove(t) {
+                handle.interrupt();
+            }
+        }
+    }
+
+    fn is_cancelled(&self, tag: &str, id: u64) -> bool {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(tag)
+            .is_some_and(|mark| id < *mark)
+    }
+
+    /// Whether a query with this tag is running now.
+    pub fn has(&self, tag: &str) -> bool {
+        self.lock().contains_key(tag)
     }
 }
 
@@ -696,6 +751,11 @@ impl App {
     pub fn layouts_mut(&mut self) -> &mut crate::workspace::Layouts {
         self.revision += 1;
         &mut self.layouts
+    }
+
+    /// The tagged queries running now (for `shutdown`, and to cancel them).
+    pub fn running(&self) -> &Running {
+        &self.running
     }
 
     /// The app theme the user chose, if any.
@@ -934,6 +994,10 @@ impl App {
 
     /// Resolves a data request; run the job after releasing any lock on the `App`.
     pub fn data_job(&self, request: DataRequest) -> Result<DataJob, ApiError> {
+        if let DataRequest::Cancel { tags } = &request {
+            self.running.cancel(tags);
+            return Ok(DataJob::Ready(Vec::new()));
+        }
         if let DataRequest::ReadFont { file } = &request {
             let project = self.session.as_ref().map(|s| s.project.dir.as_path());
             return Ok(DataJob::Ready(crate::fonts::read(
@@ -979,7 +1043,7 @@ impl App {
                 )?;
                 let db = s.database().clone();
                 return Ok(match tag {
-                    Some(tag) => DataJob::Tagged(db, sql, self.running.clone(), tag.clone()),
+                    Some(tag) => self.running.job(db, sql, tag),
                     None => DataJob::Arrow(db, sql),
                 });
             }
@@ -1012,7 +1076,9 @@ impl App {
                 return Ok(DataJob::Relationship(s.database().clone(), sql));
             }
             DataRequest::ReadImage { path } => return Ok(DataJob::Ready(read_image(path)?)),
-            DataRequest::ReadFont { .. } => unreachable!("read before the session is needed"),
+            DataRequest::ReadFont { .. } | DataRequest::Cancel { .. } => {
+                unreachable!("answered before the session is needed")
+            }
             DataRequest::QueryPreview {
                 query,
                 queries,

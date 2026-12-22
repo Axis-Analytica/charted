@@ -19,7 +19,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 3. Data travels separately: `transport.data(DataRequest)` returns Arrow IPC bytes (rows)
    or JSON bytes. Data jobs are resolved under the `App` lock and run without it
    (`App::data_job`, then `DataJob::run`), so pages load in parallel. A newer visual
-   query with the same tag interrupts the running one.
+   query with the same tag interrupts the running one, and `DataRequest::Cancel` stops
+   the queries of visuals that left the screen.
 4. Every change to the model or the report is a typed `Change` committed through
    `Session::commit`. Each has an exact inverse, so undo and redo come for free. The
    report lives in `Model.report`, so the model and the report share one history.
@@ -127,7 +128,7 @@ A project is a plain folder:
 - `model.ossie.yaml`: the semantic model as Apache Ossie.
 - `queries/`: one load query per table (source and steps).
 - `report/`: `report.json`, then `pages/<id>/page.json` and `visuals/<id>.json`, so
-  changes diff well in git.
+  changes diff well in git. A save writes only the files whose contents changed.
 - `fonts/`: the user's fonts the report uses.
 - `agent.md`: the project's instructions for the agent.
 - The agent does not run in the project: its working folders are under

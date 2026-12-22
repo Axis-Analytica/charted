@@ -282,6 +282,8 @@ test("import a Power BI project, see what didn't come across, export and import 
   await shot(page, "m6-05-import-report");
   await report.getByRole("button", { name: "Done" }).click();
   await expect(report).toBeHidden();
+  // Its first page (the test server starts reports on their second).
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(visuals(page)).toHaveCount(4);
   await expect(visuals(page).filter({ has: page.locator(".card-value") }).locator(".card-value")).toHaveText(/\$/);
@@ -318,6 +320,7 @@ test("import a Power BI project, see what didn't come across, export and import 
   await pick(page, `${tmp}/Shared.chartedz`);
   await page.getByRole("button", { name: "Open a bundle or Power BI project…" }).click();
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(visuals(page)).toHaveCount(4);
 });
 

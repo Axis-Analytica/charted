@@ -26,6 +26,19 @@ pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// As `write`, but leaves a file that already holds exactly `bytes` alone. Saving a
+/// project then costs what changed, not what it holds: each write is a flush to disk and
+/// a rename, which is slow on some systems (Windows most of all). True when it wrote.
+pub fn write_changed(path: &Path, bytes: &[u8]) -> std::io::Result<bool> {
+    if fs::metadata(path).is_ok_and(|m| m.len() == bytes.len() as u64)
+        && fs::read(path).is_ok_and(|old| old == bytes)
+    {
+        return Ok(false);
+    }
+    write(path, bytes)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

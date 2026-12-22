@@ -4,7 +4,7 @@
 // this spec puts the default back, and (running before the specs that expect a first
 // start) closes the sample and takes it out of the recent projects.
 import { expect, type Page, test } from "@playwright/test";
-import { OVERVIEW, coreRpc, openThemes, pickTheme, themeCard } from "./sample";
+import { OVERVIEW, coreRpc, openThemes, overviewPage, pickTheme, themeCard } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -14,8 +14,11 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
-  // The sample opens on its designed page, with real numbers on it.
-  await expect(page.getByRole("tab", { name: OVERVIEW, exact: true })).toHaveAttribute("aria-selected", "true");
+  // The sample's designed page, with real numbers on it (it is the first page, where a
+  // report opens; the test server starts on the second).
+  await expect(page.getByRole("tab", { name: OVERVIEW, exact: true })).toBeVisible();
+  expect(await page.locator(".page-tab").first().textContent()).toBe(OVERVIEW);
+  await overviewPage(page);
   await expect(page.getByTestId("card-delta")).toHaveCount(4, { timeout: 30_000 });
 }
 
@@ -95,6 +98,7 @@ test("an app theme restyles the chrome and the report that follows it, with a li
   await page.reload();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await expect(theme(page)).toHaveAttribute("data-theme", "harbor");
+  await overviewPage(page);
 
   // From the command palette, by keyboard: arrows move (and preview), Enter chooses.
   await page.keyboard.press("ControlOrMeta+k");

@@ -28,7 +28,7 @@ search?: string,
 /**
  * The roles the report is viewed as: only the rows they see count.
  */
-roles?: Array<string>, } | { "type": "fieldValues", field: Projection, filters: Array<QueryFilter>, search: string | null, limit: number, 
+roles?: Array<string>, } | { "type": "cancel", tags: Array<string>, } | { "type": "fieldValues", field: Projection, filters: Array<QueryFilter>, search: string | null, limit: number, 
 /**
  * The roles the report is viewed as.
  */

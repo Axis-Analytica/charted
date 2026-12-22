@@ -30,6 +30,8 @@ afterwards from the Git history and the docs.
   dark or light palette with square corners; it is now Pine or Evergreen with round
   ones. Under Omarchy nothing changes: charted still follows the desktop.
 - A visual's border shows without its background (they were tied together).
+- Leaving a report page stops its queries that haven't answered yet, and saving writes
+  only the files that changed.
 - The documentation is reorganised: a short handoff, and separate pages for the
   architecture, traps and known limits.
 - "Let the agent see data" is now stored with your user settings. Turn it on again for

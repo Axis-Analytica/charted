@@ -1,9 +1,18 @@
 // The sample project as the specs share it. It opens on its designed "Sales overview"
-// page; the specs build on the blank page after it (Page 1, which m2 renames), so they
-// go there first, as they used to land there.
+// page; the specs build on the blank page after it (Page 1, which m2 renames). The test
+// server starts reports on their second page (VITE_CHARTED_START_PAGE in
+// playwright.config.ts), so the overview is drawn only by the specs that are about it;
+// `workPage` goes to the work page from wherever a spec is.
 import { expect, type Page } from "@playwright/test";
 
 export const OVERVIEW = "Sales overview";
+
+/** Opens the sample's designed page (the specs don't start on it). */
+export async function overviewPage(page: Page) {
+  const overview = page.getByRole("tab", { name: OVERVIEW, exact: true });
+  await overview.click();
+  await expect(overview).toHaveAttribute("aria-selected", "true");
+}
 
 /** Leaves the sample's designed page for the page the specs work on. */
 export async function workPage(page: Page) {
