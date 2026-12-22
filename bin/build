@@ -2,7 +2,7 @@
 # bin/build — a release build: the UI (with the DAX WebAssembly), then the charted
 # binary serving it, linked against DuckDB's prebuilt library. Output:
 #   target/release/charted
-#   target/duckdb-download/<host triple>/v2.0.0/libduckdb.so  (libduckdb.dylib on macOS)
+#   target/duckdb-download/<host triple>/<version>/libduckdb.so  (libduckdb.dylib on macOS)
 # On Linux the package installs the library to /usr/lib/charted. The macOS .dmg and the
 # Windows .msi are built by .github/workflows/release.yml, not by this script.
 set -euo pipefail
@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 # Memory-capped and one at a time across checkouts and agents (see bin/heavy).
 [ -n "${CHARTED_HEAVY:-}" ] || exec bin/heavy "$0" "$@"
 . bin/env
+# DuckDB's version directory under target/duckdb-download, as .cargo/config.toml names it.
+duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
 (cd ui && pnpm install --frozen-lockfile >/dev/null && pnpm build)
 host="$(rustc -vV | sed -n 's/^host: //p')"
 case "$host" in
@@ -19,11 +21,11 @@ case "$host" in
     # checks the file is there. The engine's build downloads it.
     cargo build --release -p charted-engine
     mkdir -p src-tauri/lib
-    cp "target/duckdb-download/$host/v2.0.0/$libname" src-tauri/lib/
+    cp "target/duckdb-download/$host/$duckdb/$libname" src-tauri/lib/
     ;;
   *) libname=libduckdb.so ;;
 esac
 cargo build --release -p charted --features custom-protocol
-lib="target/duckdb-download/$host/v2.0.0/$libname"
+lib="target/duckdb-download/$host/$duckdb/$libname"
 test -f "$lib" || { echo "bin/build: $lib is missing" >&2; exit 1; }
 ls -la target/release/charted "$lib"

@@ -25,7 +25,7 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System libraries
         run: |
           sudo apt-get update
@@ -36,17 +36,17 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen-cli@0.2.129
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Build
         run: |
           printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' > bin/env
           bin/release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.runner }}
           path: |
@@ -74,17 +74,17 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown${{ matrix.target && ',aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen-cli@0.2.129
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       # DuckDB's prebuilt library, downloaded by the engine's build, goes inside the
@@ -93,7 +93,8 @@ jobs:
         run: |
           cargo build --release -p charted-engine
           mkdir -p src-tauri/lib
-          cp "target/duckdb-download/${{ matrix.triple }}/v2.0.0/${{ matrix.lib }}" src-tauri/lib/
+          duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
+          cp "target/duckdb-download/${{ matrix.triple }}/$duckdb/${{ matrix.lib }}" src-tauri/lib/
       - name: Build
         run: |
           pnpm -C ui install --frozen-lockfile
@@ -113,7 +114,7 @@ jobs:
         run: |
           cp src-tauri/lib/duckdb.dll target/release/
           target/release/charted.exe --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.os }}
           path: target/${{ matrix.bundle }}
@@ -123,7 +124,7 @@ jobs:
     needs: [build, desktop]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

@@ -8,18 +8,19 @@ jobs = 3
 TS_RS_EXPORT_DIR = { value = "ui/src/bridge/generated", relative = true }
 
 # Development builds link DuckDB's prebuilt shared library (downloaded by libduckdb-sys
-# into target/duckdb-download). The first rpath finds it from target/{debug,release};
+# into target/duckdb-download/<triple>/<version>; the version below is the one place it is
+# written, and bin/ and release.yml read it from here). The first rpath finds it from target/{debug,release};
 # the second is where the installed package puts it (/usr/lib/charted).
 [target.aarch64-unknown-linux-gnu]
-rustflags = ["-C", "link-arg=-Wl,-rpath,$ORIGIN/../duckdb-download/aarch64-unknown-linux-gnu/v2.0.0:$ORIGIN/../lib/charted"]
+rustflags = ["-C", "link-arg=-Wl,-rpath,$ORIGIN/../duckdb-download/aarch64-unknown-linux-gnu/v2.0.1:$ORIGIN/../lib/charted"]
 
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "link-arg=-Wl,-rpath,$ORIGIN/../duckdb-download/x86_64-unknown-linux-gnu/v2.0.0:$ORIGIN/../lib/charted"]
+rustflags = ["-C", "link-arg=-Wl,-rpath,$ORIGIN/../duckdb-download/x86_64-unknown-linux-gnu/v2.0.1:$ORIGIN/../lib/charted"]
 
 # macOS: the same from target/{debug,release}, and the app bundle's Frameworks folder
 # where the .app carries libduckdb.dylib.
 [target.aarch64-apple-darwin]
-rustflags = ["-C", "link-arg=-Wl,-rpath,@executable_path/../duckdb-download/aarch64-apple-darwin/v2.0.0", "-C", "link-arg=-Wl,-rpath,@executable_path/../Frameworks"]
+rustflags = ["-C", "link-arg=-Wl,-rpath,@executable_path/../duckdb-download/aarch64-apple-darwin/v2.0.1", "-C", "link-arg=-Wl,-rpath,@executable_path/../Frameworks"]
 
 [target.x86_64-apple-darwin]
-rustflags = ["-C", "link-arg=-Wl,-rpath,@executable_path/../duckdb-download/x86_64-apple-darwin/v2.0.0", "-C", "link-arg=-Wl,-rpath,@executable_path/../Frameworks"]
+rustflags = ["-C", "link-arg=-Wl,-rpath,@executable_path/../duckdb-download/x86_64-apple-darwin/v2.0.1", "-C", "link-arg=-Wl,-rpath,@executable_path/../Frameworks"]

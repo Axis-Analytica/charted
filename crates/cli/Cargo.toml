@@ -26,7 +26,7 @@ clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid = { version = "1", features = ["v4"] }
-tungstenite = { version = "0.29", optional = true }
+tungstenite = { version = "0.30", optional = true }
 
 [features]
 default = ["dev-server"]
