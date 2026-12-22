@@ -63,7 +63,7 @@ function useGridTheme(): Partial<GridTheme> {
       textLight: v("--fg-faint"),
       textHeader: v("--fg-muted"),
       textHeaderSelected: v("--accent-fg"),
-      bgCell: v("--bg"),
+      bgCell: v("--bg-page") || v("--bg"),
       bgCellMedium: v("--bg-raised"),
       bgHeader: v("--bg-raised"),
       bgHeaderHasFocus: v("--bg-active"),

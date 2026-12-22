@@ -209,6 +209,12 @@ section for the area you are about to change. The layout of the code is in
 
 ## UI and React
 
+- **A visual's query stops when nobody waits for it.** Results are shared by key
+  (`ui/src/report/data.ts`), and `inflight.ts` counts who is waiting: when the last view
+  goes away before the answer (a page or the report view was left), it sends
+  `DataRequest::Cancel` for the visual's tags. Anything new that reads a visual's data
+  should go through `useVisualData`, or its queries run on after their page is gone and
+  slow the commits that write to the database.
 - **Edits that depend on current state go through `useApp().edit(label, model =>
   changes)`,** not `commit`. It queues behind earlier edits and builds from the latest
   model. With plain `commit`, ticking two fields quickly lost the first one.
@@ -282,6 +288,18 @@ section for the area you are about to change. The layout of the code is in
   runs on Windows. It makes a throwaway home, documents and state folder. On Linux the
   home holds a copy of the desktop's Omarchy theme, so a test can rewrite `colors.toml`
   and watch the UI follow; that test runs on Linux only.
+- **The sample opens on its designed page** (*Sales overview*: twelve visuals, sixteen
+  queries), and the specs build on the blank page after it. Drawing the overview at
+  every start of every test cost seconds each on CI's slower machines and starved the
+  commits that followed, so the test server starts reports on their second page
+  (`VITE_CHARTED_START_PAGE=2` in `ui/playwright.config.ts`; `?page=2` in the address
+  does the same when developing). A spec about the overview clicks its tab
+  (`overviewPage` in `ui/e2e/sample.ts`); `workPage` goes back. Match page tabs with
+  `exact: true`: "Overview" is also the end of "Sales overview".
+- **The app theme is per server, not per project,** so it outlives a spec.
+  `appthemes.spec.ts` puts the default back in `afterEach`. On a machine without
+  Omarchy the specs run in Pine; `m4.spec.ts` writes an Omarchy theme for one test and
+  removes it again.
 - **Glide's off-screen accessibility table is not rendered,** so tests cannot read grid
   cells from the DOM. Read values through Copy (clipboard permission is granted) and
   open column menus with `Alt+↓`.

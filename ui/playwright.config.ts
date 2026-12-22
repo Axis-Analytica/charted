@@ -41,7 +41,10 @@ export default defineConfig({
       // Vite's own script, not `npx vite`: on CI's Windows machines npx's shim resolved it
       // to a path that doesn't exist, and the server never started.
       command: `node node_modules/vite/bin/vite.js --port ${web} --strictPort`,
-      env: { VITE_CHARTED_WS: `ws://127.0.0.1:${core}` },
+      // Reports open on their second page: the specs build on the sample's blank page, and
+      // drawing its designed first page (twelve visuals, sixteen queries) at every start
+      // of every test cost seconds each on CI's slower machines.
+      env: { VITE_CHARTED_WS: `ws://127.0.0.1:${core}`, VITE_CHARTED_START_PAGE: "2" },
       port: web,
       reuseExistingServer: false,
     },

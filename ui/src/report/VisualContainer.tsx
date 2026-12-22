@@ -277,7 +277,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
       aria-label={title || (def ? t(def.label) : visual.visualType)}
       aria-selected={standalone ? undefined : selected}
       tabIndex={-1}
-      className={`visual ${standalone ? "is-standalone" : ""} ${selected && !standalone ? "is-selected" : ""} ${bg ? "has-bg" : ""} ${bg && border ? "has-border" : ""} ${touched ? "is-agent-touched" : ""}`}
+      className={`visual ${standalone ? "is-standalone" : ""} ${selected && !standalone ? "is-selected" : ""} ${bg ? "has-bg" : ""} ${border ? "has-border" : ""} ${touched ? "is-agent-touched" : ""}`}
       style={style}
       onPointerDown={standalone ? undefined : onPointerDown}
     >

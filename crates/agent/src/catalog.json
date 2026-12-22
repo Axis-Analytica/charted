@@ -9,6 +9,12 @@
      "label": "Fields",
      "kind": "value",
      "max": 1
+    },
+    {
+     "name": "delta",
+     "label": "Change",
+     "kind": "value",
+     "max": 1
     }
    ],
    "size": {
@@ -43,6 +49,15 @@
         "M",
         "B"
        ]
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "center",
+       "options": [
+        "left",
+        "center"
+       ]
       }
      ]
     },
@@ -53,6 +68,34 @@
        "name": "show",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "below",
+       "options": [
+        "above",
+        "below"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "delta",
+     "props": [
+      {
+       "name": "label",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "direction",
+       "type": "select",
+       "default": "high",
+       "options": [
+        "high",
+        "low"
+       ]
       }
      ]
     },
@@ -4079,6 +4122,153 @@
   }
  ],
  "themes": [
+  {
+   "name": "Pine",
+   "dataColors": [
+    "#0a6337",
+    "#ba6316",
+    "#176c9a",
+    "#8c6b14",
+    "#7b4f91",
+    "#009895",
+    "#6d740c",
+    "#c1496d"
+   ],
+   "background": "#fcfdf8",
+   "foreground": "#15241a",
+   "foregroundNeutralSecondary": "#526157",
+   "backgroundLight": "#eff3e6",
+   "backgroundNeutral": "#d3dac7",
+   "tableAccent": "#1b5e3a",
+   "good": "#22683f",
+   "bad": "#a8321f"
+  },
+  {
+   "name": "Evergreen",
+   "dataColors": [
+    "#45b675",
+    "#ba702b",
+    "#4a9ac9",
+    "#b79b27",
+    "#a97bc1",
+    "#47b299",
+    "#c76260",
+    "#9ba545"
+   ],
+   "background": "#12201a",
+   "foreground": "#eaf3ec",
+   "foregroundNeutralSecondary": "#a3b8a9",
+   "backgroundLight": "#1a2d22",
+   "backgroundNeutral": "#27402f",
+   "tableAccent": "#4fbf7f",
+   "good": "#4fbf7f",
+   "bad": "#f08a80"
+  },
+  {
+   "name": "Harbor",
+   "dataColors": [
+    "#04a4ac",
+    "#da8631",
+    "#6791d5",
+    "#bd6387",
+    "#9ea538",
+    "#9a7fd1",
+    "#f36e57",
+    "#01a989"
+   ],
+   "background": "#10223a",
+   "foreground": "#e9f1f7",
+   "foregroundNeutralSecondary": "#9db4c7",
+   "backgroundLight": "#17304a",
+   "backgroundNeutral": "#24405a",
+   "tableAccent": "#3fc1c9",
+   "good": "#5fd3b0",
+   "bad": "#f79489"
+  },
+  {
+   "name": "Paper",
+   "dataColors": [
+    "#2457d6",
+    "#e16c20",
+    "#12876b",
+    "#8d62da",
+    "#b88429",
+    "#d1477a",
+    "#6b7a2a",
+    "#259ab5"
+   ],
+   "background": "#ffffff",
+   "foreground": "#15181e",
+   "foregroundNeutralSecondary": "#5b6472",
+   "backgroundLight": "#f7f8fa",
+   "backgroundNeutral": "#dfe2e8",
+   "tableAccent": "#2457d6",
+   "good": "#0f7a5c",
+   "bad": "#b42318"
+  },
+  {
+   "name": "Graphite",
+   "dataColors": [
+    "#5c8eeb",
+    "#df8145",
+    "#26a789",
+    "#a889e4",
+    "#b28937",
+    "#3badc7",
+    "#d56888",
+    "#90a94c"
+   ],
+   "background": "#1b1e23",
+   "foreground": "#eef0f3",
+   "foregroundNeutralSecondary": "#a3abb8",
+   "backgroundLight": "#24282f",
+   "backgroundNeutral": "#30343c",
+   "tableAccent": "#6ea0ff",
+   "good": "#4cc3a2",
+   "bad": "#f28b82"
+  },
+  {
+   "name": "Ember",
+   "dataColors": [
+    "#dd6c13",
+    "#59a5d8",
+    "#ad8d16",
+    "#bb6489",
+    "#63a453",
+    "#35adcb",
+    "#dc685e",
+    "#a78bde"
+   ],
+   "background": "#1c1612",
+   "foreground": "#f6eee8",
+   "foregroundNeutralSecondary": "#b9a79a",
+   "backgroundLight": "#28201a",
+   "backgroundNeutral": "#3a2d25",
+   "tableAccent": "#ff8a3d",
+   "good": "#7fcf9d",
+   "bad": "#f58f84"
+  },
+  {
+   "name": "Orchid",
+   "dataColors": [
+    "#6b3fd0",
+    "#db3e7e",
+    "#0484a4",
+    "#b5761a",
+    "#3d6fcf",
+    "#cd5340",
+    "#8a5a9e",
+    "#4f8f3a"
+   ],
+   "background": "#ffffff",
+   "foreground": "#1d1630",
+   "foregroundNeutralSecondary": "#625a78",
+   "backgroundLight": "#f7f4fc",
+   "backgroundNeutral": "#e2dbef",
+   "tableAccent": "#6b3fd0",
+   "good": "#1a7663",
+   "bad": "#b3261e"
+  },
   {
    "name": "Classic",
    "dataColors": [

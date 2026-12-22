@@ -234,6 +234,20 @@ build. Owner signs off the direction.*
   item.
 - A labelled, grouped toolbar in place of twenty bare icons.
 - Chart defaults worth screenshotting: titles, subtitles, spacing, palette.
+- **Progress (2026-12-22, branch `app-themes`).** The direction is chosen: Pine, a
+  warm cream with a forest green accent, with Evergreen as its dark counterpart; the
+  owner picked it to stand apart from Power BI's blues. Built: app themes as a per-user
+  setting (Pine, Evergreen, Harbor, Paper, Graphite, Ember, Orchid, *Match system*,
+  and Omarchy under Omarchy), tokens supplied by the theme with round corners off
+  Omarchy, reports that follow the app theme or pin one, a theme gallery with live
+  preview, the agent's `set_theme` and `set_app_theme`, contrast and palette tests, and
+  a designed *Sales overview* page as the sample's opening page
+  ([demos/app-themes.md](demos/app-themes.md)).
+- **Still to do in this stage:** the labelled, grouped toolbar and the layout of the
+  top bar and panes (nothing was restructured, only restyled); subtitles and spacing
+  options on charts; a per-series line style (the mock-up's dashed "last year" line);
+  a look at the real Mac and Windows web views. The colour and font pickers are stage
+  10.
 
 **Stage 9. First five minutes.** *Launch. L. Standard.*
 - Welcome: "Open a Power BI project" as the main action, sample thumbnails, an agent

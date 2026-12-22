@@ -67,14 +67,12 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, ProjectErro
     serde_json::from_str(&text).map_err(|e| invalid(path, e))
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), ProjectError> {
+/// Writes `value` unless the file already holds it (which keeps timestamps, and saves
+/// a flush to disk for every page and visual a save didn't touch). True when it wrote.
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<bool, ProjectError> {
     let mut json = serde_json::to_string_pretty(value).expect("report serialises");
     json.push('\n');
-    // Unchanged files are left alone (keeps timestamps and avoids needless writes).
-    if std::fs::read_to_string(path).is_ok_and(|old| old == json) {
-        return Ok(());
-    }
-    atomic::write(path, json.as_bytes()).map_err(|source| ProjectError::Io {
+    atomic::write_changed(path, json.as_bytes()).map_err(|source| ProjectError::Io {
         path: path.to_path_buf(),
         source,
     })
@@ -113,7 +111,10 @@ pub fn read(project_dir: &Path) -> Result<Report, ProjectError> {
     Ok(report)
 }
 
-pub fn write(project_dir: &Path, report: &Report) -> Result<(), ProjectError> {
+/// Writes the report's files and removes those of pages and visuals that are gone.
+/// Returns the files it wrote: the ones whose contents changed.
+pub fn write(project_dir: &Path, report: &Report) -> Result<Vec<PathBuf>, ProjectError> {
+    let mut written = Vec::new();
     let dir = project_dir.join(REPORT_DIR);
     let pages_dir = dir.join("pages");
     let mut keep_pages: Vec<PathBuf> = Vec::new();
@@ -135,18 +136,23 @@ pub fn write(project_dir: &Path, report: &Report) -> Result<(), ProjectError> {
                 ));
             }
             let path = vdir.join(format!("{}.json", v.id));
-            write_json(&path, v)?;
+            if write_json(&path, v)? {
+                written.push(path.clone());
+            }
             keep_visuals.push(path);
         }
         remove_others(&vdir, &keep_visuals);
-        write_json(
-            &pdir.join("page.json"),
+        let page_file = pdir.join("page.json");
+        if write_json(
+            &page_file,
             &PageFile {
                 id: p.id.clone(),
                 settings: p.settings.clone(),
                 visuals: p.visuals.iter().map(|v| v.id.clone()).collect(),
             },
-        )?;
+        )? {
+            written.push(page_file);
+        }
         keep_pages.push(pdir);
     }
     // Pages that were deleted.
@@ -158,8 +164,9 @@ pub fn write(project_dir: &Path, report: &Report) -> Result<(), ProjectError> {
             }
         }
     }
-    write_json(
-        &dir.join("report.json"),
+    let report_file = dir.join("report.json");
+    if write_json(
+        &report_file,
         &ReportFile {
             format: REPORT_FORMAT,
             pages: report.pages.iter().map(|p| p.id.clone()).collect(),
@@ -168,7 +175,10 @@ pub fn write(project_dir: &Path, report: &Report) -> Result<(), ProjectError> {
             theme: report.theme.clone(),
             bookmarks: report.bookmarks.clone(),
         },
-    )
+    )? {
+        written.push(report_file);
+    }
+    Ok(written)
 }
 
 fn remove_others(dir: &Path, keep: &[PathBuf]) {

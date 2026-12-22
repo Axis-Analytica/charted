@@ -16,7 +16,7 @@ filters: Array<ReportFilter>,
  */
 diagram: { [key in string]: DiagramPosition }, 
 /**
- * The report theme; `None` follows the Omarchy desktop theme live.
+ * The report theme; `None` follows the app theme (the user's choice, or the Omarchy desktop's) live.
  */
 theme?: ReportTheme | null, 
 /**

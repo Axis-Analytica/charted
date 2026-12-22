@@ -63,7 +63,7 @@ fn query_visual_prints_rows_by_field_name() {
         drill: Vec::new(),
         hidden: false,
     };
-    let page = m.report.pages[0].id.clone();
+    let page = m.report.pages.last().unwrap().id.clone();
     app.handle(Request::Commit {
         label: "Add visual".into(),
         changes: vec![Change::AddVisual {

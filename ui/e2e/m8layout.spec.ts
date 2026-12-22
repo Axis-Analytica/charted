@@ -2,6 +2,7 @@
 // pages each keep their own page), toolbar buttons hide, and the agent does the same
 // through its tools. Every change is a layout change, undone from the Layout menu.
 import { expect, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -16,6 +17,7 @@ async function openSample(page: Page) {
   }
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function layoutMenu(page: Page, item: string) {

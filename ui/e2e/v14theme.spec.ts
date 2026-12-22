@@ -1,6 +1,7 @@
 // v1.4, the theme editor: data colours and title size change on the canvas while
 // editing, OK keeps them as one step, and undo brings the old theme back.
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { openThemes, themeCard, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -16,6 +17,7 @@ async function openSample(page: Page) {
   }
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function newPage(page: Page, name: string) {
@@ -71,8 +73,7 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
   const beforeSize = await titleSize(chart);
   expect(beforeSize).toBe("13px");
 
-  await page.getByRole("button", { name: "Themes" }).click();
-  await page.getByRole("menuitem", { name: "Customize current theme…" }).click();
+  await (await openThemes(page)).getByRole("button", { name: "Customize current theme…" }).click();
   const editor = page.getByRole("dialog", { name: "Customize theme" });
   await expect(editor).toBeVisible();
   await editor.getByRole("textbox", { name: "Theme name" }).fill("Harbor red");
@@ -91,9 +92,10 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
   await expect(editor).toBeHidden();
   await expect.poll(() => seriesColor(chart)).toBe("#d01c1c");
   await expect.poll(() => titleSize(chart)).toBe("24px");
-  await page.getByRole("button", { name: "Themes" }).click();
-  await expect(page.getByRole("menuitem", { name: "Harbor red" })).toBeVisible();
+  await openThemes(page);
+  await expect(themeCard(page, "This report", "Harbor red")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Themes" })).toBeHidden();
 
   // One undo step brings the old theme back.
   await page.locator(".report-center").click({ position: { x: 5, y: 5 } });
@@ -102,8 +104,7 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
   await expect.poll(() => titleSize(chart)).toBe(beforeSize);
 
   // Cancel drops the changes.
-  await page.getByRole("button", { name: "Themes" }).click();
-  await page.getByRole("menuitem", { name: "Customize current theme…" }).click();
+  await (await openThemes(page)).getByRole("button", { name: "Customize current theme…" }).click();
   await editor.getByLabel("Color 1", { exact: true }).fill("#1c8a1c");
   await expect.poll(() => seriesColor(chart)).toBe("#1c8a1c");
   await editor.getByRole("button", { name: "Cancel" }).click();
