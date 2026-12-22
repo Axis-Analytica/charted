@@ -328,7 +328,9 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
             }}
             onSelectEnd={(e) => {
               const ids = e.selected.map((el) => el.getAttribute("data-visual")!).filter(Boolean);
-              select(e.inputEvent.shiftKey ? [...new Set([...selected, ...ids])] : ids);
+              // Shift, Ctrl or Cmd adds to the selection, as when clicking visuals.
+              const { shiftKey, ctrlKey, metaKey } = e.inputEvent;
+              select(shiftKey || ctrlKey || metaKey ? [...new Set([...selected, ...ids])] : ids);
             }}
           />
         </div>
