@@ -83,6 +83,57 @@ jobs:
           lib="$(dirname "$(find "$PWD/target/duckdb-download" \( -name libduckdb.dylib -o -name duckdb.dll \) | head -1)")"
           if [ "$RUNNER_OS" = Windows ]; then export PATH="$(cygpath -u "$lib"):$PATH"; else export DYLD_FALLBACK_LIBRARY_PATH="$lib"; fi
           cargo test --workspace --no-fail-fast
+      # macOS only: the end-to-end tests run here too, not in a job of their own. macOS
+      # machines are the scarce ones, and a job that waits 15 minutes for one is dropped
+      # (rerun-unstarted.yml asks again), so each pull request takes as few as it can.
+      - uses: dtolnay/rust-toolchain@stable
+        if: runner.os == 'macOS'
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'macOS'
+        with:
+          tool: wasm-bindgen-cli@0.2.129
+      - name: Build the DAX language service
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --target wasm32-unknown-unknown -p charted-wasm
+          wasm-bindgen --target web --out-dir ui/src/dax/pkg target/wasm32-unknown-unknown/release/charted_wasm.wasm
+      - uses: pnpm/action-setup@v4
+        if: runner.os == 'macOS'
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        if: runner.os == 'macOS'
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        if: runner.os == 'macOS'
+        working-directory: ui
+      - name: Build the dev server
+        if: runner.os == 'macOS'
+        run: |
+          cargo build -p charted-cli
+          echo "DYLD_FALLBACK_LIBRARY_PATH=$(dirname "$(find "$PWD/target/duckdb-download" -name libduckdb.dylib | head -1)")" >> "$GITHUB_ENV"
+      - run: pnpm exec playwright install chromium
+        if: runner.os == 'macOS'
+        working-directory: ui
+      # These machines are slower, so a failing test gets one retry.
+      - name: End-to-end tests
+        if: runner.os == 'macOS'
+        run: pnpm exec playwright test
+        working-directory: ui
+        env:
+          CHARTED_E2E_RETRIES: 1
+      - name: Keep the end-to-end results of a failed run
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ matrix.os }}
+          path: ui/test-results
+          retention-days: 7
 
   ui:
     name: UI and end-to-end
@@ -139,14 +190,15 @@ jobs:
           path: ui/test-results
           retention-days: 7
 
-  # The end-to-end tests against the core built for macOS and Windows. These machines
-  # are slower, so a failing test gets one retry (Playwright reports it as flaky).
+  # The end-to-end tests against the core built for Windows (macOS runs them in its
+  # "Build and test" job). These machines are slower, so a failing test gets one retry
+  # (Playwright reports it as flaky).
   e2e-other:
     name: End-to-end (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
