@@ -246,3 +246,73 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         ["Date: expression changed"]
     );
 }
+
+/// A minimal Power BI project: one table from the CSV at `csv`, and a report named by
+/// `report`.
+fn tiny(dir: &Path, csv: &str) {
+    let model = dir.join("T.SemanticModel/definition/tables");
+    std::fs::create_dir_all(&model).unwrap();
+    std::fs::write(
+        dir.join("T.pbip"),
+        r#"{"artifacts":[{"report":{"path":"T.Report"}}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        model.join("A.tmdl"),
+        format!(
+            "table A\n\tcolumn x\n\t\tdataType: string\n\t\tsourceColumn: x\n\tpartition A = m\n\t\tmode: import\n\t\tsource = Csv.Document(File.Contents(\"{csv}\"))\n"
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn import_stays_inside_what_it_was_given() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.tmdl"), "table Secret\n").unwrap();
+    std::fs::write(tmp.path().join("secret.csv"), "x\nsecret\n").unwrap();
+
+    // A missing data file isn't looked for above the project's folder.
+    let p = tmp.path().join("near/project");
+    std::fs::create_dir_all(&p).unwrap();
+    std::fs::write(tmp.path().join("near/secret.csv"), "x\nsecret\n").unwrap();
+    tiny(&p, "Z:/nowhere/../secret.csv");
+    // A link out of the project isn't followed, nor does a link to itself loop.
+    #[cfg(unix)]
+    {
+        let def = p.join("T.SemanticModel/definition");
+        std::os::unix::fs::symlink(&outside, def.join("linked")).unwrap();
+        std::os::unix::fs::symlink(&def, def.join("again")).unwrap();
+        std::os::unix::fs::symlink(&def, def.join("and-again")).unwrap();
+    }
+    let (_, report) = charted_core::pbimport::import(&p, &tmp.path().join("out")).unwrap();
+    assert_eq!(
+        (report.tables, report.loaded),
+        (1, 0),
+        "{:?}",
+        report.skipped
+    );
+    #[cfg(unix)]
+    assert!(
+        report
+            .skipped
+            .iter()
+            .any(|s| s.kind == "file" && s.name == "linked"),
+        "{:?}",
+        report.skipped
+    );
+
+    // An absolute path between the project's parts is refused.
+    std::fs::write(
+        p.join("T.pbip"),
+        format!(
+            r#"{{"artifacts":[{{"report":{{"path":"{}"}}}}]}}"#,
+            outside.display().to_string().replace('\\', "/")
+        ),
+    )
+    .unwrap();
+    let e = charted_core::pbimport::import(&p, &tmp.path().join("out")).unwrap_err();
+    assert!(e.to_string().contains("absolute path"), "{e}");
+}

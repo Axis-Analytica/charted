@@ -94,6 +94,7 @@ pub fn parse(src: &str) -> Parsed {
         toks: lex(src),
         pos: 0,
         diags: Vec::new(),
+        depth: 0,
     };
     let expr = if matches!(p.peek(), Tok::Eof) {
         p.error(p.span(), "the formula is empty");
@@ -244,7 +245,12 @@ struct Parser {
     toks: Vec<Token>,
     pos: usize,
     diags: Vec<Diagnostic>,
+    depth: usize,
 }
+
+/// How deep a formula may nest (brackets, functions, VARs, chains of operators):
+/// deeper would overflow the stack rather than fail.
+const MAX_DEPTH: usize = 500;
 
 /// Binding power of infix operators (higher binds tighter), as in DAX.
 fn infix(t: &Tok) -> Option<(u8, BinaryOp)> {
@@ -294,10 +300,37 @@ impl Parser {
         self.diags.push(Diagnostic::error(span, message));
     }
 
+    /// Counts one level of nesting; past the limit, reports it and gives up on the
+    /// rest of the formula.
+    fn too_deep(&mut self) -> bool {
+        self.depth += 1;
+        if self.depth <= MAX_DEPTH {
+            return false;
+        }
+        let at = self.span();
+        self.error(at, "the formula is nested too deeply");
+        self.pos = self.toks.len() - 1;
+        true
+    }
+
     fn expr(&mut self, min: u8) -> Expr {
+        let depth = self.depth;
+        let e = if self.too_deep() {
+            Expr {
+                kind: ExprKind::Error,
+                span: self.span(),
+            }
+        } else {
+            self.operators(min)
+        };
+        self.depth = depth;
+        e
+    }
+
+    fn operators(&mut self, min: u8) -> Expr {
         let mut left = self.prefix();
         while let Some((bp, op)) = infix(self.peek()) {
-            if bp < min {
+            if bp < min || self.too_deep() {
                 break;
             }
             self.bump();
@@ -462,7 +495,7 @@ impl Parser {
         }
         let value = self.expr(0);
         let body = match self.peek().clone() {
-            Tok::Ident(k) if k.eq_ignore_ascii_case("VAR") => {
+            Tok::Ident(k) if k.eq_ignore_ascii_case("VAR") && !self.too_deep() => {
                 let s = self.bump().span;
                 self.var(s)
             }
@@ -599,6 +632,30 @@ mod tests {
         let p = parse(src);
         assert!(p.diagnostics.is_empty(), "{src}: {:?}", p.diagnostics);
         show(&p.expr)
+    }
+
+    #[test]
+    fn very_deep_formulas_are_refused() {
+        for f in [
+            format!("{}1", "(".repeat(100_000)),
+            format!("{}TRUE", "NOT ".repeat(100_000)),
+            format!("1{}", " + 1".repeat(100_000)),
+            format!("{}RETURN 1", "VAR a = 1 ".repeat(100_000)),
+        ] {
+            let p = parse(&f);
+            assert!(
+                p.diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("too deeply")),
+                "{:?}",
+                &f[..20]
+            );
+        }
+        assert!(
+            parse(&format!("1{}", " + 1".repeat(300)))
+                .diagnostics
+                .is_empty()
+        );
     }
 
     #[test]

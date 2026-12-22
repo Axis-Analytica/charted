@@ -264,7 +264,16 @@ fn lex(src: &str) -> Result<Vec<Tok>, FormulaError> {
 struct Parser {
     toks: Vec<Tok>,
     pos: usize,
+    depth: usize,
 }
+
+/// How deep a formula may nest (brackets, `if`, `not`, `-`, chains of operators):
+/// deeper would overflow the stack rather than fail.
+const MAX_DEPTH: usize = 200;
+/// What one bracket, argument or `if` counts for: it goes through every precedence
+/// level, about ten calls, where an operator in a chain is one. So 25 levels of
+/// brackets, which a 2 MB test thread on arm64 holds with room (100 levels did not).
+const NEST: usize = 8;
 
 impl Parser {
     fn peek(&self) -> Option<&Tok> {
@@ -293,7 +302,23 @@ impl Parser {
         }
     }
 
+    fn deeper(&mut self) -> Result<(), FormulaError> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(FormulaError("the formula is nested too deeply".into()));
+        }
+        Ok(())
+    }
+
     fn expr(&mut self) -> Result<Expr, FormulaError> {
+        let depth = self.depth;
+        self.depth += NEST - 1;
+        self.deeper()?;
+        let e = self.branch();
+        self.depth = depth;
+        e
+    }
+    fn branch(&mut self) -> Result<Expr, FormulaError> {
         if self.is_word("if") {
             self.pos += 1;
             let c = self.expr()?;
@@ -308,6 +333,7 @@ impl Parser {
     fn or(&mut self) -> Result<Expr, FormulaError> {
         let mut l = self.and()?;
         while self.is_word("or") {
+            self.deeper()?;
             self.pos += 1;
             l = Expr::Binary(Box::new(l), Op::Or, Box::new(self.and()?));
         }
@@ -316,6 +342,7 @@ impl Parser {
     fn and(&mut self) -> Result<Expr, FormulaError> {
         let mut l = self.not()?;
         while self.is_word("and") {
+            self.deeper()?;
             self.pos += 1;
             l = Expr::Binary(Box::new(l), Op::And, Box::new(self.not()?));
         }
@@ -323,6 +350,7 @@ impl Parser {
     }
     fn not(&mut self) -> Result<Expr, FormulaError> {
         if self.is_word("not") {
+            self.deeper()?;
             self.pos += 1;
             return Ok(Expr::Not(Box::new(self.not()?)));
         }
@@ -345,6 +373,7 @@ impl Parser {
     fn concat(&mut self) -> Result<Expr, FormulaError> {
         let mut l = self.add()?;
         while self.is_sym("&") {
+            self.deeper()?;
             self.pos += 1;
             l = Expr::Binary(Box::new(l), Op::Concat, Box::new(self.add()?));
         }
@@ -360,6 +389,7 @@ impl Parser {
             } else {
                 return Ok(l);
             };
+            self.deeper()?;
             self.pos += 1;
             l = Expr::Binary(Box::new(l), op, Box::new(self.mul()?));
         }
@@ -374,12 +404,14 @@ impl Parser {
             } else {
                 return Ok(l);
             };
+            self.deeper()?;
             self.pos += 1;
             l = Expr::Binary(Box::new(l), op, Box::new(self.unary()?));
         }
     }
     fn unary(&mut self) -> Result<Expr, FormulaError> {
         if self.is_sym("-") {
+            self.deeper()?;
             self.pos += 1;
             return Ok(Expr::Neg(Box::new(self.unary()?)));
         }
@@ -464,6 +496,7 @@ pub fn parse(src: &str, columns: &[String]) -> Result<Expr, FormulaError> {
     let mut p = Parser {
         toks: lex(src)?,
         pos: 0,
+        depth: 0,
     };
     if p.toks.is_empty() {
         return Err(FormulaError("write a formula".into()));
@@ -563,11 +596,25 @@ pub fn to_sql(e: &Expr) -> String {
         }
         Expr::Call(name, args) => {
             let (_, _, _, tpl) = FUNCTIONS.iter().find(|f| f.0 == *name).expect("known");
-            let mut out = tpl.to_string();
-            // Optional trailing arguments default to 0 (Number.Round's digits).
-            for i in (1..=3).rev() {
-                let v = args.get(i - 1).map(to_sql).unwrap_or_else(|| "0".into());
-                out = out.replace(&format!("${i}"), &v);
+            // Filled in one pass over the template, never over what was put in: an
+            // argument's text may itself hold "$1".
+            let mut parts = tpl.split('$');
+            let mut out = parts.next().unwrap_or_default().to_string();
+            for part in parts {
+                let i = part
+                    .chars()
+                    .next()
+                    .and_then(|c| c.to_digit(10))
+                    .unwrap_or(0);
+                // Optional trailing arguments default to 0 (Number.Round's digits).
+                out.push_str(
+                    &(i as usize)
+                        .checked_sub(1)
+                        .and_then(|i| args.get(i))
+                        .map(to_sql)
+                        .unwrap_or_else(|| "0".into()),
+                );
+                out.push_str(part.get(1..).unwrap_or_default());
             }
             out
         }
@@ -696,5 +743,32 @@ mod tests {
             let e = parse(src, &cols()).unwrap_err();
             assert!(e.0.contains(msg), "{src}: {}", e.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod injection_tests {
+    use super::*;
+
+    /// A text argument holding "$1" mustn't pull another argument's SQL inside its
+    /// quotes: that would let the other argument's text run as SQL.
+    #[test]
+    fn placeholders_in_text_are_only_text() {
+        let e = parse(r#"Text.Replace("x), (SELECT 1", "y", "$1")"#, &[]).unwrap();
+        assert_eq!(to_sql(&e), "replace('x), (SELECT 1', 'y', '$1')");
+    }
+
+    #[test]
+    fn very_deep_formulas_are_refused() {
+        for f in [
+            format!("{}1{}", "(".repeat(100_000), ")".repeat(100_000)),
+            format!("{}true", "not ".repeat(100_000)),
+            format!("1{}", " + 1".repeat(100_000)),
+        ] {
+            assert!(parse(&f, &[]).is_err());
+        }
+        assert!(parse(&format!("1{}", " + 1".repeat(150)), &[]).is_ok());
+        assert!(parse(&format!("{}1{}", "(".repeat(20), ")".repeat(20)), &[]).is_ok());
+        assert!(parse(&format!("{}1{}", "(".repeat(30), ")".repeat(30)), &[]).is_err());
     }
 }

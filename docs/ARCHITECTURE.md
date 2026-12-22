@@ -91,6 +91,8 @@ A project is a plain folder:
   changes diff well in git.
 - `fonts/`: the user's fonts the report uses.
 - `agent.md`: the project's instructions for the agent.
+- The agent does not run in the project: its working folders are under
+  `<state dir>/agent-work/`, and the data access switch is in `<state dir>/agent.json`.
 - `.cache/`: the DuckDB database, the lock, recovery, source stamps and the agent's
   chat. Never shared; a `.chartedz` bundle leaves it out.
 

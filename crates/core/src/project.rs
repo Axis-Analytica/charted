@@ -175,7 +175,15 @@ impl Project {
         let qdir = self.dir.join("queries");
         let mut keep = Vec::new();
         for q in &self.queries {
-            let p = qdir.join(format!("{}.json", q.table));
+            // The table's name comes from the project's files (or an import), so it
+            // mustn't reach outside the folder or overwrite another query's file.
+            let stem = query_file_stem(&q.table);
+            let mut p = qdir.join(format!("{stem}.json"));
+            let mut k = 2;
+            while keep.contains(&p) {
+                p = qdir.join(format!("{stem}_{k}.json"));
+                k += 1;
+            }
             let mut json = serde_json::to_string_pretty(q).expect("queries serialise");
             json.push('\n');
             atomic::write(&p, json.as_bytes()).map_err(io(&p))?;
@@ -203,6 +211,21 @@ impl Project {
         atomic::write(&self.manifest_path, json.as_bytes()).map_err(io(&self.manifest_path))?;
         Ok(())
     }
+}
+
+fn query_file_stem(table: &str) -> String {
+    let s: String = table
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let s = s.trim_start_matches('.').to_string();
+    if s.is_empty() { "query".into() } else { s }
 }
 
 fn read_queries(dir: &Path) -> Result<Vec<Query>, ProjectError> {
@@ -298,4 +321,35 @@ fn sanitize_file_name(name: &str) -> String {
         .collect();
     let s = s.trim().trim_start_matches('.').to_string();
     if s.is_empty() { "project".into() } else { s }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_table_name_cannot_write_outside_the_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = create_empty(tmp.path(), "P").unwrap();
+        let mut p = Project::open(&dir).unwrap();
+        let query = |table: &str| Query {
+            id: table.into(),
+            name: table.into(),
+            table: table.into(),
+            source: charted_compiler::steps::Source::Json {
+                path: "x.json".into(),
+            },
+            steps: vec![],
+            step_names: Default::default(),
+            no_load: true,
+        };
+        p.queries = vec![
+            query("../../escaped"),
+            query("..\\..\\escaped"),
+            query("a/b"),
+        ];
+        p.save().unwrap();
+        assert!(!tmp.path().join("escaped.json").exists());
+        assert_eq!(Project::open(&dir).unwrap().queries.len(), 3);
+    }
 }

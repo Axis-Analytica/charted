@@ -241,8 +241,9 @@ fn literal_for(model: &Model, p: &Projection, v: &Option<String>) -> Value {
         Some(DataType::DateTime) if v.len() > 10 => {
             json!({ "Literal": { "Value": format!("datetime'{}'", v.replacen(' ', "T", 1)) } })
         }
-        Some(DataType::Date | DataType::DateTime) if v.len() >= 10 => {
-            json!({ "Literal": { "Value": format!("datetime'{}T00:00:00'", &v[..10]) } })
+        Some(DataType::Date | DataType::DateTime) if v.get(..10).is_some() => {
+            let day = v.get(..10).unwrap_or(v);
+            json!({ "Literal": { "Value": format!("datetime'{day}T00:00:00'") } })
         }
         _ => text_literal(v),
     }
