@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -8,6 +9,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function shot(page: Page, name: string) {

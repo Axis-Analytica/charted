@@ -5,6 +5,7 @@
 // measure, with the measure itself in the total row. The tables are deleted again at
 // the end.
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -20,6 +21,7 @@ async function openSample(page: Page) {
   }
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function newPage(page: Page, name: string) {

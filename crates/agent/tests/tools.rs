@@ -101,7 +101,7 @@ fn the_agent_builds_a_page_in_one_undo_step() {
         &app,
         &turn,
         "page",
-        json!({ "action": "add", "name": "Sales overview" }),
+        json!({ "action": "add", "name": "Sales summary" }),
     );
     assert_eq!(page.step.as_ref().unwrap().op, "Added page \"%1\"");
     ok(
@@ -109,7 +109,7 @@ fn the_agent_builds_a_page_in_one_undo_step() {
         &turn,
         "add_visual",
         json!({
-            "page": "Sales overview", "type": "lineChart", "title": "Sales by month",
+            "page": "Sales summary", "type": "lineChart", "title": "Monthly sales",
             "fields": { "category": ["'Date'[YearMonth]"], "values": ["[Total Sales]"] }
         }),
     );
@@ -118,7 +118,7 @@ fn the_agent_builds_a_page_in_one_undo_step() {
         &turn,
         "add_visual",
         json!({
-            "page": "Sales overview", "type": "donutChart",
+            "page": "Sales summary", "type": "donutChart",
             "fields": { "legend": ["'Product'[Category]"], "values": ["[Total Sales]"] }
         }),
     );
@@ -126,14 +126,14 @@ fn the_agent_builds_a_page_in_one_undo_step() {
         &app,
         &turn,
         "add_visual",
-        json!({ "page": "Sales overview", "type": "slicer", "fields": { "field": ["'Store'[Region]"] } }),
+        json!({ "page": "Sales summary", "type": "slicer", "fields": { "field": ["'Store'[Region]"] } }),
     );
     let m = model(&app);
     let p = m
         .report
         .pages
         .iter()
-        .find(|p| p.settings.name == "Sales overview")
+        .find(|p| p.settings.name == "Sales summary")
         .unwrap();
     assert_eq!(p.visuals.len(), 3);
     for (i, a) in p.visuals.iter().enumerate() {
@@ -153,7 +153,7 @@ fn the_agent_builds_a_page_in_one_undo_step() {
         &app,
         &turn,
         "query_visual",
-        json!({ "visual": "Sales by month" }),
+        json!({ "visual": "Monthly sales" }),
     )
     .text;
     assert!(rows.contains("Total Sales"), "{rows}");
@@ -209,7 +209,7 @@ fn the_agent_builds_a_page_in_one_undo_step() {
         &app,
         &turn,
         "arrange_page",
-        json!({ "page": "Sales overview" }),
+        json!({ "page": "Sales summary" }),
     );
     assert!(turn.changes.load(Ordering::Relaxed) >= 5);
 
@@ -857,4 +857,76 @@ fn drafts_cannot_reach_files_or_the_web() {
     // The text stays text: the file's value is nowhere in the rows.
     assert!(rows.contains("x FROM"), "the formula ran");
     assert!(!rows.contains("s3cret-value"), "the file was read");
+}
+
+/// "Make it Pine" is the report's theme; the look of charted itself is the app theme,
+/// which is the user's and not the project's.
+#[test]
+fn named_themes_for_the_report_and_the_app() {
+    let (_d, app) = sample();
+    let turn = Fake::new("th");
+    let listed = ok(&app, &turn, "list_visual_types", json!({})).text;
+    for name in [
+        "Pine",
+        "Evergreen",
+        "Harbor",
+        "Paper",
+        "Graphite",
+        "Ember",
+        "Orchid",
+        "Classic",
+    ] {
+        assert!(listed.contains(name), "{name} is listed: {listed}");
+    }
+    assert!(
+        ok(&app, &turn, "describe_report", json!({}))
+            .text
+            .contains("theme: follows the app's theme")
+    );
+    // A named theme pins the report to it, as plain Power BI theme JSON.
+    let o = ok(&app, &turn, "set_theme", json!({ "builtin": "pine" }));
+    assert_eq!(o.step.as_ref().unwrap().args, ["Pine"]);
+    let t = model(&app).report.theme.unwrap();
+    assert_eq!(t.name, "Pine");
+    assert_eq!(t.json["background"], "#fcfdf8");
+    assert_eq!(t.json["tableAccent"], "#1b5e3a");
+    assert_eq!(t.json["dataColors"].as_array().unwrap().len(), 8);
+    ok(&app, &turn, "set_theme", json!({ "builtin": "Harbor" }));
+    assert_eq!(model(&app).report.theme.unwrap().name, "Harbor");
+    assert!(
+        ok(&app, &turn, "describe_report", json!({}))
+            .text
+            .contains("theme: Harbor")
+    );
+    // "app" follows charted's own theme again.
+    ok(&app, &turn, "set_theme", json!({ "builtin": "app" }));
+    assert!(model(&app).report.theme.is_none());
+    let e = err(&app, &turn, "set_theme", json!({ "builtin": "Neon" }));
+    assert!(e.contains("Evergreen") && e.contains("Nightfall"), "{e}");
+
+    // The app theme: charted itself, for this user.
+    let o = ok(
+        &app,
+        &turn,
+        "set_app_theme",
+        json!({ "theme": "Evergreen" }),
+    );
+    assert_eq!(o.step.as_ref().unwrap().op, "Set charted's theme to %1");
+    assert_eq!(app.lock().unwrap().app_theme(), Some("evergreen"));
+    assert!(
+        model(&app).report.theme.is_none(),
+        "the project isn't touched"
+    );
+    assert!(
+        ok(&app, &turn, "describe_workspace", json!({}))
+            .text
+            .contains("app theme: evergreen")
+    );
+    let e = err(&app, &turn, "set_app_theme", json!({ "theme": "Neon" }));
+    assert!(
+        e.contains("no app theme neon") && e.contains("harbor"),
+        "{e}"
+    );
+    ok(&app, &turn, "set_app_theme", json!({ "theme": "default" }));
+    assert_eq!(app.lock().unwrap().app_theme(), None);
 }

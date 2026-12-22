@@ -59,7 +59,15 @@ impl Sample {
             dir: Some(dir.path().join("p").display().to_string()),
         })
         .unwrap();
-        let page = app.session().unwrap().project.model.report.pages[0]
+        let page = app
+            .session()
+            .unwrap()
+            .project
+            .model
+            .report
+            .pages
+            .last()
+            .unwrap()
             .id
             .clone();
         Self {

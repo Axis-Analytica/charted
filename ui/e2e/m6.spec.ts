@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -18,6 +19,7 @@ async function openSample(page: Page) {
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await workPage(page);
 }
 
 async function newPage(page: Page, name: string) {
@@ -280,7 +282,7 @@ test("import a Power BI project, see what didn't come across, export and import 
   await shot(page, "m6-05-import-report");
   await report.getByRole("button", { name: "Done" }).click();
   await expect(report).toBeHidden();
-  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(visuals(page)).toHaveCount(4);
   await expect(visuals(page).filter({ has: page.locator(".card-value") }).locator(".card-value")).toHaveText(/\$/);
   await shot(page, "m6-06-imported");
@@ -315,7 +317,7 @@ test("import a Power BI project, see what didn't come across, export and import 
   await fileMenu(page, "Close project");
   await pick(page, `${tmp}/Shared.chartedz`);
   await page.getByRole("button", { name: "Open a bundle or Power BI project…" }).click();
-  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(visuals(page)).toHaveCount(4);
 });
 

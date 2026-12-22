@@ -282,6 +282,14 @@ section for the area you are about to change. The layout of the code is in
   runs on Windows. It makes a throwaway home, documents and state folder. On Linux the
   home holds a copy of the desktop's Omarchy theme, so a test can rewrite `colors.toml`
   and watch the UI follow; that test runs on Linux only.
+- **The sample opens on its designed page** (*Sales overview*), not on the blank one.
+  Each spec's `openSample` calls `workPage` (`ui/e2e/sample.ts`) to go to the page the
+  specs build on; a spec that reopens the project mid-test calls it again. Match page
+  tabs with `exact: true`: "Overview" is also the end of "Sales overview".
+- **The app theme is per server, not per project,** so it outlives a spec.
+  `appthemes.spec.ts` puts the default back in `afterEach`. On a machine without
+  Omarchy the specs run in Pine; `m4.spec.ts` writes an Omarchy theme for one test and
+  removes it again.
 - **Glide's off-screen accessibility table is not rendered,** so tests cannot read grid
   cells from the DOM. Read values through Copy (clipboard permission is granted) and
   open column menus with `Alt+↓`.

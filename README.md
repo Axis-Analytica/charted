@@ -165,8 +165,11 @@ in once from a terminal.
   that open filtered to the data point you right-clicked, and bookmarks you step through
   with the keyboard.
 - Focus mode, show as a table, and export a visual's data to CSV.
-- Themes: follow the Omarchy desktop theme live, choose a built-in theme, or import a
-  Power BI theme file.
+- Themes: one theme restyles charted itself and your reports together. Pine (the
+  default look, with Evergreen as its dark counterpart), Harbor, Paper, Graphite, Ember
+  and Orchid, *Match system* for light and dark, or the Omarchy desktop theme followed
+  live. A report follows the app theme until you pin one to it: a built-in theme, an
+  imported Power BI theme file, or your own from the theme editor.
 
 **Interop and scripting**
 - Export to a Power BI project: PBIP with the model in TMDL (tables, measures,

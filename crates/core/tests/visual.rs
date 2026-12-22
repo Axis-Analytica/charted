@@ -401,7 +401,7 @@ fn report_visuals_query_by_role_and_survive_save_and_reopen() {
     })
     .unwrap();
     let m = app.session().unwrap().project.model.clone();
-    let page = m.report.pages[0].id.clone();
+    let page = m.report.pages.last().unwrap().id.clone();
     let sales = m.table_by_name("Sales").unwrap();
     let product = m.table_by_name("Product").unwrap();
     let total = sales

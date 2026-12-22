@@ -16,9 +16,20 @@ afterwards from the Git history and the docs.
 - JSON columns in the query editor: parse, expand to columns or rows, and move to a new
   table.
 - A security policy, a privacy statement, a code of conduct and third-party licences.
+- App themes: Pine (the new default off Omarchy), Evergreen, Harbor, Paper, Graphite,
+  Ember and Orchid restyle the whole app and the reports that follow it, with a theme
+  gallery that previews as you point. *Match system* follows light and dark mode.
+- The sample opens on a designed *Sales overview* page, with measures that compare with
+  the year before.
+- Cards can show a change under the value (a second measure, up or down, good or bad),
+  with the label above and the value at the start.
 
 ### Changed
 
+- A report with no theme of its own follows the app theme. Off Omarchy that was a fixed
+  dark or light palette with square corners; it is now Pine or Evergreen with round
+  ones. Under Omarchy nothing changes: charted still follows the desktop.
+- A visual's border shows without its background (they were tied together).
 - The documentation is reorganised: a short handoff, and separate pages for the
   architecture, traps and known limits.
 - "Let the agent see data" is now stored with your user settings. Turn it on again for

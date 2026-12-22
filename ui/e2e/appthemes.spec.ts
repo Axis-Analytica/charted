@@ -1,0 +1,159 @@
+// App themes: one theme restyles charted itself and every report that follows it; a
+// report can pin a theme of its own; and "Match system" follows the system's light or
+// dark mode. The theme is the user's, kept by the core across projects and restarts, so
+// this spec puts the default back, and (running before the specs that expect a first
+// start) closes the sample and takes it out of the recent projects.
+import { expect, type Page, test } from "@playwright/test";
+import { OVERVIEW, coreRpc, openThemes, pickTheme, themeCard } from "./sample";
+
+const shots = process.env.CHARTED_SHOTS;
+
+async function openSample(page: Page) {
+  await page.goto("/");
+  const explore = page.getByRole("button", { name: "Explore the sample" });
+  await expect(explore.or(page.locator(".shell"))).toBeVisible();
+  if (await explore.isVisible()) await explore.click();
+  await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  // The sample opens on its designed page, with real numbers on it.
+  await expect(page.getByRole("tab", { name: OVERVIEW, exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("card-delta")).toHaveCount(4, { timeout: 30_000 });
+}
+
+const theme = (page: Page) => page.locator("html");
+const bg = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+const reportPage = (page: Page) => bg(page, '[data-testid="report-page"]');
+/** The colour of the first bar of the page's bar chart. */
+const barColor = (page: Page) =>
+  page
+    .getByTestId("visual")
+    .filter({ hasText: "Sales by category" })
+    .locator(".cartesian")
+    .evaluate((el) => {
+      type Chart = { getOption(): { series: { type: string; data: { itemStyle?: { color?: string } }[] }[] } };
+      const s = (el as unknown as { chart: Chart }).chart.getOption().series.find((x) => x.type === "bar");
+      return s?.data[0]?.itemStyle?.color ?? "";
+    });
+
+// Pine: panel #f9faf4, page #fcfdf8. Harbor: panel #12263a, page #10223a. Ember: panel #201915, page #1c1612.
+const PINE = { panel: "rgb(249, 250, 244)", page: "rgb(252, 253, 248)", chart: "#0a6337" };
+const HARBOR = { panel: "rgb(18, 38, 58)", page: "rgb(16, 34, 58)", chart: "#04a4ac" };
+const EMBER = { panel: "rgb(32, 25, 21)", page: "rgb(28, 22, 18)" };
+
+test.setTimeout(120_000);
+test.use({ actionTimeout: 15_000 });
+
+test.afterEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Explore the sample" }).or(page.locator(".shell"))).toBeVisible();
+  await coreRpc(page, { type: "setAppTheme", theme: null });
+  await coreRpc(page, { type: "closeProject" });
+  const state = (await coreRpc(page, { type: "state" })) as { appTheme: string | null; recent: { path: string }[] };
+  expect(state.appTheme).toBeNull();
+  for (const r of state.recent) await coreRpc(page, { type: "forgetRecent", path: r.path });
+});
+
+test("an app theme restyles the chrome and the report that follows it, with a live preview", async ({ page }) => {
+  await openSample(page);
+  // Off Omarchy the default follows the system: Pine in light mode.
+  await expect(theme(page)).toHaveAttribute("data-theme", "pine");
+  await expect(page.getByTestId("status-theme")).toHaveText(/Match system \(Pine\)/);
+  expect(await bg(page, ".topbar")).toBe(PINE.panel);
+  expect(await reportPage(page)).toBe(PINE.page);
+  await expect.poll(() => barColor(page)).toBe(PINE.chart);
+  const total = page.getByTestId("visual").filter({ hasText: "Total sales" });
+  await expect(total.locator(".card-value")).toHaveText("$13.7M");
+  await expect(total.getByTestId("card-delta")).toHaveText(/\+6\.9%\s*vs last year/);
+  // Round corners off Omarchy.
+  expect(await page.locator(".btn").first().evaluate((el) => getComputedStyle(el).borderRadius)).toBe("8px");
+
+  // The status bar opens the gallery; pointing at a card previews it everywhere.
+  await page.getByTestId("status-theme").click();
+  const gallery = page.getByRole("dialog", { name: "Themes" });
+  await expect(gallery).toBeVisible();
+  await expect(themeCard(page, "App theme", "Match system")).toHaveAttribute("aria-checked", "true");
+  await expect(themeCard(page, "This report", "Follow the app")).toHaveAttribute("aria-checked", "true");
+  await themeCard(page, "App theme", "Harbor").hover();
+  await expect(theme(page)).toHaveAttribute("data-theme", "harbor");
+  await expect.poll(() => bg(page, ".topbar")).toBe(HARBOR.panel);
+  await expect.poll(() => reportPage(page)).toBe(HARBOR.page);
+  if (shots) await page.screenshot({ path: `${shots}/themes-01-gallery.png` });
+  await gallery.getByRole("heading", { name: "Themes" }).hover();
+  await expect(theme(page)).toHaveAttribute("data-theme", "pine");
+  expect(await reportPage(page)).toBe(PINE.page);
+
+  // Choosing it keeps it: the chrome, the page and the chart colours, with no reload.
+  await pickTheme(page, "App theme", "Harbor");
+  await expect(theme(page)).toHaveAttribute("data-theme", "harbor");
+  await expect(page.getByTestId("status-theme")).toHaveText(/^\s*Harbor\s*$/);
+  await expect.poll(() => bg(page, ".topbar")).toBe(HARBOR.panel);
+  await expect.poll(() => bg(page, ".statusbar")).toBe(HARBOR.panel);
+  await expect.poll(() => reportPage(page)).toBe(HARBOR.page);
+  await expect.poll(() => barColor(page)).toBe(HARBOR.chart);
+  // The project isn't touched: the theme is the user's.
+  await expect(page.locator(".dirty-dot")).toHaveCount(0);
+  // And it is still there after a restart of the window.
+  await page.reload();
+  await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await expect(theme(page)).toHaveAttribute("data-theme", "harbor");
+
+  // From the command palette, by keyboard: arrows move (and preview), Enter chooses.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("dialog", { name: "Commands" }).getByRole("textbox").fill("Themes");
+  await page.keyboard.press("Enter");
+  await expect(gallery).toBeVisible();
+  await expect(themeCard(page, "App theme", "Harbor")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(themeCard(page, "App theme", "Paper")).toBeFocused();
+  await expect(theme(page)).toHaveAttribute("data-theme", "paper");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(themeCard(page, "App theme", "Evergreen")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(themeCard(page, "App theme", "Evergreen")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(gallery).toBeHidden();
+  await expect(theme(page)).toHaveAttribute("data-theme", "evergreen");
+});
+
+test("a report that pins a theme keeps it when the app theme changes", async ({ page }) => {
+  await openSample(page);
+  await pickTheme(page, "This report", "Pine");
+  await expect(page.locator(".dirty-dot")).toHaveCount(1);
+  await pickTheme(page, "App theme", "Ember");
+  await expect.poll(() => bg(page, ".topbar")).toBe(EMBER.panel);
+  // The chrome is Ember; the report is still Pine.
+  await expect.poll(() => reportPage(page)).toBe(PINE.page);
+  await expect.poll(() => barColor(page)).toBe(PINE.chart);
+  if (shots) await page.screenshot({ path: `${shots}/themes-02-pinned.png` });
+  // Following the app again, it takes Ember's page.
+  await pickTheme(page, "This report", "Follow the app");
+  await expect.poll(() => reportPage(page)).toBe(EMBER.page);
+  // Both report changes undo (the app theme is not the project's, and stays).
+  await openThemes(page);
+  await expect(themeCard(page, "This report", "Follow the app")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => reportPage(page)).toBe(PINE.page);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => reportPage(page)).toBe(EMBER.page);
+  await expect(page.locator(".dirty-dot")).toHaveCount(0);
+  await expect.poll(() => bg(page, ".topbar")).toBe(EMBER.panel);
+});
+
+test("Match system follows the system's light or dark mode, live", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openSample(page);
+  await expect(theme(page)).toHaveAttribute("data-theme", "evergreen");
+  await expect(page.getByTestId("status-theme")).toHaveText(/Match system \(Evergreen\)/);
+  await expect.poll(() => reportPage(page)).toBe("rgb(18, 32, 26)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(theme(page)).toHaveAttribute("data-theme", "pine");
+  await expect.poll(() => reportPage(page)).toBe(PINE.page);
+  // A named theme doesn't follow it.
+  await pickTheme(page, "App theme", "Graphite");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(theme(page)).toHaveAttribute("data-theme", "graphite");
+  // Back to the system.
+  await pickTheme(page, "App theme", "Match system");
+  await expect(theme(page)).toHaveAttribute("data-theme", "evergreen");
+});
