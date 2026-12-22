@@ -49,7 +49,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.runner }}
-          path: target/dist/charted-*.tar.gz
+          path: |
+            target/dist/charted-*.tar.gz
+            target/dist/THIRD_PARTY_LICENSES.md
 
   desktop:
     name: Installer (${{ matrix.os }})
@@ -95,6 +97,7 @@ jobs:
       - name: Build
         run: |
           pnpm -C ui install --frozen-lockfile
+          node bin/licenses
           cd src-tauri && ../ui/node_modules/.bin/tauri build ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
       - name: Check the app finds DuckDB
         if: runner.os == 'macOS'
