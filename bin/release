@@ -8,10 +8,12 @@ bin/build
 bin/licenses
 version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
 arch="$(uname -m)"
+# DuckDB's version directory under target/duckdb-download, as .cargo/config.toml names it.
+duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
 root="target/dist/charted-$version"
 rm -rf "$root" && mkdir -p "$root"
 install -Dm755 target/release/charted "$root/usr/bin/charted"
-install -Dm644 "target/duckdb-download/$arch-unknown-linux-gnu/v2.0.0/libduckdb.so" "$root/usr/lib/charted/libduckdb.so"
+install -Dm644 "target/duckdb-download/$arch-unknown-linux-gnu/$duckdb/libduckdb.so" "$root/usr/lib/charted/libduckdb.so"
 install -Dm644 pkgbuild/charted.desktop "$root/usr/share/applications/charted.desktop"
 install -Dm644 pkgbuild/charted.xml "$root/usr/share/mime/packages/charted.xml"
 install -Dm644 pkgbuild/charted.svg "$root/usr/share/icons/hicolor/scalable/apps/charted.svg"

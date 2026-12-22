@@ -93,7 +93,8 @@ jobs:
         run: |
           cargo build --release -p charted-engine
           mkdir -p src-tauri/lib
-          cp "target/duckdb-download/${{ matrix.triple }}/v2.0.0/${{ matrix.lib }}" src-tauri/lib/
+          duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
+          cp "target/duckdb-download/${{ matrix.triple }}/$duckdb/${{ matrix.lib }}" src-tauri/lib/
       - name: Build
         run: |
           pnpm -C ui install --frozen-lockfile
