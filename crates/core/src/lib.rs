@@ -20,6 +20,7 @@ pub mod ids;
 pub mod interop;
 pub mod os;
 pub mod pbimport;
+pub mod pbix;
 pub mod project;
 pub mod queryedit;
 pub mod recent;

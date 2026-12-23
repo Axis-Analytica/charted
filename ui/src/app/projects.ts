@@ -6,7 +6,9 @@ import { t } from "../i18n";
 import { beforeSwitch, replaceProject } from "./leave";
 import { useNewProject } from "./NewProject";
 
-export const POWER_BI = [{ name: "Power BI project", extensions: ["pbip", "bim"] }];
+// .pbix and .pbit can be picked so that choosing one gets an answer (how to save it as a
+// project) instead of being greyed out in the file dialog.
+export const POWER_BI = [{ name: "Power BI project", extensions: ["pbip", "bim", "pbix", "pbit"] }];
 
 export const newProject = () => beforeSwitch(() => useNewProject.getState().set(true));
 
@@ -20,7 +22,7 @@ export const openProject = () =>
 
 export const openFile = () =>
   beforeSwitch(async () => {
-    const path = await transport.pick({ title: t("Open a file"), filters: [{ name: t("charted bundle or Power BI project"), extensions: ["chartedz", "pbip", "bim"] }] });
+    const path = await transport.pick({ title: t("Open a file"), filters: [{ name: t("charted bundle or Power BI project"), extensions: ["chartedz", "pbip", "bim", "pbix", "pbit"] }] });
     if (path) await replaceProject({ type: "openProject", path }, t("Opening…"));
   });
 

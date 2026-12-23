@@ -20,6 +20,8 @@ afterwards from the Git history and the docs.
   dropped file without its folder).
 - The import report says what to do next for every line, and offers to open Transform
   data when the next step is there.
+- Opening, importing or dropping a `.pbix` or `.pbit` says how to save it as a Power BI
+  project in Power BI Desktop, in place of a generic error.
 - macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.

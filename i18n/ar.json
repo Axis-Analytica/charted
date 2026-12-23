@@ -1593,5 +1593,10 @@
   "Open a Power BI project…": "فتح مشروع Power BI…",
   "Start from a file": "ابدأ من ملف",
   "Drop a CSV, Excel, JSON or Parquet file anywhere on this window. You see its first rows before anything loads.": "أفلِت ملف CSV أو Excel أو JSON أو Parquet في أي مكان من هذه النافذة. سترى صفوفه الأولى قبل تحميل أي شيء.",
-  "A finished report to take apart: six tables, measures and a designed sales page.": "تقرير جاهز لتفكيكه: ستة جداول ومقاييس وصفحة مبيعات مصمَّمة."
+  "A finished report to take apart: six tables, measures and a designed sales page.": "تقرير جاهز لتفكيكه: ستة جداول ومقاييس وصفحة مبيعات مصمَّمة.",
+  "Open it in Power BI Desktop, choose File > Save as, and pick “Power BI project files (*.pbip)” as the type. Then open the .pbip in charted.": "افتحه في Power BI Desktop، واختر ملف > حفظ باسم، ثم اختر النوع “ملفات مشروع Power BI (*.pbip)”. بعد ذلك افتح ملف .pbip في charted.",
+  "This Power BI file is protected by a sensitivity label": "ملف Power BI هذا محمي بتسمية حساسية",
+  "It is encrypted, so only Power BI can open it, for the people it was shared with. charted reads Power BI projects (.pbip): ask the file's owner whether it can be saved as one.": "الملف مشفّر، لذا لا يمكن فتحه إلا في Power BI ولمن تمت مشاركته معهم. يقرأ charted مشاريع Power BI (.pbip): اسأل مالك الملف إن كان يمكن حفظه كمشروع.",
+  "charted can't open .pbit templates yet": "لا يستطيع charted فتح قوالب .pbit بعد",
+  "charted can't open .pbix files yet": "لا يستطيع charted فتح ملفات .pbix بعد"
 }
