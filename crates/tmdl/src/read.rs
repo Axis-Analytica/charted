@@ -26,6 +26,56 @@ pub struct Skipped {
     /// Its name, e.g. "Sales[Margin %]".
     pub name: String,
     pub reason: String,
+    /// Why, as one of a fixed set, so the app can say what to do next.
+    #[serde(default)]
+    pub code: SkipCode,
+}
+
+/// Why something is on the import report. Every line the import can produce has one;
+/// the app keeps a next step for each (`ui/src/app/importAdvice.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SkipCode {
+    /// One of Power BI's hidden automatic date tables.
+    AutoDateTable,
+    /// A table's or a shared query's Power Query (M) wasn't understood.
+    QueryNotUnderstood,
+    /// A partition that is neither M nor a calculated table (DirectQuery, for one).
+    PartitionUnsupported,
+    /// A query that starts from one that wasn't imported.
+    QueryDependsOnSkipped,
+    /// A measure with a dynamic format string.
+    DynamicFormat,
+    /// A hierarchy level whose column wasn't imported.
+    HierarchyLevel,
+    /// A relationship with a column that wasn't imported.
+    RelationshipColumn,
+    /// A role's filter on a table that wasn't imported.
+    RoleFilterTable,
+    Perspective,
+    Translation,
+    /// A link in the project folder that leads out of it.
+    FileOutside,
+    /// More files than an import reads.
+    TooManyFiles,
+    FileUnreadable,
+    /// A data file the project names isn't where it says.
+    DataNotFound,
+    /// Data on the web, which loads on the first refresh.
+    DataFromWeb,
+    DataLoadFailed,
+    /// DAX charted doesn't evaluate yet, in a measure, a calculated column or a role.
+    MeasureUnsupported,
+    ColumnUnsupported,
+    RoleUnsupported,
+    /// A visual type charted doesn't have.
+    VisualType,
+    /// Fields of a visual with no place in charted's visual of that type.
+    VisualFields,
+    /// A report written before codes existed.
+    #[default]
+    Other,
 }
 
 /// A semantic model read from Power BI files.
@@ -940,11 +990,12 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
         .to_string()
     };
     let mut skipped = Vec::new();
-    let mut skip = |kind: &str, name: String, reason: &str| {
+    let mut skip = |code: SkipCode, kind: &str, name: String, reason: &str| {
         skipped.push(Skipped {
             kind: kind.into(),
             name,
             reason: reason.into(),
+            code,
         })
     };
     let params = parameters(&sm);
@@ -974,6 +1025,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
         // Power BI's automatic date tables are hidden helpers: charted has its own.
         if t.name.starts_with("LocalDateTable_") || t.name.starts_with("DateTableTemplate_") {
             skip(
+                SkipCode::AutoDateTable,
                 "table",
                 t.name.clone(),
                 "an automatic date table (charted uses the model's date table instead)",
@@ -1016,6 +1068,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                     }
                     Err(why) => {
                         skip(
+                            SkipCode::QueryNotUnderstood,
                             "query",
                             t.name.clone(),
                             &format!(
@@ -1037,6 +1090,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
             }
             (None, Some(p)) => {
                 skip(
+                    SkipCode::PartitionUnsupported,
                     "query",
                     t.name.clone(),
                     &format!(
@@ -1153,7 +1207,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
             .iter()
             .map(|m| {
                 if m.dynamic_format {
-                    skip("measure", format!("{}[{}]", t.name, m.name), "dynamic format strings aren't supported; the measure keeps its static format");
+                    skip(SkipCode::DynamicFormat, "measure", format!("{}[{}]", t.name, m.name), "dynamic format strings aren't supported; the measure keeps its static format");
                 }
                 Measure {
                     id: m.lineage.clone().unwrap_or_else(&new_id),
@@ -1184,6 +1238,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                         column: c.id.clone(),
                     }),
                     _ => skip(
+                        SkipCode::HierarchyLevel,
                         "hierarchy level",
                         format!("{}[{}].{}", t.name, h.name, level),
                         "its column wasn't imported",
@@ -1244,6 +1299,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                     })
                 }
                 Err(why) => skip(
+                    SkipCode::QueryNotUnderstood,
                     "query",
                     e.name.clone(),
                     &format!("this Power Query (M) wasn't understood ({why})"),
@@ -1281,6 +1337,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
             }
         }
         skip(
+            SkipCode::QueryDependsOnSkipped,
             "query",
             q.name,
             &format!(
@@ -1334,6 +1391,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                     || r.to.0.starts_with("DateTableTemplate_"))
                 {
                     skip(
+                        SkipCode::RelationshipColumn,
                         "relationship",
                         format!("{}[{}] → {}[{}]", r.from.0, r.from.1, r.to.0, r.to.1),
                         "one of its columns wasn't imported",
@@ -1365,6 +1423,7 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                     expression: expression.clone(),
                 }),
                 None => skip(
+                    SkipCode::RoleFilterTable,
                     "role filter",
                     format!("{}: {table}", r.name),
                     "its table wasn't imported",
@@ -1380,11 +1439,11 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
         model.roles.push(role);
     }
     for (kind, name) in &sm.other {
-        let reason = match kind.as_str() {
-            "perspective" => "perspectives aren't supported",
-            _ => "translations aren't supported",
+        let (code, reason) = match kind.as_str() {
+            "perspective" => (SkipCode::Perspective, "perspectives aren't supported"),
+            _ => (SkipCode::Translation, "translations aren't supported"),
         };
-        skip(kind, name.clone(), reason);
+        skip(code, kind, name.clone(), reason);
     }
     Imported {
         model,

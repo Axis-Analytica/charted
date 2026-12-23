@@ -277,6 +277,12 @@ test("import a Power BI project, see what didn't come across, export and import 
   await expect(report).toBeVisible({ timeout: 30_000 });
   await expect(report).toContainText("6 tables (2 with data)");
   for (const s of ["Regional managers", "Sql.Database", "map"]) await expect(report).toContainText(s);
+  // Every line says what to do next.
+  const lines = await report.locator(".import-report-table tr").count();
+  expect(lines).toBeGreaterThan(0);
+  await expect(report.locator(".import-report-next")).toHaveCount(lines);
+  await expect(report.locator(".import-report-next", { hasText: "See what comes across from Power BI" })).toHaveCount(0);
+  await expect(report.getByRole("button", { name: "Open Transform data" })).toBeVisible();
   // The calculation group comes across.
   await expect(report).not.toContainText("Time Calculations");
   await shot(page, "m6-05-import-report");
@@ -335,7 +341,10 @@ test("a new project from scratch: name it, get data, build a visual", async ({ p
   await expect(page.locator(".topbar")).toContainText("Budget 2026");
   await expect(page.locator(".page-empty")).toContainText("This project has no data yet");
   await shot(page, "m6-07-new-project");
-  await page.getByTestId("report-page").getByRole("button", { name: "Get data" }).click();
+  // The page's Get data opens the Get data dialog (firstfive.spec.ts); this spec builds
+  // its query in the editor.
+  await expect(page.getByTestId("report-page").getByRole("button", { name: "Get data" })).toBeVisible();
+  await page.getByRole("button", { name: "Transform data" }).click();
   await expect(page.locator(".qe")).toBeVisible();
   await pick(page, fileURLToPath(new URL("../../crates/core/tests/fixtures/Contoso/data/orders.csv", import.meta.url)));
   await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();

@@ -168,6 +168,12 @@ jobs:
       - run: pnpm exec tsc --noEmit
         working-directory: ui
       - run: node tools/i18n-strings.mjs --check
+      # macOS and Windows file systems ignore case: FileDrop.tsx beside fileDrop.ts
+      # builds here and fails there.
+      - name: No two modules whose names differ only by case
+        run: |
+          clash=$(git ls-files ui/src | grep -E '\.tsx?$' | tr 'A-Z' 'a-z' | sed -E 's/\.tsx?$//' | sort | uniq -d)
+          if [ -n "$clash" ]; then echo "$clash"; exit 1; fi
       - name: Build the dev server
         run: |
           cargo build -p charted-cli

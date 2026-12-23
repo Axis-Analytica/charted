@@ -19,11 +19,13 @@ export const HIDEABLE: Hideable[] = [
   ...at(msg("File menu"), [
     { id: "file-new", label: msg("New project…") },
     { id: "file-save-bundle", label: msg("Save as bundle…") },
+    { id: "file-get-data", label: msg("Get data…") },
     { id: "file-import-pbip", label: msg("Import Power BI project…") },
     { id: "file-export-pbip", label: msg("Export Power BI project…") },
     { id: "file-export-ossie", label: msg("Export Apache Ossie model…") },
     { id: "file-export-pdf", label: msg("Export to PDF…") },
     { id: "file-import-ossie", label: msg("Import Apache Ossie model…") },
+    { id: "file-docs", label: msg("Documentation") },
     { id: "file-report-problem", label: msg("Report a problem…") },
     { id: "file-discussions", label: msg("Ideas and questions…") },
   ]),

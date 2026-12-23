@@ -268,13 +268,24 @@ build. Owner signs off the direction.*
   a look at the real Mac and Windows web views. The colour and font pickers are stage
   10.
 
-**Stage 9. First five minutes.** *Launch. L. Standard.*
+**Stage 9. First five minutes.** *Built 2026-12-23 on Linux and in the browser tests;
+waiting for its try on a Mac and on Windows
+([demos/first-five-minutes.md](demos/first-five-minutes.md)).*
 - Welcome: "Open a Power BI project" as the main action, sample thumbnails, an agent
   callout, a docs link.
 - Drag a `.pbip`, `.csv` or `.xlsx` onto the window.
 - One Get Data dialog: drop zone, recent files, searchable sources, a live preview, and
   "Load" or "Transform first". A simple file reaches the canvas in three steps.
 - The import report says what to do next for each line.
+- Built: the Welcome screen (the sample's page is drawn from the theme, no image), Get
+  data (`ui/src/query/GetData.tsx`), file drop (`ui/src/app/dropFiles.ts`) and a next step
+  for every import-report reason (`SkipCode`, `ui/src/app/importAdvice.ts`). Decided on
+  the way: on macOS and Windows a dropped data file is copied into the project's `data`
+  folder, because the web view gives the page a file's bytes and not its path, and a
+  dropped `.pbip` can only open the file dialog. Sample "thumbnails" is one drawn
+  miniature, since there is one sample. The docs link opens the README on GitHub. Follow-
+  ups: drop a folder, drop several files at once, native paths for drops on macOS and
+  Windows (needs every in-app drag moved to pointer events first).
 
 **Stage 10. Pickers that beat Power BI's.** *Launch for colour and theme; the rest
 should. M to L. Standard.*

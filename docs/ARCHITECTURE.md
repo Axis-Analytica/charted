@@ -408,8 +408,9 @@ checked by `tools/i18n-strings.mjs`), and CI.
   and is what agents are found on and started with.
 - **Sign in** (`AgentRequest::SignIn`) opens the provider's own sign-in in a terminal,
   the same way terminal agents open. **Install…** opens the provider's `install_url`
-  through the shell's `open_issue`, which allows charted's GitHub pages and exactly the
-  six addresses in `provider::VENDOR_PAGES`. **Test** (`AgentRequest::Test`) sends one
+  through the shell's `open_issue`, which allows charted's GitHub pages (issues,
+  discussions and exactly `…/charted#readme`, the Documentation link:
+  `crash::is_project_page`) and exactly the six addresses in `provider::VENDOR_PAGES`. **Test** (`AgentRequest::Test`) sends one
   small request through the usual command and parser with a token that allows one
   read-only tool (`list_visual_types`), with no project needed and none of it sent.
 - **UI.** `ui/src/agent/AgentSetup.tsx` (a dialog mounted in `App`, opened from the

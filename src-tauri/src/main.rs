@@ -108,8 +108,9 @@ async fn pick(
 }
 
 /// Opens one of the few pages the app may open in the browser: a new GitHub issue for
-/// charted (a crash report the user reads and sends themselves), its discussions, and
-/// the agents' own install pages (AI setup). No other page can be opened.
+/// charted (a crash report the user reads and sends themselves), its discussions, its
+/// guide (the README), and the agents' own install pages (AI setup). No other page can
+/// be opened.
 #[tauri::command]
 fn open_issue(url: String) -> Result<(), ApiError> {
     if !charted_core::crash::is_project_page(&url) && !charted_agent::provider::is_vendor_page(&url)
