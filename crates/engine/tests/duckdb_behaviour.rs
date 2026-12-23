@@ -231,3 +231,19 @@ fn a_lambda_binds_aggregates_once() {
     assert_eq!(got, vec![2.0, 3.0]);
     assert!(val(&c, "list_transform([1], x -> x)[1]").is_err());
 }
+
+#[test]
+fn an_interrupt_before_the_statement_starts_is_forgotten() {
+    // DuckDB clears its interrupt flag as each statement starts, so stopping a query
+    // takes repeated interrupts (`RunningQuery::stop` in charted-core).
+    let c = conn();
+    let handle = c.interrupt_handle();
+    let sql = "SELECT count(*) FROM range(1000)";
+    let count = |stmt: &mut duckdb::Statement<'_>| stmt.query_row([], |r| r.get::<_, i64>(0));
+
+    handle.interrupt();
+    let mut stmt = c.prepare(sql).unwrap();
+    assert_eq!(count(&mut stmt), Ok(1000), "interrupted before the prepare");
+    handle.interrupt();
+    assert_eq!(count(&mut stmt), Ok(1000), "interrupted before it runs");
+}

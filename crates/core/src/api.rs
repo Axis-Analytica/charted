@@ -476,11 +476,13 @@ static RUNNING: std::sync::LazyLock<Running> = std::sync::LazyLock::new(Running:
 /// process exits, so a query still binding on another thread at that moment crashes.
 pub fn shutdown(timeout: std::time::Duration) {
     SHUTTING_DOWN.store(true, std::sync::atomic::Ordering::SeqCst);
-    for (_, handle) in RUNNING.lock().values() {
-        handle.interrupt();
-    }
     let start = std::time::Instant::now();
     while IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst) > 0 && start.elapsed() < timeout {
+        // Every time round: a query may only now have registered, or not have started
+        // executing at the last interrupt (see `RunningQuery::stop`).
+        for query in RUNNING.lock().values() {
+            query.handle.interrupt();
+        }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
@@ -526,29 +528,38 @@ impl DataJob {
                 if running.is_cancelled(&tag, id) {
                     return Err(cancelled());
                 }
+                // Dropped when this job ends, which ends `RunningQuery::stop`.
+                let alive = Arc::new(());
                 let result = db.arrow_interruptible(&sql, |handle| {
                     let mut m = running.lock();
-                    if let Some((_, old)) = m.insert(tag.clone(), (id, handle.clone())) {
-                        old.interrupt();
+                    // A newer query with this tag got here first.
+                    if m.get(&tag).is_some_and(|q| q.id > id) {
+                        return false;
+                    }
+                    let query = RunningQuery {
+                        id,
+                        handle,
+                        alive: Arc::downgrade(&alive),
+                    };
+                    if let Some(old) = m.insert(tag.clone(), query) {
+                        old.stop();
                     }
                     drop(m);
-                    // Cancelled between the check above and here.
-                    if running.is_cancelled(&tag, id) {
-                        handle.interrupt();
-                    }
+                    // Cancelled between the check above and here?
+                    !running.is_cancelled(&tag, id)
                 });
+                drop(alive);
                 let mut m = running.lock();
-                if m.get(&tag).is_some_and(|(i, _)| *i == id) {
+                if m.get(&tag).is_some_and(|q| q.id == id) {
                     m.remove(&tag);
                 }
                 drop(m);
-                return result.map_err(|e| {
-                    if e.to_string().contains("INTERRUPT") {
-                        cancelled()
-                    } else {
-                        CoreError::from(e).into()
-                    }
-                });
+                return match result {
+                    Ok(Some(bytes)) => Ok(bytes),
+                    Ok(None) => Err(cancelled()),
+                    Err(e) if e.to_string().contains("INTERRUPT") => Err(cancelled()),
+                    Err(e) => Err(CoreError::from(e).into()),
+                };
             }
             DataJob::FieldValues(db, sql) => return json(visualq::run_field_values(&db, &sql)),
             DataJob::Relationship(db, sql) => return json(crate::relcheck::run(&db, &sql)),
@@ -601,7 +612,35 @@ pub struct App {
     app_theme: Option<String>,
 }
 
-type RunningMap = HashMap<String, (u64, Arc<charted_engine::InterruptHandle>)>;
+/// A tagged query that has registered itself; DuckDB may not be executing it yet.
+struct RunningQuery {
+    id: u64,
+    handle: Arc<charted_engine::InterruptHandle>,
+    /// Upgradable until the query's job has ended.
+    alive: std::sync::Weak<()>,
+}
+
+impl RunningQuery {
+    /// Stops the query, without waiting for it. DuckDB clears its interrupt flag when a
+    /// statement starts, so one interrupt is lost on a query still being prepared: a
+    /// thread repeats it until the job has ended. (The connection is the query's own,
+    /// so nothing else can be hit.)
+    fn stop(self) {
+        self.handle.interrupt();
+        let repeat = move || {
+            while self.alive.strong_count() > 0 {
+                self.handle.interrupt();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        // Without a thread to spare, the interrupt above has to do.
+        let _ = std::thread::Builder::new()
+            .name("charted-cancel".into())
+            .spawn(repeat);
+    }
+}
+
+type RunningMap = HashMap<String, RunningQuery>;
 
 /// Tagged queries still running, with the handle that interrupts each.
 #[derive(Clone, Default)]
@@ -638,8 +677,8 @@ impl Running {
         drop(c);
         let mut m = self.lock();
         for t in tags {
-            if let Some((_, handle)) = m.remove(t) {
-                handle.interrupt();
+            if let Some(query) = m.remove(t) {
+                query.stop();
             }
         }
     }
