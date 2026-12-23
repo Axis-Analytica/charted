@@ -165,13 +165,17 @@ pub mod terminate {
                     extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> usize,
                     Imp,
                 >(should_terminate);
-                objc2::ffi::class_addMethod(
+                let added = objc2::ffi::class_addMethod(
                     class.cast_mut(),
                     sel!(applicationShouldTerminate:),
                     imp,
                     c"Q@:@".as_ptr(),
                 )
-                .as_bool()
+                .as_bool();
+                // Set the same delegate again, in case AppKit noted what the delegate
+                // answers to when it was first set.
+                let _: () = msg_send![app, setDelegate: delegate];
+                added
             }
         };
         if !added {
