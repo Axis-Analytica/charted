@@ -805,6 +805,8 @@ impl App {
                         self.open(&dir)?;
                     }
                     Some("pbip" | "bim") => self.import_powerbi(p, &projects_dir())?,
+                    // Power BI Desktop's own files: answered with how to save a project.
+                    Some("pbix" | "pbit") => crate::pbix::refuse(p)?,
                     _ => self.open(p)?,
                 }
             }

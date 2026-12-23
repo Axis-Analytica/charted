@@ -17,6 +17,10 @@ or TMSL (`model.bim`), and its report in PBIR or the older `report.json`. You ca
 import a `model.bim` on its own. Use *File → Import Power BI project…* in the app, or
 `charted import-pbip <file>`.
 
+**`.pbix` and `.pbit` files** are not read yet. Open the file in Power BI Desktop,
+choose *File → Save as*, and pick *Power BI project files (\*.pbip)* as the type. Then
+import the `.pbip`. charted tells you this when you open one.
+
 | Comes across | Notes |
 |---|---|
 | Tables, columns (types, formats, summarisation, sort by, data categories, display folders, hidden) | |

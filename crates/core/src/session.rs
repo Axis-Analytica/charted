@@ -34,6 +34,10 @@ pub enum CoreError {
     /// A database password isn't in the keyring (the connection, as user@host:port/db).
     #[error("enter the password for {0}")]
     Password(String),
+    /// A `.pbix` or `.pbit`, which charted doesn't read: the message is the guide to
+    /// saving it as a Power BI project.
+    #[error("{}", .0.message())]
+    PowerBiDesktopFile(crate::pbix::DesktopFile),
 }
 
 impl CoreError {
@@ -50,6 +54,7 @@ impl CoreError {
             CoreError::NoProject => "noProject",
             CoreError::Consent(_) => "consent",
             CoreError::Password(_) => "password",
+            CoreError::PowerBiDesktopFile(_) => "powerBiDesktopFile",
         }
     }
 
@@ -58,6 +63,7 @@ impl CoreError {
     pub fn detail(&self) -> Option<String> {
         match self {
             CoreError::Consent(x) | CoreError::Password(x) => Some(x.clone()),
+            CoreError::PowerBiDesktopFile(kind) => Some(kind.name().into()),
             _ => None,
         }
     }

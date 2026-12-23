@@ -104,7 +104,9 @@ know about import and export see [powerbi.md](powerbi.md).
   not understood comes in with its columns and no data.
 - Visual formatting from Power BI is limited to titles and text boxes.
 - PBIR export writes `themeCollection: {}` unless the report has a custom theme.
-- `.pbix` files are not handled.
+- `.pbix` and `.pbit` files are not read. Opening one says so and explains how to save
+  it as a Power BI project in Power BI Desktop. What reading them would take is in
+  [pbix-spike.md](pbix-spike.md).
 - charted's exports have not been opened in Power BI Desktop. They are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
