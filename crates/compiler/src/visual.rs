@@ -1810,6 +1810,10 @@ fn typed_literal(text: &str, t: DataType) -> String {
     }
 }
 
+/// A basic filter listing more values than this (a slicer with hundreds chosen) is
+/// compared against one JSON literal instead of an IN list.
+const LONG_LIST: usize = 100;
+
 /// The predicate for a column filter, over `e` (a column of type `t`).
 fn predicate(e: &str, t: DataType, kind: &FilterKind) -> Option<String> {
     let text = format!("CAST({e} AS VARCHAR)");
@@ -1819,16 +1823,26 @@ fn predicate(e: &str, t: DataType, kind: &FilterKind) -> Option<String> {
             // A date/time column's keys have a time; a whole date (as Power BI's
             // literals at midnight come in) means midnight.
             let timed = matches!(t, DataType::DateTime | DataType::DateTimeTz);
-            let listed: Vec<String> = values
+            let listed: Vec<std::borrow::Cow<str>> = values
                 .iter()
                 .flatten()
                 .map(|v| match v.len() {
-                    10 if timed && v.as_bytes()[4] == b'-' => string(&format!("{v} 00:00:00")),
-                    _ => string(v),
+                    10 if timed && v.as_bytes()[4] == b'-' => format!("{v} 00:00:00").into(),
+                    _ => v.as_str().into(),
                 })
                 .collect();
             let mut parts = Vec::new();
-            if !listed.is_empty() {
+            if listed.len() > LONG_LIST {
+                // One literal, not thousands: DuckDB spends its time parsing and
+                // planning a long IN list (67 ms for 5,000 values against 10 ms this
+                // way, on a query that takes 5 ms unfiltered).
+                let json = serde_json::to_string(&listed).expect("a list of strings");
+                parts.push(format!(
+                    "{text} IN (SELECT unnest(from_json({}, '[\"VARCHAR\"]')))",
+                    string(&json)
+                ));
+            } else if !listed.is_empty() {
+                let listed: Vec<String> = listed.iter().map(|v| string(v)).collect();
                 parts.push(format!("{text} IN ({})", listed.join(", ")));
             }
             if values.iter().any(Option::is_none) {
