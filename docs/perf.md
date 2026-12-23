@@ -55,3 +55,45 @@ hash joins and inner-only ones as filters, so splitting FILTER into conjuncts ga
 nothing measurable. Inequalities against the outer row stay quadratic (a rank over
 100,000 rows would take ~15 s); rewriting them as window functions
 (`COUNT(*) OVER (PARTITION BY … ORDER BY x)`) is the follow-up if such tables appear.
+
+## Large slicers (launch stage 19a, 2026-12-23)
+
+A slicer of `Sales[OrderNumber]` on the sample (5,000 values listed), alone on a page.
+x86_64 container, 4 cores, other work running beside it, so read the UI times as
+ranges.
+
+**The UI**, timed by a Playwright script in Chromium against `charted-headless serve`
+and the Vite development server: from the click or keystroke to the slicer settled and
+two frames drawn. The times were the same against a debug and a release core.
+
+| Step | Before | After |
+|---|---|---|
+| Draw the 5,000 values | 1.2 to 1.6 s | 0.5 to 0.65 s |
+| Search "77" (4,548 matches) | 5.1 to 6.2 s | 0.3 to 0.36 s |
+| Select all results (4,548 values) | 7.2 to 13.5 s | 0.2 to 0.5 s |
+| Clear the selection | 4.5 to 11.5 s | 0.25 to 0.35 s |
+| Rows in the page | 5,000 | 14 |
+
+Before, the list drew every row and looked each one up by scanning the selection, so a
+redraw with thousands chosen was quadratic. It now draws the rows in view and eight
+either side, and looks them up in a set.
+
+**The core**, timed inside the server around `App::handle` and by
+`crates/core/tests/large_slicer.rs` (`timings`, see the file for the commands). The
+commit includes the state sent back, as JSON.
+
+| | Debug | Release |
+|---|---|---|
+| Commit a selection of 1 value | 29 to 45 ms | 33 to 36 ms |
+| Commit a selection of 5,000 values | 36 to 47 ms | 27 to 29 ms |
+| Clear it | 33 to 42 ms | 31 to 34 ms |
+| A card's query under 5,000 chosen values, before | 71 to 79 ms | 69 ms |
+| The same, after | 19 ms | 15 ms |
+| The same card with 1 value chosen | 5 to 9 ms | 5 to 12 ms |
+
+The commit does not grow with the selection, and forty more such commits in the undo
+history change nothing. The round trip a browser reports for it (4 to 10 s before) is
+the page's own redraw: the answer is read when the main thread is free. The query grew
+because DuckDB parses and plans an IN list literal by literal; a basic filter of more
+than 100 values is now `x IN (SELECT unnest(from_json('[…]', '["VARCHAR"]')))`, one
+literal. For 1,000 values that is 8 ms against 24 ms, and it is no slower for 10.

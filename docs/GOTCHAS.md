@@ -260,8 +260,16 @@ section for the area you are about to change. The layout of the code is in
   React 19.
 - **In a table or matrix, `.table-visual th button` styles apply to every button in a
   header cell.** Scope new buttons more specifically.
-- **Large slicers are slow.** A slicer's list is not virtualised: thousands of values
-  take seconds to draw. Tests that select thousands of values wait for the redraw.
+- **A slicer's list draws only the rows in view** (`report/visuals/windowing.ts`), so
+  its rows must all be one height, and a test can't count rows to count values: the
+  listbox says how many it holds and how many are chosen (`data-count`,
+  `data-chosen`), and each option its place (`aria-posinset`, `aria-setsize`). Look
+  membership up in a `Set`: scanning the selection once per row made a redraw of
+  thousands of chosen values take seconds.
+- **A request's round trip, timed in the browser, includes the page's own work.** The
+  answer waits until the main thread is free, so a slow redraw looks like a slow core
+  (a slicer's 40 ms commit read as 4 to 9 s). Time the core in the core
+  (`crates/core/tests/large_slicer.rs` prints its timings).
 
 ## Monaco
 

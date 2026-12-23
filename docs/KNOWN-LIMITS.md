@@ -33,8 +33,7 @@ know about import and export see [powerbi.md](powerbi.md).
 - Slicers list a column's values without checking the facts. Power BI hides values with
   no data under the other slicers when they are on another table. Range slicers do
   narrow. There are no hierarchy slicers.
-- A slicer's list is not virtualised, so thousands of values are slow to draw and to
-  select (see [LAUNCH-PLAN.md](LAUNCH-PLAN.md), phase F).
+- A slicer lists a field's first 5,000 values; its search finds the others.
 - The matrix shows leaf column members and the grand total column, with no intermediate
   column subtotals. Expansion is view state and is not saved. There is no stepped or
   tabular layout switch and no drill buttons.

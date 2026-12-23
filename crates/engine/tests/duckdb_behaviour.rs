@@ -144,6 +144,35 @@ fn clocks_work_without_extensions() {
 }
 
 #[test]
+fn a_json_literal_is_a_list_of_texts_without_extensions() {
+    // A long basic filter is `x IN (SELECT unnest(from_json(…)))`.
+    let c = conn();
+    let list =
+        r#"from_json('["it''s", "a\\b", "q\"q", "é☃", "", "2024-01-01 00:00:00"]', '["VARCHAR"]')"#;
+    assert_eq!(
+        val(&c, &format!("typeof({list})")),
+        Ok(Some("VARCHAR[]".into()))
+    );
+    assert_eq!(val(&c, &format!("len({list})")), Ok(Some("6".into())));
+    for text in ["'it''s'", "'a\\b'", "'q\"q'", "'é☃'", "''"] {
+        assert_eq!(
+            val(&c, &format!("{text} IN (SELECT unnest({list}))")),
+            Ok(Some("true".into())),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        val(&c, &format!("'no' IN (SELECT unnest({list}))")),
+        Ok(Some("false".into()))
+    );
+    // As an IN list: a blank is neither in nor out.
+    assert_eq!(
+        val(&c, &format!("NULL IN (SELECT unnest({list}))")),
+        Ok(None)
+    );
+}
+
+#[test]
 fn quantile_over_a_list() {
     let c = conn();
     assert_eq!(
