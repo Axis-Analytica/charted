@@ -4,6 +4,7 @@
 import type { AgentEvent } from "./generated/AgentEvent";
 import type { AppState } from "./generated/AppState";
 import type { EnvSnapshot } from "./generated/EnvSnapshot";
+import type { MenuBar } from "./generated/MenuBar";
 import type { PickOptions, Transport } from "./transport";
 
 interface Pending {
@@ -99,6 +100,14 @@ export function wsTransport(): Transport {
     },
     initialPath: async () => params.get("open"),
     quit: () => call("quit"),
+    // A browser has no native menu bar. The model is kept where a test (or the console)
+    // can read it, and `charted:menu-command` stands in for choosing an item.
+    setMenu: async (bar) => void ((window as { __chartedMenu?: MenuBar }).__chartedMenu = bar),
+    onMenu(cb) {
+      const on = (e: Event) => cb(String((e as CustomEvent).detail));
+      window.addEventListener("charted:menu-command", on);
+      return () => window.removeEventListener("charted:menu-command", on);
+    },
     setTitle: (title) => void (document.title = title),
     openIssue: async (url) => void window.open(url, "_blank", "noopener"),
   };

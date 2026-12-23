@@ -6,6 +6,7 @@ import type { AgentStatus } from "./generated/AgentStatus";
 import type { AppState } from "./generated/AppState";
 import type { DataRequest } from "./generated/DataRequest";
 import type { EnvSnapshot } from "./generated/EnvSnapshot";
+import type { MenuBar } from "./generated/MenuBar";
 import type { Request } from "./generated/Request";
 
 export interface PickOptions {
@@ -34,7 +35,15 @@ export interface Transport {
   initialPath(): Promise<string | null>;
   /** A file to open arrived while running (macOS's Finder); read it with initialPath. */
   onOpenFile?(callback: () => void): () => void;
-  quit(): Promise<void>;
+  /** Asks the shell to quit. It does so only when nothing is unsaved; otherwise it sends
+   * the close request back (main.tsx) and the app asks what to do with the changes.
+   * `force` quits regardless: for the error screen, which cannot ask (the changes stay
+   * in the project's recovery file). */
+  quit(force?: boolean): Promise<void>;
+  /** The native menu bar (macOS): draws `bar`, and calls back with the id of the item
+   * that was chosen. Absent where the menus are in the window. */
+  setMenu?(bar: MenuBar): Promise<void>;
+  onMenu?(callback: (id: string) => void): () => void;
   /** The window's title (the browser tab's, outside the app). */
   setTitle(title: string): void;
   /** Opens one of the few pages the app may open in the browser: charted's own GitHub

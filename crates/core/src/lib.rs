@@ -29,6 +29,7 @@ pub mod reporttheme;
 pub mod roles;
 pub mod sample;
 pub mod session;
+pub mod shell;
 pub mod sources;
 mod types;
 pub mod visualq;

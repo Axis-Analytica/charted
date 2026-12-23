@@ -12,26 +12,22 @@ import { dataJson } from "../state/dataview";
 import { toast } from "../state/toasts";
 import { shownItems } from "./commands";
 import { useLayout } from "./layout";
-import { useNewProject } from "./NewProject";
+import { importPowerBi, newProject } from "./projects";
 import { useShortcut } from "./shortcuts";
 import { exportPdf } from "../report/PrintLayout";
 
 const OSSIE = [{ name: "Apache Ossie", extensions: ["yaml", "yml"] }];
 /** charted on GitHub: problems go to its issues, ideas and questions to Discussions. */
 const REPO = "https://github.com/Axis-Analytica/charted";
-export const POWER_BI = [{ name: "Power BI project", extensions: ["pbip", "bim"] }];
 const BUNDLE = [{ name: "charted bundle", extensions: ["chartedz"] }];
 /** Opens the choice of GitHub issues in the browser. */
 export const reportProblem = () => void transport.openIssue(`${REPO}/issues/new/choose`);
+export const openDiscussions = () => void transport.openIssue(`${REPO}/discussions`);
 
-/** Imports a Power BI project as a new charted project (shown with its import report). */
-export async function importPowerBi(t: (s: string) => string) {
-  const path = await transport.pick({ title: t("Import a Power BI project"), filters: POWER_BI });
-  if (path) await useApp.getState().rpc({ type: "importPowerBi", path, dir: null }, t("Importing…"));
-}
-
-/** File commands: save, export (Power BI project, Apache Ossie), import, close. */
-export function FileMenu({ project, onSave, onClose }: { project: ProjectSnapshot; onSave(): void; onClose(): void }) {
+/** File commands: save, export (Power BI project, Apache Ossie), import, close. `bare`
+ * leaves out the menu itself and keeps the commands and their dialogs: on macOS the
+ * system's menu bar lists them (nativeMenu.ts). */
+export function FileMenu({ project, onSave, onClose, bare }: { project: ProjectSnapshot; onSave(): void; onClose(): void; bare?: boolean }) {
   const { t } = useT();
   const rpc = useApp((s) => s.rpc);
   const hidden = useLayout().hidden;
@@ -80,36 +76,33 @@ export function FileMenu({ project, onSave, onClose }: { project: ProjectSnapsho
     { id: "export-pbip", keys: "", label: "Export Power BI project…", group: "File", run: exportPbip },
     { id: "export-ossie", keys: "", label: "Export Apache Ossie model…", group: "File", run: exportOssie },
     { id: "import-ossie", keys: "", label: "Import Apache Ossie model…", group: "File", run: importOssie },
-    { id: "import-pbip", keys: "", label: "Import Power BI project…", group: "File", run: () => importPowerBi(t) },
     { id: "save-bundle", keys: "", label: "Save as bundle…", group: "File", run: saveBundle },
     { id: "export-pdf", keys: "", label: "Export to PDF…", group: "File", run: () => void exportPdf(t) },
-    { id: "report-problem", keys: "", label: "Report a problem…", group: "General", run: reportProblem },
-    { id: "discussions", keys: "", label: "Ideas and questions…", group: "General", run: () => void transport.openIssue(`${REPO}/discussions`) },
   );
 
   const diff = pending?.diff;
   return (
     <>
-      <Menu
+      {!bare && <Menu
         label={t("File")}
         trigger={t("File")}
         items={shownItems([
-          { id: "new", command: "file-new", label: t("New project…"), icon: <FilePlus2 size={14} />, shortcut: "Ctrl+N", run: () => useNewProject.getState().set(true) },
+          { id: "new", command: "file-new", label: t("New project…"), icon: <FilePlus2 size={14} />, shortcut: "Ctrl+N", run: newProject },
           { id: "save", label: t("Save"), icon: <Save size={14} />, shortcut: "Ctrl+S", disabled: !project.dirty, run: onSave },
           { id: "save-bundle", command: "file-save-bundle", label: t("Save as bundle…"), icon: <FileArchive size={14} />, run: saveBundle },
           null,
-          { id: "import-pbip", command: "file-import-pbip", label: t("Import Power BI project…"), icon: <FileInput size={14} />, run: () => importPowerBi(t) },
+          { id: "import-pbip", command: "file-import-pbip", label: t("Import Power BI project…"), icon: <FileInput size={14} />, run: importPowerBi },
           { id: "export-pbip", command: "file-export-pbip", label: t("Export Power BI project…"), icon: <FolderOutput size={14} />, run: exportPbip },
           { id: "export-ossie", command: "file-export-ossie", label: t("Export Apache Ossie model…"), icon: <FileDown size={14} />, run: exportOssie },
           { id: "export-pdf", command: "file-export-pdf", label: t("Export to PDF…"), icon: <FileText size={14} />, run: () => void exportPdf(t) },
           { id: "import-ossie", command: "file-import-ossie", label: t("Import Apache Ossie model…"), icon: <FileUp size={14} />, run: importOssie },
           null,
           { id: "report-problem", command: "file-report-problem", label: t("Report a problem…"), icon: <Bug size={14} />, run: reportProblem },
-          { id: "discussions", command: "file-discussions", label: t("Ideas and questions…"), icon: <MessagesSquare size={14} />, run: () => void transport.openIssue(`${REPO}/discussions`) },
+          { id: "discussions", command: "file-discussions", label: t("Ideas and questions…"), icon: <MessagesSquare size={14} />, run: openDiscussions },
           null,
           { id: "close", label: t("Close project"), icon: <X size={14} />, shortcut: "Ctrl+W", run: onClose },
         ], hidden)}
-      />
+      />}
       <Dialog
         open={!!exporting}
         onOpenChange={(o) => !o && setExporting(null)}

@@ -21,7 +21,7 @@ import { useApp, useProject } from "../state/app";
 import { showPage, useReport, visualTitle } from "../state/report";
 import { Markdown } from "../kit/Markdown";
 import { AgentConsent } from "./AgentConsent";
-import { blocker, modelLabel } from "./setup";
+import { blocker, modelLabel, signedOutAgent } from "./setup";
 import "./agent.css";
 
 const EXAMPLES = [
@@ -44,6 +44,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
   }, [request]);
   const setup = () => useAgent.getState().set({ setup: true });
   const blocked = blocker(status);
+  const notice = signedOutAgent(status);
   const turns = status?.turns ?? [];
   const last = turns[turns.length - 1];
   useEffect(() => {
@@ -96,6 +97,23 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
       ) : (
         <>
           <AgentPicker agents={(status?.agents ?? []).filter((a) => a.installed)} agent={agent} model={status?.model ?? ""} disabled={!!status?.running} onSetup={setup} />
+          {notice && (
+            <Banner
+              tone="warning"
+              actions={
+                <>
+                  <Button size="sm" variant="ghost" onPress={setup}>
+                    {t("Set up AI…")}
+                  </Button>
+                  <Button size="sm" variant="primary" isDisabled={!!status?.running} onPress={() => void request({ type: "setAgent", agent: notice.other.name, model: notice.other.headless ? (notice.other.models[0] ?? "") : "" })}>
+                    {t("Use %1", notice.other.label)}
+                  </Button>
+                </>
+              }
+            >
+              {t("%1 isn't signed in, so it can't answer requests.", notice.agent.label)}
+            </Banner>
+          )}
           <div className="pane-body agent-transcript" aria-live="polite">
             {turns.length === 0 && !!status?.instructions.trim() && (
               <Banner tone="info">

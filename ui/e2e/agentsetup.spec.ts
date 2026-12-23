@@ -9,8 +9,9 @@ import { join } from "node:path";
 const tmp = process.env.CHARTED_E2E_TMP!;
 const stateFile = join(tmp, "agent-state.json");
 const terminalLog = join(tmp, "terminal.log");
-/** What Claude Code's stand-in answers from now on. */
-const claudeIs = (state: "missing" | "signedOut" | "signedIn") => writeFileSync(stateFile, JSON.stringify({ claude: state }));
+/** What Claude Code's stand-in answers from now on (Codex's too, when given; it is not
+ * installed otherwise). */
+const claudeIs = (state: "missing" | "signedOut" | "signedIn", codex?: "signedOut" | "signedIn") => writeFileSync(stateFile, JSON.stringify(codex ? { claude: state, codex } : { claude: state }));
 
 const setup = (page: Page) => page.getByRole("dialog", { name: "AI setup" });
 const card = (page: Page, name: string) => setup(page).getByRole("listitem", { name, exact: true });
@@ -200,4 +201,45 @@ test("the Agent pane says what is in the way, and works once it is gone", async 
   await setup(page).getByRole("button", { name: "Done" }).click();
   await newChat.click();
   await expect(turns).toHaveCount(0);
+});
+
+test("the Agent pane says when the selected agent is signed out though another is ready", async ({ page }) => {
+  await welcome(page);
+  await page.getByRole("button", { name: "Explore the sample" }).click();
+  await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ControlOrMeta+i");
+  await expect(pane(page)).toBeVisible();
+  await expect(pane(page).locator(".agent-picker")).toContainText("Claude Code");
+  const notice = pane(page).getByRole("status").filter({ hasText: "isn't signed in" });
+  await expect(notice).toHaveCount(0);
+
+  // Claude Code is the one selected, and signs out; Codex is installed and signed in.
+  claudeIs("signedOut", "signedIn");
+  await pane(page).getByRole("button", { name: "AI setup" }).click();
+  await checkAgain(page);
+  await expect(card(page, "Codex")).toContainText("Signed in");
+  await setup(page).getByRole("button", { name: "Done" }).click();
+
+  // The pane is not blocked (an agent is ready), but it says where a request would go.
+  await expect(notice).toContainText("Claude Code isn't signed in, so it can't answer requests.");
+  await expect(pane(page).getByRole("textbox", { name: "Ask the agent" })).toBeVisible();
+  await expect(pane(page)).not.toContainText("No AI agent is set up yet");
+  // Its two ways out: setup, and the agent that is ready.
+  await notice.getByRole("button", { name: "Set up AI…" }).click();
+  await expect(card(page, "Claude Code")).toContainText("Installed, not signed in");
+  await setup(page).getByRole("button", { name: "Done" }).click();
+  await notice.getByRole("button", { name: "Use Codex" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(pane(page).locator(".agent-picker")).toContainText("Codex");
+
+  // Back to Claude Code for the specs that follow; signed out, it is named again.
+  await pane(page).getByRole("button", { name: "Agent and model" }).click();
+  await page.getByRole("menuitem", { name: "Claude Code", exact: true }).click();
+  await expect(notice).toBeVisible();
+  claudeIs("signedIn");
+  await pane(page).getByRole("button", { name: "AI setup" }).click();
+  await checkAgain(page);
+  await setup(page).getByRole("button", { name: "Done" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(pane(page).locator(".agent-picker")).toContainText("Claude Code");
 });

@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { CrashNotice } from "./CrashNotice";
-import { NewProjectDialog, useNewProject } from "./NewProject";
+import { openDiscussions, reportProblem } from "./FileMenu";
+import { answer, cancelLeave, closeProject, closeRequested, quit, useLeave } from "./leave";
+import { installNativeMenu } from "./menuSync";
+import { NewProjectDialog } from "./NewProject";
+import { nativeMenu } from "./platform";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample } from "./projects";
 import { transport } from "../bridge";
 import { appTokens, resolveAppTheme } from "../design/appThemes";
 import { applyTokens, deriveTokens, followsSystem } from "../design/theme";
@@ -77,15 +82,21 @@ export function App() {
   const rpc = useApp((s) => s.rpc);
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
-  // What to do with unsaved changes is asked before closing the project or quitting.
-  const [asking, setAsking] = useState<"close" | "quit" | null>(null);
+  // What to do with unsaved changes is asked before closing the project, replacing it
+  // with another, or quitting (leave.ts).
+  const asking = useLeave((s) => s.asking?.intent ?? null);
+  const onOmarchy = useApp((s) => s.look.onOmarchy);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
   const kitOpen = useRef(false);
   kitOpen.current = kit;
   const dirty = !!state?.project?.dirty;
-  const title = state?.project?.name ?? "charted";
+  const name = state?.project?.name ?? "charted";
+  // With a native title bar and no name in the window's own bar (macOS), the title also
+  // says that there are changes, as document windows do there.
+  const title = nativeMenu && dirty ? t("%1 — Edited", name) : name;
   useEffect(() => transport.setTitle(title), [title]);
+  useEffect(() => (nativeMenu ? installNativeMenu() : undefined), []);
 
   useEffect(() => installShortcutHandler(), []);
   useEffect(() => {
@@ -94,34 +105,24 @@ export function App() {
       const path = await transport.initialPath();
       if (path) await rpc({ type: "openProject", path }, t("Opening project…"));
     })();
+    // A file opened from the Finder while a project is open asks about its changes first.
     return transport.onOpenFile?.(async () => {
       const path = await transport.initialPath();
-      if (path) await rpc({ type: "openProject", path }, t("Opening project…"));
+      if (path) openPath(path);
     });
   }, [rpc, t]);
 
-  const quit = () => (useApp.getState().state?.project?.dirty ? setAsking("quit") : transport.quit());
-  /** Carries out the close or quit once the changes are saved or given up. */
-  const leave = async (request: "save" | "discardAndClose") => {
-    const quitting = asking === "quit";
-    if (!(await rpc({ type: request }))) return;
-    setAsking(null);
-    if (quitting) return transport.quit();
-    if (request === "save") await rpc({ type: "closeProject" });
-  };
   useEffect(() => {
-    // The shell asks before closing the window (e.g. Super+W) when work is unsaved.
-    const onClose = () => quit();
-    const onCloseProject = () => setAsking("close");
+    // The shell stopped the window from closing (its close button, Alt+F4, Super+W) or
+    // the app from quitting, because work is unsaved.
+    const onClose = () => void closeRequested();
     const onPalette = () => setPalette(true);
     const onHelp = () => setHelp(true);
     window.addEventListener("charted:close-requested", onClose);
-    window.addEventListener("charted:close-project", onCloseProject);
     window.addEventListener("charted:palette", onPalette);
     window.addEventListener("charted:help", onHelp);
     return () => {
       window.removeEventListener("charted:close-requested", onClose);
-      window.removeEventListener("charted:close-project", onCloseProject);
       window.removeEventListener("charted:palette", onPalette);
       window.removeEventListener("charted:help", onHelp);
     };
@@ -131,8 +132,18 @@ export function App() {
     { id: "help", keys: "?", label: "Show keyboard shortcuts", group: "General", run: () => setHelp(true) },
     { id: "palette", keys: "Ctrl+K", label: "Command palette", group: "General", run: () => setPalette(true), global: true },
     { id: "quit", keys: "Ctrl+Q", label: "Quit", group: "General", run: quit, global: true },
+    // One key for "close what is open": the project, or with none open the window
+    // (which, with a single window, quits). Under Omarchy the window manager closes
+    // windows, so there the key only closes projects.
+    { id: "close", keys: "Ctrl+W", label: state?.project ? "Close project" : "Close window", group: "File", run: () => (useApp.getState().state?.project ? closeProject() : quit()), enabled: () => !!useApp.getState().state?.project || !onOmarchy, global: true },
+    { id: "open", keys: "Ctrl+O", label: "Open project", group: "File", run: openProject, global: true },
+    { id: "open-file", keys: "", label: "Open a bundle or Power BI project…", group: "File", run: openFile },
+    { id: "sample", keys: "", label: "Open the sample project", group: "File", run: openSample },
+    { id: "import-pbip", keys: "", label: "Import Power BI project…", group: "File", run: importPowerBi },
+    { id: "report-problem", keys: "", label: "Report a problem…", group: "General", run: reportProblem },
+    { id: "discussions", keys: "", label: "Ideas and questions…", group: "General", run: openDiscussions },
     { id: "ai-setup", keys: "", label: "AI setup…", group: "General", run: () => useAgent.getState().set({ setup: true }) },
-    { id: "new-project", keys: "Ctrl+N", label: "New project…", group: "File", run: () => useNewProject.getState().set(true), global: true },
+    { id: "new-project", keys: "Ctrl+N", label: "New project…", group: "File", run: newProject, global: true },
     { id: "themes", keys: "", label: "Themes…", group: "View", run: () => useThemeGallery.getState().set(true), global: true },
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
     { id: "kit", keys: "Ctrl+Alt+K", label: "Component kit", group: "View", run: () => setKit((k) => !k), global: true },
@@ -166,14 +177,16 @@ export function App() {
       <ThemeGallery />
       <ConfirmDialog
         open={!!asking}
+        // Two wordings: quitting charted, and closing the project (which opening
+        // another one does too).
         title={asking === "quit" ? t("Save changes before quitting?") : t("Save changes before closing?")}
         message={t("Your changes to %1 will be lost if you don't save them.", state?.project?.name ?? "")}
         confirm={asking === "quit" ? t("Save and quit") : t("Save")}
         alternative={asking === "quit" ? t("Quit without saving") : t("Don't save")}
         cancel={t("Cancel")}
-        onCancel={() => setAsking(null)}
-        onAlternative={() => void leave("discardAndClose")}
-        onConfirm={() => void leave("save")}
+        onCancel={cancelLeave}
+        onAlternative={() => void answer("discard")}
+        onConfirm={() => void answer("save")}
       />
       <Toasts />
       {dirty && <span className="visually-hidden">{t("Unsaved changes")}</span>}

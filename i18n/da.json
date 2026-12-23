@@ -1458,5 +1458,21 @@
   "Text after the change": "Tekst efter ændringen",
   "Themes…": "Temaer…",
   "This report": "Denne rapport",
-  "vs last year": "i forhold til sidste år"
+  "vs last year": "i forhold til sidste år",
+  "%1 isn't signed in, so it can't answer requests.": "%1 er ikke logget ind, så den kan ikke besvare forespørgsler.",
+  "%1 — Edited": "%1 — Redigeret",
+  "About %1": "Om %1",
+  "Bring all to front": "Anbring alle forrest",
+  "Close window": "Luk vindue",
+  "Copy": "Kopiér",
+  "Cut": "Klip",
+  "Enter full screen": "Slå fuld skærm til",
+  "Help": "Hjælp",
+  "Hide others": "Skjul andre",
+  "Minimize": "Minimer",
+  "Open recent": "Åbn seneste",
+  "Paste": "Indsæt",
+  "Quit %1": "Afslut %1",
+  "Services": "Tjenester",
+  "Window": "Vindue"
 }
