@@ -35,6 +35,15 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
     let (dir, report) =
         charted_core::pbimport::import(&fixture().join("Contoso.pbip"), tmp.path()).unwrap();
     assert_eq!(dir, tmp.path().join("Contoso"));
+    // Every line says why in a way the app has a next step for.
+    assert!(
+        report
+            .skipped
+            .iter()
+            .all(|s| s.code != charted_tmdl::read::SkipCode::Other),
+        "{:#?}",
+        report.skipped
+    );
     let skipped: Vec<String> = report
         .skipped
         .iter()

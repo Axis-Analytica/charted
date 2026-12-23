@@ -6,7 +6,7 @@
 use charted_compiler::steps::Source;
 use charted_engine::{Database, sql};
 use charted_model::{ColumnKind, Model};
-use charted_tmdl::read::{Imported, Skipped};
+use charted_tmdl::read::{Imported, SkipCode, Skipped};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -86,21 +86,28 @@ fn read_tree(root: &Path, sub: &str, skipped: &mut Vec<Skipped>) -> BTreeMap<Str
                 continue;
             };
             let rel = rel.to_string_lossy().replace('\\', "/");
-            let mut skip = |reason: String| {
+            let mut skip = |code: SkipCode, reason: String| {
                 skipped.push(Skipped {
                     kind: "file".into(),
                     name: rel.clone(),
                     reason,
+                    code,
                 })
             };
             if e.file_type().is_ok_and(|t| t.is_symlink())
                 && !p.canonicalize().is_ok_and(|r| r.starts_with(&real_root))
             {
-                skip("a link that leads out of the Power BI project; not followed".into());
+                skip(
+                    SkipCode::FileOutside,
+                    "a link that leads out of the Power BI project; not followed".into(),
+                );
             } else if p.is_dir() {
                 stack.push(p);
             } else if out.len() >= MAX_FILES || total > MAX_TREE {
-                skip("the project has more files than charted reads".into());
+                skip(
+                    SkipCode::TooManyFiles,
+                    "the project has more files than charted reads".into(),
+                );
             } else {
                 match read_text(&p) {
                     Ok(text) => {
@@ -109,7 +116,7 @@ fn read_tree(root: &Path, sub: &str, skipped: &mut Vec<Skipped>) -> BTreeMap<Str
                     }
                     // Images and other binary files aren't read.
                     Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
-                    Err(e) => skip(format!("not read: {e}")),
+                    Err(e) => skip(SkipCode::FileUnreadable, format!("not read: {e}")),
                 }
             }
         }
@@ -343,6 +350,7 @@ pub fn import(input: &Path, parent: &Path) -> Result<(PathBuf, ImportReport), Co
                     reason: format!(
                         "{path} wasn't found; locate it in Transform data, then refresh"
                     ),
+                    code: SkipCode::DataNotFound,
                 }),
             }
         }
@@ -384,6 +392,7 @@ pub fn import(input: &Path, parent: &Path) -> Result<(PathBuf, ImportReport), Co
                     "it reads {} from the web; Refresh to load it (charted asks before downloading)",
                     web.path()
                 ),
+                code: SkipCode::DataFromWeb,
             });
             continue;
         }
@@ -402,6 +411,7 @@ pub fn import(input: &Path, parent: &Path) -> Result<(PathBuf, ImportReport), Co
                     kind: "data".into(),
                     name: q.name.clone(),
                     reason: format!("its data didn't load: {e}"),
+                    code: SkipCode::DataLoadFailed,
                 }),
             Err(_) => {}
         }
@@ -462,6 +472,7 @@ fn check_dax(model: &Model, skipped: &mut Vec<Skipped>) {
                     kind: "measure".into(),
                     name: format!("{}[{}]", t.name, m.name),
                     reason: format!("imported, but charted can't evaluate it yet: {}", d.message),
+                    code: SkipCode::MeasureUnsupported,
                 });
             }
         }
@@ -476,6 +487,7 @@ fn check_dax(model: &Model, skipped: &mut Vec<Skipped>) {
                             "imported, but charted can't compute it yet: {}",
                             d.message
                         ),
+                        code: SkipCode::ColumnUnsupported,
                     });
                 }
             }
@@ -498,6 +510,7 @@ fn check_dax(model: &Model, skipped: &mut Vec<Skipped>) {
                         "imported, but View as can't apply this filter: {}",
                         d.message
                     ),
+                    code: SkipCode::RoleUnsupported,
                 });
             }
         }

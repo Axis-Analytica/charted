@@ -13,7 +13,7 @@ use charted_model::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-use crate::read::Skipped;
+use crate::read::{SkipCode, Skipped};
 
 pub const REPORT_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/2.1.0/schema.json";
 pub const PAGE_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.0.0/schema.json";
@@ -932,6 +932,7 @@ fn import_visual(
             kind: "visual".into(),
             name: format!("{page}: {pbi_type}"),
             reason: "charted has no visual of this type".into(),
+            code: SkipCode::VisualType,
         });
         return None;
     };
@@ -988,6 +989,7 @@ fn import_visual(
             reason: format!(
                 "{lost} of its fields aren't in the model or have no place in charted's {ours}"
             ),
+            code: SkipCode::VisualFields,
         });
     }
     let mut objects = serde_json::Map::new();
