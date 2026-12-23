@@ -27,6 +27,7 @@ import { t } from "../i18n";
 import { useGetData } from "../query/getDataState";
 import { toast } from "../state/toasts";
 import { DROP_MAX, dropPlan } from "./dropKinds";
+import { pbixGuideFor } from "./pbixGuide";
 import { openPath } from "./projects";
 
 export * from "./dropKinds";
@@ -70,7 +71,7 @@ const others = (left: number) => {
 };
 
 const refuse = (name: string | undefined) =>
-  toast({ kind: "error", title: name ? t("charted can't open %1", name) : t("charted can't open that"), detail: t("Drop a CSV, Excel, JSON or Parquet file, or a Power BI project (.pbip).") });
+  toast({ kind: "error", ...(pbixGuideFor(name) ?? { title: name ? t("charted can't open %1", name) : t("charted can't open that"), detail: t("Drop a CSV, Excel, JSON or Parquet file, or a Power BI project (.pbip).") }) });
 
 /** Files dropped on the page: no paths. */
 function dropped(files: File[]) {

@@ -16,3 +16,11 @@ export function pbixGuide(e: unknown): { title: string; detail: string } | null 
     };
   return { title: e.detail === "pbit" ? t("charted can't open .pbit templates yet") : t("charted can't open .pbix files yet"), detail: SAVE_AS() };
 }
+
+/** The same message for a file known only by its name (one dropped on the window), or
+ * null when it is not a Power BI Desktop file. */
+export function pbixGuideFor(name: string | undefined): { title: string; detail: string } | null {
+  const ext = /\.([^./\\]+)$/.exec(name ?? "")?.[1]?.toLowerCase();
+  if (ext !== "pbix" && ext !== "pbit") return null;
+  return { title: ext === "pbit" ? t("charted can't open .pbit templates yet") : t("charted can't open .pbix files yet"), detail: SAVE_AS() };
+}

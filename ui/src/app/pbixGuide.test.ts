@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pbixGuide } from "./pbixGuide";
+import { pbixGuide, pbixGuideFor } from "./pbixGuide";
 
 describe("opening a Power BI Desktop file", () => {
   const refused = (detail: string) => ({ code: "powerBiDesktopFile", message: "from the core", detail });
@@ -18,5 +18,14 @@ describe("opening a Power BI Desktop file", () => {
   it("leaves every other error alone", () => {
     expect(pbixGuide({ code: "invalid", message: "no" })).toBeNull();
     expect(pbixGuide(new Error("no"))).toBeNull();
+  });
+});
+
+describe("a dropped Power BI Desktop file", () => {
+  it("gets the guide by its name alone", () => {
+    expect(pbixGuideFor("Sales Report.PBIX")?.title).toContain(".pbix");
+    expect(pbixGuideFor("template.pbit")?.title).toContain(".pbit");
+    expect(pbixGuideFor("sales.pbip")).toBeNull();
+    expect(pbixGuideFor(undefined)).toBeNull();
   });
 });
