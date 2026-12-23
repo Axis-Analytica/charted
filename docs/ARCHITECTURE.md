@@ -173,8 +173,10 @@ store, the focus or the selection may have changed, and sends it only when it di
 
 The shell (`src-tauri/src/menu.rs`) draws it with `tauri::menu`. `shell::menu_update`
 compares it with the bar on screen: the same items in the same places are changed in
-place (label, enabled, accelerator, tick), so "Undo Move visual" does not rebuild the
-menus; items that came or went rebuild the bar. Choosing an item emits `menu-command`
+place (label, enabled, accelerator, tick, and a system item's wording), so "Undo Move
+visual" does not rebuild the menus; items that came or went rebuild the bar. The shell
+tells the UI when the window enters or leaves full screen (`fullscreen-changed`, read
+at every resize), and the UI words the item *Exit full screen* or *Enter full screen*. Choosing an item emits `menu-command`
 with its id, and the UI runs the registered command (`menuAction`). The shell keeps two
 ids to itself: `quit` and `window-minimize`. A tick shows the app's state: the toolkit
 flips a ticked item when it is chosen, and the shell puts it back to what the UI last
@@ -202,6 +204,13 @@ One guard decides (`charted_core::shell::QuitGuard`, wired in
 - **Any other exit** (`RunEvent::ExitRequested` with a code): stopped unless the guard
   confirmed it or nothing is unsaved. An exit with no window left is always let through,
   as nobody could answer.
+- **macOS's own quit** (the Dock menu's Quit, logging out, restarting): AppKit calls
+  `terminate:`, which reaches neither of the two above. `leaving::terminate` adds
+  `applicationShouldTerminate:` to tao's application delegate and answers from
+  `QuitGuard::on_terminate`: refused once while something is unsaved (the window comes
+  forward and `close-requested` is emitted), let through on the next request, and the
+  app quits by itself if the UI doesn't say within five seconds that it heard
+  (`quit_question`). **Unverified on a Mac.**
 - **Close project** (⌘W or Ctrl+W from any focus, the File menu): back to Welcome,
   asking first. With no project open the same key closes the window, which quits
   (charted has one window). Under Omarchy it does nothing there, as before.

@@ -212,6 +212,17 @@ section for the area you are about to change. The layout of the code is in
 
 ## UI and React
 
+- **A toast that repeats one on screen replaces it** (`ui/src/state/toasts.ts`: same
+  kind, title and detail). Error toasts stay until dismissed, so the same refusal
+  twice used to stack. A test that expects two identical toasts will find one.
+- **Search boxes use `SearchInput`** (`ui/src/kit/misc.tsx`), which turns the system's
+  typing help off (completion, correction, capitals, spelling). A plain `<input>` gets
+  macOS's inline suggestion bubble under it, over the list being searched.
+- **Times in words follow the app's language,** not the format locale: use
+  `relativeTime` from `ui/src/i18n`. `env.language.formatLocale` is the region numbers
+  and dates are written for, and can be another language than the app's (Arabic chosen
+  for charted on an English-region Mac showed "minutes ago 4").
+
 - **A visual's query stops when nobody waits for it.** Results are shared by key
   (`ui/src/report/data.ts`), and `inflight.ts` counts who is waiting: when the last view
   goes away before the answer (a page or the report view was left), it sends
@@ -342,9 +353,35 @@ section for the area you are about to change. The layout of the code is in
   ⌘Q with unsaved changes just quit whenever the page had not taken the key. Never add
   `PredefinedMenuItem::quit` or `close_window`: charted's menu has its own Quit item,
   which goes through `QuitGuard` (`crates/core/src/shell.rs` cannot even name the
-  system's). The Dock menu's Quit and logging out still call `terminate:`; tao 0.37 has
-  no `applicationShouldTerminate:`, so those cannot be asked about (the changes stay in
-  the recovery file).
+  system's).
+- **The Dock menu's Quit, logging out and restarting call `terminate:` too,** and Tauri
+  2.12 has nothing to stop it: tao 0.37's application delegate (`TaoAppDelegateParent`)
+  has no `applicationShouldTerminate:`, and its `applicationWillTerminate:` only tells
+  Tauri that the loop is gone (`RunEvent::Exit`), so `ExitRequested` and
+  `prevent_exit()` never see these. `src-tauri/src/leaving.rs` (`terminate`) adds the
+  missing method to the delegate's class at start-up (`class_addMethod`) and answers
+  from `QuitGuard::on_terminate`. Three things keep that from making an app that can't
+  be quit: nothing unsaved goes straight through, the request after a refused one
+  always goes through, and the app quits by itself when the UI doesn't acknowledge
+  within five seconds (`quit_question`). The handler runs inside AppKit, possibly under
+  a file dialog's event loop, so it only reads the guard; anything that goes through
+  Tauri happens on another thread. **It has not run on a Mac** (only type-checked): it
+  rests on AppKit asking the delegate at the time of the quit, not when the delegate
+  was set. If a later tao brings its own `applicationShouldTerminate:`, `class_addMethod`
+  leaves it alone and charted's is not used: move to Tauri's hook then.
+- **The menu toolkit turns off macOS's menu validation** (muda sets
+  `autoenablesItems` to false on every menu). So nothing rewords or disables a system
+  item by itself: *Enter full screen* stayed that in full screen. The shell reports the
+  state (`fullscreen-changed`, read from the window at every `Resized`, which is how
+  the green button and the system's shortcut show up too) and the UI sends the wording.
+  The item already has ⌃⌘F (muda gives the full-screen item that accelerator); macOS
+  draws it as 🌐F on a keyboard with a globe key. Setting it again changes nothing.
+- **A disabled menu item's key is dead.** In a text field ⌘Z and ⇧⌘Z work through
+  the Edit menu's items (below), so turning Redo off there turns ⇧⌘Z off. Redo is
+  disabled in a field only when the web view says there is nothing to redo
+  (`queryCommandEnabled`, or the DAX editor's model), and the menu is sent again after
+  every menu item and every `input` event, because no `keyup` follows a key pressed
+  with ⌘ held. Undo stays enabled in a field always.
 - **A native menu item's accelerator fires only for keys the page left alone.**
   WKWebView gives the page the key first; `preventDefault` there stops the menu. A
   shortcut handler that runs a command without `preventDefault` would run it twice on
@@ -374,7 +411,11 @@ section for the area you are about to change. The layout of the code is in
   default of every drag that carries "Files", and handles the drop itself. The page
   gets `File` objects: names and bytes, never paths. So a dropped data file is sent to
   the core in parts (`DataRequest::PutFile`, `sources::put_file`) and kept in the
-  project's `data` folder, and a dropped `.pbip` can only open the file dialog. On
+  project's `data` folder, and a dropped `.pbip` can only open the file dialog. The copy
+  is made before the preview, so Get data takes it away again when nothing is loaded
+  from it (Cancel, or another source readied instead): `DataRequest::DiscardFile` names
+  the upload, never a file, and `sources::discard_file` removes only what that upload
+  made since the app started, and not when a query reads it. On
   Linux the handler is still on, so the same module listens for `tauri://drag-drop`
   and gets real paths. Drags that start in the app are told apart by a `dragstart` seen
   in the window, not by their types. Synthetic drag events don't exercise the web

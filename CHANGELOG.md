@@ -90,6 +90,19 @@ afterwards from the Git history and the docs.
   quitting instead of closing the project.
 - Several results now match Power BI, such as TOPN ordering, gapped DATEADD and 64-bit
   integer text.
+- A file dropped on the window and then cancelled in Get data no longer leaves its copy
+  in the project's `data` folder (repeated tries piled up `orders (2).csv`,
+  `orders (3).csv`). The copy stays only when something is loaded from it.
+- A message that repeats one already on screen replaces it; the same refusal twice no
+  longer stacks two identical messages.
+- macOS: View > *Enter full screen* reads *Exit full screen* while the window is in full
+  screen, however it got there.
+- macOS: Quit from the Dock menu, logging out and restarting ask about unsaved changes
+  before charted goes, as ⌘Q does. Not yet tried on a Mac.
+- macOS: in a text field, Edit > *Redo* is enabled only when there is typing to redo.
+- The times in the Recent list ("4 minutes ago") follow the app's language; in Arabic
+  they stayed English.
+- macOS: search boxes no longer get the system's typing-suggestion bubble under them.
 
 ### Security
 
