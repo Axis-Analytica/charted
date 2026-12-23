@@ -31,6 +31,8 @@ ttf-parser = "0.25"
 dirs = "7"
 # Canonical paths without Windows' \\?\ prefix, which DuckDB and users don't expect.
 dunce = "1"
+# Files dropped on the window arrive from the page in base64 parts.
+base64 = "0.23"
 
 # PostgreSQL passwords live in the system keyring, not in projects: Secret Service on
 # Linux, the Keychain on macOS, the Credential Manager on Windows.

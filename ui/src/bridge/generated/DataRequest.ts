@@ -32,4 +32,20 @@ roles?: Array<string>, } | { "type": "cancel", tags: Array<string>, } | { "type"
 /**
  * The roles the report is viewed as.
  */
-roles?: Array<string>, } | { "type": "checkRoleFilter", table: string, expression: string, } | { "type": "checkDax", expression: string, measure: string | null, } | { "type": "ossieDiff", path: string, } | { "type": "readImage", path: string, } | { "type": "readFont", file: string, } | { "type": "queryPreview", query: Query, queries: Array<Query>, upto: number, limit: number, } | { "type": "queryInfo", query: Query, queries: Array<Query>, upto: number, } | { "type": "queryProfile", query: Query, queries: Array<Query>, upto: number, full: boolean, } | { "type": "queryAnalyze", query: Query, queries: Array<Query>, upto: number, analysis: Analysis, } | { "type": "excelSheets", path: string, } | { "type": "detectCsv", path: string, } | { "type": "sourceStatus" } | { "type": "checkRelationship", fromTable: string, fromColumn: string, toTable: string, toColumn: string, };
+roles?: Array<string>, } | { "type": "checkRoleFilter", table: string, expression: string, } | { "type": "checkDax", expression: string, measure: string | null, } | { "type": "ossieDiff", path: string, } | { "type": "readImage", path: string, } | { "type": "readFont", file: string, } | { "type": "queryPreview", query: Query, queries: Array<Query>, upto: number, limit: number, } | { "type": "queryInfo", query: Query, queries: Array<Query>, upto: number, } | { "type": "queryProfile", query: Query, queries: Array<Query>, upto: number, full: boolean, } | { "type": "queryAnalyze", query: Query, queries: Array<Query>, upto: number, analysis: Analysis, } | { "type": "excelSheets", path: string, } | { "type": "detectCsv", path: string, } | { "type": "sourceStatus" } | { "type": "checkRelationship", fromTable: string, fromColumn: string, toTable: string, toColumn: string, } | { "type": "putFile", 
+/**
+ * The file's own name, e.g. "orders.csv".
+ */
+name: string, 
+/**
+ * One id per dropped file, chosen by the page.
+ */
+upload: string, 
+/**
+ * Where this part starts in the file.
+ */
+offset: number, 
+/**
+ * This part's bytes, in base64.
+ */
+data: string, last: boolean, };

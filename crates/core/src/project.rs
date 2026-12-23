@@ -260,6 +260,19 @@ fn read_queries(dir: &Path) -> Result<Vec<Query>, ProjectError> {
     Ok(out)
 }
 
+/// Creates an empty project called `name` under `parent`, or "name 2", "name 3"… when
+/// a folder of that name is already there, and returns its folder.
+pub fn create_unique(parent: &Path, name: &str) -> Result<PathBuf, crate::session::CoreError> {
+    let name = name.trim();
+    let mut free = name.to_string();
+    let mut n = 2;
+    while !name.is_empty() && parent.join(&free).exists() {
+        free = format!("{name} {n}");
+        n += 1;
+    }
+    create_empty(parent, &free)
+}
+
 /// Creates an empty project called `name` in a new folder `<parent>/<name>`, with one
 /// blank page, and returns the folder.
 pub fn create_empty(parent: &Path, name: &str) -> Result<PathBuf, crate::session::CoreError> {
@@ -335,6 +348,23 @@ fn sanitize_file_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_started_from_a_file_takes_a_free_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let name = |d: PathBuf| d.file_name().unwrap().to_string_lossy().to_string();
+        assert_eq!(name(create_unique(tmp.path(), "orders").unwrap()), "orders");
+        assert_eq!(
+            name(create_unique(tmp.path(), "orders").unwrap()),
+            "orders 2"
+        );
+        assert_eq!(
+            name(create_unique(tmp.path(), " orders ").unwrap()),
+            "orders 3"
+        );
+        assert!(create_unique(tmp.path(), "  ").is_err());
+        assert!(create_unique(tmp.path(), "a/b").is_err());
+    }
 
     #[test]
     fn a_table_name_cannot_write_outside_the_project() {
