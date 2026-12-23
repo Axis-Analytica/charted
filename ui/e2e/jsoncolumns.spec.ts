@@ -83,7 +83,10 @@ test("parse a JSON column, expand it, and move a column of lists into its own ta
   await project.getByRole("textbox", { name: "Project name" }).fill(NAME);
   await project.getByRole("button", { name: "Create" }).click();
   await expect(page.locator(".topbar")).toContainText(NAME);
-  await page.getByTestId("report-page").getByRole("button", { name: "Get data" }).click();
+  // The page's Get data opens the Get data dialog (firstfive.spec.ts); this spec builds
+  // its query in the editor.
+  await expect(page.getByTestId("report-page").getByRole("button", { name: "Get data" })).toBeVisible();
+  await page.getByRole("button", { name: "Transform data" }).click();
   await expect(page.locator(".qe")).toBeVisible();
   await pick(page, file);
   await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();

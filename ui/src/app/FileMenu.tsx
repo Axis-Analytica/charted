@@ -1,4 +1,4 @@
-import { Bug, FilePlus2, FileArchive, FileDown, FileInput, FileText, FileUp, FolderOutput, MessagesSquare, Save, X } from "lucide-react";
+import { BookOpen, Bug, Database, FilePlus2, FileArchive, FileDown, FileInput, FileText, FileUp, FolderOutput, MessagesSquare, Save, X } from "lucide-react";
 import { useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { ModelDiff } from "../bridge/generated/ModelDiff";
@@ -7,6 +7,7 @@ import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { Menu } from "../kit/Menu";
+import { useGetData } from "../query/getData";
 import { useApp } from "../state/app";
 import { dataJson } from "../state/dataview";
 import { toast } from "../state/toasts";
@@ -23,6 +24,8 @@ const BUNDLE = [{ name: "charted bundle", extensions: ["chartedz"] }];
 /** Opens the choice of GitHub issues in the browser. */
 export const reportProblem = () => void transport.openIssue(`${REPO}/issues/new/choose`);
 export const openDiscussions = () => void transport.openIssue(`${REPO}/discussions`);
+/** The guide: charted's README on GitHub, the one page of documentation the shell opens. */
+export const openDocs = () => void transport.openIssue(`${REPO}#readme`);
 
 /** File commands: save, export (Power BI project, Apache Ossie), import, close. `bare`
  * leaves out the menu itself and keeps the commands and their dialogs: on macOS the
@@ -91,12 +94,14 @@ export function FileMenu({ project, onSave, onClose, bare }: { project: ProjectS
           { id: "save", label: t("Save"), icon: <Save size={14} />, shortcut: "Ctrl+S", disabled: !project.dirty, run: onSave },
           { id: "save-bundle", command: "file-save-bundle", label: t("Save as bundle…"), icon: <FileArchive size={14} />, run: saveBundle },
           null,
+          { id: "get-data", command: "file-get-data", label: t("Get data…"), icon: <Database size={14} />, run: () => useGetData.getState().show() },
           { id: "import-pbip", command: "file-import-pbip", label: t("Import Power BI project…"), icon: <FileInput size={14} />, run: importPowerBi },
           { id: "export-pbip", command: "file-export-pbip", label: t("Export Power BI project…"), icon: <FolderOutput size={14} />, run: exportPbip },
           { id: "export-ossie", command: "file-export-ossie", label: t("Export Apache Ossie model…"), icon: <FileDown size={14} />, run: exportOssie },
           { id: "export-pdf", command: "file-export-pdf", label: t("Export to PDF…"), icon: <FileText size={14} />, run: () => void exportPdf(t) },
           { id: "import-ossie", command: "file-import-ossie", label: t("Import Apache Ossie model…"), icon: <FileUp size={14} />, run: importOssie },
           null,
+          { id: "docs", command: "file-docs", label: t("Documentation"), icon: <BookOpen size={14} />, run: openDocs },
           { id: "report-problem", command: "file-report-problem", label: t("Report a problem…"), icon: <Bug size={14} />, run: reportProblem },
           { id: "discussions", command: "file-discussions", label: t("Ideas and questions…"), icon: <MessagesSquare size={14} />, run: openDiscussions },
           null,

@@ -1,6 +1,7 @@
 // The report page: visuals at absolute positions in page units, scaled to fit. Moveable
 // drags and resizes (snapping to an 8px grid and to other visuals' edges and centres);
 // Selecto draws the marquee. Positions are committed once, when a gesture ends.
+import { useGetData } from "../query/getData";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Moveable from "react-moveable";
 import Selecto from "react-selecto";
@@ -238,7 +239,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
                 <div className="page-empty has-action">
                   <p>{t("This project has no data yet")}</p>
                   <p className="page-empty-hint">{t("Get data from a CSV, Excel, Parquet or JSON file, a folder of files, or a database.")}</p>
-                  <Button variant="primary" icon={<Database size={15} />} onPress={() => useReport.getState().set({ view: "query" })}>
+                  <Button variant="primary" icon={<Database size={15} />} onPress={() => useGetData.getState().show()}>
                     {t("Get data")}
                   </Button>
                 </div>

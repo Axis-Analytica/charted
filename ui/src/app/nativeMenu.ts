@@ -147,6 +147,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         command("save", msg("Save"), { off: !input.project?.dirty }),
         command("save-bundle", msg("Save as bundle…"), { hide: "file-save-bundle" }),
         SEPARATOR,
+        command("get-data", msg("Get data…"), { hide: "file-get-data" }),
         command("import-pbip", msg("Import Power BI project…"), { hide: "file-import-pbip" }),
         command("import-ossie", msg("Import Apache Ossie model…"), { hide: "file-import-ossie" }),
         SEPARATOR,
@@ -223,6 +224,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         t("Help"),
         [
           command("help", msg("Keyboard shortcuts")),
+          command("docs", msg("Documentation"), { hide: "file-docs" }),
           SEPARATOR,
           command("report-problem", msg("Report a problem…"), { hide: "file-report-problem" }),
           command("discussions", msg("Ideas and questions…"), { hide: "file-discussions" }),

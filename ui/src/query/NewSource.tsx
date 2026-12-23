@@ -50,11 +50,30 @@ const FILTERS: Record<string, { name: string; extensions: string[] }[]> = {
   sqlite: [{ name: "SQLite", extensions: ["db", "sqlite", "sqlite3"] }],
 };
 
+/** The file dialog's filters for a kind of source. */
+export const fileFilters = (kind: string) => FILTERS[kind] ?? [];
+
+/** The kind of source a file is, by its name (null: not one charted reads as data). */
+export function kindOfFile(path: string): SourceKind | null {
+  const ext = (/\.([^./\\]+)$/.exec(path)?.[1] ?? "").toLowerCase();
+  for (const [kind, filters] of Object.entries(FILTERS)) if (filters.some((f) => f.extensions.includes(ext))) return kind as SourceKind;
+  return null;
+}
+
+/** Every file Get data opens, for a file dialog that takes any of them. */
+export const ANY_FILE = [{ name: "Data files", extensions: Object.values(FILTERS).flatMap((f) => f.flatMap((x) => x.extensions)) }, ...Object.values(FILTERS).flat()];
+
 /** Starts getting data of a kind: picks a file or folder, or opens a form. */
 export async function pickSource(kind: SourceKind, project: string, queries: Query[], t: (s: string) => string): Promise<{ query?: Query; dialog?: SourceDialogState } | null> {
   if (kind === "postgres") return { dialog: { kind: "postgres" } };
   const path = await transport.pick({ title: t("Get data"), directory: kind === "folder", filters: FILTERS[kind] ?? [] });
   if (!path) return null;
+  return sourceAt(kind, path, project, queries);
+}
+
+/** A new query on the file or folder at `path`, or the dialog that asks what in it to
+ * read (a workbook's sheets, a folder's files, a database's table). */
+export async function sourceAt(kind: Exclude<SourceKind, "postgres">, path: string, project: string, queries: Query[]): Promise<{ query?: Query; dialog?: SourceDialogState }> {
   const rel = projectPath(project, path);
   switch (kind) {
     case "csv": {

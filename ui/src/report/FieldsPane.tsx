@@ -8,6 +8,7 @@
 // properties and delete. "New table" opens the formula bar for a calculated table,
 // "New parameter…" makes a what-if or field parameter, and "New calculation group…"
 // opens the calculation group dialog.
+import { useGetData } from "../query/getData";
 import {
   CalendarDays,
   ChevronRight,
@@ -33,7 +34,7 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Change } from "../bridge/generated/Change";
 import type { Column } from "../bridge/generated/Column";
 import type { FieldRef } from "../bridge/generated/FieldRef";
@@ -96,6 +97,13 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
   const calcErrors = useApp((s) => s.state?.project?.calcErrors);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Set<string>>(() => new Set(model.tables.slice(0, 1).map((x) => x.id)));
+  // A project's first data arrives with the pane already open (Get data): its first
+  // table opens then too, so its fields are there to tick.
+  const hadTables = useRef(model.tables.length > 0);
+  useEffect(() => {
+    if (!hadTables.current && model.tables.length > 0) setOpen(new Set([model.tables[0]!.id]));
+    hadTables.current = model.tables.length > 0;
+  }, [model.tables]);
   /** Folders are open until closed; hierarchies closed until opened. */
   const [closedFolders, setClosedFolders] = useState<Set<string>>(() => new Set());
   const [openHierarchies, setOpenHierarchies] = useState<Set<string>>(() => new Set());
@@ -574,7 +582,7 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
       {model.tables.length === 0 && (
         <div className="pane-hint fields-empty">
           <p>{t("No tables yet. Get data to see its fields here.")}</p>
-          <Button size="sm" icon={<Database size={14} />} onPress={() => useReport.getState().set({ view: "query" })}>
+          <Button size="sm" icon={<Database size={14} />} onPress={() => useGetData.getState().show()}>
             {t("Get data")}
           </Button>
         </div>
