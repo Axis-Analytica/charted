@@ -3009,3 +3009,177 @@ error: An argument of function 'DATE' has the wrong data type or the result is t
 "Apparel" | -730
 "Camping" | -730
 "Footwear" | -730
+
+## Format Named — card
+"a:12345.678 b:$12,345.68 c:12345.68 d:12,345.68 e:12.35% f:1.23E+04 g:Yes h:No i:True j:Off k:-$12,345.68 l:-12,345.68 m:1.23E-04 n:12345.678 o:0.50"
+
+## Format Named — by category
+∅ | "a:12345.678 b:$12,345.68 c:12345.68 d:12,345.68 e:12.35% f:1.23E+04 g:Yes h:No i:True j:Off k:-$12,345.68 l:-12,345.68 m:1.23E-04 n:12345.678 o:0.50"
+"Apparel" | "a:12345.678 b:$12,345.68 c:12345.68 d:12,345.68 e:12.35% f:1.23E+04 g:Yes h:No i:True j:Off k:-$12,345.68 l:-12,345.68 m:1.23E-04 n:12345.678 o:0.50"
+"Camping" | "a:12345.678 b:$12,345.68 c:12345.68 d:12,345.68 e:12.35% f:1.23E+04 g:Yes h:No i:True j:Off k:-$12,345.68 l:-12,345.68 m:1.23E-04 n:12345.678 o:0.50"
+"Footwear" | "a:12345.678 b:$12,345.68 c:12345.68 d:12,345.68 e:12.35% f:1.23E+04 g:Yes h:No i:True j:Off k:-$12,345.68 l:-12,345.68 m:1.23E-04 n:12345.678 o:0.50"
+
+## Format Digits — card
+"a:005 b:1234 c: d:.50 e:0.13 f:5.0 g:1.01 h:0.29 i:3 j:-6 k:100.00 l:1,234,567.89 m:012 n:0,012 o:1,235 p:1.2 q:2K r:25.60 % s:1,200% t:555-1234 u:5 v:5"
+
+## Format Digits — by category
+∅ | "a:005 b:1234 c: d:.50 e:0.13 f:5.0 g:1.01 h:0.29 i:3 j:-6 k:100.00 l:1,234,567.89 m:012 n:0,012 o:1,235 p:1.2 q:2K r:25.60 % s:1,200% t:555-1234 u:5 v:5"
+"Apparel" | "a:005 b:1234 c: d:.50 e:0.13 f:5.0 g:1.01 h:0.29 i:3 j:-6 k:100.00 l:1,234,567.89 m:012 n:0,012 o:1,235 p:1.2 q:2K r:25.60 % s:1,200% t:555-1234 u:5 v:5"
+"Camping" | "a:005 b:1234 c: d:.50 e:0.13 f:5.0 g:1.01 h:0.29 i:3 j:-6 k:100.00 l:1,234,567.89 m:012 n:0,012 o:1,235 p:1.2 q:2K r:25.60 % s:1,200% t:555-1234 u:5 v:5"
+"Footwear" | "a:005 b:1234 c: d:.50 e:0.13 f:5.0 g:1.01 h:0.29 i:3 j:-6 k:100.00 l:1,234,567.89 m:012 n:0,012 o:1,235 p:1.2 q:2K r:25.60 % s:1,200% t:555-1234 u:5 v:5"
+
+## Format Scientific — card
+"a:1.23E+04 b:1.23E04 c:1.23E-04 d:1.23e+4 e:1.235E+4 f:1.00E+01 g:12.3E+03 h:-1.2E+04 i:0.00E+00"
+
+## Format Scientific — by category
+∅ | "a:1.23E+04 b:1.23E04 c:1.23E-04 d:1.23e+4 e:1.235E+4 f:1.00E+01 g:12.3E+03 h:-1.2E+04 i:0.00E+00"
+"Apparel" | "a:1.23E+04 b:1.23E04 c:1.23E-04 d:1.23e+4 e:1.235E+4 f:1.00E+01 g:12.3E+03 h:-1.2E+04 i:0.00E+00"
+"Camping" | "a:1.23E+04 b:1.23E04 c:1.23E-04 d:1.23e+4 e:1.235E+4 f:1.00E+01 g:12.3E+03 h:-1.2E+04 i:0.00E+00"
+"Footwear" | "a:1.23E+04 b:1.23E04 c:1.23E-04 d:1.23e+4 e:1.235E+4 f:1.00E+01 g:12.3E+03 h:-1.2E+04 i:0.00E+00"
+
+## Format Literals — card
+"a:5 units b:Total: 5 c:#5 d:5% e:(5) f:+5 g:5 kg h:-$1,234.50 i:5 %"
+
+## Format Literals — by category
+∅ | "a:5 units b:Total: 5 c:#5 d:5% e:(5) f:+5 g:5 kg h:-$1,234.50 i:5 %"
+"Apparel" | "a:5 units b:Total: 5 c:#5 d:5% e:(5) f:+5 g:5 kg h:-$1,234.50 i:5 %"
+"Camping" | "a:5 units b:Total: 5 c:#5 d:5% e:(5) f:+5 g:5 kg h:-$1,234.50 i:5 %"
+"Footwear" | "a:5 units b:Total: 5 c:#5 d:5% e:(5) f:+5 g:5 kg h:-$1,234.50 i:5 %"
+
+## Format Sections — card
+"a:5.0 b:(5.0) c:0.0 d:zero e:-5 f:0 g:down h:0.00 i:0.00 j:zero k:none l:z m:($5.00)"
+
+## Format Sections — by category
+∅ | "a:5.0 b:(5.0) c:0.0 d:zero e:-5 f:0 g:down h:0.00 i:0.00 j:zero k:none l:z m:($5.00)"
+"Apparel" | "a:5.0 b:(5.0) c:0.0 d:zero e:-5 f:0 g:down h:0.00 i:0.00 j:zero k:none l:z m:($5.00)"
+"Camping" | "a:5.0 b:(5.0) c:0.0 d:zero e:-5 f:0 g:down h:0.00 i:0.00 j:zero k:none l:z m:($5.00)"
+"Footwear" | "a:5.0 b:(5.0) c:0.0 d:zero e:-5 f:0 g:down h:0.00 i:0.00 j:zero k:none l:z m:($5.00)"
+
+## Format Dates Named — card
+"a:3/12/2008 5:07:31 PM b:3/12/2008 c:Wednesday, March 12, 2008 d:Wednesday, March 12, 2008 e:3/12/2008 f:5:07:31 PM g:05:07 PM h:17:07 i:3/12/2008 5:07:31 PM j:6:00:00 AM"
+
+## Format Dates Named — by category
+∅ | "a:3/12/2008 5:07:31 PM b:3/12/2008 c:Wednesday, March 12, 2008 d:Wednesday, March 12, 2008 e:3/12/2008 f:5:07:31 PM g:05:07 PM h:17:07 i:3/12/2008 5:07:31 PM j:6:00:00 AM"
+"Apparel" | "a:3/12/2008 5:07:31 PM b:3/12/2008 c:Wednesday, March 12, 2008 d:Wednesday, March 12, 2008 e:3/12/2008 f:5:07:31 PM g:05:07 PM h:17:07 i:3/12/2008 5:07:31 PM j:6:00:00 AM"
+"Camping" | "a:3/12/2008 5:07:31 PM b:3/12/2008 c:Wednesday, March 12, 2008 d:Wednesday, March 12, 2008 e:3/12/2008 f:5:07:31 PM g:05:07 PM h:17:07 i:3/12/2008 5:07:31 PM j:6:00:00 AM"
+"Footwear" | "a:3/12/2008 5:07:31 PM b:3/12/2008 c:Wednesday, March 12, 2008 d:Wednesday, March 12, 2008 e:3/12/2008 f:5:07:31 PM g:05:07 PM h:17:07 i:3/12/2008 5:07:31 PM j:6:00:00 AM"
+
+## Format Dates Custom — card
+"a:5 05 Sun Sunday b:1 01 Jan January c:25 2025 d:1 e:1 f:2 g:5 h:1/5/2025 i:Sunday, January 5, 2025 j:1/5/2025 3:04:09 PM k:2025-01-05 l:Jan 2025 m:05/01/2025 n:Q1 2025 o:Week 2 p:366 53 3"
+
+## Format Dates Custom — by category
+∅ | "a:5 05 Sun Sunday b:1 01 Jan January c:25 2025 d:1 e:1 f:2 g:5 h:1/5/2025 i:Sunday, January 5, 2025 j:1/5/2025 3:04:09 PM k:2025-01-05 l:Jan 2025 m:05/01/2025 n:Q1 2025 o:Week 2 p:366 53 3"
+"Apparel" | "a:5 05 Sun Sunday b:1 01 Jan January c:25 2025 d:1 e:1 f:2 g:5 h:1/5/2025 i:Sunday, January 5, 2025 j:1/5/2025 3:04:09 PM k:2025-01-05 l:Jan 2025 m:05/01/2025 n:Q1 2025 o:Week 2 p:366 53 3"
+"Camping" | "a:5 05 Sun Sunday b:1 01 Jan January c:25 2025 d:1 e:1 f:2 g:5 h:1/5/2025 i:Sunday, January 5, 2025 j:1/5/2025 3:04:09 PM k:2025-01-05 l:Jan 2025 m:05/01/2025 n:Q1 2025 o:Week 2 p:366 53 3"
+"Footwear" | "a:5 05 Sun Sunday b:1 01 Jan January c:25 2025 d:1 e:1 f:2 g:5 h:1/5/2025 i:Sunday, January 5, 2025 j:1/5/2025 3:04:09 PM k:2025-01-05 l:Jan 2025 m:05/01/2025 n:Q1 2025 o:Week 2 p:366 53 3"
+
+## Format Times — card
+"a:15 15 b:4 04 c:9 09 d:3:04:09 PM e:3 PM f:03 pm g:3 P h:3 p i:3 PM j:15:04:09 k:15:4 l:04:09 m:01/05 15:04 n:15:04 o:03:04 PM p:12:00 AM q:12:30 PM"
+
+## Format Times — by category
+∅ | "a:15 15 b:4 04 c:9 09 d:3:04:09 PM e:3 PM f:03 pm g:3 P h:3 p i:3 PM j:15:04:09 k:15:4 l:04:09 m:01/05 15:04 n:15:04 o:03:04 PM p:12:00 AM q:12:30 PM"
+"Apparel" | "a:15 15 b:4 04 c:9 09 d:3:04:09 PM e:3 PM f:03 pm g:3 P h:3 p i:3 PM j:15:04:09 k:15:4 l:04:09 m:01/05 15:04 n:15:04 o:03:04 PM p:12:00 AM q:12:30 PM"
+"Camping" | "a:15 15 b:4 04 c:9 09 d:3:04:09 PM e:3 PM f:03 pm g:3 P h:3 p i:3 PM j:15:04:09 k:15:4 l:04:09 m:01/05 15:04 n:15:04 o:03:04 PM p:12:00 AM q:12:30 PM"
+"Footwear" | "a:15 15 b:4 04 c:9 09 d:3:04:09 PM e:3 PM f:03 pm g:3 P h:3 p i:3 PM j:15:04:09 k:15:4 l:04:09 m:01/05 15:04 n:15:04 o:03:04 PM p:12:00 AM q:12:30 PM"
+
+## Format Crossover — card
+"a:2023-03-15 b:2023-03-15 18:00 c:12/31/1899 d:12:00:00 PM e:45000 f:45000.75 g:45000 h:True i:False j:Yes k:1.0 l:abc m:12 n:2024-01-31 o: p: q:"
+
+## Format Crossover — by category
+∅ | "a:2023-03-15 b:2023-03-15 18:00 c:12/31/1899 d:12:00:00 PM e:45000 f:45000.75 g:45000 h:True i:False j:Yes k:1.0 l:abc m:12 n:2024-01-31 o: p: q:"
+"Apparel" | "a:2023-03-15 b:2023-03-15 18:00 c:12/31/1899 d:12:00:00 PM e:45000 f:45000.75 g:45000 h:True i:False j:Yes k:1.0 l:abc m:12 n:2024-01-31 o: p: q:"
+"Camping" | "a:2023-03-15 b:2023-03-15 18:00 c:12/31/1899 d:12:00:00 PM e:45000 f:45000.75 g:45000 h:True i:False j:Yes k:1.0 l:abc m:12 n:2024-01-31 o: p: q:"
+"Footwear" | "a:2023-03-15 b:2023-03-15 18:00 c:12/31/1899 d:12:00:00 PM e:45000 f:45000.75 g:45000 h:True i:False j:Yes k:1.0 l:abc m:12 n:2024-01-31 o: p: q:"
+
+## Format Locale — card
+"a:1,234,567.89 b:1.234.567,89 c:£1,234,567.89 d:1.234.567,89 € e:1234567,891 f:12/03/2008 g:12.03.2008 h:Mittwoch, 12. März 2008 i:mercredi 12 mars 2008 j:17:07:31 k:12/03/2008 17:07:31 l:marzo m:12.03.2008 n:Wednesday, 12 March 2008 o:mié 12 mar"
+
+## Format Locale — by category
+∅ | "a:1,234,567.89 b:1.234.567,89 c:£1,234,567.89 d:1.234.567,89 € e:1234567,891 f:12/03/2008 g:12.03.2008 h:Mittwoch, 12. März 2008 i:mercredi 12 mars 2008 j:17:07:31 k:12/03/2008 17:07:31 l:marzo m:12.03.2008 n:Wednesday, 12 March 2008 o:mié 12 mar"
+"Apparel" | "a:1,234,567.89 b:1.234.567,89 c:£1,234,567.89 d:1.234.567,89 € e:1234567,891 f:12/03/2008 g:12.03.2008 h:Mittwoch, 12. März 2008 i:mercredi 12 mars 2008 j:17:07:31 k:12/03/2008 17:07:31 l:marzo m:12.03.2008 n:Wednesday, 12 March 2008 o:mié 12 mar"
+"Camping" | "a:1,234,567.89 b:1.234.567,89 c:£1,234,567.89 d:1.234.567,89 € e:1234567,891 f:12/03/2008 g:12.03.2008 h:Mittwoch, 12. März 2008 i:mercredi 12 mars 2008 j:17:07:31 k:12/03/2008 17:07:31 l:marzo m:12.03.2008 n:Wednesday, 12 March 2008 o:mié 12 mar"
+"Footwear" | "a:1,234,567.89 b:1.234.567,89 c:£1,234,567.89 d:1.234.567,89 € e:1234567,891 f:12/03/2008 g:12.03.2008 h:Mittwoch, 12. März 2008 i:mercredi 12 mars 2008 j:17:07:31 k:12/03/2008 17:07:31 l:marzo m:12.03.2008 n:Wednesday, 12 March 2008 o:mié 12 mar"
+
+## Format Of Measures — card
+"a:$23,413.00 b:100.00% c:(46,197) d:23.4K e:1.02E+02 f:2025-10-22 07:35:00 g:10/22/2025 7:35:00 AM h:Wednesday, January 31, 2024 i:12/31/2025 j:Yes k:Yes"
+
+## Format Of Measures — by category
+∅ | "a:$81.00 b:0.35% c:(69,529) d:0.1K e:2.70E+01 f: g: h:Wednesday, January 31, 2024 i:12/31/2025 j:No k:Yes"
+"Apparel" | "a:$6,675.00 b:28.51% c:(62,935) d:6.7K e:7.06E+01 f:2025-10-22 07:35:00 g:10/22/2025 7:35:00 AM h:Wednesday, January 31, 2024 i:12/31/2025 j:Yes k:Yes"
+"Camping" | "a:$10,138.00 b:43.30% c:(59,472) d:10.1K e:1.52E+02 f:2025-10-08 05:49:00 g:10/8/2025 5:49:00 AM h:Wednesday, January 31, 2024 i:12/31/2025 j:Yes k:Yes"
+"Footwear" | "a:$6,519.00 b:27.84% c:(63,091) d:6.5K e:9.22E+01 f:2025-10-15 10:38:00 g:10/15/2025 10:38:00 AM h:Wednesday, January 31, 2024 i:12/31/2025 j:Yes k:Yes"
+
+## Format Computed — card
+"23,413 Dez 2025 23413"
+
+## Format Computed — by category
+∅ | "81.00 31/12/2025 81"
+"Apparel" | "6,675 Dez 2025 6675"
+"Camping" | "10,138 Dez 2025 10138"
+"Footwear" | "6,519 Dez 2025 6519"
+
+## Error Probes — card
+"a:-1 b:12 c:TRUE d:FALSE e:caught f:TRUE g:0 h:2 i:-1 j:inf k:FALSE l: m:FALSE n:2000-01-01 o:-2 p:7 q:-4 r:bad s:no date"
+
+## Error Probes — by category
+∅ | "a:-1 b:12 c:TRUE d:FALSE e:caught f:TRUE g:0 h:2 i:-1 j:inf k:FALSE l: m:FALSE n:2000-01-01 o:-2 p:7 q:-4 r:bad s:no date"
+"Apparel" | "a:-1 b:12 c:TRUE d:FALSE e:caught f:TRUE g:0 h:2 i:-1 j:inf k:FALSE l: m:FALSE n:2000-01-01 o:-2 p:7 q:-4 r:bad s:no date"
+"Camping" | "a:-1 b:12 c:TRUE d:FALSE e:caught f:TRUE g:0 h:2 i:-1 j:inf k:FALSE l: m:FALSE n:2000-01-01 o:-2 p:7 q:-4 r:bad s:no date"
+"Footwear" | "a:-1 b:12 c:TRUE d:FALSE e:caught f:TRUE g:0 h:2 i:-1 j:inf k:FALSE l: m:FALSE n:2000-01-01 o:-2 p:7 q:-4 r:bad s:no date"
+
+## Error In Measures — card
+"a:-1 b:23413 c:TRUE d:FALSE e:-1 f:number"
+
+## Error In Measures — by category
+∅ | "a:-1 b:81 c:TRUE d:FALSE e:inf f:number"
+"Apparel" | "a:-1 b:6675 c:TRUE d:FALSE e:-1 f:text"
+"Camping" | "a:-1 b:10138 c:TRUE d:FALSE e:-1 f:text"
+"Footwear" | "a:-1 b:6519 c:TRUE d:FALSE e:-1 f:text"
+
+## Error In Rows — card
+"7 8 462.5"
+
+## Error In Rows — by category
+∅ | "  "
+"Apparel" | "2 3 127.5"
+"Camping" | "3 3 230"
+"Footwear" | "2 2 105"
+
+## Error Around A Shift — card
+"7423.5 FALSE 2.15390314541658"
+
+## Error Around A Shift — by category
+∅ | " FALSE "
+"Apparel" | "1713.5 FALSE 2.89553545374964"
+"Camping" | "4210 FALSE 1.40807600950119"
+"Footwear" | "1500 FALSE 3.346"
+
+## Error Around A Percentile — card
+"155 600 FALSE"
+
+## Error Around A Percentile — by category
+∅ | "81 81 FALSE"
+"Apparel" | "90 612 FALSE"
+"Camping" | "270 642 FALSE"
+"Footwear" | "255 594 FALSE"
+
+## Error Raised — card
+error: stop here
+
+## Error Raised — by category
+error: stop here
+
+## Error In A Branch — card
+269
+
+## Error In A Branch — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## Error Uncaught In Alternate — card
+error: alternate failed
+
+## Error Uncaught In Alternate — by category
+error: alternate failed
