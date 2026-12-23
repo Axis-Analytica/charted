@@ -74,6 +74,13 @@ async function dropInWell(page: Page, table: string, field: string, role: string
 test.setTimeout(240_000);
 test.use({ actionTimeout: 15_000 });
 
+// How long a slicer of thousands of values may take to settle. Measured on Linux (4
+// cores, a debug core, Vite's development build): 5,000 values draw in 0.5 to 0.65 s, a
+// search over them in 0.3 s, and choosing or clearing 4,500 of them in 0.2 to 0.5 s.
+// CI's macOS and Windows machines are 2 to 4 times slower, and busier. This was 30 s
+// when the list drew every row (4 to 13 s here).
+const SLICER_WAIT = 10_000;
+
 test("search visuals and slicers, and the Fields pane's menu: quick measures, rename, hide, delete", async ({ page }) => {
   test.setTimeout(120_000);
   await openSample(page);
@@ -105,14 +112,15 @@ test("search visuals and slicers, and the Fields pane's menu: quick measures, re
   // Wait for the core's answer (and the visual's reload): until then only matches among
   // the first 5,000 are listed.
   await expect(slicer.locator("[data-search-pending]")).toHaveCount(0);
-  // The core answers in a fraction of a second; drawing the thousands of matches is what
-  // takes time (about 4 s here, more on a slow machine).
-  await expect(slicer).not.toHaveAttribute("data-loading", /.*/, { timeout: 30_000 });
+  await expect(slicer).not.toHaveAttribute("data-loading", /.*/, { timeout: SLICER_WAIT });
   await expect.poll(async () => (await items.allTextContents()).every((x) => x.includes("77"))).toBe(true);
-  const found = await items.count();
+  // Only the rows in view are drawn; the list says how many values it holds.
+  const list = slicer.getByRole("listbox");
+  const found = Number(await list.getAttribute("data-count"));
+  expect(found).toBeGreaterThan(1000);
   await slicer.getByText("Select all results").click();
-  // Selecting thousands of values redraws the whole list: slow on a slow machine.
-  await expect(slicer.locator(".slicer-item.is-on")).toHaveCount(found, { timeout: 30_000 });
+  await expect(list).toHaveAttribute("data-chosen", String(found), { timeout: SLICER_WAIT });
+  await expect(slicer.locator(".slicer-item[role=option]:not(.is-on)")).toHaveCount(0);
   await expect(slicer.getByRole("button", { name: "Clear selections" })).toBeVisible();
   await shot(page, "v1-01-slicer-search");
   await box.fill("");
@@ -178,6 +186,101 @@ test("search visuals and slicers, and the Fields pane's menu: quick measures, re
   await fieldsPane(page).locator(".field-table-btn", { hasText: /^Product$/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "New column" }).click();
   await expect(page.getByRole("group", { name: "Column formula bar" })).toBeVisible();
+});
+
+test("a slicer with thousands of values draws only the rows in view, and still selects, searches and follows the keyboard", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openSample(page);
+  const tabs = page.locator(".page-tab");
+  const pages = await tabs.count();
+  await newPage(page, "Large slicer");
+  const slicer = await addVisual(page, "Slicer", { x: 200, y: 200 });
+  await tick(page, "Sales", "OrderNumber");
+  const list = slicer.getByRole("listbox");
+  const options = slicer.getByRole("option");
+  const settled = () => expect(slicer).not.toHaveAttribute("data-loading", /.*/, { timeout: SLICER_WAIT });
+
+  // 5,000 values listed, a screenful drawn.
+  await expect(list).toHaveAttribute("data-count", "5000", { timeout: SLICER_WAIT });
+  await expect(options.first()).toHaveAttribute("aria-posinset", "1");
+  await expect(options.first()).toHaveAttribute("aria-setsize", "5000");
+  const rows = await options.count();
+  expect(rows).toBeGreaterThan(3);
+  expect(rows).toBeLessThan(80);
+  // The scrollbar is that of the whole list.
+  const rowHeight = await options.first().evaluate((el) => (el as HTMLElement).offsetHeight);
+  expect(await list.evaluate((el) => el.scrollHeight)).toBeGreaterThanOrEqual(5000 * rowHeight);
+
+  // Scrolled to the middle: other rows, as few. One picked there stays in view.
+  await list.evaluate((el, h) => (el.scrollTop = 2500 * h), rowHeight);
+  await expect(slicer.locator('[role=option][aria-posinset="2501"]')).toBeVisible();
+  await expect(slicer.locator('[role=option][aria-posinset="1"]')).toHaveCount(0);
+  expect(await options.count()).toBeLessThan(80);
+  const middle = slicer.locator('[role=option][aria-posinset="2502"]');
+  const name = await middle.textContent();
+  await middle.click();
+  await expect(list).toHaveAttribute("data-chosen", "1", { timeout: SLICER_WAIT });
+  await settled();
+  await expect(middle).toHaveClass(/is-on/);
+  await expect(middle).toHaveText(name!);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(2500 * rowHeight);
+
+  // Shift+click adds the rows from the last one picked.
+  await slicer.locator('[role=option][aria-posinset="2505"]').click({ modifiers: ["Shift"] });
+  await expect(list).toHaveAttribute("data-chosen", "4", { timeout: SLICER_WAIT });
+  await expect(slicer.locator(".slicer-item.is-on")).toHaveCount(4);
+
+  // The keyboard: End goes to the last value and draws it, Space picks it alone.
+  await list.focus();
+  await page.keyboard.press("End");
+  const last = slicer.locator('[role=option][aria-posinset="5000"]');
+  await expect(last).toBeVisible();
+  await expect(last).toHaveClass(/is-active/);
+  await expect(list).toHaveAttribute("aria-activedescendant", (await last.getAttribute("id"))!);
+  await page.keyboard.press("Space");
+  await expect(list).toHaveAttribute("data-chosen", "1", { timeout: SLICER_WAIT });
+  await expect(last).toHaveClass(/is-on/);
+  // Home and two rows down; Ctrl+Space adds that row to the choice.
+  await page.keyboard.press("Home");
+  await expect(slicer.locator('[role=option][aria-posinset="1"]')).toHaveClass(/is-active/);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  const third = slicer.locator('[role=option][aria-posinset="3"]');
+  await expect(third).toHaveClass(/is-active/);
+  await page.keyboard.press("ControlOrMeta+Space");
+  await expect(list).toHaveAttribute("data-chosen", "2", { timeout: SLICER_WAIT });
+  await expect(third).toHaveClass(/is-on/);
+  // A page down moves by about a screenful, and the row it lands on is drawn.
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageDown");
+  const active = slicer.locator("[role=option].is-active");
+  await expect(active).toBeVisible();
+  expect(Number(await active.getAttribute("aria-posinset"))).toBeGreaterThan(8);
+
+  // Search: fewer values, still a screenful drawn, every one a match.
+  const box = slicer.getByRole("textbox", { name: /^Search/ });
+  await box.fill("77");
+  await expect(slicer.locator("[data-search-pending]")).toHaveCount(0);
+  await settled();
+  await expect.poll(async () => (await options.allTextContents()).every((x) => x.includes("77"))).toBe(true);
+  const found = Number(await list.getAttribute("data-count"));
+  expect(found).toBeGreaterThan(1000);
+  expect(found).toBeLessThan(5000);
+  expect(await options.count()).toBeLessThan(80);
+  await expect(options.first()).toHaveAttribute("aria-setsize", String(found));
+
+  // Undo all of it: the choice, the slicer, the page.
+  await box.fill("");
+  await slicer.getByRole("button", { name: "Clear selections" }).click();
+  await expect(list).toHaveAttribute("data-chosen", "0", { timeout: SLICER_WAIT });
+  await slicer.hover();
+  await slicer.getByRole("button", { name: "More options" }).click();
+  await slicer.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(page.getByTestId("visual")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Large slicer" }).focus();
+  await page.keyboard.press("Delete");
+  await expect(tabs).toHaveCount(pages);
 });
 
 const pick = (page: Page, path: string) => page.evaluate((p) => ((window as unknown as { __chartedPick: () => string }).__chartedPick = () => p), path);
