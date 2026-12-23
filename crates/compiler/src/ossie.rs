@@ -101,7 +101,10 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
                 ScalarFunc::Min
                 | ScalarFunc::Max
                 | ScalarFunc::Substitute
-                | ScalarFunc::Format(_)
+                | ScalarFunc::Format
+                | ScalarFunc::IfError
+                | ScalarFunc::IsError
+                | ScalarFunc::Error
                 | ScalarFunc::Date
                 | ScalarFunc::EoMonth
                 | ScalarFunc::Today

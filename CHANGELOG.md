@@ -13,6 +13,12 @@ afterwards from the Git history and the docs.
   keychains. No release carries them yet.
 - DAX checked against Power BI with a conformance harness, and more functions: date and
   time, statistical aggregates, math, text, information and bit functions.
+- FORMAT with Power BI's format strings: the named formats, custom number formats
+  (sections, scaling commas, exponents, literal text), custom date and time formats, a
+  computed format string and the locale argument. The same engine formats in the
+  queries and in the reference interpreter. Not yet checked against Power BI.
+- IFERROR, ISERROR and ERROR. An error raised while an iterator inside IFERROR reads
+  its rows is not caught and fails the visual (docs/KNOWN-LIMITS.md).
 - JSON columns in the query editor: parse, expand to columns or rows, and move to a new
   table.
 - A security policy, a privacy statement, a code of conduct and third-party licences.

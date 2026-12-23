@@ -205,6 +205,127 @@ fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
     }
 }
 
+/// IFERROR and ISERROR in SQL catch what fails in the value's own expression. An
+/// error raised while an iterator reads its rows, or inside a percentile, is
+/// computed in another part of the query: the interpreter (and Power BI) give the
+/// alternate, and the SQL fails the visual. It never returns a wrong value.
+#[test]
+fn iferror_fails_the_query_where_sql_cannot_catch() {
+    let mut f = fixture();
+    let cases = [
+        (
+            "Caught Rows",
+            "IFERROR ( SUMX ( Product, VALUE ( Product[Product] ) ), -1 )",
+            "Cannot convert value",
+        ),
+        (
+            "Caught Percentile",
+            "IFERROR ( PERCENTILE.INC ( Sales[Amount], 2 ), -1 )",
+            "PERCENTILE.INC",
+        ),
+        (
+            "Is Error Rows",
+            "ISERROR ( MAXX ( Product, FIND ( \"zz\", Product[Product] ) ) )",
+            "FIND",
+        ),
+    ];
+    for (name, expression, _) in cases {
+        f.model.table_mut("Sales").unwrap().measures.push(Measure {
+            id: format!("m:{name}"),
+            name: name.into(),
+            expression: expression.into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: false,
+            extras: Default::default(),
+        });
+    }
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    for (name, _, message) in cases {
+        let q = VisualQuery {
+            values: vec![Projection {
+                field: FieldRef::Measure {
+                    table: "Sales".into(),
+                    measure: format!("m:{name}"),
+                },
+                aggregation: None,
+                display_name: None,
+            }],
+            ..Default::default()
+        };
+        let interpreted = interp::run(&f.model, &f.data, &q).map_err(|e| e.to_string());
+        assert!(
+            interpreted.is_ok(),
+            "{name}: the interpreter catches it: {interpreted:?}"
+        );
+        let sql = visual::compile(&f.model, &schema, &q)
+            .map_err(|e| e.to_string())
+            .and_then(|c| f.db.arrow(&c.sql).map(|_| ()).map_err(|e| e.to_string()));
+        assert!(
+            sql.as_ref().is_err_and(|e| e.contains(message)),
+            "{name}: the SQL should fail with the error it can't catch: {sql:?}"
+        );
+    }
+}
+
+/// FORMAT and the error functions in a calculated column, which is compiled row by
+/// row rather than as a visual.
+#[test]
+fn format_and_iferror_in_a_calculated_column() {
+    let f = fixture();
+    let schema = |source: &str, column: &str| -> Option<DataType> {
+        let t = f.model.tables.iter().find(|t| t.source == source)?;
+        t.columns
+            .iter()
+            .find(|c| {
+                matches!(&c.kind, ColumnKind::Data { source_column } if source_column == column)
+            })
+            .map(|c| c.data_type)
+    };
+    let (sql, _) = visual::calculated_column(
+        &f.model,
+        &schema,
+        "Product",
+        "FORMAT ( Product[ListPrice], \"$#,0.00\" ) & \"|\" & IFERROR ( VALUE ( Product[Color] ), LEN ( Product[Product] ) ) & \"|\" & ISERROR ( VALUE ( Product[Product] ) ) & \"|\" & FORMAT ( Product[ListPrice] / 1000, \"Percent\", \"de-DE\" )",
+    )
+    .unwrap();
+    let got = arrow_values(
+        f.db.arrow(&format!("SELECT v FROM ({sql}) ORDER BY rid"))
+            .unwrap(),
+    );
+    let got: Vec<String> = got
+        .into_iter()
+        .map(|r| match &r[0] {
+            Value::Text(t) => t.clone(),
+            other => panic!("not text: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "$300.00|4|TRUE|30,00%",
+            "$120.00|5|TRUE|12,00%",
+            "$40.00|4|TRUE|4,00%",
+            "$150.00|5|TRUE|15,00%",
+            "$60.00|7|TRUE|6,00%",
+            "$200.00|6|TRUE|20,00%",
+            // A blank colour is a blank number, not an error.
+            "$25.00||TRUE|2,50%",
+            "$30.00|5|TRUE|3,00%",
+        ]
+    );
+}
+
 /// CONCATENATEX with no order expression follows the column dictionary: a blank
 /// stored in the column is first, then first appearance, and the relationship's
 /// blank row is last when the column itself has no blank. An order expression

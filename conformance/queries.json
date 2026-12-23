@@ -24850,6 +24850,1406 @@
       "id": "Days Before / by product, camping",
       "measure": "Days Before",
       "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Named])\n",
+      "hash": "3763c6c3cbe1ecbe",
+      "id": "Format Named / card",
+      "measure": "Format Named",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Named])\n",
+      "hash": "b1cbf9bcee961b83",
+      "id": "Format Named / by category",
+      "measure": "Format Named",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Named])\n",
+      "hash": "d2b95c6b24f2a011",
+      "id": "Format Named / by year",
+      "measure": "Format Named",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Named])\n",
+      "hash": "86f998dff298ed0c",
+      "id": "Format Named / by category and year",
+      "measure": "Format Named",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Named])\n",
+      "hash": "80ff102e02314126",
+      "id": "Format Named / by region in 2025",
+      "measure": "Format Named",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Named])\n",
+      "hash": "791ca329901a2b92",
+      "id": "Format Named / by year and month",
+      "measure": "Format Named",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Named])\n",
+      "hash": "933c068929d37c45",
+      "id": "Format Named / by month name",
+      "measure": "Format Named",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Named])\n",
+      "hash": "7c1594e5ea3f05a2",
+      "id": "Format Named / by color, apparel and camping",
+      "measure": "Format Named",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Named])\n",
+      "hash": "ee3bca3a633f7902",
+      "id": "Format Named / by month in 2025, camping",
+      "measure": "Format Named",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Named])\n",
+      "hash": "4818e639849566d7",
+      "id": "Format Named / by product, camping",
+      "measure": "Format Named",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Digits])\n",
+      "hash": "ecc16fe1ba322f73",
+      "id": "Format Digits / card",
+      "measure": "Format Digits",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Digits])\n",
+      "hash": "ffebbf7139b63d22",
+      "id": "Format Digits / by category",
+      "measure": "Format Digits",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Digits])\n",
+      "hash": "9f42e8949a517f5c",
+      "id": "Format Digits / by year",
+      "measure": "Format Digits",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Digits])\n",
+      "hash": "f0309f869eaf1fad",
+      "id": "Format Digits / by category and year",
+      "measure": "Format Digits",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Digits])\n",
+      "hash": "d851f0aaa7a0d92b",
+      "id": "Format Digits / by region in 2025",
+      "measure": "Format Digits",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Digits])\n",
+      "hash": "16b31abeb66888c7",
+      "id": "Format Digits / by year and month",
+      "measure": "Format Digits",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Digits])\n",
+      "hash": "be5af967d7a7a0b0",
+      "id": "Format Digits / by month name",
+      "measure": "Format Digits",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Digits])\n",
+      "hash": "cb89399bc6598c97",
+      "id": "Format Digits / by color, apparel and camping",
+      "measure": "Format Digits",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Digits])\n",
+      "hash": "ea5a1751dc5a7db7",
+      "id": "Format Digits / by month in 2025, camping",
+      "measure": "Format Digits",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Digits])\n",
+      "hash": "0b77247492a13d76",
+      "id": "Format Digits / by product, camping",
+      "measure": "Format Digits",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Scientific])\n",
+      "hash": "e4a1b24e5b360c8c",
+      "id": "Format Scientific / card",
+      "measure": "Format Scientific",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Scientific])\n",
+      "hash": "9189c0a9ff490f3d",
+      "id": "Format Scientific / by category",
+      "measure": "Format Scientific",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Scientific])\n",
+      "hash": "646136eee3e6aea7",
+      "id": "Format Scientific / by year",
+      "measure": "Format Scientific",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Scientific])\n",
+      "hash": "4392143d63f32b9e",
+      "id": "Format Scientific / by category and year",
+      "measure": "Format Scientific",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Scientific])\n",
+      "hash": "408aefcd91acd324",
+      "id": "Format Scientific / by region in 2025",
+      "measure": "Format Scientific",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Scientific])\n",
+      "hash": "165c85e84c3be3e8",
+      "id": "Format Scientific / by year and month",
+      "measure": "Format Scientific",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Scientific])\n",
+      "hash": "f7a88c2375831083",
+      "id": "Format Scientific / by month name",
+      "measure": "Format Scientific",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Scientific])\n",
+      "hash": "5c090c6c5480ef98",
+      "id": "Format Scientific / by color, apparel and camping",
+      "measure": "Format Scientific",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Scientific])\n",
+      "hash": "0f6cb8ba14f722f8",
+      "id": "Format Scientific / by month in 2025, camping",
+      "measure": "Format Scientific",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Scientific])\n",
+      "hash": "02aab2bdeb1b4079",
+      "id": "Format Scientific / by product, camping",
+      "measure": "Format Scientific",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Literals])\n",
+      "hash": "3ab6bdfe43769318",
+      "id": "Format Literals / card",
+      "measure": "Format Literals",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Literals])\n",
+      "hash": "396dd329d7584cd5",
+      "id": "Format Literals / by category",
+      "measure": "Format Literals",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Literals])\n",
+      "hash": "3dc96cf5524cc5d7",
+      "id": "Format Literals / by year",
+      "measure": "Format Literals",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Literals])\n",
+      "hash": "21cfe55192c135ea",
+      "id": "Format Literals / by category and year",
+      "measure": "Format Literals",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Literals])\n",
+      "hash": "4911f6eb61c1e190",
+      "id": "Format Literals / by region in 2025",
+      "measure": "Format Literals",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Literals])\n",
+      "hash": "bb755dc3ce2822a4",
+      "id": "Format Literals / by year and month",
+      "measure": "Format Literals",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Literals])\n",
+      "hash": "19f24e494f624f73",
+      "id": "Format Literals / by month name",
+      "measure": "Format Literals",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Literals])\n",
+      "hash": "7c94f593c6e99b54",
+      "id": "Format Literals / by color, apparel and camping",
+      "measure": "Format Literals",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Literals])\n",
+      "hash": "c14a4021a775d8f4",
+      "id": "Format Literals / by month in 2025, camping",
+      "measure": "Format Literals",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Literals])\n",
+      "hash": "8b200b56aa3f9d51",
+      "id": "Format Literals / by product, camping",
+      "measure": "Format Literals",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Sections])\n",
+      "hash": "bbb4772ec7935027",
+      "id": "Format Sections / card",
+      "measure": "Format Sections",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Sections])\n",
+      "hash": "0817f02f14d7514a",
+      "id": "Format Sections / by category",
+      "measure": "Format Sections",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Sections])\n",
+      "hash": "1d913bd5769400b0",
+      "id": "Format Sections / by year",
+      "measure": "Format Sections",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Sections])\n",
+      "hash": "a0e4788dd5fc606d",
+      "id": "Format Sections / by category and year",
+      "measure": "Format Sections",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Sections])\n",
+      "hash": "58e6f2c3490dc25f",
+      "id": "Format Sections / by region in 2025",
+      "measure": "Format Sections",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Sections])\n",
+      "hash": "a6cac9f785cfce0b",
+      "id": "Format Sections / by year and month",
+      "measure": "Format Sections",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Sections])\n",
+      "hash": "ca552c1591d27de4",
+      "id": "Format Sections / by month name",
+      "measure": "Format Sections",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Sections])\n",
+      "hash": "c318646e7039cf7b",
+      "id": "Format Sections / by color, apparel and camping",
+      "measure": "Format Sections",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Sections])\n",
+      "hash": "9e0e94556509379b",
+      "id": "Format Sections / by month in 2025, camping",
+      "measure": "Format Sections",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Sections])\n",
+      "hash": "aebd2c9ffafe9e4e",
+      "id": "Format Sections / by product, camping",
+      "measure": "Format Sections",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Dates Named])\n",
+      "hash": "e5a21d52cb51d109",
+      "id": "Format Dates Named / card",
+      "measure": "Format Dates Named",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Dates Named])\n",
+      "hash": "9e13305533e09b34",
+      "id": "Format Dates Named / by category",
+      "measure": "Format Dates Named",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Dates Named])\n",
+      "hash": "a7b6fa10757696f6",
+      "id": "Format Dates Named / by year",
+      "measure": "Format Dates Named",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Dates Named])\n",
+      "hash": "d47a8c266e5daae3",
+      "id": "Format Dates Named / by category and year",
+      "measure": "Format Dates Named",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Dates Named])\n",
+      "hash": "9c8078147783f5d1",
+      "id": "Format Dates Named / by region in 2025",
+      "measure": "Format Dates Named",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Dates Named])\n",
+      "hash": "dbcd923edff795a5",
+      "id": "Format Dates Named / by year and month",
+      "measure": "Format Dates Named",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Dates Named])\n",
+      "hash": "279fdcc9ed09fea2",
+      "id": "Format Dates Named / by month name",
+      "measure": "Format Dates Named",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Dates Named])\n",
+      "hash": "e12291546821d775",
+      "id": "Format Dates Named / by color, apparel and camping",
+      "measure": "Format Dates Named",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Dates Named])\n",
+      "hash": "402b7f629bbe7155",
+      "id": "Format Dates Named / by month in 2025, camping",
+      "measure": "Format Dates Named",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Dates Named])\n",
+      "hash": "b2e119953f3c8630",
+      "id": "Format Dates Named / by product, camping",
+      "measure": "Format Dates Named",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Dates Custom])\n",
+      "hash": "6692d623cf447d3a",
+      "id": "Format Dates Custom / card",
+      "measure": "Format Dates Custom",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Dates Custom])\n",
+      "hash": "97df184bbfabbc7d",
+      "id": "Format Dates Custom / by category",
+      "measure": "Format Dates Custom",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Dates Custom])\n",
+      "hash": "13edbd72967ae793",
+      "id": "Format Dates Custom / by year",
+      "measure": "Format Dates Custom",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Dates Custom])\n",
+      "hash": "b085d426a216ae10",
+      "id": "Format Dates Custom / by category and year",
+      "measure": "Format Dates Custom",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Dates Custom])\n",
+      "hash": "c2bbb043e0118b02",
+      "id": "Format Dates Custom / by region in 2025",
+      "measure": "Format Dates Custom",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Dates Custom])\n",
+      "hash": "e04739a6f0e07816",
+      "id": "Format Dates Custom / by year and month",
+      "measure": "Format Dates Custom",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Dates Custom])\n",
+      "hash": "746e64b914ddd0af",
+      "id": "Format Dates Custom / by month name",
+      "measure": "Format Dates Custom",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Dates Custom])\n",
+      "hash": "7683aea08d33aca6",
+      "id": "Format Dates Custom / by color, apparel and camping",
+      "measure": "Format Dates Custom",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Dates Custom])\n",
+      "hash": "4d8b9f11ea895b06",
+      "id": "Format Dates Custom / by month in 2025, camping",
+      "measure": "Format Dates Custom",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Dates Custom])\n",
+      "hash": "85948d43b4d28779",
+      "id": "Format Dates Custom / by product, camping",
+      "measure": "Format Dates Custom",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Times])\n",
+      "hash": "f2bab2fdc49cf6a1",
+      "id": "Format Times / card",
+      "measure": "Format Times",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Times])\n",
+      "hash": "5fccf4309b629b5a",
+      "id": "Format Times / by category",
+      "measure": "Format Times",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Times])\n",
+      "hash": "a289d5523f7221f4",
+      "id": "Format Times / by year",
+      "measure": "Format Times",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Times])\n",
+      "hash": "a59c1384d88aac93",
+      "id": "Format Times / by category and year",
+      "measure": "Format Times",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Times])\n",
+      "hash": "fca6dea6d1fedc29",
+      "id": "Format Times / by region in 2025",
+      "measure": "Format Times",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Times])\n",
+      "hash": "ddc3ce3b8a1886f5",
+      "id": "Format Times / by year and month",
+      "measure": "Format Times",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Times])\n",
+      "hash": "b1ed1d57e527f518",
+      "id": "Format Times / by month name",
+      "measure": "Format Times",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Times])\n",
+      "hash": "2ba76730a0a5cb05",
+      "id": "Format Times / by color, apparel and camping",
+      "measure": "Format Times",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Times])\n",
+      "hash": "a804a5d7c2c0fae5",
+      "id": "Format Times / by month in 2025, camping",
+      "measure": "Format Times",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Times])\n",
+      "hash": "9361768cf762e9ee",
+      "id": "Format Times / by product, camping",
+      "measure": "Format Times",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Crossover])\n",
+      "hash": "f4e0021ae8fe8134",
+      "id": "Format Crossover / card",
+      "measure": "Format Crossover",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Crossover])\n",
+      "hash": "9c97bcac15da8c95",
+      "id": "Format Crossover / by category",
+      "measure": "Format Crossover",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Crossover])\n",
+      "hash": "94b62da376447cdb",
+      "id": "Format Crossover / by year",
+      "measure": "Format Crossover",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Crossover])\n",
+      "hash": "f5410635d21ecc0a",
+      "id": "Format Crossover / by category and year",
+      "measure": "Format Crossover",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Crossover])\n",
+      "hash": "7e480f7d051b4d1c",
+      "id": "Format Crossover / by region in 2025",
+      "measure": "Format Crossover",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Crossover])\n",
+      "hash": "25733e00bed0d878",
+      "id": "Format Crossover / by year and month",
+      "measure": "Format Crossover",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Crossover])\n",
+      "hash": "609a5b821ab7c37f",
+      "id": "Format Crossover / by month name",
+      "measure": "Format Crossover",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Crossover])\n",
+      "hash": "7ff892977c89a088",
+      "id": "Format Crossover / by color, apparel and camping",
+      "measure": "Format Crossover",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Crossover])\n",
+      "hash": "441e1850265ea5e8",
+      "id": "Format Crossover / by month in 2025, camping",
+      "measure": "Format Crossover",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Crossover])\n",
+      "hash": "6328513243556eb9",
+      "id": "Format Crossover / by product, camping",
+      "measure": "Format Crossover",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Locale])\n",
+      "hash": "103d81daeab43cec",
+      "id": "Format Locale / card",
+      "measure": "Format Locale",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Locale])\n",
+      "hash": "e5f33ab91377692d",
+      "id": "Format Locale / by category",
+      "measure": "Format Locale",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Locale])\n",
+      "hash": "2d9faf2e77a4ab5b",
+      "id": "Format Locale / by year",
+      "measure": "Format Locale",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Locale])\n",
+      "hash": "5bc048a8ef6f75b2",
+      "id": "Format Locale / by category and year",
+      "measure": "Format Locale",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Locale])\n",
+      "hash": "ad1841f619159004",
+      "id": "Format Locale / by region in 2025",
+      "measure": "Format Locale",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Locale])\n",
+      "hash": "6310de44a0e28d30",
+      "id": "Format Locale / by year and month",
+      "measure": "Format Locale",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Locale])\n",
+      "hash": "fa02c1157be1e0bf",
+      "id": "Format Locale / by month name",
+      "measure": "Format Locale",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Locale])\n",
+      "hash": "207e739456b5b6a0",
+      "id": "Format Locale / by color, apparel and camping",
+      "measure": "Format Locale",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Locale])\n",
+      "hash": "ec5fe909044e9900",
+      "id": "Format Locale / by month in 2025, camping",
+      "measure": "Format Locale",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Locale])\n",
+      "hash": "72aa046a16524bf1",
+      "id": "Format Locale / by product, camping",
+      "measure": "Format Locale",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Of Measures])\n",
+      "hash": "80df82aac5e78227",
+      "id": "Format Of Measures / card",
+      "measure": "Format Of Measures",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Of Measures])\n",
+      "hash": "39de5d2709b2d9ea",
+      "id": "Format Of Measures / by category",
+      "measure": "Format Of Measures",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Of Measures])\n",
+      "hash": "ebc1a7077773ebcc",
+      "id": "Format Of Measures / by year",
+      "measure": "Format Of Measures",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Of Measures])\n",
+      "hash": "610ec76f33765491",
+      "id": "Format Of Measures / by category and year",
+      "measure": "Format Of Measures",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Of Measures])\n",
+      "hash": "f19281d144e7535f",
+      "id": "Format Of Measures / by region in 2025",
+      "measure": "Format Of Measures",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Of Measures])\n",
+      "hash": "a40b739c12d4a51b",
+      "id": "Format Of Measures / by year and month",
+      "measure": "Format Of Measures",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Of Measures])\n",
+      "hash": "c3355c3d0f234700",
+      "id": "Format Of Measures / by month name",
+      "measure": "Format Of Measures",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Of Measures])\n",
+      "hash": "b945ad6c792dd9cb",
+      "id": "Format Of Measures / by color, apparel and camping",
+      "measure": "Format Of Measures",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Of Measures])\n",
+      "hash": "22e9f7a4c825116b",
+      "id": "Format Of Measures / by month in 2025, camping",
+      "measure": "Format Of Measures",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Of Measures])\n",
+      "hash": "12de2242d6bbf7ce",
+      "id": "Format Of Measures / by product, camping",
+      "measure": "Format Of Measures",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Format Computed])\n",
+      "hash": "d42d5c378a3119fa",
+      "id": "Format Computed / card",
+      "measure": "Format Computed",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Format Computed])\n",
+      "hash": "4a478ea68343ec93",
+      "id": "Format Computed / by category",
+      "measure": "Format Computed",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Format Computed])\n",
+      "hash": "3d4986b87b3694f1",
+      "id": "Format Computed / by year",
+      "measure": "Format Computed",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Format Computed])\n",
+      "hash": "be7a0d8c4b4bceb0",
+      "id": "Format Computed / by category and year",
+      "measure": "Format Computed",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Format Computed])\n",
+      "hash": "dfead26bf1779ff2",
+      "id": "Format Computed / by region in 2025",
+      "measure": "Format Computed",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Format Computed])\n",
+      "hash": "0da6036f51c05cbe",
+      "id": "Format Computed / by year and month",
+      "measure": "Format Computed",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Format Computed])\n",
+      "hash": "3a7ca2d43aa4b5a5",
+      "id": "Format Computed / by month name",
+      "measure": "Format Computed",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Format Computed])\n",
+      "hash": "04fd7cc38345c0ee",
+      "id": "Format Computed / by color, apparel and camping",
+      "measure": "Format Computed",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Format Computed])\n",
+      "hash": "0f2ac4e9b7f2c4ce",
+      "id": "Format Computed / by month in 2025, camping",
+      "measure": "Format Computed",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Format Computed])\n",
+      "hash": "e96bd455d2dfc197",
+      "id": "Format Computed / by product, camping",
+      "measure": "Format Computed",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error Probes])\n",
+      "hash": "e4fbb5291a46241c",
+      "id": "Error Probes / card",
+      "measure": "Error Probes",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error Probes])\n",
+      "hash": "af85ee38ae4058d7",
+      "id": "Error Probes / by category",
+      "measure": "Error Probes",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error Probes])\n",
+      "hash": "902f5e3e0c876041",
+      "id": "Error Probes / by year",
+      "measure": "Error Probes",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error Probes])\n",
+      "hash": "d6223c29603d23be",
+      "id": "Error Probes / by category and year",
+      "measure": "Error Probes",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error Probes])\n",
+      "hash": "7cdb767ba133b734",
+      "id": "Error Probes / by region in 2025",
+      "measure": "Error Probes",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error Probes])\n",
+      "hash": "8b782f1da13e8ff0",
+      "id": "Error Probes / by year and month",
+      "measure": "Error Probes",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error Probes])\n",
+      "hash": "ec3094dfbeab48f5",
+      "id": "Error Probes / by month name",
+      "measure": "Error Probes",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error Probes])\n",
+      "hash": "e304b6c49ed00f00",
+      "id": "Error Probes / by color, apparel and camping",
+      "measure": "Error Probes",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error Probes])\n",
+      "hash": "e6250771d2bee260",
+      "id": "Error Probes / by month in 2025, camping",
+      "measure": "Error Probes",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error Probes])\n",
+      "hash": "f2ed0ffa88dc5b4b",
+      "id": "Error Probes / by product, camping",
+      "measure": "Error Probes",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error In Measures])\n",
+      "hash": "2105de13402a02d2",
+      "id": "Error In Measures / card",
+      "measure": "Error In Measures",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error In Measures])\n",
+      "hash": "7c265ed67f0cec07",
+      "id": "Error In Measures / by category",
+      "measure": "Error In Measures",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error In Measures])\n",
+      "hash": "159109b4c7e3c795",
+      "id": "Error In Measures / by year",
+      "measure": "Error In Measures",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error In Measures])\n",
+      "hash": "db35f07208293730",
+      "id": "Error In Measures / by category and year",
+      "measure": "Error In Measures",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error In Measures])\n",
+      "hash": "2fcfc0f81787a8ca",
+      "id": "Error In Measures / by region in 2025",
+      "measure": "Error In Measures",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error In Measures])\n",
+      "hash": "a10512001bb103ae",
+      "id": "Error In Measures / by year and month",
+      "measure": "Error In Measures",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error In Measures])\n",
+      "hash": "ff16dac406642b61",
+      "id": "Error In Measures / by month name",
+      "measure": "Error In Measures",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error In Measures])\n",
+      "hash": "81e1097d5772a3de",
+      "id": "Error In Measures / by color, apparel and camping",
+      "measure": "Error In Measures",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error In Measures])\n",
+      "hash": "9ef5da62cf38043e",
+      "id": "Error In Measures / by month in 2025, camping",
+      "measure": "Error In Measures",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error In Measures])\n",
+      "hash": "775eef12c3dacd43",
+      "id": "Error In Measures / by product, camping",
+      "measure": "Error In Measures",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error In Rows])\n",
+      "hash": "38407b4a390ed3ee",
+      "id": "Error In Rows / card",
+      "measure": "Error In Rows",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error In Rows])\n",
+      "hash": "832d84ea9b1ef411",
+      "id": "Error In Rows / by category",
+      "measure": "Error In Rows",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error In Rows])\n",
+      "hash": "06f6423453d8fe4f",
+      "id": "Error In Rows / by year",
+      "measure": "Error In Rows",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error In Rows])\n",
+      "hash": "01092e9edcf98944",
+      "id": "Error In Rows / by category and year",
+      "measure": "Error In Rows",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error In Rows])\n",
+      "hash": "a3912e8914365cf6",
+      "id": "Error In Rows / by region in 2025",
+      "measure": "Error In Rows",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error In Rows])\n",
+      "hash": "e3e15ae902288f32",
+      "id": "Error In Rows / by year and month",
+      "measure": "Error In Rows",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error In Rows])\n",
+      "hash": "b55365bb46e665b3",
+      "id": "Error In Rows / by month name",
+      "measure": "Error In Rows",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error In Rows])\n",
+      "hash": "0f5c9a2b4d2bb882",
+      "id": "Error In Rows / by color, apparel and camping",
+      "measure": "Error In Rows",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error In Rows])\n",
+      "hash": "f848339c8cdea222",
+      "id": "Error In Rows / by month in 2025, camping",
+      "measure": "Error In Rows",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error In Rows])\n",
+      "hash": "aa0bf554166efd55",
+      "id": "Error In Rows / by product, camping",
+      "measure": "Error In Rows",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error Around A Shift])\n",
+      "hash": "79dcd81a87b10c01",
+      "id": "Error Around A Shift / card",
+      "measure": "Error Around A Shift",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error Around A Shift])\n",
+      "hash": "6b93654d9ded6bc6",
+      "id": "Error Around A Shift / by category",
+      "measure": "Error Around A Shift",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error Around A Shift])\n",
+      "hash": "ae28ed4a9a8c51c4",
+      "id": "Error Around A Shift / by year",
+      "measure": "Error Around A Shift",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error Around A Shift])\n",
+      "hash": "ae7b3cd83c938f3f",
+      "id": "Error Around A Shift / by category and year",
+      "measure": "Error Around A Shift",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error Around A Shift])\n",
+      "hash": "dae782f0bdc01e09",
+      "id": "Error Around A Shift / by region in 2025",
+      "measure": "Error Around A Shift",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error Around A Shift])\n",
+      "hash": "731558e91422e195",
+      "id": "Error Around A Shift / by year and month",
+      "measure": "Error Around A Shift",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error Around A Shift])\n",
+      "hash": "86c5ef0bfbd22ab8",
+      "id": "Error Around A Shift / by month name",
+      "measure": "Error Around A Shift",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error Around A Shift])\n",
+      "hash": "6ece7a1cfd855685",
+      "id": "Error Around A Shift / by color, apparel and camping",
+      "measure": "Error Around A Shift",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error Around A Shift])\n",
+      "hash": "c781612a6243c2a5",
+      "id": "Error Around A Shift / by month in 2025, camping",
+      "measure": "Error Around A Shift",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error Around A Shift])\n",
+      "hash": "b49cafe4aa2a456a",
+      "id": "Error Around A Shift / by product, camping",
+      "measure": "Error Around A Shift",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error Around A Percentile])\n",
+      "hash": "68eb7cab5b04943a",
+      "id": "Error Around A Percentile / card",
+      "measure": "Error Around A Percentile",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error Around A Percentile])\n",
+      "hash": "963bb646dbf82bd7",
+      "id": "Error Around A Percentile / by category",
+      "measure": "Error Around A Percentile",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error Around A Percentile])\n",
+      "hash": "ff0cb74444367de9",
+      "id": "Error Around A Percentile / by year",
+      "measure": "Error Around A Percentile",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error Around A Percentile])\n",
+      "hash": "2575023aa043ee44",
+      "id": "Error Around A Percentile / by category and year",
+      "measure": "Error Around A Percentile",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error Around A Percentile])\n",
+      "hash": "61061fbb23dbd9b2",
+      "id": "Error Around A Percentile / by region in 2025",
+      "measure": "Error Around A Percentile",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error Around A Percentile])\n",
+      "hash": "1d1a2603facbe1c6",
+      "id": "Error Around A Percentile / by year and month",
+      "measure": "Error Around A Percentile",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error Around A Percentile])\n",
+      "hash": "d278193d746af7b5",
+      "id": "Error Around A Percentile / by month name",
+      "measure": "Error Around A Percentile",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error Around A Percentile])\n",
+      "hash": "4a074dcb44e84256",
+      "id": "Error Around A Percentile / by color, apparel and camping",
+      "measure": "Error Around A Percentile",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error Around A Percentile])\n",
+      "hash": "e05bb1973a4a7a76",
+      "id": "Error Around A Percentile / by month in 2025, camping",
+      "measure": "Error Around A Percentile",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error Around A Percentile])\n",
+      "hash": "9a221821b54133b3",
+      "id": "Error Around A Percentile / by product, camping",
+      "measure": "Error Around A Percentile",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error Raised])\n",
+      "hash": "f3ddff87239a619d",
+      "id": "Error Raised / card",
+      "measure": "Error Raised",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error Raised])\n",
+      "hash": "99650845e2ee9fd8",
+      "id": "Error Raised / by category",
+      "measure": "Error Raised",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error Raised])\n",
+      "hash": "40c7c7ef2d280fe6",
+      "id": "Error Raised / by year",
+      "measure": "Error Raised",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error Raised])\n",
+      "hash": "bff9137a985a46cb",
+      "id": "Error Raised / by category and year",
+      "measure": "Error Raised",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error Raised])\n",
+      "hash": "55dc51e911a93ff5",
+      "id": "Error Raised / by region in 2025",
+      "measure": "Error Raised",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error Raised])\n",
+      "hash": "abc3c81f1d42a211",
+      "id": "Error Raised / by year and month",
+      "measure": "Error Raised",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error Raised])\n",
+      "hash": "da56fcf75a2b07da",
+      "id": "Error Raised / by month name",
+      "measure": "Error Raised",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error Raised])\n",
+      "hash": "b7e29d1c3abcfe81",
+      "id": "Error Raised / by color, apparel and camping",
+      "measure": "Error Raised",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error Raised])\n",
+      "hash": "70c6589218605021",
+      "id": "Error Raised / by month in 2025, camping",
+      "measure": "Error Raised",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error Raised])\n",
+      "hash": "fb4f6cdd4c4a9f7c",
+      "id": "Error Raised / by product, camping",
+      "measure": "Error Raised",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error In A Branch])\n",
+      "hash": "df1933d0bccc224b",
+      "id": "Error In A Branch / card",
+      "measure": "Error In A Branch",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error In A Branch])\n",
+      "hash": "d67841dc063cad40",
+      "id": "Error In A Branch / by category",
+      "measure": "Error In A Branch",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error In A Branch])\n",
+      "hash": "a6ebfb87f0c1f83e",
+      "id": "Error In A Branch / by year",
+      "measure": "Error In A Branch",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error In A Branch])\n",
+      "hash": "656231a4b1071f79",
+      "id": "Error In A Branch / by category and year",
+      "measure": "Error In A Branch",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error In A Branch])\n",
+      "hash": "a03cdc733d338333",
+      "id": "Error In A Branch / by region in 2025",
+      "measure": "Error In A Branch",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error In A Branch])\n",
+      "hash": "b7aab7b2d62d462f",
+      "id": "Error In A Branch / by year and month",
+      "measure": "Error In A Branch",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error In A Branch])\n",
+      "hash": "3d1a3185ea52a2a2",
+      "id": "Error In A Branch / by month name",
+      "measure": "Error In A Branch",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error In A Branch])\n",
+      "hash": "9dceb551571bad7f",
+      "id": "Error In A Branch / by color, apparel and camping",
+      "measure": "Error In A Branch",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error In A Branch])\n",
+      "hash": "d4e58f1f24b7d45f",
+      "id": "Error In A Branch / by month in 2025, camping",
+      "measure": "Error In A Branch",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error In A Branch])\n",
+      "hash": "59683f823890b484",
+      "id": "Error In A Branch / by product, camping",
+      "measure": "Error In A Branch",
+      "shape": "by product, camping"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Error Uncaught In Alternate])\n",
+      "hash": "33db256db9258182",
+      "id": "Error Uncaught In Alternate / card",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "card"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "50b120d0c74f97e7",
+      "id": "Error Uncaught In Alternate / by category",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by category"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "6cf5c982830974d5",
+      "id": "Error Uncaught In Alternate / by year",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by year"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "fb90457156001bd8",
+      "id": "Error Uncaught In Alternate / by category and year",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by category and year"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "68819e19869da12a",
+      "id": "Error Uncaught In Alternate / by region in 2025",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by region in 2025"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "661d1ff488dcce76",
+      "id": "Error Uncaught In Alternate / by year and month",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by year and month"
+    },
+    {
+      "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "a6792bea21e65199",
+      "id": "Error Uncaught In Alternate / by month name",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by month name"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "8c56c00017e5c8c6",
+      "id": "Error Uncaught In Alternate / by color, apparel and camping",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by color, apparel and camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "9498fa828d31fa66",
+      "id": "Error Uncaught In Alternate / by month in 2025, camping",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by month in 2025, camping"
+    },
+    {
+      "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Error Uncaught In Alternate])\n",
+      "hash": "77b28fda66b59f5b",
+      "id": "Error Uncaught In Alternate / by product, camping",
+      "measure": "Error Uncaught In Alternate",
+      "shape": "by product, camping"
     }
   ]
 }

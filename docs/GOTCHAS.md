@@ -82,9 +82,12 @@ section for the area you are about to change. The layout of the code is in
 - **Behaviour the DAX work relies on** is asserted in
   `crates/engine/tests/duckdb_behaviour.rs`:
   - `TRY(CAST('a' AS INT))` and bad dates give NULL. `TRY(error('x'))` is refused at
-    bind time ("TRY can not be used in combination with a volatile function"), so
-    IFERROR can't wrap ERROR() or LOOKUPVALUE's `error()` in TRY. Those need their own
-    error flags (M11.7).
+    bind time ("TRY can not be used in combination with a volatile function"), and so
+    is a TRY around a scalar subquery. Under IFERROR and ISERROR the compiler writes
+    `error(…)` as a cast that fails (`RAISE` in `visual.rs`) and computes subqueries
+    outside the TRY (`try_sql`). An error in a CTE (an iterator's rows) can't be caught.
+  - FORMAT in SQL is a scalar function from `charted_engine::Database::open`. A
+    connection opened any other way doesn't have it.
   - `ieee_floating_point_ops` is on by default: `1/0` is `inf`, `-1.0/0` is `-inf`,
     and `0.0/0`, `sqrt(-1)` and `ln(-1)` are NaN. Integer `//` by zero errors.
   - NaN prints as `nan` on arm and macOS and as `-nan` on x86_64 Linux and Windows.

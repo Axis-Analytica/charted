@@ -88,6 +88,7 @@ EARLIER|Column; [Number]|Filter|A column's value in an outer row context.
 EDATE|StartDate; Months|Date and time|The date a number of months before or after.
 EOMONTH|StartDate; Months|Date and time|The last day of the month a number of months away.
 EVEN|Number|Math|Rounds a number away from zero to the nearest even integer.
+ERROR|ErrorText|Information|Raises an error with the given message.
 EXACT|Text1; Text2|Text|Whether two texts are the same, matching case.
 EXP|Number|Math|e raised to a power.
 FACT|Number|Math|The factorial of a number.
@@ -98,7 +99,7 @@ FIRSTDATE|Dates|Time intelligence|The first date in context.
 FIRSTNONBLANK|Column; Expression|Filter|The first value of a column for which the expression is not blank.
 FIXED|Number; [Decimals]; [NoCommas]|Text|A number rounded to a number of decimals, as text with thousands separators.
 FLOOR|Number; Significance|Math|Rounds down to the nearest multiple of significance.
-FORMAT|Value; FormatString|Text|Converts a value to text with a format string.
+FORMAT|Value; FormatString; [LocaleName]|Text|Converts a value to text with a format string.
 GCD|Number1; Number2|Math|The greatest common divisor of two integers.
 GENERATE|Table1; Table2|Table|The cross join of each row of Table1 with Table2 evaluated in its context.
 GENERATESERIES|StartValue; EndValue; [IncrementValue]|Table|A table with one column, Value, of the numbers from the start value to the end value.
@@ -361,12 +362,28 @@ pub fn support_markdown() -> String {
          - **SELECTEDMEASURE, SELECTEDMEASURENAME, SELECTEDMEASUREFORMATSTRING and \
            ISSELECTEDMEASURE** work in calculation items, which apply to the measures a visual \
            shows (not to measures those measures use).\n\
-         - **FORMAT** takes a format string written out as text: number formats `0`, `0.00`, \
-           `#,0`, `#,##0.00`, `0%`, `0.0%` (optionally after `$`, `€`, `£` or `¥`), date \
-           formats built from `yyyy`, `yy`, `mmmm`, `mmm`, `mm`, `m`, `dddd`, `ddd`, `dd`, `d` and \
-           the separators `- / . ,` and space (month and day names in English), and the named \
-           formats General Number, Fixed, Standard and Percent. Other format strings are \
-           reported as unsupported.\n\
+         - **FORMAT** follows Power BI's format strings (those of Visual Basic), with one \
+           engine behind the SQL and the reference interpreter: the named formats (General \
+           Number, Currency, Fixed, Standard, Percent, Scientific, Yes/No, True/False, On/Off, \
+           General Date, Long Date, Medium Date, Short Date, Long Time, Medium Time, Short \
+           Time), custom number formats (`0 # . , %`, `E+` and `E-`, commas that scale by a \
+           thousand, text in quotes or after a backslash, and up to four sections separated \
+           by `;`), and custom date and time formats (`d dd ddd dddd ddddd dddddd w ww m mm mmm \
+           mmmm q y yy yyyy h hh n nn s ss ttttt c AM/PM am/pm A/P a/p AMPM`; `m` after an hour \
+           or before seconds is minutes; codes are read without regard to case). The format \
+           string and the locale may be computed. A blank value gives empty text, and text \
+           passes through unchanged. The third argument takes en-US (the default), en-GB, \
+           en-AU, en-NZ, de-DE, fr-FR, es-ES, it-IT, nl-NL, da-DK and pt-BR. What has not \
+           been checked against Power BI yet is listed in KNOWN-LIMITS.md.\n\
+         - **IFERROR and ISERROR** catch an error raised by the value's own expression: a \
+           failed conversion (VALUE, DATEVALUE), FIND or SEARCH that finds nothing, ERROR, \
+           an invalid argument, a date shift over a selection with gaps, and the same inside \
+           measures the expression refers to, or row by row inside an iterator \
+           (`SUMX ( t, IFERROR ( … ) )`). An error raised while an iterator or aggregate \
+           inside the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( … ) ), 0 )`), or \
+           inside a percentile, is not caught: the visual shows the error, never a wrong \
+           value. Division by zero is not an error (it is Infinity or NaN, as in Power BI), \
+           so use DIVIDE for that. **ERROR** stops the measure with its message.\n\
          - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat \
            blank as zero unless both are blank.\n\
          - A measure that is never blank shows a row only where the visual's tables have data \
