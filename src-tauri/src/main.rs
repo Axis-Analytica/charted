@@ -165,6 +165,18 @@ async fn quit(
     .await
 }
 
+/// The UI's side of a quit that macOS asked for and the shell refused
+/// (`leaving::terminate`): `heard` when the request reached it, before it asks, and
+/// not `heard` when the user answered Cancel, so that the next request asks again.
+#[tauri::command]
+fn quit_question(state: tauri::State<'_, Shared>, heard: bool) {
+    if heard {
+        state.quit.asked();
+    } else {
+        state.quit.kept();
+    }
+}
+
 /// Whether the window is in full screen. Changes arrive as `fullscreen-changed`.
 #[tauri::command]
 fn is_fullscreen(window: tauri::Window) -> bool {
@@ -299,6 +311,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             initial_path,
             pick,
             quit,
+            quit_question,
             is_fullscreen,
             set_menu,
             open_issue,
@@ -308,6 +321,8 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             pdf::exit_with
         ])
         .setup(move |tauri_app| {
+            #[cfg(target_os = "macos")]
+            leaving::terminate::install(tauri_app.handle());
             let handle = tauri_app.handle().clone();
             let paths = EnvPaths::from_env();
             let watch_paths = paths.clone();

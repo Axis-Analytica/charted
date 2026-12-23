@@ -5,7 +5,8 @@
 //! on machines that cannot build the app.
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use ts_rs::TS;
 
 /// The native menu bar (macOS): its top-level menus, in order.
@@ -366,12 +367,33 @@ pub enum Leave {
     Ask,
 }
 
+/// What to answer when macOS asks the app to terminate (`QuitGuard::on_terminate`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Terminate {
+    /// Let it happen.
+    Go,
+    /// Refuse it and have the UI ask about the unsaved changes. The number names this
+    /// request, for `QuitGuard::unanswered`.
+    Ask(u64),
+}
+
+/// A request to terminate that was refused so that the UI could ask.
+#[derive(Debug)]
+struct Held {
+    ticket: u64,
+    /// The UI said it got the request (`QuitGuard::asked`).
+    heard: bool,
+}
+
 /// The one place that decides whether charted may go away. The UI never exits the app
 /// itself: it asks (`request`), and the shell lets the exit through only when the
 /// project has nothing unsaved or an exit was confirmed for a headless run.
 #[derive(Debug, Default)]
 pub struct QuitGuard {
     confirmed: AtomicBool,
+    /// The terminate request the UI is asking about, if any.
+    held: Mutex<Option<Held>>,
+    tickets: AtomicU64,
 }
 
 impl QuitGuard {
@@ -418,6 +440,57 @@ impl QuitGuard {
         } else {
             Leave::Ask
         }
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, Option<Held>> {
+        self.held.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// macOS asks the app to terminate: Quit in the Dock menu, logging out, restarting,
+    /// shutting down. Nothing unsaved (or an exit already confirmed): it goes ahead.
+    /// Otherwise the first request is refused so that the UI can ask, and the app must
+    /// never become one that cannot be quit, so the next request goes through whatever
+    /// the UI is doing, unless the user answered the question with Cancel in between
+    /// (`kept`). The shell also lets the app go when the UI never hears the request
+    /// (`unanswered`). Changes that go unsaved this way stay in the recovery file.
+    pub fn on_terminate(&self, dirty: Option<bool>) -> Terminate {
+        if self.is_confirmed() || dirty == Some(false) {
+            return Terminate::Go;
+        }
+        let mut held = self.held();
+        if held.take().is_some() {
+            return Terminate::Go;
+        }
+        let ticket = self.tickets.fetch_add(1, Ordering::SeqCst) + 1;
+        *held = Some(Held {
+            ticket,
+            heard: false,
+        });
+        Terminate::Ask(ticket)
+    }
+
+    /// The UI heard that it should ask (it says so before it does anything else).
+    pub fn asked(&self) {
+        if let Some(held) = self.held().as_mut() {
+            held.heard = true;
+        }
+    }
+
+    /// The user answered the question with Cancel: the app stays, and the next request
+    /// to terminate asks again.
+    pub fn kept(&self) {
+        *self.held() = None;
+    }
+
+    /// Called a short while after `on_terminate` answered `Ask(ticket)`: whether the UI
+    /// still hasn't heard that request (it hangs, or failed to start). The app should
+    /// then quit, and the exit is confirmed for it.
+    pub fn unanswered(&self, ticket: u64) -> bool {
+        let silent = matches!(&*self.held(), Some(h) if h.ticket == ticket && !h.heard);
+        if silent {
+            self.confirm();
+        }
+        silent
     }
 }
 
@@ -761,5 +834,68 @@ mod tests {
         guard.confirm();
         assert_eq!(guard.on_exit(true, None), Leave::Go);
         assert_eq!(guard.request(true), Leave::Go);
+        assert_eq!(guard.on_terminate(Some(true)), Terminate::Go);
+    }
+
+    #[test]
+    fn terminating_asks_once_about_unsaved_changes() {
+        let guard = QuitGuard::default();
+        // Nothing unsaved: Dock > Quit and logging out go ahead at once.
+        assert_eq!(guard.on_terminate(Some(false)), Terminate::Go);
+        // Unsaved changes, or a core too busy to say: refused, and the UI asks.
+        let Terminate::Ask(first) = guard.on_terminate(Some(true)) else {
+            panic!("expected the question");
+        };
+        guard.asked();
+        // The UI heard it, so the wait for it ends without quitting.
+        assert!(!guard.unanswered(first));
+        assert!(!guard.is_confirmed());
+        // Cancel: the app stays, and the next request asks again, under a new number.
+        guard.kept();
+        let Terminate::Ask(second) = guard.on_terminate(None) else {
+            panic!("expected the question again");
+        };
+        assert_ne!(first, second);
+        // Saved (or discarded) and quit through the UI: confirmed from then on.
+        assert_eq!(guard.request(false), Leave::Go);
+        assert_eq!(guard.on_terminate(Some(true)), Terminate::Go);
+    }
+
+    #[test]
+    fn terminating_is_never_refused_twice_in_a_row() {
+        let guard = QuitGuard::default();
+        assert!(matches!(guard.on_terminate(Some(true)), Terminate::Ask(_)));
+        guard.asked();
+        // The question is on screen (or the UI is stuck): asking again quits.
+        assert_eq!(guard.on_terminate(Some(true)), Terminate::Go);
+        // That request used the refusal up: a later one starts over.
+        assert!(matches!(guard.on_terminate(Some(true)), Terminate::Ask(_)));
+    }
+
+    #[test]
+    fn a_ui_that_never_hears_the_request_does_not_keep_the_app_open() {
+        let guard = QuitGuard::default();
+        let Terminate::Ask(ticket) = guard.on_terminate(Some(true)) else {
+            panic!("expected the question");
+        };
+        // Another request's wait doesn't end this one.
+        assert!(!guard.unanswered(ticket + 1));
+        assert!(!guard.is_confirmed());
+        assert!(guard.unanswered(ticket));
+        // The exit the shell then asks for is let through.
+        assert!(guard.is_confirmed());
+        assert_eq!(guard.on_exit(true, Some(true)), Leave::Go);
+
+        // A wait that outlives its request (answered with Cancel, then asked anew)
+        // doesn't quit for the new one.
+        let guard = QuitGuard::default();
+        let Terminate::Ask(old) = guard.on_terminate(Some(true)) else {
+            panic!("expected the question");
+        };
+        guard.asked();
+        guard.kept();
+        assert!(matches!(guard.on_terminate(Some(true)), Terminate::Ask(_)));
+        assert!(!guard.unanswered(old));
+        assert!(!guard.is_confirmed());
     }
 }

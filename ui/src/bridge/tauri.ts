@@ -45,6 +45,7 @@ export const tauriTransport: Transport & { printPdf?(path: string, width: number
     void invoke<boolean>("is_fullscreen").then((on) => told || callback(on), () => {});
     return off;
   },
+  quitQuestion: (heard) => invoke("quit_question", { heard }),
   setTitle: (title) => void getCurrentWindow().setTitle(title),
   openIssue: (url) => invoke("open_issue", { url }),
   ...(/Linux/.test(navigator.userAgent) ? { printPdf: (path: string, width: number, height: number) => invoke<void>("print_pdf", { path, width, height }) } : {}),

@@ -37,6 +37,10 @@ export function quit() {
  * has unsaved changes (or was busy and couldn't say). The core's state is read anew, so
  * that a state this window hasn't seen yet can't send the two back and forth. */
 export async function closeRequested() {
+  // First of all, so the shell knows somebody is here to ask: a quit that macOS asked
+  // for goes ahead by itself after a few seconds without this (the core may be busy
+  // for longer than that before it answers below).
+  void transport.quitQuestion?.(true).catch(() => {});
   await useApp.getState().rpc({ type: "state" });
   if (dirty()) useLeave.setState({ asking: { intent: "quit" } });
   else void transport.quit();
@@ -70,7 +74,11 @@ export async function answer(a: Answer) {
   await asking.then?.();
 }
 
-export const cancelLeave = () => useLeave.setState({ asking: null });
+export const cancelLeave = () => {
+  // The app stays: the next quit from the Dock menu asks again.
+  if (useLeave.getState().asking?.intent === "quit") void transport.quitQuestion?.(false).catch(() => {});
+  useLeave.setState({ asking: null });
+};
 
 /** Call right before a request that replaces the project: gives up the changes if that
  * was the answer. False when the core refused. */
