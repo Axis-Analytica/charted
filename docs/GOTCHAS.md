@@ -82,9 +82,12 @@ section for the area you are about to change. The layout of the code is in
 - **Behaviour the DAX work relies on** is asserted in
   `crates/engine/tests/duckdb_behaviour.rs`:
   - `TRY(CAST('a' AS INT))` and bad dates give NULL. `TRY(error('x'))` is refused at
-    bind time ("TRY can not be used in combination with a volatile function"), so
-    IFERROR can't wrap ERROR() or LOOKUPVALUE's `error()` in TRY. Those need their own
-    error flags (M11.7).
+    bind time ("TRY can not be used in combination with a volatile function"), and so
+    is a TRY around a scalar subquery. Under IFERROR and ISERROR the compiler writes
+    `error(…)` as a cast that fails (`RAISE` in `visual.rs`) and computes subqueries
+    outside the TRY (`try_sql`). An error in a CTE (an iterator's rows) can't be caught.
+  - FORMAT in SQL is a scalar function from `charted_engine::Database::open`. A
+    connection opened any other way doesn't have it.
   - `ieee_floating_point_ops` is on by default: `1/0` is `inf`, `-1.0/0` is `-inf`,
     and `0.0/0`, `sqrt(-1)` and `ln(-1)` are NaN. Integer `//` by zero errors.
   - NaN prints as `nan` on arm and macOS and as `-nan` on x86_64 Linux and Windows.
@@ -257,8 +260,16 @@ section for the area you are about to change. The layout of the code is in
   React 19.
 - **In a table or matrix, `.table-visual th button` styles apply to every button in a
   header cell.** Scope new buttons more specifically.
-- **Large slicers are slow.** A slicer's list is not virtualised: thousands of values
-  take seconds to draw. Tests that select thousands of values wait for the redraw.
+- **A slicer's list draws only the rows in view** (`report/visuals/windowing.ts`), so
+  its rows must all be one height, and a test can't count rows to count values: the
+  listbox says how many it holds and how many are chosen (`data-count`,
+  `data-chosen`), and each option its place (`aria-posinset`, `aria-setsize`). Look
+  membership up in a `Set`: scanning the selection once per row made a redraw of
+  thousands of chosen values take seconds.
+- **A request's round trip, timed in the browser, includes the page's own work.** The
+  answer waits until the main thread is free, so a slow redraw looks like a slow core
+  (a slicer's 40 ms commit read as 4 to 9 s). Time the core in the core
+  (`crates/core/tests/large_slicer.rs` prints its timings).
 
 ## Monaco
 
@@ -358,12 +369,18 @@ section for the area you are about to change. The layout of the code is in
 - **`dragDropEnabled` is off for the macOS and Windows windows.** With Tauri's own
   file-drop handler on, HTML drag and drop never reaches the page: dragging a field
   onto a visual did nothing on a Mac (Tauri's documentation says the same of Windows;
-  not tried there). charted uses no Tauri file-drop events, so nothing is lost. With
-  the handler off, a file dropped from the file manager replaced the whole app with the
-  file's contents, so `ui/src/main.tsx` refuses drags that carry "Files". Synthetic
-  drag events don't exercise this; it takes a real drop from Finder. A
-  future "drop a file on the window" feature has to use HTML drop events, or turn
-  the handler back on and move every in-app drag to pointer events.
+  not tried there). With the handler off, a file dropped from the file manager replaced
+  the whole app with the file's contents, so `ui/src/app/dropFiles.ts` refuses the
+  default of every drag that carries "Files", and handles the drop itself. The page
+  gets `File` objects: names and bytes, never paths. So a dropped data file is sent to
+  the core in parts (`DataRequest::PutFile`, `sources::put_file`) and kept in the
+  project's `data` folder, and a dropped `.pbip` can only open the file dialog. On
+  Linux the handler is still on, so the same module listens for `tauri://drag-drop`
+  and gets real paths. Drags that start in the app are told apart by a `dragstart` seen
+  in the window, not by their types. Synthetic drag events don't exercise the web
+  view's side of this; it takes a real drop from Finder or Explorer
+  (`docs/demos/first-five-minutes.md`). Real paths on macOS and Windows would need the
+  handler back on and every in-app drag moved to pointer events.
 - **Codex needs charted's MCP tools pre-approved.** Under `approval_policy="never"`
   codex-cli 0.170 refuses every MCP tool call ("requires approval, but approval policy
   is never") and still answers, so the request looks as if it ran. charted passes

@@ -29,8 +29,83 @@ fn try_turns_failed_conversions_into_null_but_refuses_error() {
     let c = conn();
     assert_eq!(val(&c, "TRY(CAST('a' AS INT))"), Ok(None));
     assert_eq!(val(&c, "TRY(CAST('2024-13-01' AS DATE))"), Ok(None));
-    // error() is volatile, so IFERROR(ERROR(..)) can't lean on TRY.
+    // error() is volatile, so IFERROR(ERROR(..)) can't lean on TRY as it is.
     assert!(val(&c, "TRY(error('x'))").unwrap_err().contains("volatile"));
+}
+
+/// What IFERROR and ISERROR compile to (`charted_compiler::visual::try_sql`).
+#[test]
+fn try_catches_a_failed_cast_standing_in_for_error() {
+    let c = conn();
+    // The compiler's stand-in for error(): it fails when evaluated, has no type of
+    // its own, and is neither volatile nor folded when the plan is made.
+    let raise = "(CASE WHEN CAST('charted error' AS BOOLEAN) THEN NULL END)";
+    assert!(val(&c, raise).unwrap_err().contains("charted error"));
+    for (other, ty) in [
+        ("5.5", "DECIMAL(2,1)"),
+        ("'x'", "VARCHAR"),
+        ("DATE '2024-01-01'", "DATE"),
+    ] {
+        let sql = format!("CASE WHEN 1 = 2 THEN {raise} ELSE {other} END");
+        assert_eq!(
+            val(&c, &format!("typeof({sql})")),
+            Ok(Some(ty.into())),
+            "an untaken branch neither fails nor changes the type"
+        );
+    }
+    // A struct tells a failure (a NULL struct) from a blank value (a NULL field).
+    let tried = |x: &str| format!("TRY(struct_pack(v := {x})) IS NULL");
+    assert_eq!(val(&c, &tried(raise)), Ok(Some("true".into())));
+    assert_eq!(
+        val(&c, &tried("CAST(NULL AS INT)")),
+        Ok(Some("false".into()))
+    );
+    assert_eq!(val(&c, &tried("1 // 0")), Ok(Some("true".into())));
+    // Row by row: only the failing rows are caught.
+    assert_eq!(
+        val(
+            &c,
+            &format!(
+                "(SELECT list(list_transform([TRY(struct_pack(v := CASE WHEN s = 'a' THEN {raise} ELSE id END))], \
+                 lambda _e: CASE WHEN _e IS NULL THEN -1 ELSE _e.v END)[1] ORDER BY id) \
+                 FROM (VALUES (1, 'a'), (2, '5'), (3, NULL)) AS t(id, s))"
+            )
+        ),
+        Ok(Some("[-1, 2, 3]".into()))
+    );
+    // An inner lambda's parameter hides an outer one of the same name.
+    assert_eq!(
+        val(
+            &c,
+            "list_transform([1], lambda _e: list_transform([2], lambda _e: _e + 1)[1] + _e)[1]"
+        ),
+        Ok(Some("4".into()))
+    );
+}
+
+#[test]
+fn try_refuses_a_subquery_so_it_is_computed_outside() {
+    let c = conn();
+    c.execute_batch("CREATE TABLE t AS SELECT * FROM (VALUES (1), (2)) AS v(id)")
+        .unwrap();
+    for sub in ["(SELECT max(id) FROM t)", "EXISTS (SELECT 1 FROM t)"] {
+        assert!(
+            val(&c, &format!("TRY(struct_pack(v := {sub}))"))
+                .unwrap_err()
+                .contains("subquery"),
+            "{sub}"
+        );
+    }
+    // The subquery's value goes in through a lambda, and TRY sees a plain value. A
+    // correlated one works the same way.
+    assert_eq!(
+        val(
+            &c,
+            "(SELECT list(list_transform([struct_pack(s0 := (SELECT max(id) FROM t), s1 := EXISTS (SELECT 1 FROM t AS g WHERE g.id > o.id))], \
+             lambda _s: TRY(struct_pack(v := CASE WHEN _s.s1 THEN CAST('x' AS INT) ELSE _s.s0 END)))[1] IS NULL ORDER BY o.id) FROM t AS o)"
+        ),
+        Ok(Some("[true, false]".into()))
+    );
 }
 
 #[test]
@@ -66,6 +141,35 @@ fn clocks_work_without_extensions() {
     ] {
         assert!(matches!(val(&c, f), Ok(Some(_))), "{f}");
     }
+}
+
+#[test]
+fn a_json_literal_is_a_list_of_texts_without_extensions() {
+    // A long basic filter is `x IN (SELECT unnest(from_json(…)))`.
+    let c = conn();
+    let list =
+        r#"from_json('["it''s", "a\\b", "q\"q", "é☃", "", "2024-01-01 00:00:00"]', '["VARCHAR"]')"#;
+    assert_eq!(
+        val(&c, &format!("typeof({list})")),
+        Ok(Some("VARCHAR[]".into()))
+    );
+    assert_eq!(val(&c, &format!("len({list})")), Ok(Some("6".into())));
+    for text in ["'it''s'", "'a\\b'", "'q\"q'", "'é☃'", "''"] {
+        assert_eq!(
+            val(&c, &format!("{text} IN (SELECT unnest({list}))")),
+            Ok(Some("true".into())),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        val(&c, &format!("'no' IN (SELECT unnest({list}))")),
+        Ok(Some("false".into()))
+    );
+    // As an IN list: a blank is neither in nor out.
+    assert_eq!(
+        val(&c, &format!("NULL IN (SELECT unnest({list}))")),
+        Ok(None)
+    );
 }
 
 #[test]

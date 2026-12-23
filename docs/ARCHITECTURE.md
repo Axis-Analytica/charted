@@ -408,8 +408,9 @@ checked by `tools/i18n-strings.mjs`), and CI.
   and is what agents are found on and started with.
 - **Sign in** (`AgentRequest::SignIn`) opens the provider's own sign-in in a terminal,
   the same way terminal agents open. **Install…** opens the provider's `install_url`
-  through the shell's `open_issue`, which allows charted's GitHub pages and exactly the
-  six addresses in `provider::VENDOR_PAGES`. **Test** (`AgentRequest::Test`) sends one
+  through the shell's `open_issue`, which allows charted's GitHub pages (issues,
+  discussions and exactly `…/charted#readme`, the Documentation link:
+  `crash::is_project_page`) and exactly the six addresses in `provider::VENDOR_PAGES`. **Test** (`AgentRequest::Test`) sends one
   small request through the usual command and parser with a token that allows one
   read-only tool (`list_visual_types`), with no project needed and none of it sent.
 - **UI.** `ui/src/agent/AgentSetup.tsx` (a dialog mounted in `App`, opened from the
@@ -490,8 +491,13 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
 - x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
   the blank row match Power BI. 64-bit integer arithmetic keeps its text.
-- 212 functions are evaluated and 6 more are recognised ([dax-support.md](dax-support.md)).
-- Not done: M11.7 to M11.10 (see [PLAN.md](PLAN.md)).
+- 215 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
+- M11.8: FORMAT is one engine, `charted_dax::format`. The interpreter calls it; SQL
+  calls it through four scalars registered in `Database::open` (`dax_format_number`,
+  `dax_format_datetime`, `dax_format_bool`, `dax_format_blank`), one per kind of value.
+- M11.7: IFERROR and ISERROR compile to `TRY` around the value (`try_sql` in
+  `visual.rs`), with its subqueries computed outside the TRY. Not checked in Power BI.
+- Not done: M11.9 and M11.10 (see [PLAN.md](PLAN.md)).
 
 ### JSON columns (merged, not released)
 

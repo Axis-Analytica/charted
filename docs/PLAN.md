@@ -51,6 +51,9 @@ How each stage is checked:
 
 #### M11.7 Errors (M)
 
+*Built (LAUNCH-PLAN.md stage 15), differently from the notes below: `TRY` around the
+value instead of error flags, so errors inside an iterator's rows are not caught.*
+
 - Errors stay **aborting by default**: a measure that errors fails the visual, as in
   Power BI. This keeps the existing `error()` path (LOOKUPVALUE, `visual.rs:3664`).
 - A lazy `err_sql(&Bound) -> Option<String>` is called only under IFERROR and ISERROR:
@@ -62,6 +65,10 @@ How each stage is checked:
 - Functions: IFERROR, ISERROR, ERROR.
 
 #### M11.8 FORMAT, one engine (L)
+
+*Built (LAUNCH-PLAN.md stage 15). The engine was written from Microsoft's FORMAT
+documentation rather than ported from the TS one; SQL has one scalar per kind of value
+instead of a single `dax_format`. The Power BI check is still due.*
 
 - Port the full TS grammar (`ui/src/format/index.ts`: sections, scaling commas,
   quoted literals, time codes, named formats) to Rust, replacing

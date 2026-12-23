@@ -1078,6 +1078,66 @@ table Sales
 	measure 'Days Before' = DATEDIFF ( MAX ( 'Date'[Date] ), DATE ( 2024, 1, 1 ), DAY )
 		lineageTag: m:Days Before
 
+	measure 'Format Named' = "a:" & FORMAT ( 12345.678, "General Number" ) & " " & "b:" & FORMAT ( 12345.678, "Currency" ) & " " & "c:" & FORMAT ( 12345.678, "Fixed" ) & " " & "d:" & FORMAT ( 12345.678, "Standard" ) & " " & "e:" & FORMAT ( 0.12345, "Percent" ) & " " & "f:" & FORMAT ( 12345.678, "Scientific" ) & " " & "g:" & FORMAT ( 3, "Yes/No" ) & " " & "h:" & FORMAT ( 0, "Yes/No" ) & " " & "i:" & FORMAT ( 3, "True/False" ) & " " & "j:" & FORMAT ( 0, "On/Off" ) & " " & "k:" & FORMAT ( -12345.678, "Currency" ) & " " & "l:" & FORMAT ( -12345.678, "Standard" ) & " " & "m:" & FORMAT ( 0.00012345, "Scientific" ) & " " & "n:" & FORMAT ( 12345.678, "" ) & " " & "o:" & FORMAT ( 0.5, "fixed" )
+		lineageTag: m:Format Named
+
+	measure 'Format Digits' = "a:" & FORMAT ( 5, "000" ) & " " & "b:" & FORMAT ( 1234, "000" ) & " " & "c:" & FORMAT ( 0, "#" ) & " " & "d:" & FORMAT ( 0.5, "#.00" ) & " " & "e:" & FORMAT ( 0.125, "0.##" ) & " " & "f:" & FORMAT ( 5, "0.0#" ) & " " & "g:" & FORMAT ( 1.005, "0.00" ) & " " & "h:" & FORMAT ( 0.285, "0.00" ) & " " & "i:" & FORMAT ( 2.5, "0" ) & " " & "j:" & FORMAT ( -5.5, "0" ) & " " & "k:" & FORMAT ( 99.995, "0.00" ) & " " & "l:" & FORMAT ( 1234567.891, "#,##0.00" ) & " " & "m:" & FORMAT ( 12, "#,000" ) & " " & "n:" & FORMAT ( 12, "0,000" ) & " " & "o:" & FORMAT ( 1234567, "#,0," ) & " " & "p:" & FORMAT ( 1234567, "0.0,," ) & " " & "q:" & FORMAT ( 1500, "0,K" ) & " " & "r:" & FORMAT ( 0.256, "0.00 %" ) & " " & "s:" & FORMAT ( 12, "#,0%" ) & " " & "t:" & FORMAT ( 5551234, "000-0000" ) & " " & "u:" & FORMAT ( 5, "#.##" ) & " " & "v:" & FORMAT ( 5, "0." )
+		lineageTag: m:Format Digits
+
+	measure 'Format Scientific' = "a:" & FORMAT ( 12345, "0.00E+00" ) & " " & "b:" & FORMAT ( 12345, "0.00E-00" ) & " " & "c:" & FORMAT ( 0.00012345, "0.00E-00" ) & " " & "d:" & FORMAT ( 12345, "0.00e+0" ) & " " & "e:" & FORMAT ( 12345, "0.###E+0" ) & " " & "f:" & FORMAT ( 9.999, "0.00E+00" ) & " " & "g:" & FORMAT ( 12345, "00.0E+00" ) & " " & "h:" & FORMAT ( -12345, "0.0E+00" ) & " " & "i:" & FORMAT ( 0, "0.00E+00" )
+		lineageTag: m:Format Scientific
+
+	measure 'Format Literals' = "a:" & FORMAT ( 5, "0 ""units""" ) & " " & "b:" & FORMAT ( 5, """Total: ""0" ) & " " & "c:" & FORMAT ( 5, "\#0" ) & " " & "d:" & FORMAT ( 5, "0\%" ) & " " & "e:" & FORMAT ( 5, "(0)" ) & " " & "f:" & FORMAT ( 5, "+0" ) & " " & "g:" & FORMAT ( 5, "0 kg" ) & " " & "h:" & FORMAT ( -1234.5, "$#,0.00" ) & " " & "i:" & FORMAT ( 5, "0 ""%""" )
+		lineageTag: m:Format Literals
+
+	measure 'Format Sections' = "a:" & FORMAT ( 5, "0.0;(0.0)" ) & " " & "b:" & FORMAT ( -5, "0.0;(0.0)" ) & " " & "c:" & FORMAT ( 0, "0.0;(0.0)" ) & " " & "d:" & FORMAT ( 0, "0;-0;""zero""" ) & " " & "e:" & FORMAT ( -5, "0;;""zero""" ) & " " & "f:" & FORMAT ( 0, "0;-0;" ) & " " & "g:" & FORMAT ( -5, """up"";""down"";""flat""" ) & " " & "h:" & FORMAT ( -0.001, "0.00" ) & " " & "i:" & FORMAT ( -0.001, "0.00;(0.00)" ) & " " & "j:" & FORMAT ( 0.001, "0.0;-0.0;""zero""" ) & " " & "k:" & FORMAT ( BLANK (), "0;-0;0;""none""" ) & " " & "l:" & FORMAT ( 0, "0;-0;""z"";""none""" ) & " " & "m:" & FORMAT ( -5, "$#,0.00;($#,0.00)" )
+		lineageTag: m:Format Sections
+
+	measure 'Format Dates Named' = "a:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "General Date" ) & " " & "b:" & FORMAT ( DATE ( 2008, 3, 12 ), "General Date" ) & " " & "c:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Long Date" ) & " " & "d:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Medium Date" ) & " " & "e:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Short Date" ) & " " & "f:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Long Time" ) & " " & "g:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Medium Time" ) & " " & "h:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Short Time" ) & " " & "i:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "" ) & " " & "j:" & FORMAT ( TIME ( 6, 0, 0 ), "General Date" )
+		lineageTag: m:Format Dates Named
+
+	measure 'Format Dates Custom' = "a:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "d dd ddd dddd" ) & " " & "b:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "m mm mmm mmmm" ) & " " & "c:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "yy yyyy" ) & " " & "d:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "q" ) & " " & "e:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "w" ) & " " & "f:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "ww" ) & " " & "g:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "y" ) & " " & "h:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "ddddd" ) & " " & "i:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "dddddd" ) & " " & "j:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "c" ) & " " & "k:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "yyyy-MM-dd" ) & " " & "l:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "MMM yyyy" ) & " " & "m:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "dd/mm/yyyy" ) & " " & "n:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "\Qq yyyy" ) & " " & "o:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), """Week"" ww" ) & " " & "p:" & FORMAT ( DATE ( 2024, 12, 31 ), "y ww w" )
+		lineageTag: m:Format Dates Custom
+
+	measure 'Format Times' = "a:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "h hh" ) & " " & "b:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "n nn" ) & " " & "c:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "s ss" ) & " " & "d:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "ttttt" ) & " " & "e:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "h AM/PM" ) & " " & "f:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "hh am/pm" ) & " " & "g:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "h A/P" ) & " " & "h:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "h a/p" ) & " " & "i:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "h AMPM" ) & " " & "j:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "hh:mm:ss" ) & " " & "k:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "h:m" ) & " " & "l:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "mm:ss" ) & " " & "m:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "mm/dd hh:mm" ) & " " & "n:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "HH:mm" ) & " " & "o:" & FORMAT ( ( DATE ( 2025, 1, 5 ) + TIME ( 15, 4, 9 ) ), "hh:mm tt" ) & " " & "p:" & FORMAT ( DATE ( 2025, 6, 1 ), "h:nn AM/PM" ) & " " & "q:" & FORMAT ( DATE ( 2025, 6, 1 ) + TIME ( 12, 30, 0 ), "h:nn AM/PM" )
+		lineageTag: m:Format Times
+
+	measure 'Format Crossover' = "a:" & FORMAT ( 45000, "yyyy-mm-dd" ) & " " & "b:" & FORMAT ( 45000.75, "yyyy-mm-dd hh:nn" ) & " " & "c:" & FORMAT ( 1, "Short Date" ) & " " & "d:" & FORMAT ( 0.5, "Long Time" ) & " " & "e:" & FORMAT ( DATE ( 2023, 3, 15 ), "0" ) & " " & "f:" & FORMAT ( DATE ( 2023, 3, 15 ) + TIME ( 18, 0, 0 ), "0.00" ) & " " & "g:" & FORMAT ( DATE ( 2023, 3, 15 ), "General Number" ) & " " & "h:" & FORMAT ( TRUE (), "" ) & " " & "i:" & FORMAT ( FALSE (), "General Number" ) & " " & "j:" & FORMAT ( TRUE (), "Yes/No" ) & " " & "k:" & FORMAT ( TRUE (), "0.0" ) & " " & "l:" & FORMAT ( "abc", "0.00" ) & " " & "m:" & FORMAT ( "12", "000" ) & " " & "n:" & FORMAT ( "2024-01-31", "yyyy" ) & " " & "o:" & FORMAT ( BLANK (), "0.00" ) & " " & "p:" & FORMAT ( BLANK (), "Short Date" ) & " " & "q:" & FORMAT ( BLANK (), "" )
+		lineageTag: m:Format Crossover
+
+	measure 'Format Locale' = "a:" & FORMAT ( 1234567.891, "#,0.00", "en-US" ) & " " & "b:" & FORMAT ( 1234567.891, "#,0.00", "de-DE" ) & " " & "c:" & FORMAT ( 1234567.891, "Currency", "en-GB" ) & " " & "d:" & FORMAT ( 1234567.891, "Currency", "de-DE" ) & " " & "e:" & FORMAT ( 1234567.891, "General Number", "de-DE" ) & " " & "f:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Short Date", "en-GB" ) & " " & "g:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Short Date", "de-DE" ) & " " & "h:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Long Date", "de-DE" ) & " " & "i:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Long Date", "fr-FR" ) & " " & "j:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Long Time", "de-DE" ) & " " & "k:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "General Date", "en-GB" ) & " " & "l:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "mmmm", "it-IT" ) & " " & "m:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "dd/mm/yyyy", "de-DE" ) & " " & "n:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "Long Date", "en-AU" ) & " " & "o:" & FORMAT ( ( DATE ( 2008, 3, 12 ) + TIME ( 17, 7, 31 ) ), "ddd d mmm", "es-ES" )
+		lineageTag: m:Format Locale
+
+	measure 'Format Of Measures' = "a:" & FORMAT ( [Sales Amount], "Currency" ) & " " & "b:" & FORMAT ( [Share Of Category], "Percent" ) & " " & "c:" & FORMAT ( [Gap], "#,0;(#,0)" ) & " " & "d:" & FORMAT ( [Sales Amount], "#,0.0,K" ) & " " & "e:" & FORMAT ( [Avg Price], "Scientific" ) & " " & "f:" & FORMAT ( MAX ( Sales[OrderedAt] ), "yyyy-mm-dd hh:nn:ss" ) & " " & "g:" & FORMAT ( MAX ( Sales[OrderedAt] ), "General Date" ) & " " & "h:" & FORMAT ( MIN ( 'Date'[Date] ), "Long Date" ) & " " & "i:" & FORMAT ( MAX ( 'Date'[Date] ), "General Date" ) & " " & "j:" & FORMAT ( [Quantity] > 20, "Yes/No" ) & " " & "k:" & FORMAT ( [Quantity], "Yes/No" )
+		lineageTag: m:Format Of Measures
+
+	measure 'Format Computed' = FORMAT ( [Sales Amount], IF ( [Quantity] > 60, "#,0", "0.00" ) ) & " " & FORMAT ( MAX ( 'Date'[Date] ), IF ( [Quantity] > 60, "mmm yyyy", "Short Date" ), IF ( [Quantity] > 60, "de-DE", "en-GB" ) ) & " " & FORMAT ( [Sales Amount], BLANK () )
+		lineageTag: m:Format Computed
+
+	measure 'Error Probes' = "a:" & IFERROR ( VALUE ( "abc" ), -1 ) & " " & "b:" & IFERROR ( VALUE ( "12" ), -1 ) & " " & "c:" & ISERROR ( VALUE ( "abc" ) ) & " " & "d:" & ISERROR ( VALUE ( "12" ) ) & " " & "e:" & IFERROR ( ERROR ( "stop" ), "caught" ) & " " & "f:" & ISERROR ( ERROR ( "stop" ) ) & " " & "g:" & IFERROR ( FIND ( "x", "abc" ), 0 ) & " " & "h:" & IFERROR ( FIND ( "b", "abc" ), 0 ) & " " & "i:" & IFERROR ( MOD ( 7, 0 ), -1 ) & " " & "j:" & IFERROR ( 1 / 0, 9999 ) & " " & "k:" & ISERROR ( 1 / 0 ) & " " & "l:" & IFERROR ( BLANK (), 5 ) & " " & "m:" & ISERROR ( BLANK () ) & " " & "n:" & FORMAT ( IFERROR ( DATE ( 2024, 1, 0 ), DATE ( 2000, 1, 1 ) ), "yyyy-mm-dd" ) & " " & "o:" & IFERROR ( IFERROR ( VALUE ( "x" ), VALUE ( "y" ) ), -2 ) & " " & "p:" & IFERROR ( VALUE ( "x" ), IFERROR ( VALUE ( "7" ), -3 ) ) & " " & "q:" & IFERROR ( SQRT ( -1 ), -4 ) & " " & "r:" & IFERROR ( LEFT ( "abc", -1 ), "bad" ) & " " & "s:" & IFERROR ( FORMAT ( 1e300 * 1e300, "yyyy" ), "no date" )
+		lineageTag: m:Error Probes
+
+	measure 'Error In Measures' = "a:" & IFERROR ( [Text Edge 6], -1 ) & " " & "b:" & IFERROR ( [Sales Amount], -1 ) & " " & "c:" & ISERROR ( [Text Edge 10] ) & " " & "d:" & ISERROR ( [Quantity] ) & " " & "e:" & IFERROR ( [Quantity] / VALUE ( SELECTEDVALUE ( Product[Category], "none" ) ), -1 ) & " " & "f:" & IF ( ISERROR ( VALUE ( SELECTEDVALUE ( Product[Category] ) ) ), "text", "number" )
+		lineageTag: m:Error In Measures
+
+	measure 'Error In Rows' = SUMX ( Product, IFERROR ( VALUE ( Product[Color] ), 1 ) ) & " " & COUNTROWS ( FILTER ( Product, ISERROR ( VALUE ( Product[Product] ) ) ) ) & " " & SUMX ( Product, IFERROR ( Product[ListPrice] / VALUE ( "2" ), 0 ) )
+		lineageTag: m:Error In Rows
+
+	measure 'Error Around A Shift' = IFERROR ( [Sales LY], -1 ) & " " & ISERROR ( [Qty Prev Month] ) & " " & IFERROR ( DIVIDE ( [Sales Amount] - [Sales LY], [Sales LY] ), 0 )
+		lineageTag: m:Error Around A Shift
+
+	measure 'Error Around A Percentile' = IFERROR ( MEDIAN ( Sales[Amount] ), -1 ) & " " & IFERROR ( PERCENTILE.INC ( Sales[Amount], 0.9 ), -1 ) & " " & ISERROR ( PERCENTILE.EXC ( Sales[Qty], 0.5 ) )
+		lineageTag: m:Error Around A Percentile
+
+	measure 'Error Raised' = ERROR ( "stop here" )
+		lineageTag: m:Error Raised
+
+	measure 'Error In A Branch' = IF ( [Quantity] > 1000000, ERROR ( "too many" ), [Quantity] ) + IF ( [Quantity] < 0, ERROR ( "negative" ), 0 )
+		lineageTag: m:Error In A Branch
+
+	measure 'Error Uncaught In Alternate' = IFERROR ( VALUE ( "x" ), ERROR ( "alternate failed" ) )
+		lineageTag: m:Error Uncaught In Alternate
+
 	column OrderId
 		dataType: int64
 		lineageTag: Sales.OrderId

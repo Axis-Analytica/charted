@@ -1,0 +1,200 @@
+// The first five minutes: the Welcome screen's actions, a file dropped on the window,
+// and Get data (preview, Load, Transform first).
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { coreRpc } from "./sample";
+
+const shots = process.env.CHARTED_SHOTS;
+// The projects this spec starts are named after its files.
+const STEM = "ffm-orders";
+
+const CSV =
+  "order_id,order_date,region,product,quantity,amount\n" +
+  Array.from({ length: 60 }, (_, i) => `${1000 + i},2026-0${1 + (i % 9)}-1${i % 9},${["North", "South", "East", "West"][i % 4]},${["Kayak", "Tent", "Stove"][i % 3]},${1 + (i % 6)},${(19.5 + i * 3.25).toFixed(2)}`).join("\n") +
+  "\n";
+
+type Picked = { title?: string; filters?: { extensions: string[] }[] };
+/** Answers the next file dialogs with `path` and keeps what each one asked for. */
+const pick = (page: Page, path: string | null) =>
+  page.evaluate((p) => {
+    const w = window as unknown as { __chartedPick: (o: unknown) => string | null; __picked: unknown[] };
+    w.__picked = [];
+    w.__chartedPick = (o) => (w.__picked.push(o), p);
+  }, path);
+const picked = (page: Page) => page.evaluate(() => (window as unknown as { __picked: Picked[] }).__picked);
+
+/** A drag from the file manager carrying one file, as the web view reports it. */
+const fileDrag = (page: Page, name: string, text: string) =>
+  page.evaluateHandle(
+    ([n, body]) => {
+      const d = new DataTransfer();
+      d.items.add(new File([body!], n!, { type: "text/plain" }));
+      return d;
+    },
+    [name, text],
+  );
+
+async function drop(page: Page, name: string, text: string) {
+  const dataTransfer = await fileDrag(page, name, text);
+  await page.dispatchEvent("body", "dragenter", { dataTransfer });
+  await page.dispatchEvent("body", "dragover", { dataTransfer });
+  await expect(page.locator(".file-drop")).toBeVisible();
+  await page.dispatchEvent("body", "drop", { dataTransfer });
+  await expect(page.locator(".file-drop")).toHaveCount(0);
+}
+
+const getData = (page: Page) => page.getByRole("dialog", { name: "Get data" });
+const fieldRow = (page: Page, field: string) => page.locator(".fields-pane .field-row", { has: page.locator(".field-name", { hasText: new RegExp(`^${field}$`) }) });
+const visuals = (page: Page): Locator => page.getByTestId("visual");
+
+async function welcome(page: Page) {
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Open a Power BI project…" });
+  await expect(open.or(page.locator(".shell"))).toBeVisible();
+  if (!(await open.isVisible())) {
+    await coreRpc(page, { type: "discardAndClose" });
+    await page.goto("/");
+  }
+  await expect(open).toBeVisible();
+}
+
+test.setTimeout(120_000);
+test.use({ actionTimeout: 15_000 });
+
+// The specs after this one expect a first start: no project open, none among the recent.
+test.afterEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".welcome").or(page.locator(".shell"))).toBeVisible();
+  if ((await page.locator(".shell").count()) && (await page.locator(".topbar").textContent())?.includes(STEM)) await coreRpc(page, { type: "discardAndClose" });
+  const state = (await coreRpc(page, { type: "state" })) as { recent: { name: string; path: string }[] };
+  for (const r of state.recent.filter((r) => r.name.startsWith(STEM))) await coreRpc(page, { type: "forgetRecent", path: r.path });
+});
+
+test("the Welcome screen: open a Power BI project first, the sample drawn, the guide and Get data", async ({ page, context }) => {
+  await welcome(page);
+  await expect(page.getByRole("heading", { name: "charted" })).toBeVisible();
+  // One main action, and it asks for a Power BI project.
+  await expect(page.locator(".welcome .btn-primary")).toHaveCount(1);
+  await expect(page.locator(".welcome .btn-primary")).toHaveText("Open a Power BI project…");
+  await pick(page, null);
+  await page.getByRole("button", { name: "Open a Power BI project…" }).click();
+  await expect.poll(() => picked(page)).toHaveLength(1);
+  expect((await picked(page))[0]!.filters!.flatMap((f) => f.extensions)).toContain("pbip");
+  await expect(page.locator(".welcome")).toBeVisible();
+
+  // The other ways in are still there, and the sample shows its page.
+  for (const name of ["Open project…", "New project…", "Explore the sample", "Open a bundle or Power BI project…", "Get data…"]) await expect(page.getByRole("button", { name })).toBeVisible();
+  await expect(page.locator(".welcome-sample .sample-preview")).toBeVisible();
+  const art = (await page.locator(".sample-preview").boundingBox())!;
+  expect(art.width).toBeGreaterThan(300);
+  if (shots) await page.screenshot({ path: `${shots}/ffm-01-welcome.png` });
+
+  // The guide is charted's own page on GitHub.
+  const popup = context.waitForEvent("page");
+  await page.getByRole("button", { name: "Documentation" }).click();
+  const guide = await popup;
+  expect(guide.url() === "about:blank" || guide.url().startsWith("https://github.com/Axis-Analytica/charted")).toBe(true);
+  await guide.close();
+
+  // Get data opens with nothing chosen, its sources listed and searchable.
+  await page.getByRole("button", { name: "Get data…" }).click();
+  const dialog = getData(page);
+  await expect(dialog).toContainText("See your data before you load it");
+  await expect(dialog.getByRole("button", { name: "Load", exact: true })).toBeDisabled();
+  await expect(dialog.locator(".gd-item")).toHaveCount(8);
+  await dialog.getByRole("textbox", { name: "Search sources" }).fill("database");
+  await expect(dialog.locator(".gd-item")).toHaveCount(2);
+  await dialog.getByRole("textbox", { name: "Search sources" }).fill("zzz");
+  await expect(dialog).toContainText('No source matches "zzz".');
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  // Nothing was chosen, so no project was made.
+  await expect(page.locator(".welcome")).toBeVisible();
+});
+
+test("a CSV dropped on the window reaches a chart in three steps, and fields still drag", async ({ page }) => {
+  await welcome(page);
+
+  // Step 1: drop the file. Its first rows and the detected types show before anything loads.
+  await drop(page, `${STEM}.csv`, CSV);
+  const dialog = getData(page);
+  await expect(dialog.locator(".qe-preview th .qe-name")).toHaveText(["order_id", "order_date", "region", "product", "quantity", "amount"], { timeout: 30_000 });
+  await expect(dialog.locator(".qe-preview th .qe-type-name")).toHaveText(["Whole number", "Date", "Text", "Text", "Whole number", "Decimal number"]);
+  await expect(dialog.locator(".qe-preview tbody tr")).toHaveCount(50);
+  await expect(dialog).toContainText(`Copied into the project as data/${STEM}.csv`);
+  await expect(dialog).toContainText("6 columns, the first 50 rows");
+  await expect(page.locator(".topbar")).toContainText(STEM);
+  if (shots) await page.screenshot({ path: `${shots}/ffm-02-get-data.png` });
+
+  // Step 2: Load.
+  await dialog.getByRole("button", { name: "Load", exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator(".report-view")).toBeVisible();
+  await expect(page.locator(".toast", { hasText: `Loaded ${STEM}` })).toBeVisible();
+
+  // Step 3: tick fields. The table is open, and the first tick makes the visual.
+  await expect(fieldRow(page, "region")).toBeVisible();
+  await fieldRow(page, "amount").locator("input").click();
+  await expect(visuals(page)).toHaveCount(1);
+  await expect(visuals(page).first()).toHaveClass(/is-selected/);
+  await fieldRow(page, "region").locator("input").click();
+  await expect(visuals(page).first().locator("canvas, svg, table").first()).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/ffm-03-chart.png` });
+
+  // A file dragged over and away leaves the app's own drags alone: a field still
+  // drops into a well.
+  const dataTransfer = await fileDrag(page, "other.csv", "a\n1\n");
+  await page.dispatchEvent("body", "dragenter", { dataTransfer });
+  await expect(page.locator(".file-drop")).toBeVisible();
+  await page.dispatchEvent("body", "dragleave", { dataTransfer });
+  await expect(page.locator(".file-drop")).toHaveCount(0);
+  const wells = page.locator(".well .chip-name");
+  const before = await wells.count();
+  await fieldRow(page, "product").dragTo(page.locator(".well .well-empty").first());
+  await expect(wells).toHaveCount(before + 1);
+  await expect(page.locator(".file-drop")).toHaveCount(0);
+  await expect(page.locator(".well .chip-name", { hasText: "product" })).toBeVisible();
+
+  // A file charted can't open says so and changes nothing.
+  await drop(page, "holiday.png", "not a picture");
+  await expect(page.locator(".toast", { hasText: "charted can't open holiday.png" })).toBeVisible();
+  // A project file arrives without its folder: the app says why and offers the dialog.
+  await drop(page, "Contoso.pbip", "{}");
+  const locate = page.getByRole("dialog", { name: "Choose Contoso.pbip to open it" });
+  await expect(locate).toBeVisible();
+  await locate.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".topbar")).toContainText(STEM);
+});
+
+test("Get data from a chosen file: preview, then Transform first opens the query editor on it", async ({ page }) => {
+  const file = `${tmpdir()}/${STEM}-${Date.now()}.csv`;
+  writeFileSync(file, CSV);
+  await welcome(page);
+  await page.getByRole("button", { name: "Get data…" }).click();
+  const dialog = getData(page);
+  await pick(page, file);
+  await dialog.locator(".gd-item", { hasText: "Text/CSV" }).click();
+  await expect(dialog.locator(".qe-preview th .qe-name")).toHaveCount(6, { timeout: 30_000 });
+  // A chosen file is read where it is, and remembered.
+  await expect(dialog.locator(".gd-where")).toHaveText(file);
+  await expect(dialog).toContainText("Types are detected from the file.");
+  await dialog.getByRole("button", { name: "Transform first" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".qe")).toBeVisible();
+  await expect(page.locator(".qe-query.is-on")).toContainText(STEM);
+  await expect(page.locator(".qe-preview th .qe-name")).toHaveCount(6);
+
+  // From the editor, Get data adds to the queries being edited: there is no Load.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog", { name: "Commands" })).toBeVisible();
+  await page.keyboard.type("Get data");
+  await page.getByRole("option", { name: /Get data…/ }).click();
+  await expect(dialog.locator(".gd-recent .gd-item")).toHaveCount(1);
+  await expect(dialog.locator(".gd-recent")).toContainText(STEM);
+  await expect(dialog.getByRole("button", { name: "Load", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Close & Apply" }).click();
+  await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".fields-pane .field-table-btn")).toHaveCount(1);
+});

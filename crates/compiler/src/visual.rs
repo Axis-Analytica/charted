@@ -25,8 +25,8 @@
 //!   zero or blank gives the alternate result, counts of nothing are blank.
 
 use charted_dax::{
-    AggFunc, Anchor, ArgKind, BinaryOp, Bound, DateOp, DatePart, FilterArg, FormatSpec, InfoFunc,
-    LibFn, Period, Returns, ScalarFunc, TableExpr, UnaryOp,
+    AggFunc, Anchor, ArgKind, BinaryOp, Bound, DateOp, FilterArg, InfoFunc, LibFn, Period, Returns,
+    ScalarFunc, TableExpr, UnaryOp,
 };
 use charted_model::{
     Aggregation, ColumnKind, Condition, DataType, DateUnit, FieldRef, FilterKind, FilterOp, Id,
@@ -545,7 +545,7 @@ fn percentile_sql(list: &str, k: &str, exc: bool) -> String {
 fn unify(parts: &[(String, ValueType)]) -> (Vec<String>, ValueType) {
     let kinds: Vec<ValueType> = parts
         .iter()
-        .filter(|(s, _)| s != "NULL")
+        .filter(|(s, _)| !untyped(s))
         .map(|(_, t)| *t)
         .collect();
     let ty = kinds.first().copied().unwrap_or(ValueType::Number);
@@ -722,77 +722,164 @@ fn date_sql(x: &(String, ValueType)) -> String {
     format!("TRY_CAST({} AS DATE)", x.0)
 }
 
-/// FORMAT's text for a value, or an error when the value and the format don't match.
-fn format_sql(spec: &FormatSpec, x: &(String, ValueType)) -> Result<String> {
-    // FORMAT's "General Number" follows the double rule even for an integer.
-    // Only `&` prints an integer in full.
-    let widened;
-    let x = if x.1 == ValueType::Integer {
-        widened = (format!("CAST({} AS DOUBLE)", x.0), ValueType::Number);
-        &widened
-    } else {
-        x
+/// The text of a SQL string literal as `quote::string` writes it, or None for
+/// anything computed.
+fn literal_text(sql: &str) -> Option<String> {
+    let inner = sql.strip_prefix('\'')?.strip_suffix('\'')?;
+    let text = inner.replace("''", "\u{0}");
+    (!text.contains('\'')).then(|| text.replace('\u{0}', "'"))
+}
+
+/// FORMAT ( value, format, [locale] ) through the `dax_format_*` scalars
+/// (`charted_engine::Database::open`), which call `charted_dax::format`, the engine
+/// the interpreter calls. Text passes through unchanged. A blank value's text
+/// (empty, unless the format has a fourth section) is written here when the format is
+/// a literal, since the scalars aren't called with NULL.
+fn format_sql(a: &[(String, ValueType)]) -> Result<String> {
+    let x = &a[0];
+    let format = text_sql(&a[1]);
+    let locale = a.get(2).map_or("''".to_string(), text_sql);
+    let literal_locale = match a.get(2) {
+        Some(l) => literal_text(&l.0),
+        None => Some(String::new()),
     };
-    let body = match (spec, x.1) {
-        (FormatSpec::General, ValueType::Number) => text_or_null(x),
-        (
-            FormatSpec::Number {
-                decimals,
-                thousands,
-                percent,
-                prefix,
-            },
-            ValueType::Number,
-        ) => {
-            // Rounded first (halves away from zero, like the interpreter), then written
-            // without the sign, which goes before the currency symbol.
-            let scaled = if *percent {
-                format!("CAST({} AS DOUBLE) * 100", x.0)
-            } else {
-                format!("CAST({} AS DOUBLE)", x.0)
-            };
-            let r = format!("round({scaled}, {decimals})");
-            let digits = format!(
-                "format('{{:{}.{decimals}f}}', abs({r}))",
-                if *thousands { "," } else { "" }
-            );
+    let blank = match (literal_text(&a[1].0), literal_locale) {
+        (Some(f), Some(l)) => string(
+            &charted_dax::format::format_value(charted_dax::FormatValue::Blank, &f, &l)
+                .map_err(CompileError::Field)?,
+        ),
+        _ => format!("dax_format_blank({format}, {locale})"),
+    };
+    let body = match x.1 {
+        ValueType::Number | ValueType::Integer => {
             format!(
-                "(CASE WHEN {r} < 0 THEN '-' ELSE '' END || {} || {digits} || {})",
-                string(prefix),
-                string(if *percent { "%" } else { "" })
+                "dax_format_number(CAST({} AS DOUBLE), {format}, {locale})",
+                x.0
             )
         }
-        (FormatSpec::Date(parts), ValueType::Date | ValueType::DateTime | ValueType::Text) => {
-            let pattern: String = parts
-                .iter()
-                .map(|p| match p {
-                    DatePart::Year => "%Y".to_string(),
-                    DatePart::Year2 => "%y".into(),
-                    DatePart::MonthName => "%B".into(),
-                    DatePart::MonthAbbr => "%b".into(),
-                    DatePart::Month2 => "%m".into(),
-                    DatePart::Month => "%-m".into(),
-                    DatePart::DayName => "%A".into(),
-                    DatePart::DayAbbr => "%a".into(),
-                    DatePart::Day2 => "%d".into(),
-                    DatePart::Day => "%-d".into(),
-                    DatePart::Literal(l) => l.replace('%', "%%"),
-                })
-                .collect();
-            format!("strftime({}, {})", date_sql(x), string(&pattern))
-        }
-        (FormatSpec::Date(_), _) => {
-            return Err(CompileError::Unsupported(
-                "FORMAT with a date format string of a value that isn't a date".into(),
-            ));
-        }
-        _ => {
-            return Err(CompileError::Unsupported(
-                "FORMAT with a number format string of a value that isn't a number".into(),
-            ));
-        }
+        ValueType::Date | ValueType::DateTime => format!(
+            "dax_format_datetime(epoch_us(CAST({} AS TIMESTAMP)), {format}, {locale})",
+            x.0
+        ),
+        ValueType::Bool => format!("dax_format_bool({}, {format}, {locale})", x.0),
+        ValueType::Text => x.0.clone(),
     };
-    Ok(format!("coalesce({body}, '')"))
+    Ok(format!("coalesce({body}, {blank})"))
+}
+
+/// What a caught error is rewritten to: SQL that fails when it is evaluated, like
+/// `error()`, but isn't volatile, which DuckDB's TRY refuses. It has no type of its
+/// own, so it fits any CASE branch, as `error()` does.
+const RAISE: &str = "(CASE WHEN CAST('charted error' AS BOOLEAN) THEN NULL END)";
+
+/// Whether SQL is a bare `error(…)` call or NULL: a value with no type of its own.
+fn untyped(sql: &str) -> bool {
+    sql == "NULL" || (sql.starts_with("error(") && call_end(sql, 5) == Some(sql.len()))
+}
+
+/// The index just past the `)` that closes the `(` at `open`, skipping quoted text.
+fn call_end(sql: &str, open: usize) -> Option<usize> {
+    let b = sql.as_bytes();
+    let mut depth = 0usize;
+    let mut i = open;
+    while i < b.len() {
+        match b[i] {
+            q @ (b'\'' | b'"') => {
+                i += 1;
+                while i < b.len() && b[i] != q {
+                    i += 1;
+                }
+            }
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// An expression's SQL for IFERROR and ISERROR to try, and the subqueries taken out of
+/// it. Each `error(…)` call becomes `RAISE`. DuckDB's TRY refuses a subquery, so each
+/// one is replaced by `_s.sN`, to be computed outside the TRY (`try_sql`). DuckDB runs
+/// a subquery for every row whichever CASE branch is taken, so moving it changes
+/// nothing. None when a subquery can't be moved: it is an IN list, or it reads a
+/// lambda's parameter.
+fn catchable(sql: &str) -> Option<(String, Vec<String>)> {
+    let b = sql.as_bytes();
+    let word = |i: usize| i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_');
+    let mut out = String::with_capacity(sql.len());
+    let mut subs = Vec::new();
+    let mut i = 0;
+    let mut from = 0;
+    while i < b.len() {
+        match b[i] {
+            q @ (b'\'' | b'"') => {
+                i += 1;
+                while i < b.len() && b[i] != q {
+                    i += 1;
+                }
+            }
+            b'e' if sql[i..].starts_with("error(") && !word(i) => {
+                let end = call_end(sql, i + 5)?;
+                out.push_str(&sql[from..i]);
+                out.push_str(RAISE);
+                from = end;
+                i = end;
+                continue;
+            }
+            b'(' if sql[i..].starts_with("(SELECT ") => {
+                let end = call_end(sql, i)?;
+                let before = sql[from..i].trim_end();
+                let start = if before.ends_with("EXISTS") {
+                    from + before.len() - "EXISTS".len()
+                } else {
+                    i
+                };
+                let sub = &sql[start..end];
+                if before.ends_with(" IN") || ["_l.", "_e.", "_s."].iter().any(|v| sub.contains(v))
+                {
+                    return None;
+                }
+                out.push_str(&sql[from..start]);
+                out.push_str(&format!("_s.s{}", subs.len()));
+                subs.push(sub.to_string());
+                from = end;
+                i = end;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push_str(&sql[from..]);
+    Some((out, subs))
+}
+
+/// The value in a one-field struct, or a NULL struct when evaluating it fails. DuckDB's
+/// TRY gives NULL for the rows that fail, and the struct tells a failure from a blank.
+fn try_sql(x: &str) -> Result<String> {
+    let (x, subs) = catchable(x).ok_or_else(|| {
+        CompileError::Unsupported("IFERROR or ISERROR around this expression".into())
+    })?;
+    let tried = format!("TRY(struct_pack(v := {x}))");
+    if subs.is_empty() {
+        return Ok(tried);
+    }
+    let fields: Vec<String> = subs
+        .iter()
+        .enumerate()
+        .map(|(i, s)| format!("s{i} := {s}"))
+        .collect();
+    Ok(format!(
+        "list_transform([struct_pack({})], lambda _s: {tried})[1]",
+        fields.join(", ")
+    ))
 }
 
 /// An argument read as its kind says (see `charted_dax::ArgKind`); the interpreter's
@@ -1557,7 +1644,23 @@ fn call_sql(func: &ScalarFunc, a: &[(String, ValueType)]) -> Result<(String, Val
             };
             (sql, ValueType::Text)
         }
-        ScalarFunc::Format(spec) => (format_sql(spec, &a[0])?, ValueType::Text),
+        ScalarFunc::Format => (format_sql(a)?, ValueType::Text),
+        // An error in the value's own SQL is caught. One raised inside an aggregate or
+        // iterator the value refers to is computed elsewhere in the query and still
+        // fails it (docs/KNOWN-LIMITS.md).
+        ScalarFunc::IfError => {
+            let (b, ty) = unify(&[a[0].clone(), a[1].clone()]);
+            (
+                format!(
+                    "list_transform([{}], lambda _e: CASE WHEN _e IS NULL THEN {} ELSE _e.v END)[1]",
+                    try_sql(&b[0])?,
+                    b[1]
+                ),
+                ty,
+            )
+        }
+        ScalarFunc::IsError => (format!("({} IS NULL)", try_sql(&a[0].0)?), ValueType::Bool),
+        ScalarFunc::Error => (format!("error({})", text_sql(&a[0])), ValueType::Text),
         ScalarFunc::Date => {
             // As Power BI: the parts are rounded, months and days roll over, but a day
             // of 0 or a year outside 1–9999 is an error (interp's `ScalarFunc::Date`).
@@ -1810,6 +1913,10 @@ fn typed_literal(text: &str, t: DataType) -> String {
     }
 }
 
+/// A basic filter listing more values than this (a slicer with hundreds chosen) is
+/// compared against one JSON literal instead of an IN list.
+const LONG_LIST: usize = 100;
+
 /// The predicate for a column filter, over `e` (a column of type `t`).
 fn predicate(e: &str, t: DataType, kind: &FilterKind) -> Option<String> {
     let text = format!("CAST({e} AS VARCHAR)");
@@ -1819,16 +1926,26 @@ fn predicate(e: &str, t: DataType, kind: &FilterKind) -> Option<String> {
             // A date/time column's keys have a time; a whole date (as Power BI's
             // literals at midnight come in) means midnight.
             let timed = matches!(t, DataType::DateTime | DataType::DateTimeTz);
-            let listed: Vec<String> = values
+            let listed: Vec<std::borrow::Cow<str>> = values
                 .iter()
                 .flatten()
                 .map(|v| match v.len() {
-                    10 if timed && v.as_bytes()[4] == b'-' => string(&format!("{v} 00:00:00")),
-                    _ => string(v),
+                    10 if timed && v.as_bytes()[4] == b'-' => format!("{v} 00:00:00").into(),
+                    _ => v.as_str().into(),
                 })
                 .collect();
             let mut parts = Vec::new();
-            if !listed.is_empty() {
+            if listed.len() > LONG_LIST {
+                // One literal, not thousands: DuckDB spends its time parsing and
+                // planning a long IN list (67 ms for 5,000 values against 10 ms this
+                // way, on a query that takes 5 ms unfiltered).
+                let json = serde_json::to_string(&listed).expect("a list of strings");
+                parts.push(format!(
+                    "{text} IN (SELECT unnest(from_json({}, '[\"VARCHAR\"]')))",
+                    string(&json)
+                ));
+            } else if !listed.is_empty() {
+                let listed: Vec<String> = listed.iter().map(|v| string(v)).collect();
                 parts.push(format!("{text} IN ({})", listed.join(", ")));
             }
             if values.iter().any(Option::is_none) {

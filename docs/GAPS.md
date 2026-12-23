@@ -38,7 +38,7 @@ are merged. [LAUNCH-PLAN.md](LAUNCH-PLAN.md) sets the order of what is left.
 ### Coverage by category
 
 Leaving out the financial (51) and INFO (71) functions, Power BI has about 341 DAX
-functions. charted evaluates 212 and recognises 6 more (`docs/dax-support.md`, which is
+functions. charted evaluates 215 and recognises 4 more (`docs/dax-support.md`, which is
 generated and is the authority). The categories below are the ones that file uses; the
 counts per Microsoft category were not redone.
 
@@ -61,7 +61,7 @@ counts per Microsoft category were not redone.
 | Text | 23 | None of note |
 | Time intelligence | 21 | FIRSTNONBLANK and LASTNONBLANK (recognised), STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
 
-By how much each function is used, coverage is far better than 212 of 341 suggests.
+By how much each function is used, coverage is far better than 215 of 341 suggests.
 Of the ~44 functions practitioners use most, charted lacks only CALENDARAUTO and
 USERPRINCIPALNAME (TREATAS works as a CALCULATE filter). The corpus's misses on
 2026-11-01 were DATATABLE (10 uses), PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3),
@@ -71,13 +71,14 @@ since.
 
 ### Beyond single functions
 
-- **FORMAT strings** (M11.8, open). FORMAT is the most used function in the corpus (242
-  uses), and charted takes only a fixed set of format strings. Custom number formats (sections
-  `#,0;(#,0);-`, `0.0,,"M"`), more date and time codes and named formats need to work.
+- **FORMAT strings** (M11.8, built). FORMAT is the most used function in the corpus (242
+  uses). Named formats, custom number formats (sections `#,0;(#,0);-`, `0.0,,"M"`),
+  date and time codes and the locale argument work; a conformance run is still due.
 - **Dynamic format strings** (GA October 2024; M11.9, open): imported measures keep
   their static format.
-- **Error handling** (M11.7, open): IFERROR, ISERROR and ERROR. DAX errors are a value
-  charted doesn't model yet. A measure that errors fails its visual, as in Power BI.
+- **Error handling** (M11.7, built): IFERROR, ISERROR and ERROR. A measure that errors
+  fails its visual, as in Power BI. In SQL an error inside an iterator under IFERROR is
+  not caught (KNOWN-LIMITS.md).
 - **Many-to-many relationships** are stored but don't filter (`compiler/src/graph.rs`).
 - **Time intelligence edges:** the year-end argument of PREVIOUSYEAR (DATESYTD and
   TOTALYTD take one), FIRSTNONBLANK/LASTNONBLANK. DateTime values and date arithmetic
@@ -247,8 +248,9 @@ be. Difficulty out of 10 in brackets.
 1. **M11: DAX that real models use (4).** Done: the cheap families (math, text, date
    and time, the IS-type tests), the statistics people use (MEDIAN(X), PERCENTILE(X),
    STDEV(X), VAR(X), PRODUCT(X), the "A" aggregations), and the conformance run against
-   Power BI. Still open: IFERROR / ISERROR / ERROR with DAX errors modelled, DATATABLE
-   and ROW, CROSSJOIN, the full FORMAT string language and dynamic format strings.
+   Power BI. IFERROR / ISERROR / ERROR and the full FORMAT string language are built
+   and wait for a conformance run. Still open: DATATABLE and ROW, CROSSJOIN and dynamic
+   format strings.
 2. **M12: formatting depth (4).** Not started. The Format pane settings above for every chart,
    per-series and per-point colours, conditional colour (fx), area and stacked area,
    all through PBIR both ways.

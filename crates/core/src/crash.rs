@@ -132,11 +132,13 @@ pub fn is_issue_url(url: &str) -> bool {
 }
 
 /// The pages of charted's own the app opens in the browser: a new issue (prefilled, or
-/// the choice of templates) and Discussions. Nothing else.
+/// the choice of templates), Discussions, and the guide (the README, which the Welcome
+/// screen's Documentation link opens). Nothing else.
 pub fn is_project_page(url: &str) -> bool {
     is_issue_url(url)
         || url == format!("{REPO}/issues/new/choose")
         || url == format!("{REPO}/discussions")
+        || url == format!("{REPO}#readme")
 }
 
 #[cfg(test)]
@@ -166,6 +168,9 @@ mod tests {
         assert!(!is_issue_url("https://example.com/issues/new?x"));
         assert!(is_project_page(&format!("{REPO}/discussions")));
         assert!(is_project_page(&format!("{REPO}/issues/new/choose")));
+        assert!(is_project_page(&format!("{REPO}#readme")));
+        assert!(!is_project_page(&format!("{REPO}#readme-and-more")));
+        assert!(!is_project_page(&format!("{REPO}/blob/main/README.md")));
         assert!(!is_project_page(&format!("{REPO}/discussions/../../evil")));
     }
 }

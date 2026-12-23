@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { CrashNotice } from "./CrashNotice";
-import { openDiscussions, reportProblem } from "./FileMenu";
+import { FileDrop } from "./FileDrop";
+import { openDiscussions, openDocs, reportProblem } from "./FileMenu";
 import { answer, cancelLeave, closeProject, closeRequested, quit, useLeave } from "./leave";
 import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
@@ -16,6 +17,7 @@ import { ConfirmDialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { Toasts } from "../kit/Toasts";
 import { AgentSetup } from "../agent/AgentSetup";
+import { useGetData } from "../query/getDataState";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";
@@ -25,6 +27,10 @@ import { CommandPalette, ShortcutOverlay } from "./Overlays";
 import { installShortcutHandler, useShortcut } from "./shortcuts";
 import { ProjectView } from "../views/ProjectView";
 import { Welcome } from "../views/Welcome";
+
+// Get data previews rows, so it brings the query editor's table and Arrow with it: it
+// loads when it is first opened.
+const GetDataDialog = lazy(() => import("../query/GetData").then((m) => ({ default: m.GetDataDialog })));
 
 type Env = Awaited<ReturnType<typeof transport.env>>;
 
@@ -86,6 +92,7 @@ export function App() {
   // with another, or quitting (leave.ts).
   const asking = useLeave((s) => s.asking?.intent ?? null);
   const onOmarchy = useApp((s) => s.look.onOmarchy);
+  const getData = useGetData((s) => s.open);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
   const kitOpen = useRef(false);
@@ -140,6 +147,9 @@ export function App() {
     { id: "open-file", keys: "", label: "Open a bundle or Power BI project…", group: "File", run: openFile },
     { id: "sample", keys: "", label: "Open the sample project", group: "File", run: openSample },
     { id: "import-pbip", keys: "", label: "Import Power BI project…", group: "File", run: importPowerBi },
+    // With no project open, the first file names a new one.
+    { id: "get-data", keys: "", label: "Get data…", group: "File", run: () => useGetData.getState().show() },
+    { id: "docs", keys: "", label: "Documentation", group: "General", run: openDocs },
     { id: "report-problem", keys: "", label: "Report a problem…", group: "General", run: reportProblem },
     { id: "discussions", keys: "", label: "Ideas and questions…", group: "General", run: openDiscussions },
     { id: "ai-setup", keys: "", label: "AI setup…", group: "General", run: () => useAgent.getState().set({ setup: true }) },
@@ -164,6 +174,12 @@ export function App() {
       {state?.crash && <CrashNotice crash={state.crash} />}
       <NewProjectDialog />
       <AgentSetup />
+      {getData && (
+        <Suspense fallback={null}>
+          <GetDataDialog />
+        </Suspense>
+      )}
+      <FileDrop />
       {busy && (
         <div className="busy" role="status">
           <Spinner size={18} />

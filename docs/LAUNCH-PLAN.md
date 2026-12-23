@@ -75,10 +75,9 @@ M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
 8. **Real projects lose their look.** Formatting from Power BI is dropped on import
    apart from titles and text boxes; area charts become lines; tables fed by a database
    arrive with columns and no data.
-9. **Large slicers are slow.** A slicer with thousands of values takes about 4 s to
-   draw, because its list is not virtualised. Committing or clearing a large selection
-   took 4 to 6 s in the core on a debug build. Real models have such columns
-   (stage 19a).
+9. **Large slicers were slow** (fixed in stage 19a). A slicer with thousands of values
+   took seconds to draw, search and select, because its list drew every row and
+   scanned the selection once per row.
 
 ## 2. What the research says
 
@@ -269,13 +268,24 @@ build. Owner signs off the direction.*
   a look at the real Mac and Windows web views. The colour and font pickers are stage
   10.
 
-**Stage 9. First five minutes.** *Launch. L. Standard.*
+**Stage 9. First five minutes.** *Built 2026-12-23 on Linux and in the browser tests;
+waiting for its try on a Mac and on Windows
+([demos/first-five-minutes.md](demos/first-five-minutes.md)).*
 - Welcome: "Open a Power BI project" as the main action, sample thumbnails, an agent
   callout, a docs link.
 - Drag a `.pbip`, `.csv` or `.xlsx` onto the window.
 - One Get Data dialog: drop zone, recent files, searchable sources, a live preview, and
   "Load" or "Transform first". A simple file reaches the canvas in three steps.
 - The import report says what to do next for each line.
+- Built: the Welcome screen (the sample's page is drawn from the theme, no image), Get
+  data (`ui/src/query/GetData.tsx`), file drop (`ui/src/app/dropFiles.ts`) and a next step
+  for every import-report reason (`SkipCode`, `ui/src/app/importAdvice.ts`). Decided on
+  the way: on macOS and Windows a dropped data file is copied into the project's `data`
+  folder, because the web view gives the page a file's bytes and not its path, and a
+  dropped `.pbip` can only open the file dialog. Sample "thumbnails" is one drawn
+  miniature, since there is one sample. The docs link opens the README on GitHub. Follow-
+  ups: drop a folder, drop several files at once, native paths for drops on macOS and
+  Windows (needs every in-app drag moved to pointer events first).
 
 **Stage 10. Pickers that beat Power BI's.** *Launch for colour and theme; the rest
 should. M to L. Standard.*
@@ -336,9 +346,18 @@ after. L. Strong.*
 
 **Stage 15. Finish M11.** *Launch for FORMAT and IFERROR; the rest should. L. Strong.
 Conformance runs need the owner's Power BI sign-in.*
-- M11.8: one FORMAT engine (the most used function in real projects).
-- M11.7: IFERROR, ISERROR, ERROR. M11.9: dynamic format strings. M11.10: DATATABLE,
-  CROSSJOIN. Many-to-many filtering, or a clear warning where it is ignored.
+- M11.8: one FORMAT engine (the most used function in real projects). **Built, not yet
+  checked in Power BI.** One engine in `crates/dax/src/format.rs` behind the SQL and
+  the interpreter: named formats, custom number and date formats, sections, computed
+  format strings and the locale argument.
+- M11.7: IFERROR, ISERROR, ERROR. **Built, not yet checked in Power BI.** The SQL
+  catches errors in the value's own expression, not ones raised while an iterator or
+  aggregate inside it reads its rows (those fail the visual; KNOWN-LIMITS.md).
+- Both wait for one conformance run: 200 new queries (20 measures) are in
+  `conformance/queries.json` without answers. The points most likely to differ are
+  listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
+- Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
+  filtering, or a clear warning where it is ignored.
 
 **Stage 16. Formatting that survives import (M12).** *Should; area charts are launch.
 L. Strong for the mapping, standard for settings.*
@@ -382,12 +401,17 @@ Standard.*
 - A readable "what changed since the last save" view with restore.
 - Stretch: a self-contained HTML export for sharing without a service.
 
-**Stage 19a. Large slicers.** *Launch. M. Standard for the list, strong for the core.*
-- Virtualise the slicer's list, so thousands of values draw at once instead of in
-  about 4 s.
-- Find out why committing or clearing a large selection takes 4 to 6 s in the core
-  (measured on a debug build), measure it on a release build, and fix what remains.
-- The end-to-end tests that wait for these redraws then lose their long timeouts.
+**Stage 19a. Large slicers.** *Done 2026-12-23. Measurements in [perf.md](perf.md).*
+- The slicer's list (and its dropdown) draws only the rows in view: 5,000 values draw
+  in about 0.5 s instead of 1.2 to 1.6 s, a search over them in 0.3 s instead of 5 to
+  6 s, and choosing or clearing 4,500 of them in 0.3 to 0.5 s instead of 4.5 to 13 s.
+  The list also follows the keyboard now, and Shift picks a range.
+- The 4 to 6 s "in the core" was never in the core. `Session::commit` takes 30 to 45 ms
+  for a selection of any size, debug or release; the time was the page redrawing the
+  whole list before it read the answer. What did grow in the core was each visual's
+  query under the selection (DuckDB parsing a 5,000-value IN list: 70 ms a query), now
+  15 to 19 ms with the values in one JSON literal.
+- The end-to-end waits for these redraws went from 30 s to 10 s.
 
 ### Phase G: launch
 
@@ -438,7 +462,6 @@ Stage 13 is the first thing to add if there is room.
 - Whether the default macOS menu intercepts ⌘ shortcuts, and how light mode, fonts and
   drag and drop behave in the Mac and Windows web views. These need a real Mac.
 - The M that charted exports for the JSON column steps has not been run in Power BI.
-- The slicer timings are from one debug build; nothing was profiled.
 - The Mac changes to `bin/dev`, `bin/build` and `bin/setup` have not been run on a Mac.
 - Nothing was built or run in the review itself. The conformance count has since been
   checked by the conformance test in CI.

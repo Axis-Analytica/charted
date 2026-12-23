@@ -1,5 +1,6 @@
+use charted_dax::format::{FormatValue, Formatter};
 use duckdb::Connection;
-use duckdb::arrow::array::{Array, Float64Array, StringArray};
+use duckdb::arrow::array::{Array, BooleanArray, Float64Array, Int64Array, StringArray};
 use duckdb::arrow::datatypes::DataType;
 use duckdb::arrow::record_batch::RecordBatch;
 use duckdb::vscalar::{ArrowFunctionSignature, VArrowScalar};
@@ -71,6 +72,146 @@ impl VArrowScalar for GeneralNumber {
     }
 }
 
+/// DAX's serial day 0, 1899-12-30, in microseconds before the Unix epoch.
+const SERIAL_EPOCH_MICROS: i64 = 25_569 * 86_400_000_000;
+
+/// FORMAT for the SQL the compiler writes: `charted_dax::format`, the engine the
+/// interpreter calls, so the two can't disagree. Each scalar takes the value, the
+/// format string and the locale ('' for the default) and gives text. None is called
+/// with a NULL value: the compiler writes blank's text itself, or asks
+/// `dax_format_blank ( format, locale )`.
+/// - `dax_format_number ( DOUBLE, … )`
+/// - `dax_format_datetime ( BIGINT, … )`: microseconds since 1970, `epoch_us`
+/// - `dax_format_bool ( BOOLEAN, … )`
+fn format_rows<'a>(
+    name: &str,
+    input: &'a RecordBatch,
+    value: impl Fn(usize) -> Option<FormatValue<'a>>,
+) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+    let text = |i: usize| {
+        input
+            .column(i)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .ok_or_else(|| format!("{name} expected VARCHAR"))
+    };
+    let n = input.num_columns();
+    let (formats, locales) = (text(n - 2)?, text(n - 1)?);
+    // The format is nearly always one literal for every row: read it once.
+    let mut last: Option<(&str, &str, Formatter)> = None;
+    let mut out = Vec::with_capacity(input.num_rows());
+    for row in 0..input.num_rows() {
+        let Some(v) = value(row) else {
+            out.push(None);
+            continue;
+        };
+        if formats.is_null(row) || locales.is_null(row) {
+            out.push(None);
+            continue;
+        }
+        let (f, l) = (formats.value(row), locales.value(row));
+        if !matches!(&last, Some((lf, ll, _)) if *lf == f && *ll == l) {
+            last = Some((f, l, Formatter::new(f, l)?));
+        }
+        let formatter = &last.as_ref().expect("set above").2;
+        out.push(Some(formatter.format(v)?));
+    }
+    Ok(Arc::new(StringArray::from(out)))
+}
+
+struct FormatNumber;
+struct FormatDateTime;
+struct FormatBool;
+struct FormatBlank;
+
+fn format_signature(value: Option<DataType>) -> Vec<ArrowFunctionSignature> {
+    let mut args: Vec<DataType> = value.into_iter().collect();
+    args.extend([DataType::Utf8, DataType::Utf8]);
+    vec![ArrowFunctionSignature::exact(args, DataType::Utf8)]
+}
+
+impl VArrowScalar for FormatNumber {
+    type State = ();
+
+    fn invoke(
+        _: &Self::State,
+        input: RecordBatch,
+    ) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+        let values = input
+            .column(0)
+            .as_any()
+            .downcast_ref::<Float64Array>()
+            .ok_or("dax_format_number expected DOUBLE")?;
+        format_rows("dax_format_number", &input, |i| {
+            (!values.is_null(i)).then(|| FormatValue::Number(values.value(i)))
+        })
+    }
+
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        format_signature(Some(DataType::Float64))
+    }
+}
+
+impl VArrowScalar for FormatDateTime {
+    type State = ();
+
+    fn invoke(
+        _: &Self::State,
+        input: RecordBatch,
+    ) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+        let values = input
+            .column(0)
+            .as_any()
+            .downcast_ref::<Int64Array>()
+            .ok_or("dax_format_datetime expected BIGINT")?;
+        format_rows("dax_format_datetime", &input, |i| {
+            (!values.is_null(i))
+                .then(|| FormatValue::DateTime(values.value(i) + SERIAL_EPOCH_MICROS))
+        })
+    }
+
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        format_signature(Some(DataType::Int64))
+    }
+}
+
+impl VArrowScalar for FormatBool {
+    type State = ();
+
+    fn invoke(
+        _: &Self::State,
+        input: RecordBatch,
+    ) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+        let values = input
+            .column(0)
+            .as_any()
+            .downcast_ref::<BooleanArray>()
+            .ok_or("dax_format_bool expected BOOLEAN")?;
+        format_rows("dax_format_bool", &input, |i| {
+            (!values.is_null(i)).then(|| FormatValue::Bool(values.value(i)))
+        })
+    }
+
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        format_signature(Some(DataType::Boolean))
+    }
+}
+
+impl VArrowScalar for FormatBlank {
+    type State = ();
+
+    fn invoke(
+        _: &Self::State,
+        input: RecordBatch,
+    ) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+        format_rows("dax_format_blank", &input, |_| Some(FormatValue::Blank))
+    }
+
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        format_signature(None)
+    }
+}
+
 /// The project's analytical database. Cheap to clone; each clone shares the database.
 #[derive(Clone)]
 pub struct Database {
@@ -115,6 +256,11 @@ impl Database {
         // FORMAT "General Number" and `"" & number`. The compiler emits this name;
         // the body is the same function the interpreter calls.
         conn.register_scalar_function::<GeneralNumber>("dax_general_number")?;
+        // FORMAT: see `format_rows`.
+        conn.register_scalar_function::<FormatNumber>("dax_format_number")?;
+        conn.register_scalar_function::<FormatDateTime>("dax_format_datetime")?;
+        conn.register_scalar_function::<FormatBool>("dax_format_bool")?;
+        conn.register_scalar_function::<FormatBlank>("dax_format_blank")?;
         Ok(Self {
             conn: Arc::new(std::sync::Mutex::new(conn)),
         })
@@ -241,6 +387,65 @@ mod tests {
             ["id", "label"]
         );
         assert_eq!(cols[0].duckdb_type, "BIGINT");
+    }
+
+    /// FORMAT's scalars give what `charted_dax::format` gives, leave a NULL value to
+    /// the caller, fail on a bad locale, and can be caught by TRY (IFERROR).
+    #[test]
+    fn format_scalars_call_the_shared_engine() {
+        let db = Database::open(None, &DbOptions::default()).unwrap();
+        let conn = db.connection().unwrap();
+        let val = |sql: &str| -> Result<Option<String>, String> {
+            conn.query_row(&format!("SELECT {sql}"), [], |r| r.get(0))
+                .map_err(|e| e.to_string())
+        };
+        for (sql, want) in [
+            (
+                "dax_format_number(1234567.891, '#,0.00', '')",
+                Some("1,234,567.89"),
+            ),
+            (
+                "dax_format_number(1234567.891, '#,0.00', 'de-DE')",
+                Some("1.234.567,89"),
+            ),
+            (
+                "dax_format_number(45000, 'yyyy-mm-dd', '')",
+                Some("2023-03-15"),
+            ),
+            (
+                "dax_format_datetime(epoch_us(TIMESTAMP '2008-03-12 17:07:31'), 'General Date', '')",
+                Some("3/12/2008 5:07:31 PM"),
+            ),
+            (
+                "dax_format_datetime(epoch_us(CAST(DATE '1899-12-31' AS TIMESTAMP)), '0', '')",
+                Some("1"),
+            ),
+            ("dax_format_bool(TRUE, 'Yes/No', '')", Some("Yes")),
+            ("dax_format_blank('0;-0;0;\"none\"', '')", Some("none")),
+            ("dax_format_blank('0.00', '')", Some("")),
+            ("dax_format_number(NULL, '0', '')", None),
+        ] {
+            assert_eq!(val(sql).unwrap().as_deref(), want, "{sql}");
+        }
+        // One formatter per run of equal formats: each row still gets its own.
+        let rows: String = conn
+            .query_row(
+                "SELECT string_agg(dax_format_number(x, f, ''), ' ' ORDER BY x) \
+                 FROM (VALUES (1.5, '0.00'), (2.5, '0.00'), (3.5, '0'), (4.5, '0.0%')) AS t(x, f)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, "1.50 2.50 4 450.0%");
+        let err = val("dax_format_number(1, '0', 'xx-XX')").unwrap_err();
+        assert!(err.contains("doesn't know the locale"), "{err}");
+        assert!(val("dax_format_number(1e300, 'yyyy', '')").is_err());
+        assert_eq!(
+            val(
+                "CAST(TRY(struct_pack(v := dax_format_number(1e300, 'yyyy', ''))) IS NULL AS VARCHAR)"
+            ),
+            Ok(Some("true".into()))
+        );
     }
 
     #[test]

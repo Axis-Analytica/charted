@@ -17,8 +17,8 @@
 //!   columns, cross joined, minus rows where every value is blank.
 
 use charted_dax::{
-    AggFunc, Anchor, ArgKind, BinaryOp, Bound, DateOp, DatePart, FilterArg, FormatSpec, InfoFunc,
-    LibFn, Period, ScalarFunc, TableExpr, UnaryOp,
+    AggFunc, Anchor, ArgKind, BinaryOp, Bound, DateOp, FilterArg, FormatValue, InfoFunc, LibFn,
+    Period, ScalarFunc, TableExpr, UnaryOp,
 };
 use charted_model::{
     Aggregation, Cardinality, Condition, FieldRef, FilterKind, FilterOp, Id, Model, Projection,
@@ -1693,6 +1693,54 @@ impl<'a> Interp<'a> {
                     }
                 }
             }
+            // IFERROR and ISERROR catch whatever fails in their first argument. ERROR
+            // fails with its message.
+            Bound::Call {
+                func: ScalarFunc::IfError,
+                args,
+            } => match self.eval(&args[0], ctx, rows) {
+                Ok(v) => v,
+                Err(_) => self.eval(&args[1], ctx, rows)?,
+            },
+            Bound::Call {
+                func: ScalarFunc::IsError,
+                args,
+            } => Value::Bool(self.eval(&args[0], ctx, rows).is_err()),
+            Bound::Call {
+                func: ScalarFunc::Error,
+                args,
+            } => return Err(text(&self.eval(&args[0], ctx, rows)?)),
+            Bound::Call {
+                func: ScalarFunc::Format,
+                args,
+            } => {
+                let a = args
+                    .iter()
+                    .map(|x| self.eval(x, ctx, rows))
+                    .collect::<Result<Vec<_>>>()?;
+                // Dates are text here; the expression says which text is a date.
+                let moment = match &a[0] {
+                    Value::Text(t) if self.dated(&args[0]) => cal::micros(t),
+                    v if self.dated(&args[0]) => v
+                        .num()
+                        .map(|x| (x * charted_dax::format::MICROS_PER_DAY as f64).round() as i64),
+                    _ => None,
+                };
+                let value = match (&a[0], moment) {
+                    (Value::Blank, _) => FormatValue::Blank,
+                    (_, Some(us)) => FormatValue::DateTime(us),
+                    (Value::Num(x), _) => FormatValue::Number(*x),
+                    (Value::Int(n), _) => FormatValue::Number(*n as f64),
+                    (Value::Bool(b), _) => FormatValue::Bool(*b),
+                    (Value::Text(t), _) => FormatValue::Text(t),
+                };
+                let locale = a.get(2).map(text).unwrap_or_default();
+                Value::Text(charted_dax::format::format_value(
+                    value,
+                    &text(&a[1]),
+                    &locale,
+                )?)
+            }
             Bound::Call { func, args } => {
                 let mut a = args
                     .iter()
@@ -2839,34 +2887,6 @@ fn scalar(func: &ScalarFunc, a: &[Value]) -> Result<Value> {
                 }
             })
         }
-        ScalarFunc::Format(spec) => {
-            let widened;
-            let a0 = match &a[0] {
-                Value::Int(n) => {
-                    widened = Value::Num(*n as f64);
-                    &widened
-                }
-                other => other,
-            };
-            match (a0, spec) {
-                (Value::Blank, _) => Value::Text(String::new()),
-                (Value::Num(x), FormatSpec::General) => Value::Text(text(&Value::Num(*x))),
-                (
-                    Value::Num(x),
-                    FormatSpec::Number {
-                        decimals,
-                        thousands,
-                        percent,
-                        prefix,
-                    },
-                ) => Value::Text(format_number(*x, *decimals, *thousands, *percent, prefix)),
-                (v @ Value::Text(_), FormatSpec::Date(parts)) => match day(v) {
-                    Some(z) => Value::Text(format_date(z, parts)),
-                    None => return Err("FORMAT with a date format needs a date".into()),
-                },
-                _ => return Err("FORMAT's value doesn't match its format string".into()),
-            }
-        }
         ScalarFunc::Date => {
             // As Power BI: the parts are rounded, months and days roll over, but a day
             // of 0 or a year outside 1–9999 is an error.
@@ -2928,57 +2948,6 @@ fn scalar(func: &ScalarFunc, a: &[Value]) -> Result<Value> {
         },
         _ => return Err("unexpected scalar function".into()),
     })
-}
-
-/// A number with a fixed number of decimals (halves rounded away from zero), as FORMAT
-/// writes it: the sign, the currency symbol, the digits, the percent sign.
-fn format_number(x: f64, decimals: usize, thousands: bool, percent: bool, prefix: &str) -> String {
-    let v = if percent { x * 100.0 } else { x };
-    let m = 10f64.powi(decimals as i32);
-    let r = (v * m).round() / m;
-    let digits = format!("{:.decimals$}", r.abs());
-    let digits = if thousands {
-        let (int, frac) = digits.split_at(digits.find('.').unwrap_or(digits.len()));
-        let mut grouped = String::new();
-        for (i, c) in int.chars().enumerate() {
-            if i > 0 && (int.len() - i) % 3 == 0 {
-                grouped.push(',');
-            }
-            grouped.push(c);
-        }
-        grouped + frac
-    } else {
-        digits
-    };
-    format!(
-        "{}{prefix}{digits}{}",
-        if r < 0.0 { "-" } else { "" },
-        if percent { "%" } else { "" }
-    )
-}
-
-fn format_date(z: i64, parts: &[DatePart]) -> String {
-    use charted_dax::format::{MONTHS, WEEKDAYS};
-    let (y, m, d) = cal::civil(z);
-    let month = MONTHS[m as usize - 1];
-    // 1970-01-01 was a Thursday.
-    let weekday = WEEKDAYS[(z + 4).rem_euclid(7) as usize];
-    parts
-        .iter()
-        .map(|p| match p {
-            DatePart::Year => format!("{y:04}"),
-            DatePart::Year2 => format!("{:02}", y.rem_euclid(100)),
-            DatePart::MonthName => month.to_string(),
-            DatePart::MonthAbbr => month[..3].to_string(),
-            DatePart::Month2 => format!("{m:02}"),
-            DatePart::Month => m.to_string(),
-            DatePart::DayName => weekday.to_string(),
-            DatePart::DayAbbr => weekday[..3].to_string(),
-            DatePart::Day2 => format!("{d:02}"),
-            DatePart::Day => d.to_string(),
-            DatePart::Literal(l) => l.clone(),
-        })
-        .collect()
 }
 
 /// The expression behind a projection: a measure, or a summarised column.
@@ -3600,26 +3569,6 @@ mod cal {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn formats_numbers_and_dates() {
-        assert_eq!(format_number(1234.5, 0, true, false, ""), "1,235");
-        assert_eq!(format_number(-1234.5, 2, true, false, "$"), "-$1,234.50");
-        assert_eq!(format_number(0.1234, 1, false, true, ""), "12.3%");
-        assert_eq!(format_number(-0.004, 2, false, false, ""), "0.00");
-        assert_eq!(
-            format_number(999999.999, 2, true, false, ""),
-            "1,000,000.00"
-        );
-        let parts = match charted_dax::format::parse("dddd d mmm yy").unwrap() {
-            FormatSpec::Date(p) => p,
-            _ => unreachable!(),
-        };
-        assert_eq!(
-            format_date(cal::parse("2024-03-05").unwrap(), &parts),
-            "Tuesday 5 Mar 24"
-        );
-    }
 
     #[test]
     fn library_functions_follow_power_bi() {

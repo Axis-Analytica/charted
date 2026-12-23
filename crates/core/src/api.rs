@@ -35,6 +35,12 @@ pub enum Request {
         name: String,
         dir: Option<String>,
     },
+    /// Creates an empty project for a file the user starts from (Get data with no
+    /// project open) and opens it: called `name` in the default folder, or "name 2",
+    /// "name 3"… when that folder is taken.
+    StartProject {
+        name: String,
+    },
     /// Opens the sample project, generating it first if needed. Without `dir` it lives
     /// in the user's documents folder under charted/.
     OpenSample {
@@ -414,6 +420,23 @@ pub enum DataRequest {
         from_column: Id,
         to_table: Id,
         to_column: Id,
+    },
+    /// Part of a file dropped on the window. On macOS and Windows a dropped file reaches
+    /// the page as bytes without its path, so the page sends them here and the project
+    /// keeps a copy in its `data` folder. Parts come in order; the last one answers with
+    /// the copy's project-relative path (JSON `{ path }`, null before that). See
+    /// `sources::put_file` for what is accepted.
+    PutFile {
+        /// The file's own name, e.g. "orders.csv".
+        name: String,
+        /// One id per dropped file, chosen by the page.
+        upload: String,
+        /// Where this part starts in the file.
+        #[ts(type = "number")]
+        offset: u64,
+        /// This part's bytes, in base64.
+        data: String,
+        last: bool,
     },
 }
 
@@ -822,6 +845,10 @@ impl App {
                 let dir = crate::project::create_empty(&parent, &name)?;
                 self.open(&dir)?;
             }
+            Request::StartProject { name } => {
+                let dir = crate::project::create_unique(&projects_dir(), &name)?;
+                self.open(&dir)?;
+            }
             Request::CloseProject => self.session = None,
             Request::DiscardAndClose => {
                 if let Some(s) = self.session.take() {
@@ -1138,6 +1165,19 @@ impl App {
                         "decimal": found.decimal,
                     }),
                 ))?));
+            }
+            DataRequest::PutFile {
+                name,
+                upload,
+                offset,
+                data,
+                last,
+            } => {
+                let path =
+                    crate::sources::put_file(&s.project.dir, name, upload, *offset, data, *last);
+                return Ok(DataJob::Ready(json(
+                    path.map(|path| serde_json::json!({ "path": path })),
+                )?));
             }
             DataRequest::SourceStatus => {
                 return Ok(DataJob::Ready(json(Ok::<_, CoreError>(s.source_status()))?));

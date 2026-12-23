@@ -33,8 +33,7 @@ know about import and export see [powerbi.md](powerbi.md).
 - Slicers list a column's values without checking the facts. Power BI hides values with
   no data under the other slicers when they are on another table. Range slicers do
   narrow. There are no hierarchy slicers.
-- A slicer's list is not virtualised, so thousands of values are slow to draw and to
-  select (see [LAUNCH-PLAN.md](LAUNCH-PLAN.md), phase F).
+- A slicer lists a field's first 5,000 values; its search finds the others.
 - The matrix shows leaf column members and the grand total column, with no intermediate
   column subtotals. Expansion is view state and is not saved. There is no stepped or
   tabular layout switch and no drill buttons.
@@ -61,9 +60,18 @@ know about import and export see [powerbi.md](powerbi.md).
   ENDOF functions, no week family. PREVIOUSYEAR takes no year-end argument.
 - SAMEPERIODLASTYEAR and its kin on DateTime columns that carry times.
   **(unverified since M11.4 added DateTime)**
-- FORMAT takes a fixed set of format strings written out as text (M11.8 replaces this).
-- IFERROR, ISERROR, CROSSFILTER, FIRSTNONBLANK, LASTNONBLANK and GENERATE are
-  recognised but not evaluated. ERROR, DATATABLE, CROSSJOIN, ROW, UNION, CONVERT,
+- IFERROR and ISERROR catch an error in the value's own expression (a failed VALUE or
+  DATEVALUE, FIND that finds nothing, ERROR, an invalid argument, a date shift over a
+  selection with gaps), in the measures it refers to, and row by row inside an
+  iterator. They do not catch an error raised while an iterator or aggregate inside
+  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), or inside a
+  percentile: the visual shows the error where Power BI shows the alternate. It is
+  never a wrong value. A few shapes are refused when the measure is saved ("IFERROR or
+  ISERROR around this expression"): a value with an IN over a table expression.
+- FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
+  Without it FORMAT uses en-US, where Power BI uses the model's culture.
+- CROSSFILTER, FIRSTNONBLANK, LASTNONBLANK and GENERATE are recognised but not
+  evaluated. DATATABLE, CROSSJOIN, ROW, UNION, CONVERT,
   HASONEFILTER and CALENDARAUTO are not recognised. NETWORKDAYS takes no holidays
   table.
 - Calculation items apply to the measures a visual shows, not to measures those
@@ -73,6 +81,38 @@ know about import and export see [powerbi.md](powerbi.md).
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
 - Three CONCATENATEX tie orders differ from Power BI (`conformance/known.json`).
+
+### FORMAT and errors, not yet checked in Power BI
+
+FORMAT, IFERROR, ISERROR and ERROR follow Microsoft's documentation and have not been
+through the conformance run (200 queries in `conformance/queries.json` wait for it).
+Where the documentation is silent charted made these choices. **(all unverified)**
+
+- A value that rounds to zero under its format uses the zero section, or the first
+  section without a minus sign (`FORMAT ( -0.001, "0.00" )` is `0.00`).
+- A number is rounded to 15 significant digits and then half away from zero, so
+  `FORMAT ( 1.005, "0.00" )` is `1.01` and `FORMAT ( 2.5, "0" )` is `3`.
+- No decimal separator is written when no decimals follow (`FORMAT ( 5, "#.##" )` is
+  `5`, where Visual Basic writes `5.`).
+- A fourth section is used for a blank value; with fewer sections blank is empty text.
+- Text passes through unchanged under any format; it is not read as a number or date.
+- `Currency` is `$#,0.00` with a leading minus for negatives; `Scientific` is
+  `0.00E+00`; `Medium Date` is the same as `Long Date`; `Medium Time` is `hh:nn AM/PM`
+  and `Short Time` is `hh:nn`.
+- `General Date` of a whole date has no time, and of a time alone has no date.
+- TRUE and FALSE under a number format are 1 and 0 (Power BI may use -1).
+- A number under a date format is a day count from 30 December 1899; outside years 1
+  to 9999 it is an error. A date under a number format is that day count.
+- `w` and `ww` count weeks from Sunday with week 1 holding 1 January; `c` is the
+  general date; `ttttt` is the long time; `AMPM` follows the locale. Parts of a second
+  are cut, not rounded.
+- Infinity and NaN under a custom number format are written as General Number writes
+  them.
+- Locales other than en-US (separators, month and day names, date order, currency) are
+  from general knowledge of those cultures, not from Power BI.
+- `IFERROR ( 1 / 0, x )` is Infinity, since division by zero is not an error in a
+  measure. Power BI may raise errors charted does not (text plus a number, overflow),
+  and the reverse.
 - New measures get no format string (Power BI shows General too). Undo labels are not
   translated. **(unverified)**
 - Window-function rewrites for EARLIER ranks are not done. They are the follow-up if
@@ -94,6 +134,18 @@ know about import and export see [powerbi.md](powerbi.md).
 - Close & Apply shows one progress message, not per-table progress. Apply clears the
   undo history (the data can't be un-loaded), as in Power BI.
 - Source files are polled every 3 s while a project is open.
+- A file dropped on the window on macOS or Windows is copied into the project's `data`
+  folder (at most 256 MB), and Refresh reads that copy, not the original. A file chosen
+  with the file dialog is read where it is. On Linux a dropped file is read where it is.
+  The copy stays if Get data is then cancelled.
+- One file per drop: of several, charted takes the first it can open. Folders can't be
+  dropped. A dropped `.pbip`, `.bim`, `.charted` or `.chartedz` only opens the file
+  dialog on macOS and Windows.
+- Get data started with no project open makes the project when a file or source is
+  chosen; cancelling after that leaves the new, empty project open.
+- Get data's Load applies queries like Close & Apply, so it clears the undo history.
+- Real drops from Finder and Explorer, and from a Linux file manager, have not been
+  tried by hand; the browser tests use made-up drop events. **(unverified)**
 - JSON columns: no XML, no split-column-into-rows, no key-value text yet
   (LAUNCH-PLAN.md lists these as follow-ups).
 

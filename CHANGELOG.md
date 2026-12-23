@@ -8,11 +8,29 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- A new Welcome screen: *Open a Power BI project* is the main action, with the sample's
+  page drawn in the current theme, a place to start from a file, and a link to the
+  documentation.
+- Get data: one dialog with a drop zone, recent files, a searchable list of sources and
+  a preview of the first rows with the detected types. *Load* brings the data in;
+  *Transform first* opens the query editor on it. With no project open, the first file
+  names a new one.
+- Drop a CSV, Excel, JSON or Parquet file on the window to open it in Get data. A
+  dropped Power BI project asks you to choose it in the file dialog (the window gets a
+  dropped file without its folder).
+- The import report says what to do next for every line, and offers to open Transform
+  data when the next step is there.
 - macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.
 - DAX checked against Power BI with a conformance harness, and more functions: date and
   time, statistical aggregates, math, text, information and bit functions.
+- FORMAT with Power BI's format strings: the named formats, custom number formats
+  (sections, scaling commas, exponents, literal text), custom date and time formats, a
+  computed format string and the locale argument. The same engine formats in the
+  queries and in the reference interpreter. Not yet checked against Power BI.
+- IFERROR, ISERROR and ERROR. An error raised while an iterator inside IFERROR reads
+  its rows is not caught and fails the visual (docs/KNOWN-LIMITS.md).
 - JSON columns in the query editor: parse, expand to columns or rows, and move to a new
   table.
 - A security policy, a privacy statement, a code of conduct and third-party licences.
@@ -32,6 +50,12 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- Slicers with thousands of values are quick: the list draws only the rows in view, so
+  5,000 values search, select and clear in well under a second instead of 5 to 13 s.
+  The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and
+  Shift+click or Shift+Space picks a range.
+- Visuals filtered by hundreds or thousands of chosen values query several times
+  faster.
 - A report with no theme of its own follows the app theme. Off Omarchy that was a fixed
   dark or light palette with square corners; it is now Pine or Evergreen with round
   ones. Under Omarchy nothing changes: charted still follows the desktop.

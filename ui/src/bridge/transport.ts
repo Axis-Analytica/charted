@@ -47,8 +47,8 @@ export interface Transport {
   /** The window's title (the browser tab's, outside the app). */
   setTitle(title: string): void;
   /** Opens one of the few pages the app may open in the browser: charted's own GitHub
-   * issues and discussions, and the agents' install pages (AI setup). The shell refuses
-   * any other address. */
+   * issues and discussions, its guide (the README), and the agents' install pages (AI
+   * setup). The shell refuses any other address. */
   openIssue(url: string): Promise<void>;
 }
 

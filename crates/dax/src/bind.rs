@@ -5,7 +5,6 @@
 
 use charted_model::{Cardinality, DataType, Id, Model, Table};
 
-use crate::format::FormatSpec;
 use crate::library::LibFn;
 use crate::parser::{BinaryOp, Expr, ExprKind, UnaryOp};
 use crate::{Diagnostic, Span};
@@ -78,8 +77,15 @@ pub enum ScalarFunc {
     Max,
     /// SUBSTITUTE ( text, old, new, [instance] ).
     Substitute,
-    /// FORMAT ( value, "literal format string" ), the format parsed by the binder.
-    Format(FormatSpec),
+    /// FORMAT ( value, format, [locale] ): the value written by a format string
+    /// (`charted_dax::format`).
+    Format,
+    /// IFERROR ( value, alternate ): the alternate when evaluating the value fails.
+    IfError,
+    /// ISERROR ( value ): whether evaluating the value fails.
+    IsError,
+    /// ERROR ( message ): fails with the message.
+    Error,
     /// DATE ( year, month, day ): months and days past their range carry over.
     Date,
     /// EOMONTH ( date, months ): the last day of the month `months` away.
@@ -575,14 +581,7 @@ pub enum Bound {
 }
 
 /// DAX functions charted knows of but cannot evaluate yet, so their message can say so.
-pub const KNOWN: &[&str] = &[
-    "CROSSFILTER",
-    "FIRSTNONBLANK",
-    "GENERATE",
-    "IFERROR",
-    "ISERROR",
-    "LASTNONBLANK",
-];
+pub const KNOWN: &[&str] = &["CROSSFILTER", "FIRSTNONBLANK", "GENERATE", "LASTNONBLANK"];
 
 /// Whether charted evaluates the function `name` (in capitals).
 pub fn supported(name: &str) -> bool {
@@ -651,6 +650,7 @@ pub const SUPPORTED: &[&str] = &[
     "EARLIER",
     "EDATE",
     "EOMONTH",
+    "ERROR",
     "FALSE",
     "FILTER",
     "FIRSTDATE",
@@ -658,6 +658,8 @@ pub const SUPPORTED: &[&str] = &[
     "GENERATESERIES",
     "HASONEVALUE",
     "IF",
+    "IFERROR",
+    "ISERROR",
     "ISBLANK",
     "ISFILTERED",
     "ISINSCOPE",
@@ -2436,23 +2438,43 @@ impl<'a> Binder<'a> {
                 })
             }
             "FORMAT" => {
-                if !self.arity(&upper, args, span, 2, 2) {
+                if !self.arity(&upper, args, span, 2, 3) {
                     return None;
                 }
-                let value = self.expr(&args[0], rows);
-                let ExprKind::Text(f) = &args[1].kind else {
-                    return self.err(
-                        args[1].span,
-                        "charted needs FORMAT's format string written out as text, such as \"0.0%\"",
-                    );
+                // A format or locale written out is checked now. One that is computed
+                // is checked when it is evaluated.
+                let text = |e: &Expr| match &e.kind {
+                    ExprKind::Text(t) => Some(t.clone()),
+                    _ => None,
                 };
-                let spec = match crate::format::parse(f) {
-                    Ok(spec) => spec,
-                    Err(message) => return self.err(args[1].span, message),
+                let locale = match args.get(2) {
+                    Some(l) => text(l),
+                    None => Some(String::new()),
                 };
+                if let (Some(f), Some(l)) = (text(&args[1]), &locale)
+                    && let Err(message) = crate::format::Formatter::new(&f, l)
+                {
+                    return self.err(args.get(2).map_or(args[1].span, |l| l.span), message);
+                }
+                let bound: Vec<Option<Bound>> = args.iter().map(|a| self.expr(a, rows)).collect();
                 Some(Bound::Call {
-                    func: ScalarFunc::Format(spec),
-                    args: vec![value?],
+                    func: ScalarFunc::Format,
+                    args: bound.into_iter().collect::<Option<Vec<_>>>()?,
+                })
+            }
+            "IFERROR" | "ISERROR" | "ERROR" => {
+                let n = if upper == "IFERROR" { 2 } else { 1 };
+                if !self.arity(&upper, args, span, n, n) {
+                    return None;
+                }
+                let bound: Vec<Option<Bound>> = args.iter().map(|a| self.expr(a, rows)).collect();
+                Some(Bound::Call {
+                    func: match upper.as_str() {
+                        "IFERROR" => ScalarFunc::IfError,
+                        "ISERROR" => ScalarFunc::IsError,
+                        _ => ScalarFunc::Error,
+                    },
+                    args: bound.into_iter().collect::<Option<Vec<_>>>()?,
                 })
             }
             "DATEDIFF" => {

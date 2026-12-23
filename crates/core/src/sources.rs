@@ -24,6 +24,112 @@ pub fn excel_sheets(path: &Path) -> Result<Vec<String>, CoreError> {
     Ok(wb.sheet_names().to_vec())
 }
 
+/// The most a file dropped on the window may hold. Larger files are opened where they
+/// are, through Get data, rather than copied.
+pub const DROP_MAX: u64 = 256 << 20;
+
+/// The kinds of file a drop may bring: the ones Get data reads from a single file.
+pub const DROP_EXTENSIONS: [&str; 11] = [
+    "csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods", "json", "jsonl", "ndjson", "parquet",
+];
+
+/// Takes one part of a file dropped on the window (`DataRequest::PutFile`). The parts
+/// gather in the project's `.cache`; the last one moves the file to the project's `data`
+/// folder, under its own name or, when that is taken, "name (2).csv", and returns its
+/// project-relative path.
+///
+/// Only a plain file name with one of `DROP_EXTENSIONS` is accepted, parts must follow
+/// one another, and the whole may not pass `DROP_MAX`.
+pub fn put_file(
+    project: &Path,
+    name: &str,
+    upload: &str,
+    offset: u64,
+    data: &str,
+    last: bool,
+) -> Result<Option<String>, CoreError> {
+    use base64::Engine;
+    use std::io::Write;
+    let invalid = |m: String| CoreError::Invalid(m);
+    let plain = Path::new(name).file_name().and_then(|n| n.to_str()) == Some(name);
+    if !plain
+        || name.starts_with('.')
+        || name.contains(['/', '\\', ':'])
+        || name.chars().any(char::is_control)
+    {
+        return Err(invalid(format!("\"{name}\" can't be a file name here")));
+    }
+    let extension = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !DROP_EXTENSIONS.contains(&extension.as_str()) {
+        return Err(invalid(format!(
+            "charted doesn't read .{extension} files as data"
+        )));
+    }
+    if upload.is_empty()
+        || upload.len() > 64
+        || !upload
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err(invalid("the dropped file has no usable id".into()));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| invalid(format!("a part of {name} arrived damaged: {e}")))?;
+    let cache = project.join(".cache");
+    let part = cache.join(format!("incoming-{upload}"));
+    let fail = |m: String| {
+        let _ = std::fs::remove_file(&part);
+        invalid(m)
+    };
+    if offset + bytes.len() as u64 > DROP_MAX {
+        return Err(fail(format!(
+            "{name} is larger than {} MB; choose it with Get data instead, and charted reads it where it is",
+            DROP_MAX >> 20
+        )));
+    }
+    let io = |e: std::io::Error| fail(format!("couldn't copy {name} into the project: {e}"));
+    std::fs::create_dir_all(&cache).map_err(io)?;
+    let mut file = if offset == 0 {
+        std::fs::File::create(&part).map_err(io)?
+    } else {
+        let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        if have != offset {
+            return Err(fail(format!(
+                "the parts of {name} arrived out of order; drop it again"
+            )));
+        }
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&part)
+            .map_err(io)?
+    };
+    file.write_all(&bytes).map_err(io)?;
+    drop(file);
+    if !last {
+        return Ok(None);
+    }
+    let dir = project.join("data");
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("data");
+    let dot = &name[stem.len()..];
+    let mut kept = name.to_string();
+    let mut n = 2;
+    while dir.join(&kept).exists() {
+        kept = format!("{stem} ({n}){dot}");
+        n += 1;
+    }
+    std::fs::rename(&part, dir.join(&kept)).map_err(io)?;
+    Ok(Some(format!("data/{kept}")))
+}
+
 fn csv_cell(d: &Data) -> String {
     let text = match d {
         Data::Empty => return String::new(),
@@ -601,6 +707,74 @@ mod tests {
         assert_eq!(super::excel_date(45658.0), "2025-01-01");
         assert_eq!(super::excel_date(45658.75), "2025-01-01 18:00:00");
         assert_eq!(super::excel_date(1.0), "1899-12-31");
+    }
+
+    fn b64(bytes: &[u8]) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    #[test]
+    fn a_dropped_file_is_copied_into_the_project_in_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |name: &str, upload: &str, offset: u64, bytes: &[u8], last: bool| {
+            super::put_file(dir.path(), name, upload, offset, &b64(bytes), last)
+        };
+        assert_eq!(
+            put("orders.csv", "a1", 0, b"id,amount\n", false).unwrap(),
+            None
+        );
+        assert_eq!(
+            put("orders.csv", "a1", 10, b"1,20\n", true)
+                .unwrap()
+                .as_deref(),
+            Some("data/orders.csv")
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("data/orders.csv")).unwrap(),
+            "id,amount\n1,20\n"
+        );
+        // The same name again keeps both files.
+        assert_eq!(
+            put("orders.csv", "a2", 0, b"x\n", true).unwrap().as_deref(),
+            Some("data/orders (2).csv")
+        );
+        // Nothing is left behind in the cache.
+        assert_eq!(
+            std::fs::read_dir(dir.path().join(".cache"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_dropped_file_is_refused_when_it_is_not_plain_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |name: &str, upload: &str, offset: u64, last: bool| {
+            super::put_file(dir.path(), name, upload, offset, &b64(b"x"), last)
+        };
+        for name in [
+            "../orders.csv",
+            "a/orders.csv",
+            "a\\orders.csv",
+            ".hidden.csv",
+            "orders.exe",
+            "orders",
+            "C:orders.csv",
+        ] {
+            assert!(put(name, "a1", 0, true).is_err(), "{name}");
+        }
+        assert!(put("orders.csv", "../a1", 0, true).is_err());
+        assert!(put("orders.csv", "", 0, true).is_err());
+        // A part that doesn't follow the one before.
+        assert!(put("orders.csv", "b1", 0, false).is_ok());
+        assert!(put("orders.csv", "b1", 5, true).is_err());
+        // Past the limit, by its offset alone.
+        assert!(put("orders.csv", "c1", 0, false).is_ok());
+        assert!(put("orders.csv", "c1", super::DROP_MAX, true).is_err());
+        assert!(super::put_file(dir.path(), "orders.csv", "d1", 0, "not base64!", true).is_err());
+        assert!(!dir.path().join("data").exists());
     }
 }
 

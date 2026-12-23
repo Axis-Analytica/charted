@@ -84,9 +84,11 @@ interface Props {
   /** Header menu entries for a column (none: a plain table). */
   menu?(column: string): (MenuEntry | null)[];
   onType?(column: string, type: DataType): void;
+  /** Names each column's type under its name (Get data, where the types were just detected). */
+  typeNames?: boolean;
 }
 
-export function PreviewTable({ preview, columns, profile, limit = 1000, menu, onType }: Props) {
+export function PreviewTable({ preview, columns, profile, limit = 1000, menu, onType, typeNames }: Props) {
   const { t } = useT();
   const types = new Map(columns?.map((c) => [c.name, c]) ?? []);
   const rows = Math.min(preview.rows, limit);
@@ -115,6 +117,7 @@ export function PreviewTable({ preview, columns, profile, limit = 1000, menu, on
                     </span>
                     {menu && <Menu label={t("Column options for %1", name)} trigger={<ChevronDown size={13} />} items={menu(name)} />}
                   </div>
+                  {typeNames && c && <div className="qe-type-name">{t(TYPES.find((x) => x.value === c.dataType)?.label ?? "Text")}</div>}
                   {profile && (() => {
                     const p = profile.find((x) => x.name === name);
                     return p ? (

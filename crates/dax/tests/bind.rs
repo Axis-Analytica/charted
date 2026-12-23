@@ -1,5 +1,5 @@
 use charted_dax::{
-    AggFunc, Anchor, Bound, DateOp, FilterArg, FormatSpec, Period, ScalarFunc, TableExpr, check,
+    AggFunc, Anchor, Bound, DateOp, FilterArg, Period, ScalarFunc, TableExpr, check,
 };
 use charted_model::*;
 
@@ -186,22 +186,22 @@ fn binds_text_math_and_date_functions() {
         func("DATEDIFF ( MIN ( 'Date'[Date] ), MAX ( 'Date'[Date] ), quarter )"),
         ScalarFunc::DateDiff(Period::Quarter)
     );
-    assert!(matches!(
-        func("FORMAT ( [Total], \"$#,0.0%\" )"),
-        ScalarFunc::Format(FormatSpec::Number {
-            decimals: 1,
-            thousands: true,
-            percent: true,
-            prefix: "$"
-        })
-    ));
-    assert!(matches!(
-        func("FORMAT ( MAX ( 'Date'[Date] ), \"mmm yyyy\" )"),
-        ScalarFunc::Format(FormatSpec::Date(_))
-    ));
-    assert!(err("FORMAT ( [Total], \"0.##\" )").contains("\"0.##\" isn't supported yet"));
-    assert!(err("FORMAT ( [Total], \"0\", \"en-US\" )").contains("takes 2 argument(s)"));
-    assert!(err("VAR f = \"0\" RETURN FORMAT ( [Total], f )").contains("written out as text"));
+    assert_eq!(func("FORMAT ( [Total], \"$#,0.0%\" )"), ScalarFunc::Format);
+    assert_eq!(
+        func("FORMAT ( MAX ( 'Date'[Date] ), \"mmm yyyy\", \"de-DE\" )"),
+        ScalarFunc::Format
+    );
+    // The format and the locale may be computed.
+    assert_eq!(
+        func("FORMAT ( [Total], IF ( [Total] > 9, \"#,0\", \"0.0\" ), \"de-\" & \"DE\" )"),
+        ScalarFunc::Format
+    );
+    assert!(err("FORMAT ( [Total], \"0\", \"xx-XX\" )").contains("doesn't know the locale"));
+    assert!(err("FORMAT ( [Total] )").contains("takes 2 to 3 argument(s)"));
+    assert_eq!(func("IFERROR ( [Total], 0 )"), ScalarFunc::IfError);
+    assert_eq!(func("ISERROR ( [Total] )"), ScalarFunc::IsError);
+    assert_eq!(func("ERROR ( \"no\" )"), ScalarFunc::Error);
+    assert!(err("IFERROR ( 1 )").contains("takes 2 argument(s)"));
     assert!(err("DATEDIFF ( 1, 2, WEEK )").contains("DAY, MONTH, QUARTER or YEAR"));
     assert!(err("MID ( \"abc\", 2 )").contains("takes 3 argument(s)"));
 }
@@ -310,7 +310,7 @@ fn explains_what_is_wrong() {
     assert!(err("SUM ( 'Sales Lines'[Channel] )").contains("isn't numeric"));
     assert!(err("SUMX ( 'Sales Lines', Product[Category] )").contains("RELATED"));
     assert!(err("RELATED ( Product[Category] )").contains("needs a row context"));
-    assert!(err("IFERROR ( 1, 2 )").contains("isn't supported by charted yet"));
+    assert!(err("GENERATE ( 1, 2 )").contains("isn't supported by charted yet"));
     assert!(err("TOTALYTD ( [Total], Product[Category] )").contains("isn't a date column"));
     assert!(err("FOO ( 1 )").contains("isn't a DAX function"));
     assert!(err("DIVIDE ( 1 )").contains("takes 2 to 3 argument(s), not 1"));
