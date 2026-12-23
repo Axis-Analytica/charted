@@ -48,8 +48,9 @@ Mac and on Windows ([demos/agent-setup.md](demos/agent-setup.md)).
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
-- M11.7: IFERROR, ISERROR, ERROR.
-- M11.8: one FORMAT engine in Rust.
+- M11.7 (IFERROR, ISERROR, ERROR) and M11.8 (one FORMAT engine in Rust) are built and
+  wait for a conformance run in Power BI: 200 queries in `conformance/queries.json`
+  have no answers yet. KNOWN-LIMITS.md lists what is most likely to differ.
 - M11.9: dynamic format strings.
 - M11.10: DATATABLE and CROSSJOIN.
 - M12: formatting depth, both ways through PBIR.

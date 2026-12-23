@@ -104,6 +104,7 @@ compared with Power BI's own answers: 3,547 of 3,550 queries agree, and the thre
 differ (the order of tied items in CONCATENATEX) are listed in
 `conformance/known.json`.
 
-[dax-support.md](dax-support.md) lists the 212 functions that are evaluated and the few
-that are recognised but not yet evaluated. The commonest gaps today are IFERROR and
-ISERROR, format strings for FORMAT beyond a fixed set, and DATATABLE.
+[dax-support.md](dax-support.md) lists the 215 functions that are evaluated and the few
+that are recognised but not yet evaluated. The commonest gaps today are DATATABLE,
+CROSSJOIN and dynamic format strings. FORMAT and IFERROR are not yet checked against
+Power BI.

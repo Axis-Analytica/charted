@@ -316,9 +316,18 @@ after. L. Strong.*
 
 **Stage 15. Finish M11.** *Launch for FORMAT and IFERROR; the rest should. L. Strong.
 Conformance runs need the owner's Power BI sign-in.*
-- M11.8: one FORMAT engine (the most used function in real projects).
-- M11.7: IFERROR, ISERROR, ERROR. M11.9: dynamic format strings. M11.10: DATATABLE,
-  CROSSJOIN. Many-to-many filtering, or a clear warning where it is ignored.
+- M11.8: one FORMAT engine (the most used function in real projects). **Built, not yet
+  checked in Power BI.** One engine in `crates/dax/src/format.rs` behind the SQL and
+  the interpreter: named formats, custom number and date formats, sections, computed
+  format strings and the locale argument.
+- M11.7: IFERROR, ISERROR, ERROR. **Built, not yet checked in Power BI.** The SQL
+  catches errors in the value's own expression, not ones raised while an iterator or
+  aggregate inside it reads its rows (those fail the visual; KNOWN-LIMITS.md).
+- Both wait for one conformance run: 200 new queries (20 measures) are in
+  `conformance/queries.json` without answers. The points most likely to differ are
+  listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
+- Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
+  filtering, or a clear warning where it is ignored.
 
 **Stage 16. Formatting that survives import (M12).** *Should; area charts are launch.
 L. Strong for the mapping, standard for settings.*

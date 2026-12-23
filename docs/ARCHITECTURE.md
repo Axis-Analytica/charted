@@ -402,8 +402,13 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
 - x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
   the blank row match Power BI. 64-bit integer arithmetic keeps its text.
-- 212 functions are evaluated and 6 more are recognised ([dax-support.md](dax-support.md)).
-- Not done: M11.7 to M11.10 (see [PLAN.md](PLAN.md)).
+- 215 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
+- M11.8: FORMAT is one engine, `charted_dax::format`. The interpreter calls it; SQL
+  calls it through four scalars registered in `Database::open` (`dax_format_number`,
+  `dax_format_datetime`, `dax_format_bool`, `dax_format_blank`), one per kind of value.
+- M11.7: IFERROR and ISERROR compile to `TRY` around the value (`try_sql` in
+  `visual.rs`), with its subqueries computed outside the TRY. Not checked in Power BI.
+- Not done: M11.9 and M11.10 (see [PLAN.md](PLAN.md)).
 
 ### JSON columns (merged, not released)
 
