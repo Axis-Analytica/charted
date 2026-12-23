@@ -8,6 +8,18 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- A new Welcome screen: *Open a Power BI project* is the main action, with the sample's
+  page drawn in the current theme, a place to start from a file, and a link to the
+  documentation.
+- Get data: one dialog with a drop zone, recent files, a searchable list of sources and
+  a preview of the first rows with the detected types. *Load* brings the data in;
+  *Transform first* opens the query editor on it. With no project open, the first file
+  names a new one.
+- Drop a CSV, Excel, JSON or Parquet file on the window to open it in Get data. A
+  dropped Power BI project asks you to choose it in the file dialog (the window gets a
+  dropped file without its folder).
+- The import report says what to do next for every line, and offers to open Transform
+  data when the next step is there.
 - macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.

@@ -94,6 +94,18 @@ know about import and export see [powerbi.md](powerbi.md).
 - Close & Apply shows one progress message, not per-table progress. Apply clears the
   undo history (the data can't be un-loaded), as in Power BI.
 - Source files are polled every 3 s while a project is open.
+- A file dropped on the window on macOS or Windows is copied into the project's `data`
+  folder (at most 256 MB), and Refresh reads that copy, not the original. A file chosen
+  with the file dialog is read where it is. On Linux a dropped file is read where it is.
+  The copy stays if Get data is then cancelled.
+- One file per drop: of several, charted takes the first it can open. Folders can't be
+  dropped. A dropped `.pbip`, `.bim`, `.charted` or `.chartedz` only opens the file
+  dialog on macOS and Windows.
+- Get data started with no project open makes the project when a file or source is
+  chosen; cancelling after that leaves the new, empty project open.
+- Get data's Load applies queries like Close & Apply, so it clears the undo history.
+- Real drops from Finder and Explorer, and from a Linux file manager, have not been
+  tried by hand; the browser tests use made-up drop events. **(unverified)**
 - JSON columns: no XML, no split-column-into-rows, no key-value text yet
   (LAUNCH-PLAN.md lists these as follow-ups).
 

@@ -47,7 +47,8 @@ What charted sets out to do. A way around any of these is worth reporting.
 - **Few window permissions.** The window has Tauri's `core:default` permissions and
   charted's own commands, and a content security policy that loads scripts, images and
   connections from the app only. The only web pages it opens are charted's own GitHub
-  issues and discussions.
+  issues, discussions and README (the Documentation link), and the AI agents' install
+  pages.
 - **The in-app agent works through charted's tools.** Claude Code is started with its
   own tools switched off and only charted's MCP server. Codex is started with its shell
   and other built-in tools switched off in a read-only sandbox, but MCP servers set up
