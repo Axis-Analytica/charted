@@ -18,7 +18,7 @@ pub use bind::{
     AggFunc, Anchor, Bound, DateOp, FilterArg, InfoFunc, Period, ScalarFunc, TableExpr, bind,
     bind_in,
 };
-pub use format::{DatePart, FormatSpec};
+pub use format::{FormatValue, Formatter};
 pub use library::{ArgKind, LibFn, Returns};
 pub use parser::{BinaryOp, Expr, ExprKind, Parsed, UnaryOp, parse};
 

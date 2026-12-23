@@ -3,7 +3,7 @@
 
 charted evaluates DAX by compiling each visual's measures to one SQL query for DuckDB. Every function below is checked against a reference interpreter on a fixture model (golden tests plus thousands of randomly generated measures).
 
-## Evaluated (212 functions)
+## Evaluated (215 functions)
 
 ### Aggregation
 
@@ -95,9 +95,11 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | Function | Description |
 |---|---|
 | `BLANK (  )` | Returns blank. |
+| `ERROR ( ErrorText )` | Raises an error with the given message. |
 | `HASONEVALUE ( Column )` | TRUE when the filter context leaves exactly one value of the column. |
 | `ISBLANK ( Value )` | TRUE when the value is blank. |
 | `ISEMPTY ( Table )` | Whether a table has no rows. |
+| `ISERROR ( Value )` | TRUE when the value is an error. |
 | `ISEVEN ( Number )` | Whether a number, rounded, is even. |
 | `ISFILTERED ( TableOrColumn )` | TRUE when the column (or any column of the table) is filtered directly. |
 | `ISINSCOPE ( Column )` | TRUE when the column is a grouping level of the current row in the visual. |
@@ -122,6 +124,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `COALESCE ( Value1, Value2, [Value]… )` | The first argument that is not blank. |
 | `FALSE (  )` | The logical value FALSE. |
 | `IF ( LogicalTest, ResultIfTrue, [ResultIfFalse] )` | Returns one value when a condition is TRUE and another when it is FALSE. |
+| `IFERROR ( Value, ValueIfError )` | The value, or another when it is an error. |
 | `NOT ( Logical )` | Reverses TRUE and FALSE. |
 | `OR ( Logical1, Logical2 )` | TRUE when either argument is TRUE. |
 | `SWITCH ( Expression, Value, Result, [Value, Result]…, [Else] )` | Returns the result for the first value that matches the expression. |
@@ -245,7 +248,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `EXACT ( Text1, Text2 )` | Whether two texts are the same, matching case. |
 | `FIND ( FindText, WithinText, [StartPosition], [NotFoundValue] )` | The position of text within text (case-sensitive). |
 | `FIXED ( Number, [Decimals], [NoCommas] )` | A number rounded to a number of decimals, as text with thousands separators. |
-| `FORMAT ( Value, FormatString )` | Converts a value to text with a format string. |
+| `FORMAT ( Value, FormatString, [LocaleName] )` | Converts a value to text with a format string. |
 | `LEFT ( Text, [NumberOfCharacters] )` | Characters from the start of text. |
 | `LEN ( Text )` | The number of characters. |
 | `LOWER ( Text )` | Text in lower case. |
@@ -305,12 +308,13 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **Table variables** (`VAR period = DATESINPERIOD ( … )`) can be iterated, counted and used as CALCULATE filters in the context where they're defined.
 - **Table constructors** `{ 1, 2, 3 }` (a `Value` column) and `{ ( "a", 1 ), ( "b", 2 ) }` (`Value1`, `Value2`…) can be iterated and used as calculated tables; **NAMEOF** gives a column's or measure's name as `'Table'[Name]`. Together they make field parameters.
 - **SELECTEDMEASURE, SELECTEDMEASURENAME, SELECTEDMEASUREFORMATSTRING and ISSELECTEDMEASURE** work in calculation items, which apply to the measures a visual shows (not to measures those measures use).
-- **FORMAT** takes a format string written out as text: number formats `0`, `0.00`, `#,0`, `#,##0.00`, `0%`, `0.0%` (optionally after `$`, `€`, `£` or `¥`), date formats built from `yyyy`, `yy`, `mmmm`, `mmm`, `mm`, `m`, `dddd`, `ddd`, `dd`, `d` and the separators `- / . ,` and space (month and day names in English), and the named formats General Number, Fixed, Standard and Percent. Other format strings are reported as unsupported.
+- **FORMAT** follows Power BI's format strings (those of Visual Basic), with one engine behind the SQL and the reference interpreter: the named formats (General Number, Currency, Fixed, Standard, Percent, Scientific, Yes/No, True/False, On/Off, General Date, Long Date, Medium Date, Short Date, Long Time, Medium Time, Short Time), custom number formats (`0 # . , %`, `E+` and `E-`, commas that scale by a thousand, text in quotes or after a backslash, and up to four sections separated by `;`), and custom date and time formats (`d dd ddd dddd ddddd dddddd w ww m mm mmm mmmm q y yy yyyy h hh n nn s ss ttttt c AM/PM am/pm A/P a/p AMPM`; `m` after an hour or before seconds is minutes; codes are read without regard to case). The format string and the locale may be computed. A blank value gives empty text, and text passes through unchanged. The third argument takes en-US (the default), en-GB, en-AU, en-NZ, de-DE, fr-FR, es-ES, it-IT, nl-NL, da-DK and pt-BR. What has not been checked against Power BI yet is listed in KNOWN-LIMITS.md.
+- **IFERROR and ISERROR** catch an error raised by the value's own expression: a failed conversion (VALUE, DATEVALUE), FIND or SEARCH that finds nothing, ERROR, an invalid argument, a date shift over a selection with gaps, and the same inside measures the expression refers to, or row by row inside an iterator (`SUMX ( t, IFERROR ( … ) )`). An error raised while an iterator or aggregate inside the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( … ) ), 0 )`), or inside a percentile, is not caught: the visual shows the error, never a wrong value. Division by zero is not an error (it is Infinity or NaN, as in Power BI), so use DIVIDE for that. **ERROR** stops the measure with its message.
 - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat blank as zero unless both are blank.
 - A measure that is never blank shows a row only where the visual's tables have data (Power BI shows every combination for some such measures).
 
-## Recognised, not yet evaluated (6)
+## Recognised, not yet evaluated (4)
 
 These parse, autocomplete and show their signatures in the editor; using one in a measure reports that it is not supported yet.
 
-`CROSSFILTER`, `FIRSTNONBLANK`, `GENERATE`, `IFERROR`, `ISERROR`, `LASTNONBLANK`
+`CROSSFILTER`, `FIRSTNONBLANK`, `GENERATE`, `LASTNONBLANK`

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { formatDate, formatNumberWith, formatTextWith, formatValue, isDateFormat, toDate } from "./index";
 
@@ -138,5 +139,22 @@ describe("formatValue", () => {
   test("text sections", () => {
     expect(formatValue("abc", "String", "\"[\"@\"]\"", en)).toBe("[abc]");
     expect(formatTextWith("x", "0;0;0;\"<\"@\">\"")).toBe("<x>");
+  });
+});
+
+// FORMAT's engine in Rust (crates/dax/src/format.rs) reads the same file, so the display
+// formatter here and DAX's FORMAT can't drift apart on the formats both handle.
+describe("vectors shared with the Rust FORMAT engine", () => {
+  const doc = JSON.parse(readFileSync(new URL("../../../crates/dax/tests/format_vectors.json", import.meta.url), "utf8")) as {
+    numbers: [number, string, string][];
+    moment: string;
+    dates: [string, string][];
+  };
+  test.each(doc.numbers)("%s with %s → %s", (value, format, expected) => {
+    expect(formatNumberWith(value, format, en)).toBe(expected);
+  });
+  const moment = toDate(doc.moment)!;
+  test.each(doc.dates)("%s → %s", (format, expected) => {
+    expect(formatDate(moment, format, en)).toBe(expected);
   });
 });

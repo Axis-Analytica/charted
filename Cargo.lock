@@ -1016,6 +1016,7 @@ dependencies = [
  "charted-model",
  "insta",
  "serde",
+ "serde_json",
  "ts-rs",
 ]
 

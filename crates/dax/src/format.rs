@@ -1,6 +1,16 @@
-//! The FORMAT format strings charted evaluates. The binder parses a literal format
-//! string into a `FormatSpec`; the SQL compiler and the interpreter each render it, so
-//! anything outside this small, well-defined subset is refused instead of guessed.
+//! FORMAT: one engine for Power BI's format strings. The interpreter calls it
+//! directly and the SQL compiler through the `dax_format_*` scalars that
+//! `charted_engine::Database::open` registers, so the two can't disagree.
+//!
+//! It follows the format strings of Visual Basic (OLE Automation), as Microsoft's
+//! FORMAT documentation says DAX does: named formats, custom numeric formats with up
+//! to four sections, and custom date and time formats.
+
+mod date;
+pub mod locale;
+mod number;
+
+pub use locale::Locale;
 
 /// A double as DAX writes it as text (`"" & x` when `x` is not an integer, and
 /// FORMAT's "General Number"), as the Power BI Service answered: the exact decimal of
@@ -293,185 +303,158 @@ fn divmod10(a: &mut Vec<u32>) -> u8 {
     rem as u8
 }
 
-/// A parsed FORMAT format string.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FormatSpec {
-    /// A number rounded (halves away from zero) to `decimals` places, with thousands
-    /// separators, as a percentage (times 100, then "%"), after a currency symbol.
-    Number {
-        decimals: usize,
-        thousands: bool,
-        percent: bool,
-        prefix: &'static str,
-    },
-    /// "General Number": the number with as many digits as it needs.
+pub const MICROS_PER_DAY: i64 = 86_400_000_000;
+
+/// What FORMAT is given to write.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FormatValue<'a> {
+    Blank,
+    Number(f64),
+    /// A date or date/time, in microseconds since 1899-12-30 (day 0 of DAX's serial
+    /// numbers).
+    DateTime(i64),
+    Text(&'a str),
+    Bool(bool),
+}
+
+/// A format string and culture, read once and applied to many values.
+#[derive(Debug, Clone)]
+pub struct Formatter {
+    kind: Kind,
+    locale: &'static Locale,
+}
+
+#[derive(Debug, Clone)]
+enum Kind {
+    /// An empty format string: "General Number" or "General Date", by the value's type.
     General,
-    /// A date written part by part.
-    Date(Vec<DatePart>),
+    GeneralNumber,
+    GeneralDate,
+    /// "Yes/No", "True/False", "On/Off": the text for a value that isn't zero, and
+    /// for zero.
+    Flag(&'static str, &'static str),
+    Number(Vec<number::Section>),
+    Date(Vec<date::Tok>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DatePart {
-    /// yyyy
-    Year,
-    /// yy
-    Year2,
-    /// mmmm: January
-    MonthName,
-    /// mmm: Jan
-    MonthAbbr,
-    /// mm: 01
-    Month2,
-    /// m: 1
-    Month,
-    /// dddd: Monday
-    DayName,
-    /// ddd: Mon
-    DayAbbr,
-    /// dd: 05
-    Day2,
-    /// d: 5
-    Day,
-    /// Separators written as they are.
-    Literal(String),
-}
-
-pub const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
-pub const WEEKDAYS: [&str; 7] = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-];
-
-/// Parses a format string, or explains which ones are supported.
-pub fn parse(s: &str) -> Result<FormatSpec, String> {
-    let named = match s.to_ascii_lowercase().as_str() {
-        "general number" => Some(FormatSpec::General),
-        "percent" => Some(number(2, false, true, "")),
-        "fixed" => Some(number(2, false, false, "")),
-        "standard" => Some(number(2, true, false, "")),
-        _ => None,
-    };
-    if let Some(n) = named {
-        return Ok(n);
-    }
-    number_pattern(s)
-        .or_else(|| date_pattern(s))
-        .ok_or_else(|| {
-            format!(
-                "the format string \"{s}\" isn't supported yet; use a number format such as \"0\", \"0.00\", \"#,0\", \"$#,0.00\" or \"0.0%\", a date format such as \"yyyy-MM-dd\", \"MMM yyyy\" or \"dd/mm/yyyy\", or \"General Number\" or \"Percent\""
-            )
-        })
-}
-
-fn number(decimals: usize, thousands: bool, percent: bool, prefix: &'static str) -> FormatSpec {
-    FormatSpec::Number {
-        decimals,
-        thousands,
-        percent,
-        prefix,
-    }
-}
-
-/// `[currency]0`, `#,0` or `#,##0`, then optional `.000…`, then optional `%`.
-fn number_pattern(s: &str) -> Option<FormatSpec> {
-    let (prefix, rest) = ["$", "€", "£", "¥"]
-        .iter()
-        .find_map(|p| s.strip_prefix(p).map(|r| (*p, r)))
-        .unwrap_or(("", s));
-    let (rest, percent) = match rest.strip_suffix('%') {
-        Some(r) => (r, true),
-        None => (rest, false),
-    };
-    let (int, frac) = match rest.split_once('.') {
-        Some((i, f)) => (i, Some(f)),
-        None => (rest, None),
-    };
-    let thousands = match int {
-        "0" => false,
-        "#,0" | "#,##0" => true,
-        _ => return None,
-    };
-    let decimals = match frac {
-        None => 0,
-        Some(f) if !f.is_empty() && f.chars().all(|c| c == '0') => f.len(),
-        Some(_) => return None,
-    };
-    Some(number(decimals, thousands, percent, prefix))
-}
-
-/// Day, month and year codes (case-insensitive, as m means month without hours) and
-/// the separators `-`, `/`, `.`, `,` and space.
-fn date_pattern(s: &str) -> Option<FormatSpec> {
-    let lower = s.to_ascii_lowercase();
-    let b = lower.as_bytes();
-    let mut parts: Vec<DatePart> = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        let c = b[i];
-        let run = b[i..].iter().take_while(|&&x| x == c).count();
-        let part = match (c, run) {
-            (b'y', 4) => DatePart::Year,
-            (b'y', 2) => DatePart::Year2,
-            (b'm', 4) => DatePart::MonthName,
-            (b'm', 3) => DatePart::MonthAbbr,
-            (b'm', 2) => DatePart::Month2,
-            (b'm', 1) => DatePart::Month,
-            (b'd', 4) => DatePart::DayName,
-            (b'd', 3) => DatePart::DayAbbr,
-            (b'd', 2) => DatePart::Day2,
-            (b'd', 1) => DatePart::Day,
-            (b'-' | b'/' | b'.' | b',' | b' ', _) => {
-                let lit = &s[i..i + run];
-                match parts.last_mut() {
-                    Some(DatePart::Literal(l)) => l.push_str(lit),
-                    _ => parts.push(DatePart::Literal(lit.to_string())),
-                }
-                i += run;
-                continue;
+/// Whether a custom format is a date format: it has date or time codes and no digit
+/// placeholder. Quoted and escaped text doesn't count.
+fn is_date_format(format: &str) -> bool {
+    let mut date = false;
+    let mut quoted = false;
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '\\' => {
+                chars.next();
             }
-            _ => return None,
-        };
-        parts.push(part);
-        i += run;
+            '0' | '#' => return false,
+            _ if "dmyhnsqwct".contains(c.to_ascii_lowercase()) => date = true,
+            _ => {}
+        }
     }
-    parts
-        .iter()
-        .any(|p| !matches!(p, DatePart::Literal(_)))
-        .then_some(FormatSpec::Date(parts))
+    date
+}
+
+impl Formatter {
+    /// Reads a format string. `locale` is FORMAT's third argument (`"de-DE"`), empty
+    /// for the default, en-US. The only error is a culture charted has no table for.
+    pub fn new(format: &str, locale: &str) -> Result<Formatter, String> {
+        let locale = locale::find(locale).ok_or_else(|| {
+            format!(
+                "FORMAT doesn't know the locale \"{locale}\"; charted has {}",
+                locale::names().join(", ")
+            )
+        })?;
+        let sections = |f: &str| {
+            Kind::Number(
+                number::split_sections(f)
+                    .into_iter()
+                    .take(4)
+                    .map(number::parse_section)
+                    .collect(),
+            )
+        };
+        let kind = match format.trim().to_ascii_lowercase().as_str() {
+            "" => Kind::General,
+            "general number" => Kind::GeneralNumber,
+            "currency" => sections(locale.currency),
+            "fixed" => sections("0.00"),
+            "standard" => sections("#,0.00"),
+            "percent" => sections("0.00%"),
+            "scientific" => sections("0.00E+00"),
+            "yes/no" => Kind::Flag("Yes", "No"),
+            "true/false" => Kind::Flag("True", "False"),
+            "on/off" => Kind::Flag("On", "Off"),
+            "general date" => Kind::GeneralDate,
+            "long date" | "medium date" => Kind::Date(date::parse("dddddd")),
+            "short date" => Kind::Date(date::parse("ddddd")),
+            "long time" => Kind::Date(date::parse("ttttt")),
+            "medium time" => Kind::Date(date::parse("hh:nn AM/PM")),
+            "short time" => Kind::Date(date::parse("hh:nn")),
+            _ if is_date_format(format) => Kind::Date(date::parse(format)),
+            _ => sections(format),
+        };
+        Ok(Formatter { kind, locale })
+    }
+
+    /// The value as text. An error is a number too large to be a date under a date
+    /// format.
+    pub fn format(&self, value: FormatValue) -> Result<String, String> {
+        let loc = self.locale;
+        let general = |x: f64| general_number(x).replace('.', loc.decimal);
+        let moment =
+            |x: f64| {
+                let us = x * MICROS_PER_DAY as f64;
+                if us.is_finite() && us.abs() < 4e18 {
+                    Ok(us.round() as i64)
+                } else {
+                    Err("FORMAT can't write this value as a date: it is outside the years 1 to 9999"
+                    .to_string())
+                }
+            };
+        let serial = |us: i64| us as f64 / MICROS_PER_DAY as f64;
+        Ok(match value {
+            FormatValue::Blank => match &self.kind {
+                Kind::Number(secs) if secs.len() >= 4 => number::blank_text(&secs[3], loc),
+                _ => String::new(),
+            },
+            FormatValue::Text(s) => s.to_string(),
+            FormatValue::Bool(b) => match &self.kind {
+                Kind::General | Kind::GeneralNumber => if b { "True" } else { "False" }.into(),
+                Kind::Flag(yes, no) => if b { *yes } else { *no }.into(),
+                _ => return self.format(FormatValue::Number(if b { 1.0 } else { 0.0 })),
+            },
+            FormatValue::Number(x) => match &self.kind {
+                Kind::General | Kind::GeneralNumber => general(x),
+                Kind::Flag(yes, no) => if x != 0.0 { *yes } else { *no }.into(),
+                // Infinity and NaN have no digits to place.
+                Kind::Number(_) if !x.is_finite() => general(x),
+                Kind::Number(secs) => number::format(x, secs, loc),
+                Kind::GeneralDate => date::general(moment(x)?, loc)?,
+                Kind::Date(toks) => date::format(moment(x)?, toks, loc)?,
+            },
+            FormatValue::DateTime(us) => match &self.kind {
+                Kind::General | Kind::GeneralDate => date::general(us, loc)?,
+                Kind::Date(toks) => date::format(us, toks, loc)?,
+                Kind::GeneralNumber => general(serial(us)),
+                Kind::Flag(yes, no) => if us != 0 { *yes } else { *no }.into(),
+                Kind::Number(secs) => number::format(serial(us), secs, loc),
+            },
+        })
+    }
+}
+
+/// FORMAT ( value, format, locale ) in one call.
+pub fn format_value(value: FormatValue, format: &str, locale: &str) -> Result<String, String> {
+    Formatter::new(format, locale)?.format(value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn parses_the_supported_formats() {
-        assert_eq!(parse("0"), Ok(number(0, false, false, "")));
-        assert_eq!(parse("#,##0.00"), Ok(number(2, true, false, "")));
-        assert_eq!(parse("0.0%"), Ok(number(1, false, true, "")));
-        assert_eq!(parse("$#,0"), Ok(number(0, true, false, "$")));
-        assert_eq!(parse("Percent"), Ok(number(2, false, true, "")));
-        assert_eq!(parse("general number"), Ok(FormatSpec::General));
-    }
 
     #[test]
     fn general_number_matches_power_bi() {
@@ -508,27 +491,6 @@ mod tests {
             (f64::MAX, "1.79769313486232E+308"),
         ] {
             assert_eq!(general_number(x), want, "{x:e}");
-        }
-        assert_eq!(
-            parse("MMM yyyy"),
-            Ok(FormatSpec::Date(vec![
-                DatePart::MonthAbbr,
-                DatePart::Literal(" ".into()),
-                DatePart::Year
-            ]))
-        );
-        assert!(matches!(parse("dd/mm/yyyy"), Ok(FormatSpec::Date(p)) if p.len() == 5));
-        for bad in [
-            "0.#",
-            "#",
-            "yyy",
-            "hh:nn",
-            "Short Date",
-            "0.00 \"kg\"",
-            "",
-            "--",
-        ] {
-            assert!(parse(bad).is_err(), "{bad}");
         }
     }
 
