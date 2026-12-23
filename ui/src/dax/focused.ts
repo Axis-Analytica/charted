@@ -4,6 +4,8 @@
 export interface TextEditor {
   hasTextFocus(): boolean;
   trigger(source: string, handlerId: string, payload: unknown): void;
+  /** The text being edited, which knows whether typing can be redone. */
+  getModel?(): { canRedo(): boolean } | null;
 }
 
 export const editors = new Set<TextEditor>();

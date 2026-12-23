@@ -35,6 +35,16 @@ export const tauriTransport: Transport & { printPdf?(path: string, width: number
   quit: (force) => invoke("quit", { force: !!force }),
   setMenu: (bar) => invoke("set_menu", { bar }),
   onMenu: (callback) => subscribe<string>("menu-command", callback),
+  onFullscreen: (callback) => {
+    // A change that arrives before the first answer is the newer of the two.
+    let told = false;
+    const off = subscribe<boolean>("fullscreen-changed", (on) => {
+      told = true;
+      callback(on);
+    });
+    void invoke<boolean>("is_fullscreen").then((on) => told || callback(on), () => {});
+    return off;
+  },
   setTitle: (title) => void getCurrentWindow().setTitle(title),
   openIssue: (url) => invoke("open_issue", { url }),
   ...(/Linux/.test(navigator.userAgent) ? { printPdf: (path: string, width: number, height: number) => invoke<void>("print_pdf", { path, width, height }) } : {}),

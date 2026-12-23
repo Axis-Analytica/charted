@@ -25,6 +25,8 @@ enum Handle {
     Item(MenuItem<Wry>),
     Check(CheckMenuItem<Wry>),
     Submenu(Submenu<Wry>),
+    /// A system item, whose wording may follow the app ("Exit full screen").
+    System(PredefinedMenuItem<Wry>),
 }
 
 #[derive(Default)]
@@ -64,7 +66,9 @@ fn node(
         MenuBarItem::Separator => PredefinedMenuItem::separator(app)?.kind(),
         MenuBarItem::System { role, label } => {
             let label = label.as_deref().map(shell::menu_label);
-            system(app, *role, label.as_deref())?.kind()
+            let item = system(app, *role, label.as_deref())?;
+            handles.insert(shell::system_id(*role), Handle::System(item.clone()));
+            item.kind()
         }
         MenuBarItem::Command {
             id,
@@ -183,6 +187,11 @@ fn patch(items: &HashMap<String, Handle>, change: &MenuPatch) -> tauri::Result<(
             }
             if let Some(checked) = change.checked {
                 item.set_checked(checked)?;
+            }
+        }
+        Handle::System(item) => {
+            if let Some(label) = &label {
+                item.set_text(label)?;
             }
         }
         Handle::Submenu(menu) => {

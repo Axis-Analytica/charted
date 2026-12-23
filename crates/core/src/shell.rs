@@ -105,9 +105,17 @@ pub enum MenuUpdate {
     Rebuild,
 }
 
+/// The id a system item is patched under (it has none of its own): one per role, which
+/// `menu_problem` keeps unique in a bar.
+pub fn system_id(role: SystemItem) -> String {
+    format!("system:{role:?}")
+}
+
 /// The update that turns `old` into `new`. Labels, enabled states, accelerators and
-/// ticks are patched; anything else (an item added or removed, a system item's wording,
-/// an item gaining or losing its tick box) needs a rebuild.
+/// ticks are patched, and so is a system item's wording when it had one and gets
+/// another ("Enter full screen" to "Exit full screen"); anything else (an item added or
+/// removed, a system item taking or giving up the system's own wording, an item gaining
+/// or losing its tick box) needs a rebuild.
 pub fn menu_update(old: Option<&MenuBar>, new: &MenuBar) -> MenuUpdate {
     let Some(old) = old else {
         return MenuUpdate::Rebuild;
@@ -130,9 +138,26 @@ fn diff(old: &[MenuBarItem], new: &[MenuBarItem], out: &mut Vec<MenuPatch>) -> b
     for (a, b) in old.iter().zip(new) {
         match (a, b) {
             (MenuBarItem::Separator, MenuBarItem::Separator) => {}
-            (MenuBarItem::System { .. }, MenuBarItem::System { .. }) => {
-                if a != b {
+            (
+                MenuBarItem::System { role, label },
+                MenuBarItem::System {
+                    role: role2,
+                    label: label2,
+                },
+            ) => {
+                if role != role2 {
                     return false;
+                }
+                match (label, label2) {
+                    _ if label == label2 => {}
+                    (Some(_), Some(new)) => out.push(MenuPatch {
+                        id: system_id(*role2),
+                        label: Some(new.clone()),
+                        enabled: None,
+                        accelerator: None,
+                        checked: None,
+                    }),
+                    _ => return false,
                 }
             }
             (
@@ -208,14 +233,16 @@ fn diff(old: &[MenuBarItem], new: &[MenuBarItem], out: &mut Vec<MenuPatch>) -> b
 }
 
 /// Why a menu bar from the UI can't be drawn, if it can't: every top-level entry must be
-/// a menu, and ids must be unique and not empty (an update finds items by id).
+/// a menu, ids must be unique and not empty, and a system item may appear once (an
+/// update finds items by id, and a system item by its role).
 pub fn menu_problem(bar: &MenuBar) -> Option<String> {
-    fn walk<'a>(items: &'a [MenuBarItem], seen: &mut Vec<&'a str>) -> Option<String> {
+    fn walk(items: &[MenuBarItem], seen: &mut Vec<String>) -> Option<String> {
         for item in items {
             let (id, children) = match item {
-                MenuBarItem::Command { id, .. } => (id.as_str(), None),
-                MenuBarItem::Submenu { id, items, .. } => (id.as_str(), Some(items)),
-                _ => continue,
+                MenuBarItem::Command { id, .. } => (id.clone(), None),
+                MenuBarItem::Submenu { id, items, .. } => (id.clone(), Some(items)),
+                MenuBarItem::System { role, .. } => (system_id(*role), None),
+                MenuBarItem::Separator => continue,
             };
             if id.is_empty() {
                 return Some("a menu item has no id".into());
@@ -533,8 +560,20 @@ mod tests {
             MenuUpdate::Rebuild
         );
         assert_eq!(
+            menu_update(Some(&system(Some("Kopiér"))), &system(None)),
+            MenuUpdate::Rebuild
+        );
+        assert_eq!(
             menu_update(Some(&system(None)), &system(None)),
             MenuUpdate::Nothing
+        );
+        let paste = bar(vec![MenuBarItem::System {
+            role: SystemItem::Paste,
+            label: Some("Kopiér".into()),
+        }]);
+        assert_eq!(
+            menu_update(Some(&system(Some("Kopiér"))), &paste),
+            MenuUpdate::Rebuild
         );
         let recent = |n: usize| {
             bar(vec![menu(
@@ -549,6 +588,56 @@ mod tests {
             menu_update(Some(&recent(1)), &recent(2)),
             MenuUpdate::Rebuild
         );
+    }
+
+    #[test]
+    fn a_system_item_is_reworded_in_place() {
+        let fullscreen = |label: &str| {
+            bar(vec![
+                command("palette", "Command palette", true),
+                MenuBarItem::System {
+                    role: SystemItem::Fullscreen,
+                    label: Some(label.into()),
+                },
+            ])
+        };
+        assert_eq!(
+            menu_update(
+                Some(&fullscreen("Enter full screen")),
+                &fullscreen("Exit full screen")
+            ),
+            MenuUpdate::Patch(vec![MenuPatch {
+                id: system_id(SystemItem::Fullscreen),
+                label: Some("Exit full screen".into()),
+                enabled: None,
+                accelerator: None,
+                checked: None,
+            }])
+        );
+        // The patch finds the item by its role, so a role may appear once.
+        let twice = bar(vec![
+            MenuBarItem::System {
+                role: SystemItem::Copy,
+                label: None,
+            },
+            MenuBarItem::System {
+                role: SystemItem::Copy,
+                label: Some("Copy".into()),
+            },
+        ]);
+        assert_eq!(
+            menu_problem(&twice).as_deref(),
+            Some("two menu items share the id system:Copy")
+        );
+        // No command can take a system item's id by accident: the bar is refused.
+        let clash = bar(vec![
+            command("system:Copy", "Copy", true),
+            MenuBarItem::System {
+                role: SystemItem::Copy,
+                label: None,
+            },
+        ]);
+        assert!(menu_problem(&clash).is_some());
     }
 
     #[test]
