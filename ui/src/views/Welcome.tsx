@@ -4,13 +4,13 @@ import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, Database, 
 import { useEffect } from "react";
 import { setupNeeded } from "../agent/setup";
 import { openDocs } from "../app/FileMenu";
-import { useFileDrop } from "../app/fileDrop";
+import { useFileDrop } from "../app/dropFiles";
 import { importPowerBi, newProject, openFile, openPath, openProject, openSample } from "../app/projects";
 import type { AppState } from "../bridge/generated/AppState";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Kbd } from "../kit/Kbd";
-import { useGetData } from "../query/getData";
+import { useGetData } from "../query/getDataState";
 import { useAgent } from "../state/agent";
 import { useApp } from "../state/app";
 import { SamplePreview } from "./SamplePreview";

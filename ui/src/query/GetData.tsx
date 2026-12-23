@@ -8,7 +8,7 @@
 // has, clears the project's undo history.
 import { Clock, Database, FileSpreadsheet, FileText, FolderOpen, Keyboard, Search, Upload, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { copyIntoProject, dropKind, useFileDrop } from "../app/fileDrop";
+import { copyIntoProject, dropKind, useFileDrop } from "../app/dropFiles";
 import { errorMessage, transport } from "../bridge";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import type { Query } from "../bridge/generated/Query";
@@ -21,7 +21,7 @@ import { useReport } from "../state/report";
 import { toast } from "../state/toasts";
 import { usePreview, useQueryInfo } from "./data";
 import { EnterDataDialog } from "./EnterData";
-import { forgetFile, projectNameFor, recentFiles, rememberFile, searchSources, type SourceChoice, useGetData } from "./getData";
+import { forgetFile, projectNameFor, recentFiles, rememberFile, searchSources, type SourceChoice, useGetData } from "./getDataState";
 import { ANY_FILE, ConsentDialog, fileFilters, kindOfFile, newQuery, PasswordDialog, projectDir, SourceDialog, type SourceDialogState, type SourceKind, sourceAt } from "./NewSource";
 import { PreviewTable } from "./PreviewTable";
 import { isDirty, uniqueQueryName, useQueryDraft } from "./state";

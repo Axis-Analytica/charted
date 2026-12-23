@@ -359,7 +359,7 @@ section for the area you are about to change. The layout of the code is in
   file-drop handler on, HTML drag and drop never reaches the page: dragging a field
   onto a visual did nothing on a Mac (Tauri's documentation says the same of Windows;
   not tried there). With the handler off, a file dropped from the file manager replaced
-  the whole app with the file's contents, so `ui/src/app/fileDrop.ts` refuses the
+  the whole app with the file's contents, so `ui/src/app/dropFiles.ts` refuses the
   default of every drag that carries "Files", and handles the drop itself. The page
   gets `File` objects: names and bytes, never paths. So a dropped data file is sent to
   the core in parts (`DataRequest::PutFile`, `sources::put_file`) and kept in the

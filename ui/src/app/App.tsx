@@ -17,7 +17,7 @@ import { ConfirmDialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { Toasts } from "../kit/Toasts";
 import { AgentSetup } from "../agent/AgentSetup";
-import { useGetData } from "../query/getData";
+import { useGetData } from "../query/getDataState";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";

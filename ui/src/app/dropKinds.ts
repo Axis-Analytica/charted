@@ -1,5 +1,5 @@
 // What a dropped file is and which of several to take: the part of file drop that
-// needs no window (fileDrop.ts has the rest).
+// needs no window (dropFiles.ts has the rest).
 
 /** What a dropped file is, by its name. */
 export type DropKind = "data" | "project" | "other";

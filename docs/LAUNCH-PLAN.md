@@ -279,7 +279,7 @@ waiting for its try on a Mac and on Windows
   "Load" or "Transform first". A simple file reaches the canvas in three steps.
 - The import report says what to do next for each line.
 - Built: the Welcome screen (the sample's page is drawn from the theme, no image), Get
-  data (`ui/src/query/GetData.tsx`), file drop (`ui/src/app/fileDrop.ts`) and a next step
+  data (`ui/src/query/GetData.tsx`), file drop (`ui/src/app/dropFiles.ts`) and a next step
   for every import-report reason (`SkipCode`, `ui/src/app/importAdvice.ts`). Decided on
   the way: on macOS and Windows a dropped data file is copied into the project's `data`
   folder, because the web view gives the page a file's bytes and not its path, and a

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectNameFor, RECENT_FILES_MAX, searchSources, SOURCES, withRecent } from "./getData";
+import { projectNameFor, RECENT_FILES_MAX, searchSources, SOURCES, withRecent } from "./getDataState";
 
 const same = (s: string) => s;
 

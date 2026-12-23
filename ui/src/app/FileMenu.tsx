@@ -7,7 +7,7 @@ import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { Menu } from "../kit/Menu";
-import { useGetData } from "../query/getData";
+import { useGetData } from "../query/getDataState";
 import { useApp } from "../state/app";
 import { dataJson } from "../state/dataview";
 import { toast } from "../state/toasts";

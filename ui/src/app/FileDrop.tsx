@@ -1,10 +1,10 @@
 // What a file dragged onto the window shows: a frame while it is over the window, and,
-// for a project dropped where the page gets no path (fileDrop.ts), the question that
+// for a project dropped where the page gets no path (dropFiles.ts), the question that
 // leads to the file dialog.
 import { Upload } from "lucide-react";
 import { useT } from "../i18n";
 import { ConfirmDialog } from "../kit/Dialog";
-import { useFileDrop } from "./fileDrop";
+import { useFileDrop } from "./dropFiles";
 import { openFile } from "./projects";
 
 export function FileDrop() {

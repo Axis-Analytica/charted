@@ -24,7 +24,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { transport } from "../bridge";
 import { t } from "../i18n";
-import { useGetData } from "../query/getData";
+import { useGetData } from "../query/getDataState";
 import { toast } from "../state/toasts";
 import { DROP_MAX, dropPlan } from "./dropKinds";
 import { openPath } from "./projects";

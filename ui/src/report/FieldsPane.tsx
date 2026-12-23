@@ -8,7 +8,7 @@
 // properties and delete. "New table" opens the formula bar for a calculated table,
 // "New parameter…" makes a what-if or field parameter, and "New calculation group…"
 // opens the calculation group dialog.
-import { useGetData } from "../query/getData";
+import { useGetData } from "../query/getDataState";
 import {
   CalendarDays,
   ChevronRight,

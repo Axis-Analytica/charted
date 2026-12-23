@@ -1,7 +1,7 @@
 // The report page: visuals at absolute positions in page units, scaled to fit. Moveable
 // drags and resizes (snapping to an 8px grid and to other visuals' edges and centres);
 // Selecto draws the marquee. Positions are committed once, when a gesture ends.
-import { useGetData } from "../query/getData";
+import { useGetData } from "../query/getDataState";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Moveable from "react-moveable";
 import Selecto from "react-selecto";
