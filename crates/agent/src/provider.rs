@@ -897,10 +897,20 @@ pub fn run(mut cmd: Command, wait: Duration) -> Ran {
         // CREATE_NO_WINDOW: no console window flashes up.
         cmd.creation_flags(0x0800_0000);
     }
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ran::Missing,
-        Err(e) => return Ran::Failed(e.to_string()),
+    // "Text file busy": the program's file is still open for writing somewhere, for a
+    // moment (an agent updating itself; in the tests, another thread's fork holding a
+    // script just written). It is tried again briefly before that counts as a failure.
+    let mut busy = 0;
+    let mut child = loop {
+        match cmd.spawn() {
+            Ok(c) => break c,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ran::Missing,
+            Err(e) if cfg!(unix) && e.raw_os_error() == Some(26) && busy < 20 => {
+                busy += 1;
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => return Ran::Failed(e.to_string()),
+        }
     };
     // Read on threads of their own: a full pipe would stall the program.
     let read = |pipe: Option<Box<dyn Read + Send>>| {
