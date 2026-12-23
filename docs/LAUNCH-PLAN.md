@@ -75,10 +75,9 @@ M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
 8. **Real projects lose their look.** Formatting from Power BI is dropped on import
    apart from titles and text boxes; area charts become lines; tables fed by a database
    arrive with columns and no data.
-9. **Large slicers are slow.** A slicer with thousands of values takes about 4 s to
-   draw, because its list is not virtualised. Committing or clearing a large selection
-   took 4 to 6 s in the core on a debug build. Real models have such columns
-   (stage 19a).
+9. **Large slicers were slow** (fixed in stage 19a). A slicer with thousands of values
+   took seconds to draw, search and select, because its list drew every row and
+   scanned the selection once per row.
 
 ## 2. What the research says
 
@@ -359,12 +358,17 @@ Standard.*
 - A readable "what changed since the last save" view with restore.
 - Stretch: a self-contained HTML export for sharing without a service.
 
-**Stage 19a. Large slicers.** *Launch. M. Standard for the list, strong for the core.*
-- Virtualise the slicer's list, so thousands of values draw at once instead of in
-  about 4 s.
-- Find out why committing or clearing a large selection takes 4 to 6 s in the core
-  (measured on a debug build), measure it on a release build, and fix what remains.
-- The end-to-end tests that wait for these redraws then lose their long timeouts.
+**Stage 19a. Large slicers.** *Done 2026-12-23. Measurements in [perf.md](perf.md).*
+- The slicer's list (and its dropdown) draws only the rows in view: 5,000 values draw
+  in about 0.5 s instead of 1.2 to 1.6 s, a search over them in 0.3 s instead of 5 to
+  6 s, and choosing or clearing 4,500 of them in 0.3 to 0.5 s instead of 4.5 to 13 s.
+  The list also follows the keyboard now, and Shift picks a range.
+- The 4 to 6 s "in the core" was never in the core. `Session::commit` takes 30 to 45 ms
+  for a selection of any size, debug or release; the time was the page redrawing the
+  whole list before it read the answer. What did grow in the core was each visual's
+  query under the selection (DuckDB parsing a 5,000-value IN list: 70 ms a query), now
+  15 to 19 ms with the values in one JSON literal.
+- The end-to-end waits for these redraws went from 30 s to 10 s.
 
 ### Phase G: launch
 
@@ -415,7 +419,6 @@ Stage 13 is the first thing to add if there is room.
 - Whether the default macOS menu intercepts ⌘ shortcuts, and how light mode, fonts and
   drag and drop behave in the Mac and Windows web views. These need a real Mac.
 - The M that charted exports for the JSON column steps has not been run in Power BI.
-- The slicer timings are from one debug build; nothing was profiled.
 - The Mac changes to `bin/dev`, `bin/build` and `bin/setup` have not been run on a Mac.
 - Nothing was built or run in the review itself. The conformance count has since been
   checked by the conformance test in CI.

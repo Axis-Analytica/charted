@@ -26,6 +26,12 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- Slicers with thousands of values are quick: the list draws only the rows in view, so
+  5,000 values search, select and clear in well under a second instead of 5 to 13 s.
+  The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and
+  Shift+click or Shift+Space picks a range.
+- Visuals filtered by hundreds or thousands of chosen values query several times
+  faster.
 - A report with no theme of its own follows the app theme. Off Omarchy that was a fixed
   dark or light palette with square corners; it is now Pine or Evergreen with round
   ones. Under Omarchy nothing changes: charted still follows the desktop.
