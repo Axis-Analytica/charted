@@ -1,0 +1,29 @@
+# A feasibility prototype, not part of the shipped workspace: it has its own
+# workspace table and lockfile, so nothing here reaches charted's dependency
+# tree or `cargo deny`. See docs/pbix-spike.md.
+[package]
+name = "pbix-spike"
+description = "Prototype: what charted can read from a .pbix or .pbit without Microsoft's engine"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+charted-model = { path = "../../crates/model" }
+charted-tmdl = { path = "../../crates/tmdl" }
+serde_json = "1"
+# MIT. Already in charted's lockfile through calamine.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# MIT OR Apache-2.0. Zero dependencies.
+roxmltree = "0.21"
+# MIT OR Apache-2.0; statically compiles Microsoft's MIT-licensed XPress9 C decoder.
+ripbi-xpress9 = "0.18"
+# MIT; `bundled` compiles SQLite (public domain).
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[profile.dev]
+debug = 0
+opt-level = 1
