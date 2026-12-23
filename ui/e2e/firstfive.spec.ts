@@ -155,9 +155,42 @@ test("a CSV dropped on the window reaches a chart in three steps, and fields sti
   await expect(page.locator(".file-drop")).toHaveCount(0);
   await expect(page.locator(".well .chip-name", { hasText: "product" })).toBeVisible();
 
-  // A file charted can't open says so and changes nothing.
+  // A dropped file that is then cancelled leaves no copy in the project: the next drop
+  // of the same name gets the plain name again, not "other (2).csv".
+  const previews = async (name: string, kept: string) => {
+    await drop(page, name, "a,b\n1,2\n");
+    await expect(getData(page)).toContainText(`Copied into the project as data/${kept}`, { timeout: 30_000 });
+  };
+  const cancel = async () => {
+    await getData(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(getData(page)).toHaveCount(0);
+  };
+  for (let i = 0; i < 2; i++) {
+    await previews("other.csv", "other.csv");
+    await cancel();
+  }
+  // Another file dropped over the preview takes the first one's place, copy and all.
+  await previews("other.csv", "other.csv");
+  await previews("third.csv", "third.csv");
+  await cancel();
+  await previews("other.csv", "other.csv");
+  await previews("third.csv", "third.csv");
+  await cancel();
+  // The file that was loaded is the project's: a drop of the same name is kept beside
+  // it, and cancelling takes only that new copy away.
+  for (let i = 0; i < 2; i++) {
+    await previews(`${STEM}.csv`, `${STEM} (2).csv`);
+    await cancel();
+  }
+  await expect(page.locator(".well .chip-name", { hasText: "product" })).toBeVisible();
+
+  // A file charted can't open says so and changes nothing. Said twice, it is one
+  // message, not two.
+  const refused = page.locator(".toast", { hasText: "charted can't open holiday.png" });
   await drop(page, "holiday.png", "not a picture");
-  await expect(page.locator(".toast", { hasText: "charted can't open holiday.png" })).toBeVisible();
+  await expect(refused).toBeVisible();
+  await drop(page, "holiday.png", "not a picture");
+  await expect(refused).toHaveCount(1);
   // A project file arrives without its folder: the app says why and offers the dialog.
   await drop(page, "Contoso.pbip", "{}");
   const locate = page.getByRole("dialog", { name: "Choose Contoso.pbip to open it" });

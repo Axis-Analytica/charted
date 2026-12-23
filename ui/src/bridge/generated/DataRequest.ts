@@ -48,4 +48,8 @@ offset: number,
 /**
  * This part's bytes, in base64.
  */
-data: string, last: boolean, };
+data: string, last: boolean, } | { "type": "discardFile", 
+/**
+ * The id the file was sent under (`PutFile`).
+ */
+upload: string, };
