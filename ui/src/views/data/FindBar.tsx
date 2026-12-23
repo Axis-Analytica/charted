@@ -5,7 +5,7 @@ import type { FindResult } from "../../bridge/generated/FindResult";
 import type { ViewSpec } from "../../bridge/generated/ViewSpec";
 import { formatNumber, useT } from "../../i18n";
 import { IconButton } from "../../kit/Button";
-import { Spinner } from "../../kit/misc";
+import { SearchInput, Spinner } from "../../kit/misc";
 import { dataJson } from "../../state/dataview";
 
 /** Ctrl+F: finds text in any column of the view, in view order, wrapping at the ends. */
@@ -53,7 +53,7 @@ export function FindBar({ view, onFound, onClose }: { view: ViewSpec; onFound(r:
   return (
     <div className="findbar" role="search">
       <Search size={14} className="findbar-icon" />
-      <input
+      <SearchInput
         ref={input}
         className="findbar-input"
         aria-label={t("Find in table")}

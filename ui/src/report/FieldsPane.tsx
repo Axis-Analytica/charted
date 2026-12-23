@@ -59,6 +59,7 @@ import { type FolderNode, folderString, folderTree, hierarchyFields, newHierarch
 import { GroupDialog, type GroupTarget } from "./GroupDialog";
 import { ParameterDialog } from "./ParameterDialog";
 import { groupKind, groupOf } from "./groups";
+import { SearchInput } from "../kit/misc";
 
 /** Which model object a Fields pane drag carries, for dropping it onto a folder. */
 const ITEM_MIME = "application/x-charted-model-item";
@@ -577,7 +578,7 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
       </div>
       <label className="pane-search">
         <Search size={13} />
-        <input value={search} placeholder={t("Search")} aria-label={t("Search fields")} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput value={search} placeholder={t("Search")} aria-label={t("Search fields")} onChange={(e) => setSearch(e.target.value)} />
       </label>
       {model.tables.length === 0 && (
         <div className="pane-hint fields-empty">

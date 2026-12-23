@@ -15,7 +15,7 @@ import type { Query } from "../bridge/generated/Query";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
-import { Spinner } from "../kit/misc";
+import { SearchInput, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { toast } from "../state/toasts";
@@ -280,7 +280,7 @@ function GetData() {
             </button>
             <label className="pane-search gd-search">
               <Search size={13} />
-              <input value={search} placeholder={t("Search sources")} aria-label={t("Search sources")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+              <SearchInput value={search} placeholder={t("Search sources")} aria-label={t("Search sources")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
             </label>
             <div className="gd-lists">
               {files.length > 0 && (

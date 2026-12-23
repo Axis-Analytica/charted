@@ -21,6 +21,7 @@ import { prop, visualDef } from "../registry";
 import { PERIODS, relativeLabel, UNITS } from "../relative";
 import { fmt, projectionFormat } from "./common";
 import { OVERSCAN, pageRows, rangeBetween, rowWindow, scrollToRow, useScrollWindow } from "./windowing";
+import { SearchInput } from "../../kit/misc";
 
 /** No selection: one shared array, so hooks keyed on it stay quiet. */
 const NONE: (string | null)[] = [];
@@ -250,7 +251,7 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
   const searchBox = searchable && (
     <div className="slicer-search">
       <Search size={12} />
-      <input
+      <SearchInput
         value={search}
         placeholder={t("Search")}
         aria-label={t("Search %1", projectionName(model, field, t))}

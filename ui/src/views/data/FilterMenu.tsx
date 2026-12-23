@@ -9,7 +9,7 @@ import type { ViewSpec } from "../../bridge/generated/ViewSpec";
 import { formatValue } from "../../format";
 import { formatNumber, useLanguage, useT } from "../../i18n";
 import { Button } from "../../kit/Button";
-import { Spinner } from "../../kit/misc";
+import { SearchInput, Spinner } from "../../kit/misc";
 import { dataJson } from "../../state/dataview";
 import { DataTypeIcon } from "../icons";
 import { isNumeric } from "./DataGrid";
@@ -220,7 +220,7 @@ export function FilterMenu({ column, view, anchor, onSort, onFilter, onClose }: 
         <div className="fm-values">
           <label className="fm-search">
             <Search size={13} />
-            <input autoFocus value={search} placeholder={t("Search values")} aria-label={t("Search values")} onChange={(e) => setSearch(e.target.value)} />
+            <SearchInput autoFocus value={search} placeholder={t("Search values")} aria-label={t("Search values")} onChange={(e) => setSearch(e.target.value)} />
             {loading && <Spinner size={12} />}
           </label>
           {error ? (
