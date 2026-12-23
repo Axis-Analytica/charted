@@ -29,6 +29,12 @@ afterwards from the Git history and the docs.
   the year before.
 - Cards can show a change under the value (a second measure, up or down, good or bad),
   with the label above and the value at the start.
+- macOS: charted's own menu bar (charted, File, Edit, View, Window, Help). Its items
+  follow the app: Undo names the change it would undo, Save is off when nothing changed,
+  and the menus are in your language. *Open recent* lists your projects.
+- *Open project* (Ctrl+O, ⌘O) and *Open the sample project* work with a project open.
+- The Agent pane says when the agent you chose is signed out while another one is
+  ready, and offers that one.
 
 ### Changed
 
@@ -36,6 +42,17 @@ afterwards from the Git history and the docs.
   dark or light palette with square corners; it is now Pine or Evergreen with round
   ones. Under Omarchy nothing changes: charted still follows the desktop.
 - A visual's border shows without its background (they were tied together).
+- Quitting and closing always ask about unsaved changes. Ctrl+Q, Ctrl+W and Ctrl+S (⌘ on
+  a Mac) work wherever the keyboard is, including the DAX editor and text fields in the
+  Format pane, and so do Ctrl+N, Ctrl+K and the view keys.
+- New project, Open, a recent project and Import ask before replacing a project with
+  unsaved changes. *Don't save* discards them only once the next project opens.
+- Ctrl+W on the Welcome screen closes the window (not under Omarchy).
+- macOS: the window's top bar no longer repeats the project's name and the File menu;
+  the title bar says "— Edited" when there are changes. ⌘M is *New measure* everywhere;
+  Minimize is in the Window menu.
+- macOS and Windows: the top bar's *Close project* button is gone (it sat under the
+  window's own close button on Windows). Use the File menu or Ctrl+W.
 - Leaving a report page stops its queries that haven't answered yet, and saving writes
   only the files that changed.
 - The documentation is reorganised: a short handoff, and separate pages for the
@@ -48,6 +65,9 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- macOS: ⌘Q from the DAX editor, from a text field in the Format pane, or from the menu
+  quit without asking about unsaved changes, and ⌘W from a text field asked about
+  quitting instead of closing the project.
 - Several results now match Power BI, such as TOPN ordering, gapped DATEADD and 64-bit
   integer text.
 

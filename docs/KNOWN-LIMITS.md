@@ -170,5 +170,10 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - Mac and Windows builds are unsigned previews. PDF export there goes through the
   system print dialog. The Mac and Windows basics still missing are listed in
   LAUNCH-PLAN.md (section 1 and phase B).
+- macOS: Quit from the Dock menu, and logging out, end charted without the question
+  about unsaved changes (the changes are offered for recovery at the next start). Quit
+  from the menu bar, ⌘Q and the close button do ask. The window keeps its native title
+  bar; there is no overlay title bar yet. The native menu bar is untried on a Mac
+  **(unverified)**; [demos/native-menu.md](demos/native-menu.md) is its test script.
 - Idle memory is about 234 MB in the charted process (DuckDB's cache) plus the web
   view's own process, measured on Linux (perf.md).

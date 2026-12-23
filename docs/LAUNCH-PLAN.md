@@ -208,6 +208,26 @@ docs and mechanical changes. Size: S is a day or less, M a few days, L a week or
   registry; check ⌘Z, C, V, W and Q end to end.
 - One title bar: an overlay title bar on Mac, and no second close button on Windows.
 
+*Built 2026-12-22, waiting for its try on a Mac
+([demos/native-menu.md](demos/native-menu.md)).* What is in:
+- The menu bar: charted, File, Edit, View, Window, Help, built as data in the UI from
+  the command registry and drawn by the shell; labels, states and ticks follow the app
+  and the language. Quit is charted's own item.
+- Quit and close are owned in one place and always ask: ⌘Q and ⌘W from any focus
+  (global shortcuts now run in the capture phase, which also makes ⌘S work in the DAX
+  editor and the Format pane), the Quit item, the window's close button, Alt+F4.
+- ⌘W closes the project from any focus; on Welcome it closes the window, which quits.
+  New, Open, a recent project and Import ask before replacing a changed project.
+- The title area: the native title bar is kept, and the window's top bar drops the
+  name and the File menu on macOS. The overlay title bar was left for later: its insets
+  for the traffic lights, the drag region and full screen can't be tried without a Mac.
+  Neither macOS nor Windows has the *Close project* X in the top bar any more.
+
+Measured on a Mac before this stage (2026-12-22): ⌘Q quit without asking from the DAX
+editor, from Format text fields and from the menu; ⌘W from a text field asked the quit
+question instead of the close one. Not covered: the Dock menu's Quit and logging out
+cannot be asked about with Tauri 2.12 (see GOTCHAS.md, "Platform").
+
 **Stage 6. Signed releases and updates.** *Launch. M. Standard for CI; owner for
 certificates.*
 - Developer ID signing and notarisation; sign the bundled DuckDB library with the same

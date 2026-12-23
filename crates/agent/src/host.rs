@@ -616,6 +616,10 @@ impl Host {
                 let (probe, checked) = match (found, cached) {
                     // A stand-in's check says what is installed.
                     (_, Some(c)) if launch.faked() => (c.clone(), true),
+                    // Before a stand-in's first check, only the stand-in agent is there.
+                    (Some(_), None) if launch.faked() && p.id() != provider::STAND_IN => {
+                        (Probe::missing(p), false)
+                    }
                     (None, _) => (Probe::missing(p), cached.is_some()),
                     (Some(path), Some(c)) if c.path.as_ref() == Some(&path) => (c.clone(), true),
                     (Some(path), _) => {
@@ -645,6 +649,13 @@ impl Host {
 
     pub fn status(&self) -> AgentStatus {
         let user = UserSettings::load(&self.state_dir());
+        // Read before the agents: a check that ends between the two must not leave
+        // "not checking" beside what was known before it (a status saying it is still
+        // checking, beside the new results, is followed by another).
+        let (running, checking) = {
+            let inner = self.lock();
+            (inner.running.is_some(), inner.checking)
+        };
         let agents = self.agents();
         let installed = |a: &String| agents.iter().any(|x| &x.name == a && x.installed);
         let agent = user
@@ -655,10 +666,6 @@ impl Host {
             .or_else(|| agents.iter().find(|a| a.ready).map(|a| a.name.clone()))
             .or_else(|| agents.iter().find(|a| a.installed).map(|a| a.name.clone()));
         let data = self.project_dir().is_some_and(|d| user.sees_data(&d));
-        let (running, checking) = {
-            let inner = self.lock();
-            (inner.running.is_some(), inner.checking)
-        };
         let draft = self.drafted();
         let instructions = self
             .project_dir()

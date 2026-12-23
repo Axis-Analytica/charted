@@ -12,7 +12,8 @@ export class AppBoundary extends Component<{ children: ReactNode }, { error: Err
   state = { error: null as Error | null };
   // The app that answered a request to close the window is gone: quit (the autosaved
   // changes are offered again next time).
-  private quit = () => void transport.quit();
+  // This screen cannot ask about unsaved changes: quit anyway (they stay in recovery).
+  private quit = () => void transport.quit(true);
 
   static getDerivedStateFromError(error: Error) {
     return { error };

@@ -58,6 +58,16 @@ export function blocker(status: AgentStatus | null): AgentInfo | "none" | null {
   return status.agents.find((a) => a.name === status.agent && a.installed) ?? status.agents.find((a) => a.installed) ?? "none";
 }
 
+/** The selected agent says it is signed out while another agent is ready. Nothing stands
+ * in the way of a request then (`blocker` is null), but it would go to an agent that
+ * cannot answer: the pane says so, and offers setup and the agent that is ready. */
+export function signedOutAgent(status: AgentStatus | null): { agent: AgentInfo; other: AgentInfo } | null {
+  const agent = status?.agents.find((a) => a.name === status.agent);
+  if (!status || !agent?.installed || agent.signIn.state !== "signedOut") return null;
+  const other = status.agents.find((a) => a.ready && a.name !== agent.name);
+  return other ? { agent, other } : null;
+}
+
 /** The Welcome screen offers AI setup only once a check has found no agent ready. */
 export function setupNeeded(status: AgentStatus | null): boolean {
   return !!status && !status.checking && status.agents.some((a) => a.checked) && !status.agents.some((a) => a.ready);

@@ -235,6 +235,14 @@ section for the area you are about to change. The layout of the code is in
   (`projectDir()` in `ui/src/query/NewSource.tsx`). Split paths on both `/` and `\`.
 - **Layout:** use flex columns, not grid row templates, for containers with optional
   children (banners), or rows shift and the main area collapses.
+- **A control that stops `keydown` from bubbling hides the key from a bubble-phase
+  window listener.** Most text inputs here do (`onKeyDown={(e) => e.stopPropagation()}`),
+  and so does the DAX editor's host. Until stage 5 the app's shortcuts were all
+  bubble-phase, so Ctrl+S did nothing there, and on a Mac ⌘Q fell through to the menu
+  bar and quit without asking. Shortcuts that must work from any focus are `global`
+  and run in the capture phase (`ui/src/app/shortcuts.ts`). A capture-phase shortcut
+  runs before the control and ends the event, so don't make a key `global` if a text
+  field or the editor needs it (Ctrl+Z, Ctrl+A, Enter, Escape, arrows).
 - **Keyboard handlers that `preventDefault` on plain arrows** swallow global shortcuts
   such as `Alt+ArrowDown`. Let modified keys through.
 - **Pointer drags on canvases must `preventDefault` on pointerdown,** and the area
@@ -320,6 +328,35 @@ section for the area you are about to change. The layout of the code is in
   uses 7421 and 1421) before opening the same project in the desktop app.
 
 ## Platform
+
+- **Tauri's default macOS menu exits behind the app's back.** Its Quit item calls
+  `terminate:`, which ends the process without `CloseRequested` or `ExitRequested`, so
+  ⌘Q with unsaved changes just quit whenever the page had not taken the key. Never add
+  `PredefinedMenuItem::quit` or `close_window`: charted's menu has its own Quit item,
+  which goes through `QuitGuard` (`crates/core/src/shell.rs` cannot even name the
+  system's). The Dock menu's Quit and logging out still call `terminate:`; tao 0.37 has
+  no `applicationShouldTerminate:`, so those cannot be asked about (the changes stay in
+  the recovery file).
+- **A native menu item's accelerator fires only for keys the page left alone.**
+  WKWebView gives the page the key first; `preventDefault` there stops the menu. A
+  shortcut handler that runs a command without `preventDefault` would run it twice on
+  a Mac, once in the page and once through the menu.
+- **Copy and Paste in text fields need the system's Edit items.** In WKWebView ⌘C, ⌘V,
+  ⌘X and ⌘A reach a text field through the menu's Cut, Copy, Paste and Select All.
+  Replace them with items of charted's own and typing loses its clipboard. Undo and
+  Redo are charted's own items (so the label can name the change), and the UI undoes
+  the typing itself when the keyboard is in a field.
+- **A ticked menu item flips itself when chosen** (muda's `CheckMenuItem`), whether or
+  not the app's state changed: choosing the view that is already open would untick it.
+  `src-tauri/src/menu.rs` puts the tick back to the model's value on every menu event.
+- **A menu label reads `&` as a mnemonic marker.** `shell::menu_label` doubles it, or
+  "Harbor & Pine" under Open recent becomes "Harbor  Pine".
+- **`src-tauri` can be type-checked for macOS and Windows from Linux** (not built or
+  run): `cargo clippy --target aarch64-apple-darwin -p charted` works once
+  `CC_aarch64_apple_darwin` and `AR_aarch64_apple_darwin` point at stand-ins that write
+  an empty file (one dependency compiles an Objective-C helper, and nothing is linked)
+  and an empty `src-tauri/lib/libduckdb.dylib` exists (`duckdb.dll` for
+  `x86_64-pc-windows-msvc`). It rewrites `src-tauri/gen/schemas/`; put that back.
 
 - **`dragDropEnabled` is off for the macOS and Windows windows.** With Tauri's own
   file-drop handler on, HTML drag and drop never reaches the page: dragging a field

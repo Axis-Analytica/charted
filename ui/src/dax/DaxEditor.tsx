@@ -4,6 +4,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { Model } from "../bridge/generated/Model";
 import { useApp } from "../state/app";
+import { editors } from "./focused";
 import { applyTheme, homes, monaco, registerDax } from "./monaco";
 import { dax, splitFormula, syncModel } from "./service";
 
@@ -99,14 +100,19 @@ export function DaxEditor({ value, onChange, onCommit, onCancel, model, home = n
     e.onDidContentSizeChange(fit);
     fit();
     e.onDidChangeModelContent(() => latest.current.onChange(e.getValue()));
-    // Keys typed in the editor belong to it, not to the app's shortcuts.
+    // Keys typed in the editor belong to it, not to the app's shortcuts. (The app's
+    // global ones, such as Ctrl+S and Ctrl+Q, are taken before the key gets here.)
     host.current!.addEventListener("keydown", (ev) => ev.stopPropagation());
+    editors.add(e);
     if (autoFocus) {
       e.focus();
       const m = e.getModel()!;
       e.setPosition(m.getPositionAt(m.getValueLength()));
     }
-    return () => e.dispose();
+    return () => {
+      editors.delete(e);
+      e.dispose();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
