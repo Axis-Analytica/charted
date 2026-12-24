@@ -168,7 +168,14 @@ pub enum ExportFormat {
     },
     /// EXPERIMENTAL: a Power BI template (.pbit) with rows to draw the report from, and a
     /// choice between those and the real source. No Power BI Desktop has opened one yet.
-    Pbit { project: PathBuf, file: PathBuf },
+    /// Refuses when the file would hold rows that aren't made up, unless told otherwise.
+    Pbit {
+        project: PathBuf,
+        file: PathBuf,
+        /// Put rows of your real data in the file, for anyone who gets it to read.
+        #[arg(long)]
+        include_real_rows: bool,
+    },
     /// One Apache Ossie YAML document.
     Ossie { project: PathBuf, file: PathBuf },
 }
@@ -564,6 +571,7 @@ fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
     for n in notes {
         let at = match &n.page {
             Some(p) => format!("Page {p}"),
+            None if n.level == ExportLevel::Data => "The data".into(),
             None if n.level == ExportLevel::Refused => {
                 "Power BI won't open this until it is changed".into()
             }
@@ -602,7 +610,7 @@ fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
 }
 
 /// A `.pbit`, which nobody has opened in Power BI Desktop yet: it says so every time.
-fn export_template(project: &Path, file: &Path) -> i32 {
+fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
     if !(file.extension()).is_some_and(|e| e.eq_ignore_ascii_case("pbit")) {
         return fail("a template's name ends in .pbit");
     }
@@ -610,9 +618,18 @@ fn export_template(project: &Path, file: &Path) -> i32 {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
-    let notes = charted_core::interop::export_report(&session.project.model, false);
+    let notes = charted_core::interop::export_report(
+        &session.project.model,
+        &session.project.queries,
+        false,
+    );
+    // The template's own card marks its rows, and the list below names them.
+    let notes: Vec<_> = (notes.into_iter())
+        .filter(|n| n.level != charted_core::interop::ExportLevel::Data)
+        .collect();
     print!("{}", export_notes(&notes));
-    match charted_core::pbit::export(&session, file) {
+    let options = charted_core::pbit::PbitOptions { real_rows };
+    match charted_core::pbit::export(&session, file, &options) {
         Ok(tables) => {
             println!("Rows in the template");
             for t in &tables {
@@ -620,7 +637,11 @@ fn export_template(project: &Path, file: &Path) -> i32 {
                     true => String::new(),
                     false => format!(" of {}", t.all),
                 };
-                let made = if t.made_up { ", made up" } else { "" };
+                let made = if t.made_up {
+                    ", made up"
+                } else {
+                    ", REAL ROWS that anyone who gets the file can read"
+                };
                 println!("  - {}: {}{of}{made}", t.table, t.kept);
             }
             println!("Wrote {}", file.display());
@@ -629,6 +650,9 @@ fn export_template(project: &Path, file: &Path) -> i32 {
             );
             0
         }
+        Err(e @ charted_core::session::CoreError::RealRows(_)) => fail(format!(
+            "{e}. To put them in all the same, add --include-real-rows"
+        )),
         Err(e) => fail(e),
     }
 }
@@ -636,19 +660,24 @@ fn export_template(project: &Path, file: &Path) -> i32 {
 fn export(format: ExportFormat) -> i32 {
     let (project, out) = match &format {
         ExportFormat::Pbip { project, dir, .. } => (project, dir),
-        ExportFormat::Ossie { project, file } | ExportFormat::Pbit { project, file } => {
+        ExportFormat::Ossie { project, file } | ExportFormat::Pbit { project, file, .. } => {
             (project, file)
         }
     };
-    if let ExportFormat::Pbit { project, file } = &format {
-        return export_template(project, file);
+    if let ExportFormat::Pbit {
+        project,
+        file,
+        include_real_rows,
+    } = &format
+    {
+        return export_template(project, file, *include_real_rows);
     }
     let p = match charted_core::project::Project::open(project) {
         Ok(p) => p,
         Err(e) => return fail(e),
     };
     if let ExportFormat::Pbip { check, .. } = &format {
-        let notes = charted_core::interop::export_report(&p.model, false);
+        let notes = charted_core::interop::export_report(&p.model, &p.queries, false);
         print!("{}", export_notes(&notes));
         if *check {
             if notes.is_empty() {

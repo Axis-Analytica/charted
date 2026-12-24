@@ -176,7 +176,9 @@ Power BI Desktop opens:
 Before anything is written, the export dialog lists what Power BI will show differently or
 not at all, by page and visual, with what to do about it. It also names what makes Power BI
 refuse the whole model, such as a measure with the name of a column of its table, in
-capitals or not. An export with nothing to say shows nothing extra.
+capitals or not. It names the tables with
+made-up rows, since nothing in the exported files marks them. An export with nothing to say
+shows nothing extra.
 
 On the command line, `charted export pbip` prints the same list, and `--check` prints it
 without writing files.
@@ -251,13 +253,18 @@ for opening it on another machine.
 **No Power BI Desktop has opened one of these yet**, so it is on the command line only. To
 hand a report over, export a project.
 
+- **Your data stays out unless you say so.** A template is made to be handed to others. When
+  any of its rows would be real, the command writes nothing and names the tables. That
+  covers typed-in tables, and made-up tables with real rows merged or appended to them.
+  `--include-real-rows` puts them in.
 - **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
   table are whole; larger ones are thinned, and a table that others look up keeps the rows
-  they need. Think of that before you pass the file on.
+  they need.
 - **Sample or real.** Power BI should ask for *Data* on opening: *Sample data*, or *Real
   source*, which reads what the project's queries read. Tables from a schema, with made-up
-  rows, read the table they stand for from a SQL Server, whose *Server* and *Database* are
-  asked for too. Tables typed in have only their rows.
+  rows, read the table they stand for, under the schema and name it was pasted with, from a
+  SQL Server whose *Server* and *Database* are asked for too. The steps of their queries
+  follow. Tables typed in have only their rows.
 - **A card** under the first page says when the data is a sample or made up.
 - charted opens its own templates with their rows. Where the real ones are read isn't kept
   then: the project the template came from has that.

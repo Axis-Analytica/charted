@@ -124,6 +124,21 @@ test("a pasted star schema becomes a project whose chart draws on made-up rows",
     await page.screenshot({ path: `${shots}/ss-03-chart.png` });
   }
 
+  // An export says which tables hold made-up rows, once.
+  await page.evaluate(() => {
+    (window as unknown as { __chartedPick: () => string }).__chartedPick = () => "/nowhere/shop";
+  });
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Export Power BI project…" }).click();
+  const exporting = page.getByRole("dialog", { name: "Export Power BI project" });
+  const report = exporting.getByRole("region", { name: "What Power BI does differently" });
+  await expect(report).toContainText("Before you hand it over");
+  await expect(report.getByRole("listitem").filter({ hasText: "Tables with made-up rows" })).toContainText(/product.*sales|sales.*product/);
+  await expect(exporting.getByText(/made-up/)).toHaveCount(2);
+  if (shots) await page.screenshot({ path: `${shots}/ss-08-export.png`, animations: "disabled" });
+  await exporting.getByRole("button", { name: "Cancel" }).click();
+  await expect(exporting).toHaveCount(0);
+
   // The mark is there in every view, and after saving and opening again.
   await page.keyboard.press("ControlOrMeta+3");
   await expect(page.locator(".model-card-badge.is-madeup")).toHaveCount(4);

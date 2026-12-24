@@ -1881,7 +1881,6 @@
   "true or false": "sand eller falsk",
   "Try an example": "Prøv et eksempel",
   "What charted read": "Det, charted læste",
-  "This project has made-up data, which Power BI shows like any other. Say so to whoever gets the export.": "Dette projekt har opdigtede data, som Power BI viser som alle andre. Sig det til den, der får eksporten.",
   "AI-native BI that runs on your computer": "AI-native BI, der kører på din computer",
   "Start with what you have. Build by hand, or ask an agent to.": "Start med det, du har. Byg selv, eller bed en agent om det.",
   "Start without data": "Start uden data",
@@ -2009,5 +2008,9 @@
   "Make the others inactive.": "Gør de andre inaktive.",
   "What Power BI does differently": "Hvad Power BI gør anderledes",
   "Power BI won't open this until it is changed (%1)": "Power BI åbner ikke dette, før det er ændret (%1)",
-  "Different in Power BI, or left out (%1)": "Anderledes i Power BI eller udeladt (%1)"
+  "Different in Power BI, or left out (%1)": "Anderledes i Power BI eller udeladt (%1)",
+  "Tables with made-up rows": "Tabeller med opdigtede rækker",
+  "Power BI shows made-up rows like any others: nothing in the export marks them.": "Power BI viser opdigtede rækker som alle andre: intet i eksporten markerer dem.",
+  "Tell whoever gets the export, or load the real data first.": "Sig det til den, der får eksporten, eller indlæs de rigtige data først.",
+  "Before you hand it over": "Før du giver den videre"
 }

@@ -1,6 +1,7 @@
 //! Exports (Power BI project, Apache Ossie) and imports (Ossie), with a readable diff
 //! between two models so a round trip can be checked.
 
+use charted_compiler::steps::Query;
 use charted_model::{Model, Table};
 pub use charted_tmdl::pbir::{ExportLevel, ExportNote};
 use serde::{Deserialize, Serialize};
@@ -86,8 +87,12 @@ pub struct PbipOptions {
 
 /// What Power BI will show differently, leave out or refuse of a project, before it is
 /// exported. `themed` says whether the app's theme goes along ([`PbipOptions::theme`]).
-pub fn export_report(model: &Model, themed: bool) -> Vec<ExportNote> {
-    charted_tmdl::pbir::check(model, themed)
+pub fn export_report(model: &Model, queries: &[Query], themed: bool) -> Vec<ExportNote> {
+    let made_up = crate::madeup::tables(model, queries);
+    let names = (made_up.iter())
+        .filter_map(|t| Some(model.table(&t.table)?.name.clone()))
+        .collect();
+    charted_tmdl::pbir::check(model, names, themed)
 }
 
 /// Copies the files and folders the queries read from inside the project folder to

@@ -9,7 +9,8 @@ import { groupNotes } from "./exportNotes";
 export function ExportReport({ notes }: { notes: ExportNote[] }) {
   const { t } = useT();
   const refused = notes.filter((n) => n.level === "refused");
-  const rest = notes.filter((n) => n.level !== "refused");
+  const data = notes.filter((n) => n.level === "data");
+  const rest = notes.filter((n) => n.level === "different");
   if (!notes.length) return null;
   return (
     <section className="import-report export-report" aria-label={t("What Power BI does differently")}>
@@ -20,6 +21,15 @@ export function ExportReport({ notes }: { notes: ExportNote[] }) {
             {t("Power BI won't open this until it is changed (%1)", count(refused))}
           </h3>
           <Notes notes={refused} />
+        </>
+      )}
+      {data.length > 0 && (
+        <>
+          <h3 className="import-report-head">
+            <AlertTriangle size={14} />
+            {t("Before you hand it over")}
+          </h3>
+          <Notes notes={data} />
         </>
       )}
       {rest.length > 0 && (

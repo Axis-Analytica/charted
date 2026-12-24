@@ -363,8 +363,8 @@ Where the documentation is silent charted made these choices. **(all unverified)
   the ambiguity check (`charted_compiler::graph`) takes the way back through it for a
   second way.
 - Made-up rows ignore defaults, computed columns and checks other than a list of values.
-- *Export Power BI project* writes made-up rows as ordinary data. The export dialog says
-  so; the exported files don't. Nor does a page exported to PDF.
+- *Export Power BI project* writes made-up rows as ordinary data. The export report names
+  the tables; the exported files don't mark them. Nor does a page exported to PDF.
 
 ## Agent
 
