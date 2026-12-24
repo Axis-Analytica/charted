@@ -167,7 +167,9 @@ pub fn text_size(sql_type: &str) -> Option<usize> {
     if !base.contains("char") {
         return None;
     }
-    rest.split([',', ')']).next()?.trim().parse().ok()
+    let size = rest.split([',', ')']).next()?.trim().parse().ok();
+    // No key fits in varchar(0): what holds nothing says nothing.
+    size.filter(|n| *n > 0)
 }
 
 /// The largest number a small integer or `decimal(5,2)` holds.

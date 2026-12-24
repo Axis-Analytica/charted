@@ -705,6 +705,26 @@ fn the_window_knows_every_message() {
 }
 
 #[test]
+fn a_key_of_any_size_gets_its_rows() {
+    // varchar(0) once looked for a second empty text that differs from the first, forever.
+    for size in 0..=9 {
+        for name in ["code", "name", "email", "label"] {
+            let r = read(&format!(
+                "CREATE TABLE a (x int, {name} varchar({size}) PRIMARY KEY); \
+                 CREATE TABLE b (id int, a_id varchar({size}) REFERENCES a ({name}));"
+            ));
+            let rows = rows::make(&r.schema, 24, 20_000);
+            let keys: std::collections::HashSet<String> = rows[0].columns[1]
+                .iter()
+                .map(|c| format!("{c:?}"))
+                .collect();
+            assert!(rows[0].count > 0, "{name} {size}");
+            assert_eq!(keys.len(), rows[0].count, "{name} {size}");
+        }
+    }
+}
+
+#[test]
 fn text_after_the_bracket_that_closes_a_table_is_passed_over() {
     let r = read("Sales (\n  Amount decimal(10,2),\n  Total int) é\n\nStore\n  City text\n");
     let names: Vec<_> = (r.schema.tables.iter())
