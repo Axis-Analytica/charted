@@ -187,6 +187,19 @@ const menuItem = (page: Page, id: string) =>
     };
     return find((window as unknown as { __chartedMenu?: { menus: Item[] } }).__chartedMenu?.menus ?? []);
   }, id);
+/** The wording of a system item of that menu bar, by its role. */
+const systemLabel = (page: Page, role: string) =>
+  page.evaluate((role) => {
+    const find = (items: Item[]): string | null => {
+      for (const i of items) {
+        if (i.kind === "system" && i.role === role) return i.label ?? null;
+        const inside = i.items ? find(i.items) : null;
+        if (inside) return inside;
+      }
+      return null;
+    };
+    return find((window as unknown as { __chartedMenu?: { menus: Item[] } }).__chartedMenu?.menus ?? []);
+  }, role);
 /** Chooses a menu item, as the shell reports it. */
 const choose = (page: Page, id: string) => page.evaluate((id) => void window.dispatchEvent(new CustomEvent("charted:menu-command", { detail: id })), id);
 
@@ -229,10 +242,18 @@ test("on macOS the menus go to the system's menu bar and the top bar drops what 
   await expect.poll(async () => (await menuItem(page, "edit:undo"))?.label).toBe("Undo");
   expect(await menuItem(page, "edit:undo")).toMatchObject({ enabled: true });
   expect(await menuItem(page, "edit:delete")).toMatchObject({ enabled: true });
-  // Chosen there, it undoes the typing, not the report's change.
+  // Redo is the text's too: off until some typing was undone.
+  await expect.poll(async () => (await menuItem(page, "edit:redo"))?.enabled).toBe(false);
+  expect(await menuItem(page, "edit:redo")).toMatchObject({ label: "Redo", accelerator: "CmdOrCtrl+Shift+Z" });
+  // Chosen there, Undo undoes the typing, not the report's change.
   await choose(page, "edit:undo");
   await expect(search).not.toHaveValue("ca");
   await expect(tabs(page)).toHaveCount(pages + 1);
+  // Nothing else says that the field can now redo: the menu is sent again by itself.
+  await expect.poll(async () => (await menuItem(page, "edit:redo"))?.enabled).toBe(true);
+  await choose(page, "edit:redo");
+  await expect(search).toHaveValue("ca");
+  await expect.poll(async () => (await menuItem(page, "edit:redo"))?.enabled).toBe(false);
   await search.fill("");
 
   // Chosen with the keyboard on the canvas, it undoes the report's change.
@@ -255,6 +276,13 @@ test("on macOS the menus go to the system's menu bar and the top bar drops what 
   await page.keyboard.press("Escape");
   await expect(palette).toBeHidden();
 
+  // The full-screen item says what it would do, as the shell reports the window.
+  expect(await systemLabel(page, "fullscreen")).toBe("Enter full screen");
+  const fullscreen = (on: boolean) => page.evaluate((on) => void window.dispatchEvent(new CustomEvent("charted:fullscreen", { detail: on })), on);
+  await fullscreen(true);
+  await expect.poll(() => systemLabel(page, "fullscreen")).toBe("Exit full screen");
+  await fullscreen(false);
+  await expect.poll(() => systemLabel(page, "fullscreen")).toBe("Enter full screen");
 });
 
 test("on Windows the top bar has no second close button; Close project is in the File menu", async ({ page }) => {

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { Dialog } from "../kit/Dialog";
 import { Kbd } from "../kit/Kbd";
+import { SearchInput } from "../kit/misc";
 import { type Shortcut, useShortcuts } from "./shortcuts";
 
 const GROUPS: Shortcut["group"][] = ["General", "File", "Edit", "View", "Navigate"];
@@ -64,7 +65,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose(): vo
       <div className="palette">
         <div className="palette-search">
           <Search size={15} />
-          <input
+          <SearchInput
             ref={input}
             autoFocus
             className="palette-input"

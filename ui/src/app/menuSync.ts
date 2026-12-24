@@ -13,10 +13,26 @@ import { buildMenuBar, type MenuInput, menuAction } from "./nativeMenu";
 import { openPath } from "./projects";
 import { isTyping, runCommand, runKeys, shortcutFor, useShortcuts } from "./shortcuts";
 
+/** Whether the window is in full screen, as the shell last said. */
+let fullscreen = false;
+
+/** Whether the text field or editor the keyboard is in has typing to redo; null when
+ * that can't be found out. */
+export function textRedo(): boolean | null {
+  try {
+    const editor = focusedEditor();
+    if (editor) return editor.getModel?.()?.canRedo() ?? null;
+    return typeof document.queryCommandEnabled === "function" ? document.queryCommandEnabled("redo") : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What the bar is built from, as the app is now. */
 export function menuInput(): MenuInput {
   const state = useApp.getState().state;
   const layout = activeLayout(state?.workspace);
+  const typing = isTyping(document.activeElement);
   return {
     t,
     shortcuts: useShortcuts.getState().shortcuts,
@@ -27,7 +43,9 @@ export function menuInput(): MenuInput {
     profiles: state?.workspace?.profiles ?? [],
     activeProfile: state?.workspace?.active ?? null,
     panes: new Set(PANE_IDS.filter((p) => paneOf(layout, p).place !== "hidden")),
-    typing: isTyping(document.activeElement),
+    typing,
+    textRedo: typing ? textRedo() : null,
+    fullscreen,
   };
 }
 
@@ -97,11 +115,22 @@ export function installNativeMenu(): () => void {
     useShortcuts.subscribe(queue),
     useReport.subscribe(queue),
     useLanguage.subscribe(queue),
-    onMenu(runMenuItem),
+    // An item that was chosen may change what the next one can do without anything
+    // else saying so: Undo in a text field gives Redo something to redo, and no keyup
+    // follows a key pressed with ⌘ held.
+    onMenu((id) => {
+      runMenuItem(id);
+      queue();
+    }),
     bridgeClipboard(),
+    transport.onFullscreen?.((on) => {
+      fullscreen = on;
+      queue();
+    }) ?? (() => {}),
   ];
-  // What is enabled also follows the focus and the selection, which no store holds.
-  const events = ["focusin", "focusout", "pointerup", "keyup"] as const;
+  // What is enabled also follows the focus, the selection and the typing, which no
+  // store holds.
+  const events = ["focusin", "focusout", "pointerup", "keyup", "input"] as const;
   for (const e of events) window.addEventListener(e, queue, true);
   queue();
   return () => {

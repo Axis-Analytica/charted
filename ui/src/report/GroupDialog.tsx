@@ -18,6 +18,7 @@ import { dataJson } from "../state/dataview";
 import { newId } from "../state/report";
 import { uniqueFieldName } from "./fieldTree";
 import { type BinUnit, type GroupSpec, groupDax, groupKind, groupName, groupOf, isDateType, listGroupName, sizeForCount, withGroup } from "./groups";
+import { SearchInput } from "../kit/misc";
 
 /** The column to group, or the group column to edit. */
 export type GroupTarget = { table: string; column: string };
@@ -207,7 +208,7 @@ function Group({ table, source, existing, onClose }: { table: Table; source: Col
           <div className="group-lists">
             <div className="group-col">
               <span className="field-label">{t("Ungrouped values")}</span>
-              <input className="input" aria-label={t("Search values")} placeholder={t("Search")} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <SearchInput className="input" aria-label={t("Search values")} placeholder={t("Search")} value={search} onChange={(e) => setSearch(e.target.value)} />
               <ul className="group-values" aria-label={t("Ungrouped values")}>
                 {values === null && !error && <li className="pane-hint">{t("Loading…")}</li>}
                 {ungrouped.map((v) => (
