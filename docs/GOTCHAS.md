@@ -284,6 +284,10 @@ section for the area you are about to change. The layout of the code is in
   (labels, and what sorting does).
 - **A measure's data category is in its `extras`** (`powerbi.dataCategory`, as Ossie
   documents have it): use `Measure::data_category`.
+- **A template's TMSL is made from the TMDL text** (`charted_tmdl::tmsl`), so the two can't
+  drift. A line the TMDL writer learns to write that TMSL has another shape for fails there
+  with "a line that isn't known", or in the tests, which read both back
+  (`crates/tmdl/tests/both`).
 - **Words for formatting come from Microsoft's theme schema**, never from Power BI's menus:
   the two differ (`Fit` is "Stretch" in the menu, `Normal` is "Fit", `Data` is "Data
   value"), and case matters (`Left` in tables, `left` in titles). A wrong one imports

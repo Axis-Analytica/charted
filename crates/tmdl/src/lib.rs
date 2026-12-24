@@ -20,6 +20,7 @@ pub mod kept;
 pub mod mquery;
 pub mod pbir;
 pub mod read;
+pub mod tmsl;
 
 use charted_compiler::steps::{Query, Source};
 use charted_model::*;

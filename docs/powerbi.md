@@ -63,6 +63,7 @@ Some files can't be opened, and charted says which kind it is and what to do:
 | JSON columns: *Parse → JSON* (`Table.TransformColumns` with `Json.Document`), then `Table.ExpandRecordColumn` and `Table.ExpandListColumn` on the parsed column | They become charted's *Expanded JSON* and *Expanded JSON to Rows* steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place. |
 | Report pages and visuals of the types charted has, with their fields, position, sort and title | From PBIR and the older format alike. Visuals in a group come out of it, in the same place. |
 | Filters on the report, pages and visuals, and what slicers have chosen | Lists of values, comparisons, contains, starts with, and two conditions with and/or. |
+| Edited interactions between visuals | From PBIR. |
 | Bookmarks | The page, its filters, slicer choices and sorting. |
 | The report's theme | Its custom theme, else the base theme it names, else Power BI's default colours of that time. |
 | Formatting: titles, backgrounds (of pages too) and borders, text boxes, buttons and shapes, colours of series and points, cards, tables and matrices with column widths and conditional formatting, axes, legend, data labels, slicers | See [Formatting](#formatting). |
@@ -243,6 +244,23 @@ what the [export report](#the-export-report) names.
 
 Optionally the export copies the data files and sets the folder Power BI reads them from,
 for opening it on another machine.
+
+### A template (`.pbit`), as an experiment
+
+`charted export pbit <project> <file>.pbit` writes the report and its model as one file.
+**No Power BI Desktop has opened one of these yet**, so it is on the command line only. To
+hand a report over, export a project.
+
+- **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
+  table are whole; larger ones are thinned, and a table that others look up keeps the rows
+  they need. Think of that before you pass the file on.
+- **Sample or real.** Power BI should ask for *Data* on opening: *Sample data*, or *Real
+  source*, which reads what the project's queries read. Tables from a schema, with made-up
+  rows, read the table they stand for from a SQL Server, whose *Server* and *Database* are
+  asked for too. Tables typed in have only their rows.
+- **A card** under the first page says when the data is a sample or made up.
+- charted opens its own templates with their rows. Where the real ones are read isn't kept
+  then: the project the template came from has that.
 
 ### How far the export has been checked
 

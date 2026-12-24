@@ -2,6 +2,8 @@
 //! charted didn't change it: M charted can't run, several partitions, partitions that
 //! aren't M, functions, parameters and staging queries.
 
+mod both;
+
 use charted_compiler::steps::{Query, Source};
 use charted_tmdl::read::{Imported, SkipCode, from_bim, from_tmdl};
 use std::collections::BTreeMap;
@@ -42,7 +44,9 @@ fn m_partition(name: &str, m: &str) -> String {
 }
 
 fn export(im: &Imported) -> BTreeMap<String, String> {
-    charted_tmdl::pbip("Shop", &im.model, &im.queries, "/data")
+    let files = charted_tmdl::pbip("Shop", &im.model, &im.queries, "/data");
+    both::agree(&files);
+    files
         .into_iter()
         .filter_map(|(p, t)| {
             Some((

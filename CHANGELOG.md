@@ -8,6 +8,9 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- `charted export pbit`, an experiment on the command line: a report as one template file,
+  with a sample of its rows and a choice between those and the real source. No Power BI
+  Desktop has opened one yet.
 - An export report: before a Power BI project is written, the export dialog lists what
   Power BI will show differently or not at all, by page and visual, with what to do about
   it, and what makes Power BI refuse the model, such as a measure with the name of a column

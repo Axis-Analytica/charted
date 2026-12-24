@@ -1,3 +1,4 @@
+mod both;
 mod schemas;
 
 use charted_compiler::steps::{JsonField, Query, Source, Step};
@@ -198,6 +199,7 @@ fn writes_a_power_bi_project() {
         },
     ];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/home/me/Shop");
+    both::agree(&files);
     let all: String = files
         .iter()
         .map(|(p, c)| format!("=== {p}\n{c}\n"))
@@ -750,6 +752,7 @@ fn with_auto_dates(model: &mut Model) {
 #[test]
 fn the_report_matches_the_pbir_schemas() {
     let files = charted_tmdl::pbip("Shop", &reported(), &[], "/data");
+    both::agree(&files);
     let report = files
         .iter()
         .filter(|(p, _)| p.starts_with("Shop.Report/definition/"))
@@ -764,6 +767,7 @@ fn the_report_matches_the_pbir_schemas() {
 fn date_parts_are_written_through_the_date_column() {
     let model = reported();
     let files = charted_tmdl::pbip("Shop", &model, &[], "/data");
+    both::agree(&files);
     let mut report: std::collections::BTreeMap<String, String> = files
         .iter()
         .filter_map(|(p, t)| Some((p.strip_prefix("Shop.Report/")?.to_string(), t.clone())))
@@ -841,6 +845,7 @@ fn the_project_comes_back_from_its_export() {
         power_bi: None,
     }];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/data");
+    both::agree(&files);
     let def: std::collections::BTreeMap<String, String> = files
         .iter()
         .filter_map(|(p, t)| {
@@ -1178,6 +1183,7 @@ fn power_query_sources_come_back_from_their_m() {
         ),
     ];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/data");
+    both::agree(&files);
     let def: std::collections::BTreeMap<String, String> = files
         .iter()
         .filter_map(|(p, t)| {
@@ -1377,6 +1383,7 @@ fn parameters_round_trip_with_their_metadata() {
         ..Default::default()
     };
     let files = charted_tmdl::pbip("Shop", &model, &[], "/data");
+    both::agree(&files);
     let text = |name: &str| {
         files
             .iter()
@@ -1518,6 +1525,7 @@ fn calculation_groups_come_in_and_round_trip() {
 
     // Written back as Power BI has it, and read again the same.
     let files = charted_tmdl::pbip("Shop", &im.model, &[], "/data");
+    both::agree(&files);
     let text = |suffix: &str| {
         files
             .iter()
