@@ -65,7 +65,7 @@ pub struct MadeUpTable {
 }
 
 /// Whether a source is a file of made-up rows.
-fn is_made_up(source: &Source) -> bool {
+pub(crate) fn is_made_up(source: &Source) -> bool {
     matches!(source, Source::Parquet { path } if path.replace('\\', "/").starts_with(&format!("{DIR}/")))
 }
 
@@ -195,11 +195,7 @@ fn settle(schema: &mut Schema) {
         return;
     }
     m.relationships.clear();
-    // One-to-one relationships come last: the compiler takes the way back through one for
-    // a second way, so an active one would switch off the relationships beside it.
-    let (last, first): (Vec<_>, Vec<_>) = (relationships.into_iter().enumerate())
-        .partition(|(_, r)| r.from_cardinality == Cardinality::One);
-    for (i, mut r) in first.into_iter().chain(last) {
+    for (i, mut r) in relationships.into_iter().enumerate() {
         r.active = true;
         m.relationships.push(r);
         let active = charted_compiler::graph::ambiguities(&m).is_empty();

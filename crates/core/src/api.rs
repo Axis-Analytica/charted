@@ -1552,7 +1552,8 @@ impl App {
                 return Ok(DataJob::Ready(json(Ok::<_, CoreError>(s.source_status()))?));
             }
             DataRequest::ExportCheck { themed } => {
-                let notes = crate::interop::export_report(model, *themed);
+                let queries = &s.project.queries;
+                let notes = crate::interop::export_report(model, queries, *themed);
                 return Ok(DataJob::Ready(json(Ok(notes))?));
             }
             DataRequest::OssieDiff { path } => {

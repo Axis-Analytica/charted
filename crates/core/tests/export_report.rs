@@ -30,7 +30,7 @@ fn an_export_says_what_changes_and_is_seen_in_the_apps_theme() {
     let sales = model.tables.iter_mut().find(|t| t.name == "Sales").unwrap();
     let column = sales.columns[0].name.to_uppercase();
     sales.measures[0].name = column.clone();
-    let told = charted_core::interop::export_report(&model, true);
+    let told = charted_core::interop::export_report(&model, &[], true);
     assert_eq!(told[0].level, ExportLevel::Refused);
     assert_eq!(told[0].names, [format!("Sales[{column}]")]);
 

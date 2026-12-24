@@ -1,9 +1,12 @@
 //! The experimental `.pbit`: which rows it holds, where the real ones are read from, and
 //! that charted opens it with its rows. No Power BI Desktop has opened one.
-use charted_core::pbit::{MAX_ROWS, export};
+use charted_compiler::steps::{Source, Step};
+use charted_core::interop::export_report;
+use charted_core::pbit::{MAX_ROWS, PbitOptions, export};
+use charted_core::session::CoreError;
 use charted_core::{App, Request, Session};
 use charted_model::*;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::path::Path;
 
 fn sample(dir: &Path) -> Session {
@@ -37,7 +40,7 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
     let dir = tempfile::tempdir().unwrap();
     let session = sample(dir.path());
     let file = dir.path().join("Harbor.pbit");
-    let told = export(&session, &file).unwrap();
+    let told = export(&session, &file, &PbitOptions { real_rows: true }).unwrap();
     let kept: u64 = told.iter().map(|t| t.kept).sum();
     assert!(kept <= MAX_ROWS * 5 / 4, "{told:?}");
     let of = |name: &str| told.iter().find(|t| t.table == name).unwrap();
@@ -45,7 +48,7 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
         of("Sales").kept < of("Sales").all && of("Sales").kept > 1_000,
         "{told:?}"
     );
-    assert!(told.iter().all(|t| t.kept > 0 && t.real && !t.made_up));
+    assert!(told.iter().all(|t| t.kept > 0 && t.source && !t.made_up));
     // A date table has no gaps.
     assert_eq!(of("Date").kept, of("Date").all);
 
@@ -116,59 +119,130 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
     );
 }
 
-/// Tables of *Start from a schema* read the database they stand for, and say whose rows
-/// they have.
+const SCHEMA: &str = "
+CREATE TABLE warehouse.shop.DIM_STORE (StoreKey int PRIMARY KEY, City varchar(40));
+CREATE TABLE warehouse.shop.FACT_SALES (
+  SaleKey int PRIMARY KEY, StoreKey int REFERENCES warehouse.shop.DIM_STORE (StoreKey), Amount decimal(9,2)
+);";
+
+/// A project from a schema, changed by `edit` and opened again.
+fn schema_start(dir: &Path, edit: impl FnOnce(&mut charted_core::project::Project)) -> Session {
+    let read = charted_core::madeup::read(SCHEMA);
+    let folder = charted_core::madeup::create(dir, "Shop", &read.schema).unwrap();
+    let mut p = charted_core::project::Project::open(&folder).unwrap();
+    edit(&mut p);
+    p.save().unwrap();
+    Session::open(&folder).unwrap()
+}
+
+fn names(schema: &Value) -> Vec<&str> {
+    let all = schema["model"]["expressions"].as_array().unwrap();
+    all.iter().map(|e| e["name"].as_str().unwrap()).collect()
+}
+
+/// Made-up rows are the sample, and the real source is the table each stands for.
 #[test]
 fn made_up_tables_read_the_table_they_stand_for() {
     let dir = tempfile::tempdir().unwrap();
-    let session = sample(dir.path());
-    let folder = session.project.dir.clone();
-    let mut model = session.project.model.clone();
-    let mut queries = session.project.queries.clone();
-    drop(session);
-    // As that feature keeps them: rows in their own folder, the origin on the table.
-    let t = model.tables.iter_mut().find(|t| t.name == "Store").unwrap();
-    let q = queries.iter_mut().find(|q| q.table == t.source).unwrap();
-    let from = folder.join(q.source.path());
-    std::fs::create_dir_all(folder.join("data/made-up")).unwrap();
-    let file = folder.join("data/made-up/store.parquet");
-    std::fs::copy(&from, &file).unwrap();
-    q.source = charted_compiler::steps::Source::Parquet {
-        path: "data/made-up/store.parquet".into(),
-    };
-    t.extras.insert(
-        "charted".into(),
-        json!({ "origin": { "schema": "sales", "table": "STORES" } }),
-    );
-    let mut project = charted_core::project::Project::open(&folder).unwrap();
-    project.model = model;
-    project.queries = queries;
-    project.save().unwrap();
-
-    let session = Session::open(&folder).unwrap();
+    let mut table = String::new();
+    let session = schema_start(dir.path(), |p| {
+        let fact = |t: &&Table| t.columns.iter().any(|c| c.name == "Amount");
+        let t = p.model.tables.iter().find(fact).unwrap();
+        table = t.name.clone();
+        let q = p.queries.iter_mut().find(|q| q.table == t.source).unwrap();
+        // A step of the query is taken after the real table too.
+        q.steps = vec![Step::KeepTopRows { count: 50 }];
+    });
     let out = dir.path().join("Made.pbit");
-    let told = export(&session, &out).unwrap();
-    assert!(told.iter().find(|t| t.table == "Store").unwrap().made_up);
-    let schema = schema(&out, dir.path());
-    let m = m_of(&schema, "Store");
+    // No flag is needed: nobody's data is in it.
+    let told = export(&session, &out, &PbitOptions::default()).unwrap();
     assert!(
-        m.contains("Sql.Database(Server, Database){[Schema=\"sales\", Item=\"STORES\"]}[Data], {\"StoreKey\""),
+        told.iter().all(|t| t.made_up && t.source && t.kept > 0),
+        "{told:?}"
+    );
+    let schema = schema(&out, dir.path());
+    let other = told.iter().find(|t| t.table != table).unwrap();
+    let m = m_of(&schema, &other.table);
+    assert!(
+        m.contains("Table.SelectColumns(Sql.Database(Server, Database){[Schema=\"shop\", Item=\"DIM_STORE\"]}[Data], {\"StoreKey\", \"City\"})"),
         "{m}"
     );
-    let named: Vec<&str> = (schema["model"]["expressions"].as_array().unwrap().iter())
-        .map(|e| e["name"].as_str().unwrap())
-        .collect();
+    let m = m_of(&schema, &table);
+    assert!(m.contains("Item=\"FACT_SALES\"]}[Data]"), "{m}");
+    assert!(m.contains("Table.FirstN(Source, 50)"), "{m}");
+    // Nothing reads a file, so Power BI has no folder to ask for.
+    assert_eq!(names(&schema), ["Data", "Server", "Database"]);
+    let text = schema.to_string();
     assert!(
-        ["Data", "Server", "Database"]
-            .iter()
-            .all(|n| named.contains(n)),
-        "{named:?}"
+        text.contains("\\\"warehouse\\\" meta [IsParameterQuery=true"),
+        "{text}"
     );
-    assert!(
-        schema
-            .to_string()
-            .contains("SAMPLE DATA: these figures are made up")
-    );
+    assert!(text.contains("SAMPLE DATA: these figures are made up"));
+    assert!(!text.contains(&dir.path().display().to_string()));
+}
+
+/// A template is made to be handed to others: rows that aren't made up go in only when
+/// that is asked for.
+#[test]
+fn real_rows_are_refused_unless_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("Real.pbit");
+    let refused = |session: &Session| match export(session, &out, &PbitOptions::default()) {
+        Err(CoreError::RealRows(what)) => {
+            assert!(!out.exists());
+            what
+        }
+        other => panic!("{other:?}"),
+    };
+    let sample = sample(dir.path());
+    let what = refused(&sample);
+    assert!(what.iter().any(|w| w.starts_with("Customer (")), "{what:?}");
+    // Allowed, the file says so to whoever opens it.
+    export(&sample, &out, &PbitOptions { real_rows: true }).unwrap();
+    std::fs::remove_file(&out).unwrap();
+    let queries = &sample.project.queries;
+    let store = queries.iter().find(|q| q.name == "Store").unwrap();
+    let mut file = serde_json::to_value(&store.source).unwrap();
+    let path = sample.project.dir.join(store.source.path());
+    file["path"] = path.display().to_string().into();
+    let file: Source = serde_json::from_value(file).unwrap();
+    drop(sample);
+
+    // One real table among made-up ones: a file, rows typed in, or both kinds appended.
+    let typed = Source::Table {
+        columns: vec![
+            ("StoreKey".into(), DataType::Int64),
+            ("City".into(), DataType::String),
+        ],
+        rows: vec![vec![Some("1".into()), Some("Aarhus".into())]],
+    };
+    for (i, source) in [file, typed].into_iter().enumerate() {
+        for (name, no_load) in [("Loaded", false), ("Fed", true)] {
+            let home = dir.path().join(format!("{i}{no_load}"));
+            std::fs::create_dir(&home).unwrap();
+            let session = schema_start(&home, |p| {
+                let mut real = p.queries[0].clone();
+                real.id = "real".into();
+                real.source = source.clone();
+                if no_load {
+                    // It feeds a table of made-up rows, which is then no longer only that.
+                    real.name = name.into();
+                    real.table = "fed".into();
+                    real.no_load = true;
+                    p.queries[0].steps = vec![Step::AppendQueries {
+                        queries: vec!["real".into()],
+                    }];
+                    p.queries.push(real);
+                } else {
+                    p.queries[0].source = source.clone();
+                }
+            });
+            assert!(!refused(&session).is_empty(), "{i} {name}");
+            // Still told of as made up, in part.
+            let notes = export_report(&session.project.model, &session.project.queries, true);
+            assert_eq!(notes[0].what, "Tables with made-up rows");
+        }
+    }
 }
 
 #[test]

@@ -366,6 +366,26 @@ fn table_variables_are_read_in_the_context_that_defines_them() {
 }
 
 #[test]
+fn tables_written_out_and_crossed() {
+    assert!(err("COUNTROWS ( DATATABLE ( \"a\", NUMBER, { { 1 } } ) )").contains("the type is"));
+    assert!(err("COUNTROWS ( DATATABLE ( \"a\", INTEGER, { { \"x\" } } ) )").contains("constants"));
+    assert!(
+        err("COUNTROWS ( DATATABLE ( \"a\", DATETIME, { { \"2025-02-30\" } } ) )")
+            .contains("constants")
+    );
+    assert!(
+        err("COUNTROWS ( DATATABLE ( \"a\", INTEGER, \"b\", STRING, { { 1 } } ) )")
+            .contains("needs 2 values")
+    );
+    assert!(err("SUMX ( ROW ( \"a\" ), 1 )").contains("2"));
+    assert!(
+        err("COUNTROWS ( CROSSJOIN ( ALL ( Product ), VALUES ( Product[Category] ) ) )")
+            .contains("both have the column")
+    );
+    assert!(err("ROW ( \"a\", 1 )").contains("returns a table"));
+}
+
+#[test]
 fn table_constructors_and_nameof() {
     assert!(err("COUNTROWS ( { ( 1, 2 ), ( 3 ) } )").contains("needs 2 values"));
     assert!(err("( 1, 2 ) + 1").contains("in a table"));

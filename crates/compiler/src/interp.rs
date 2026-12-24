@@ -167,7 +167,8 @@ type Tuple = Vec<Option<String>>;
 
 #[derive(Clone, Debug)]
 struct Filter {
-    table: Id,
+    /// The table each column is of. They may be of several: SUMMARIZE and CROSSJOIN.
+    tables: Vec<Id>,
     columns: Vec<Id>,
     tuples: HashSet<Tuple>,
     /// A visual grouping or an iterator's row (what ALLSELECTED removes).
@@ -176,11 +177,40 @@ struct Filter {
     query: bool,
 }
 
+impl Filter {
+    fn on(&self, table: &str) -> bool {
+        self.tables.iter().any(|t| t == table)
+    }
+}
+
+/// Takes the filters off some columns. A filter over several columns keeps the others:
+/// the values they have in its rows, no longer tied to the ones taken off.
+fn take_off(filters: &mut Vec<Filter>, off: impl Fn(&Id, &Id) -> bool) {
+    filters.retain_mut(|f| {
+        let left: Vec<usize> = (0..f.columns.len())
+            .filter(|&i| !off(&f.tables[i], &f.columns[i]))
+            .collect();
+        if left.len() < f.columns.len() && !left.is_empty() {
+            f.columns = left.iter().map(|&i| f.columns[i].clone()).collect();
+            f.tables = left.iter().map(|&i| f.tables[i].clone()).collect();
+            f.tuples = f
+                .tuples
+                .iter()
+                .map(|t| left.iter().map(|&i| t[i].clone()).collect())
+                .collect();
+        }
+        !left.is_empty()
+    });
+}
+
 #[derive(Clone, Debug, Default)]
 struct Ctx {
     filters: Vec<Filter>,
     /// Relationships switched on by USERELATIONSHIP.
     use_rels: Vec<Id>,
+    /// Filters go only the way a single-direction relationship would (row-level
+    /// security).
+    one_way: bool,
 }
 
 /// A row of an iterator: its table and the values it has.
@@ -218,6 +248,8 @@ struct Interp<'a> {
     dated_vars: Vec<(String, bool)>,
     /// Table variables in scope that are read in other contexts, innermost last.
     table_vars: Vec<TableVar>,
+    /// New columns that hold dates (by their expression's type), by key.
+    dated_exts: HashSet<Id>,
     /// Some aggregate of the current visual row saw rows (the row has data).
     touched: bool,
     /// The last table evaluated was a DATEADD or SAMEPERIODLASTYEAR whose visible
@@ -246,6 +278,10 @@ struct Hop {
     from_col: Id,
     to: Id,
     to_col: Id,
+    /// Many-to-many: a row that matches nothing passes no filter through it.
+    limited: bool,
+    /// The related row is the only one (part of the expanded table).
+    single: bool,
 }
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -262,9 +298,11 @@ fn topn_bare_measure_ties(expr: &Bound, ctx: &Ctx, row: &Row) -> bool {
     }
     ctx.filters.iter().any(|f| {
         !f.grouping
-            && f.table == row.table
-            && !f.columns.is_empty()
-            && f.columns.iter().all(|c| !row.values.contains_key(c))
+            && f.on(&row.table)
+            && f.columns
+                .iter()
+                .zip(&f.tables)
+                .all(|(c, t)| *t != row.table || !row.values.contains_key(c))
     })
 }
 
@@ -318,40 +356,53 @@ impl<'a> Interp<'a> {
                 from_col: r.from_column.clone(),
                 to: r.to_table.clone(),
                 to_col: r.to_column.clone(),
+                limited: false,
+                single: false,
             };
             let back = Hop {
                 from: r.to_table.clone(),
                 from_col: r.to_column.clone(),
                 to: r.from_table.clone(),
                 to_col: r.from_column.clone(),
+                limited: false,
+                single: false,
             };
-            let both = r.cross_filter == charted_model::CrossFilter::Both;
+            let both = r.cross_filter == charted_model::CrossFilter::Both && !ctx.one_way;
+            let single = |h: Hop| Hop { single: true, ..h };
+            let limited = |h: Hop| Hop { limited: true, ..h };
             match (r.from_cardinality, r.to_cardinality) {
                 (Cardinality::Many, Cardinality::One) => {
-                    out.push(fwd);
+                    out.push(single(fwd));
                     if both {
                         out.push(back);
                     }
                 }
                 (Cardinality::One, Cardinality::Many) => {
-                    out.push(back);
+                    out.push(single(back));
                     if both {
                         out.push(fwd);
                     }
                 }
                 (Cardinality::One, Cardinality::One) => {
-                    out.push(fwd);
-                    out.push(back);
+                    out.push(single(fwd));
+                    out.push(single(back));
                 }
-                _ => {}
+                // The `to` table filters the `from` table; both ways when set.
+                (Cardinality::Many, Cardinality::Many) => {
+                    out.push(limited(fwd));
+                    if both {
+                        out.push(limited(back));
+                    }
+                }
             }
         }
         out
     }
 
-    /// The hops from `from` to `to`, if `to` is reachable.
+    /// The hops from `from` to `to`, if each row of `from` has one row of `to`.
     fn path(&self, ctx: &Ctx, from: &str, to: &str) -> Option<Vec<Hop>> {
-        let edges = self.edges(ctx);
+        let mut edges = self.edges(ctx);
+        edges.retain(|e| e.single);
         let mut prev: HashMap<Id, usize> = HashMap::new();
         let mut queue = std::collections::VecDeque::from([from.to_string()]);
         let mut seen: HashSet<Id> = HashSet::from([from.to_string()]);
@@ -366,6 +417,7 @@ impl<'a> Interp<'a> {
                         from_col: e.from_col.clone(),
                         to: e.to.clone(),
                         to_col: e.to_col.clone(),
+                        ..*e
                     });
                     cur = e.from.clone();
                 }
@@ -452,12 +504,12 @@ impl<'a> Interp<'a> {
         let filters: Vec<&Filter> = ctx
             .filters
             .iter()
-            .filter(|f| reached.contains(&f.table))
+            .filter(|f| f.tables.iter().any(|t| reached.contains(t)))
             .collect();
         // Only the edges on the way to filtered tables matter.
         let mut needed: Vec<usize> = Vec::new();
-        for f in &filters {
-            let mut t = f.table.clone();
+        for t in filters.iter().flat_map(|f| &f.tables) {
+            let mut t = t.clone();
             while t != table {
                 let Some(&j) = order.iter().find(|&&j| edges[j].to == t) else {
                     break;
@@ -485,6 +537,10 @@ impl<'a> Interp<'a> {
                     Some(k) => self.related_rows(&e.to, &e.to_col, &k)?,
                     None => Vec::new(),
                 };
+                if related.is_empty() && e.limited {
+                    // No blank row stands in for it.
+                    continue;
+                }
                 if related.is_empty() {
                     let mut n = c.clone();
                     n.insert(e.to.clone(), None);
@@ -502,17 +558,29 @@ impl<'a> Interp<'a> {
         for c in combos {
             let mut ok = true;
             for f in &filters {
-                let ft = self.table(&f.table)?;
-                let target = c.get(&f.table).cloned().flatten();
-                let tuple: Tuple = f
-                    .columns
-                    .iter()
-                    .map(|col| match &target {
-                        Some(r) => ft.col(col).and_then(|i| r[i].key()),
-                        None => None,
+                // A column of a table out of reach doesn't limit the row: some tuple has
+                // the values of the others.
+                let mut tuple: Vec<Option<Option<String>>> = Vec::new();
+                for (t, col) in f.tables.iter().zip(&f.columns) {
+                    tuple.push(match (reached.contains(t), c.get(t)) {
+                        (false, _) => None,
+                        (true, Some(Some(r))) => {
+                            Some(self.table(t)?.col(col).and_then(|i| r[i].key()))
+                        }
+                        (true, _) => Some(None),
+                    });
+                }
+                let passes = if tuple.iter().all(Option::is_some) {
+                    f.tuples
+                        .contains(&tuple.into_iter().flatten().collect::<Tuple>())
+                } else {
+                    f.tuples.iter().any(|t| {
+                        t.iter()
+                            .zip(&tuple)
+                            .all(|(have, want)| want.as_ref().is_none_or(|w| w == have))
                     })
-                    .collect();
-                if !f.tuples.contains(&tuple) {
+                };
+                if !passes {
                     ok = false;
                     break;
                 }
@@ -531,11 +599,13 @@ impl<'a> Interp<'a> {
             .model
             .relationships
             .iter()
-            .filter(|r| r.active && r.to_table == table)
+            .filter(|r| r.active)
+            .flat_map(charted_dax::bind::to_one)
+            .filter(|x| x.one == table)
         {
-            let from = self.table(&r.from_table)?;
+            let from = self.table(r.many)?;
             let to = self.table(table)?;
-            let (Some(fi), Some(ti)) = (from.col(&r.from_column), to.col(&r.to_column)) else {
+            let (Some(fi), Some(ti)) = (from.col(r.many_column), to.col(r.one_column)) else {
                 continue;
             };
             let keys: HashSet<Option<String>> = to.rows.iter().map(|x| x[ti].key()).collect();
@@ -664,7 +734,12 @@ impl<'a> Interp<'a> {
                 // of its date column. The whole table keeps that filter.
                 c.filters.retain(|f| {
                     crate::allselected_keeps_filter(
-                        self.model, table, columns, &f.table, &f.columns, f.query,
+                        self.model,
+                        table,
+                        columns,
+                        &f.tables[0],
+                        &f.columns,
+                        f.query,
                     )
                 });
                 // The whole table is its distinct rows, with the blank row (as in Power BI).
@@ -704,6 +779,11 @@ impl<'a> Interp<'a> {
             }
             TableExpr::List(list) => {
                 let names = t.ext_names();
+                for (i, n) in names.iter().enumerate() {
+                    if let Some(x) = list.iter().map(|r| &r[i]).find(|x| **x != Bound::Blank) {
+                        self.note_dated(n, x);
+                    }
+                }
                 let mut out = Vec::new();
                 for r in list {
                     let mut values = HashMap::new();
@@ -727,7 +807,11 @@ impl<'a> Interp<'a> {
             TableExpr::AddColumns { source, cols } | TableExpr::SelectColumns { source, cols } => {
                 let select = matches!(t, TableExpr::SelectColumns { .. });
                 let mut out = Vec::new();
-                for r in self.eval_table(source, ctx, rows)? {
+                let from = self.eval_table(source, ctx, rows)?;
+                for (name, x) in cols {
+                    self.note_dated(name, x);
+                }
+                for r in from {
                     let mut stack = rows.to_vec();
                     stack.push(r.clone());
                     let mut values = if select {
@@ -850,11 +934,17 @@ impl<'a> Interp<'a> {
                 Ok(out)
             }
             TableExpr::Var { name, .. } => self.table_var(name),
-            TableExpr::Generate { left, right } => {
+            TableExpr::Generate {
+                left,
+                right,
+                per_row,
+            } => {
                 let mut out = Vec::new();
                 for l in self.eval_table(left, ctx, rows)? {
                     let mut stack = rows.to_vec();
-                    stack.push(l.clone());
+                    if *per_row {
+                        stack.push(l.clone());
+                    }
                     for r in self.eval_table(right, ctx, &stack)? {
                         let mut row = l.clone();
                         if row.table.is_empty() {
@@ -1126,22 +1216,20 @@ impl<'a> Interp<'a> {
         Ok(rows)
     }
 
-    /// The table and columns a table filters by: its model columns, which must be of
-    /// one table.
-    fn filter_columns(&self, t: &TableExpr) -> Result<(Id, Vec<Id>)> {
+    /// The columns a table filters by, and the table each is of.
+    fn filter_columns(&self, t: &TableExpr) -> Result<(Vec<Id>, Vec<Id>)> {
         let columns = t.filter_columns(self.model);
-        let owner = |c: &Id| self.model.tables.iter().find(|t| t.column(c).is_some());
-        let first = columns
-            .first()
-            .ok_or("a table of only new columns can't filter")?;
-        let table = owner(first).ok_or("missing column")?.id.clone();
-        if columns
-            .iter()
-            .any(|c| owner(c).is_none_or(|t| t.id != table))
-        {
-            return Err("a filter by columns of several tables".into());
+        if columns.is_empty() {
+            return Err("a table of only new columns can't filter".into());
         }
-        Ok((table, columns))
+        let tables = columns
+            .iter()
+            .map(|c| {
+                let owner = self.model.tables.iter().find(|t| t.column(c).is_some());
+                Ok(owner.ok_or("missing column")?.id.clone())
+            })
+            .collect::<Result<_>>()?;
+        Ok((tables, columns))
     }
 
     /// The filter context with the current rows turned into filters.
@@ -1159,7 +1247,7 @@ impl<'a> Interp<'a> {
             let tables = || std::iter::once(&r.table).chain(&r.also);
             for t in tables() {
                 if !r.keep && crate::replaces_date_table(self.model, t, &cols) {
-                    c.filters.retain(|f| &f.table != t);
+                    take_off(&mut c.filters, |x, _| x == t);
                 }
             }
             for (col, v) in &r.values {
@@ -1174,9 +1262,11 @@ impl<'a> Interp<'a> {
                     .find(|t| t.column(col).is_some())
                     .map(|t| t.id.clone())
                     .unwrap_or_else(|| r.table.clone());
-                c.filters.retain(|f| r.keep || !f.columns.contains(col));
+                if !r.keep {
+                    take_off(&mut c.filters, |_, x| x == col);
+                }
                 c.filters.push(Filter {
-                    table,
+                    tables: vec![table],
                     columns: vec![col.clone()],
                     tuples: HashSet::from([vec![v.key()]]),
                     grouping: true,
@@ -1190,30 +1280,25 @@ impl<'a> Interp<'a> {
                 .model
                 .relationships
                 .iter()
-                .filter(|rel| rel.active && tables().any(|t| *t == rel.from_table))
+                .filter(|rel| rel.active)
+                .flat_map(charted_dax::bind::to_one)
+                .filter(|x| tables().any(|t| t == x.many))
             {
-                let Some(v) = r.values.get(&rel.from_column) else {
+                let Some(v) = r.values.get(rel.many_column) else {
                     continue;
                 };
-                let one = &rel.to_table;
+                let one = rel.one;
                 // A key the table lacks relates the row to its blank member.
                 let matched = self
                     .table(one)
                     .ok()
-                    .and_then(|t| t.col(&rel.to_column).map(|i| (t, i)))
+                    .and_then(|t| t.col(rel.one_column).map(|i| (t, i)))
                     .is_some_and(|(t, i)| t.rows.iter().any(|x| x[i].key() == v.key()));
                 let key = if matched { v.key() } else { None };
-                let cols: Vec<&Id> = self
-                    .model
-                    .table(one)
-                    .map(|t| t.columns.iter().map(|c| &c.id).collect())
-                    .unwrap_or_default();
-                c.filters.retain(|f| {
-                    &f.table != one && !f.columns.iter().any(|col| cols.contains(&col))
-                });
+                take_off(&mut c.filters, |t, _| t == one);
                 c.filters.push(Filter {
-                    table: one.clone(),
-                    columns: vec![rel.to_column.clone()],
+                    tables: vec![one.clone()],
+                    columns: vec![rel.one_column.clone()],
                     tuples: HashSet::from([vec![key]]),
                     grouping: true,
                     query: false,
@@ -1249,19 +1334,24 @@ impl<'a> Interp<'a> {
                 other => (other, false),
             };
             if let FilterArg::Table(t) = inner {
-                let (table, columns) = self.filter_columns(t)?;
-                // A filter on a date table's date column replaces all its filters.
-                if !keep && crate::replaces_date_table(self.model, &table, &columns) {
-                    date_tables.push(table.clone());
-                }
-                let tuples = self.eval_table(t, ctx, rows)?;
+                let (tables, columns) = self.filter_columns(t)?;
+                let found = self.eval_table(t, ctx, rows)?;
                 // A gapped DATEADD filter errors here, where the filter is applied.
                 // The table itself stays empty so an iteration of it does not error.
                 if self.shift_gap {
                     return Err(crate::visual::DATE_SHIFT_GAP.into());
                 }
-                let tuples = tuples
-                    .into_iter()
+                // A filter on a date table's date column replaces all its filters.
+                for table in &tables {
+                    if !keep
+                        && !date_tables.contains(table)
+                        && crate::replaces_date_table(self.model, table, &columns)
+                    {
+                        date_tables.push(table.clone());
+                    }
+                }
+                let tuples = found
+                    .iter()
                     .map(|r| {
                         columns
                             .iter()
@@ -1271,7 +1361,7 @@ impl<'a> Interp<'a> {
                     .collect();
                 new.push((
                     Filter {
-                        table,
+                        tables,
                         columns,
                         tuples,
                         grouping: false,
@@ -1288,21 +1378,18 @@ impl<'a> Interp<'a> {
                 FilterArg::RemoveFilters { table, columns } => {
                     if columns.is_empty() {
                         let exp = self.expanded(&c, table);
-                        c.filters.retain(|f| !exp.contains(&f.table));
+                        take_off(&mut c.filters, |t, _| exp.contains(t));
                     } else {
-                        c.filters
-                            .retain(|f| !f.columns.iter().any(|x| columns.contains(x)));
+                        take_off(&mut c.filters, |_, x| columns.contains(x));
                     }
                 }
                 FilterArg::AllExcept { table, keep } => {
                     let exp = self.expanded(&c, table);
-                    c.filters.retain(|f| {
-                        !exp.contains(&f.table) || f.columns.iter().all(|x| keep.contains(x))
-                    });
+                    take_off(&mut c.filters, |t, x| exp.contains(t) && !keep.contains(x));
                 }
                 FilterArg::RemoveGrouping { table, columns } => c.filters.retain(|f| {
                     !(f.grouping
-                        && f.table == *table
+                        && f.on(table)
                         && (columns.is_empty() || f.columns.iter().any(|x| columns.contains(x))))
                 }),
                 FilterArg::UseRelationship(r) => c.use_rels.push(r.clone()),
@@ -1310,12 +1397,11 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        c.filters.retain(|f| !date_tables.contains(&f.table));
+        take_off(&mut c.filters, |t, _| date_tables.contains(t));
         // Filter arguments replace the filters already there, and are ANDed together.
         for (f, keep) in &new {
             if !keep {
-                c.filters
-                    .retain(|x| !x.columns.iter().any(|col| f.columns.contains(col)));
+                take_off(&mut c.filters, |_, x| f.columns.contains(x));
             }
         }
         c.filters.extend(new.into_iter().map(|(f, _)| f));
@@ -1340,6 +1426,16 @@ impl<'a> Interp<'a> {
         self.dated_vars = saved_dated;
         self.table_vars = saved_tables;
         v
+    }
+
+    /// Notes whether a new column holds dates.
+    fn note_dated(&mut self, name: &str, x: &Bound) {
+        let key = charted_dax::bind::ext_key(name);
+        if self.dated(x) {
+            self.dated_exts.insert(key);
+        } else {
+            self.dated_exts.remove(&key);
+        }
     }
 
     /// Whether an expression is a date by its type, as the SQL compiler types it (a
@@ -1385,6 +1481,7 @@ impl<'a> Interp<'a> {
                 .rev()
                 .find(|(n, _)| n == name)
                 .is_some_and(|(_, d)| *d),
+            Bound::Ext { name } => self.dated_exts.contains(&charted_dax::bind::ext_key(name)),
             Bound::Let { body, .. } | Bound::LetTable { body, .. } => self.dated(body),
             Bound::Aggregate {
                 func: AggFunc::Min | AggFunc::Max,
@@ -1984,8 +2081,28 @@ impl<'a> Interp<'a> {
                             }
                         }
                     }
+                    // Its table's rows, or those of a table whose filters reach them.
+                    InfoFunc::IsCrossFiltered => {
+                        let edges = self.edges(ctx);
+                        let mut reached = vec![table.clone()];
+                        let mut i = 0;
+                        while i < reached.len() {
+                            let at = reached[i].clone();
+                            for e in edges.iter().filter(|e| e.from == at) {
+                                if !reached.contains(&e.to) {
+                                    reached.push(e.to.clone());
+                                }
+                            }
+                            i += 1;
+                        }
+                        Value::Bool(
+                            ctx.filters
+                                .iter()
+                                .any(|f| f.tables.iter().any(|t| reached.contains(t))),
+                        )
+                    }
                     InfoFunc::IsFiltered => Value::Bool(ctx.filters.iter().any(|f| {
-                        &f.table == table && column.as_ref().is_none_or(|c| f.columns.contains(c))
+                        f.on(table) && column.as_ref().is_none_or(|c| f.columns.contains(c))
                     })),
                     InfoFunc::IsInScope => Value::Bool(ctx.filters.iter().any(|f| {
                         f.grouping && column.as_ref().is_some_and(|c| f.columns.contains(c))
@@ -3220,6 +3337,7 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
         vars: Vec::new(),
         dated_vars: Vec::new(),
         table_vars: Vec::new(),
+        dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
     };
@@ -3268,7 +3386,7 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
                     }
                 }
                 base.filters.push(Filter {
-                    table: table.clone(),
+                    tables: vec![table.clone()],
                     columns: vec![column.clone()],
                     tuples,
                     grouping: false,
@@ -3309,7 +3427,7 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
             continue;
         };
         base.filters.push(Filter {
-            table: table.clone(),
+            tables: vec![table.clone()],
             columns: vec![column.clone()],
             tuples: sub.iter().map(|r| vec![r[0].key()]).collect(),
             grouping: false,
@@ -3367,7 +3485,7 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
         let mut ctx = base.clone();
         for (i, (t, c)) in groups.iter().enumerate() {
             ctx.filters.push(Filter {
-                table: t.clone(),
+                tables: vec![t.clone()],
                 columns: vec![c.clone()],
                 tuples: HashSet::from([vec![combo[i].key()]]),
                 grouping: true,
@@ -3447,6 +3565,7 @@ pub fn calculated_column(
         vars: Vec::new(),
         dated_vars: Vec::new(),
         table_vars: Vec::new(),
+        dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
     };
@@ -3471,6 +3590,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
         vars: Vec::new(),
         dated_vars: Vec::new(),
         table_vars: Vec::new(),
+        dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
     };
@@ -3511,6 +3631,7 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
         vars: Vec::new(),
         dated_vars: Vec::new(),
         table_vars: Vec::new(),
+        dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
     };
@@ -3520,34 +3641,35 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
         let b = b.ok_or_else(|| d.first().map(|d| d.message.clone()).unwrap_or_default())?;
         conds.push((f.table.clone(), b));
     }
-    let many_to_one = |h: &Hop| {
-        model
-            .relationships
-            .iter()
-            .any(|r| r.from_column == h.from_col && r.to_column == h.to_col)
+    // Each condition is a filter of the rows of its table that pass it.
+    let mut ctx = Ctx {
+        one_way: true,
+        ..Ctx::default()
     };
+    for (st, b) in &conds {
+        let td = it.table(st)?;
+        let mut tuples = HashSet::new();
+        for r in &td.rows {
+            let row = it.to_row(st, r, None)?;
+            if it.eval(b, &Ctx::default(), &[row])?.truthy() {
+                tuples.insert(r.iter().map(Value::key).collect());
+            }
+        }
+        ctx.filters.push(Filter {
+            tables: vec![st.clone(); td.columns.len()],
+            columns: td.columns.clone(),
+            tuples,
+            grouping: false,
+            query: false,
+        });
+    }
     let mut tables = HashMap::new();
     for (tid, td) in &data.tables {
         let mut rows = Vec::new();
-        'rows: for r in &td.rows {
-            for (st, b) in &conds {
-                let target = if st == tid {
-                    Some(r.clone())
-                } else {
-                    match it.path(&Ctx::default(), tid, st) {
-                        Some(hops) if hops.iter().all(many_to_one) => {
-                            it.follow(tid, r, &hops)?.map(|(_, v)| v)
-                        }
-                        _ => continue,
-                    }
-                };
-                let Some(target) = target else { continue 'rows };
-                let row = it.to_row(st, &target, None)?;
-                if !it.eval(b, &Ctx::default(), &[row])?.truthy() {
-                    continue 'rows;
-                }
+        for r in &td.rows {
+            if it.row_visible(&ctx, tid, r)? {
+                rows.push(r.clone());
             }
-            rows.push(r.clone());
         }
         tables.insert(
             tid.clone(),

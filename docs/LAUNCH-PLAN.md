@@ -30,7 +30,7 @@ All of it is now merged, and `main` is the only trunk.
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
 Conformance is 3,550 of the 3,550 queries with a recorded answer (3,547 until the
-CONCATENATEX tie orders were solved on 2026-12-25); 480 newer queries, for FORMAT,
+CONCATENATEX tie orders were solved on 2026-12-25); 650 newer queries, for FORMAT,
 errors, table variables and GENERATE, still wait for Power BI's answers. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
@@ -40,7 +40,7 @@ preview now builds without the hardened runtime; it comes back with Developer ID
 signing (stage 6). Installers built before that fix do not open on a Mac.
 
 Still open from the old plan: M11.7 (IFERROR and DAX errors), M11.8 (one FORMAT engine),
-M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
+M11.9 (dynamic format strings), and all of M12
 (formatting depth). Their specs are in [PLAN.md](PLAN.md).
 
 ### What is strong
@@ -180,7 +180,7 @@ has had a run by hand on Windows** (stage 28).
 | 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
 | 19a Large slicers | **Done** | |
 | 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
-| 21 The front door | **Changed**: website in #40 | README now; the site rewritten for the new headline; new pictures and videos |
+| 21 The front door | README done; the site is rewritten for the new headline, not published | The owner's eye on the site; videos; where it is published; the repository's description and topics |
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | `charted export pbit` writes one, as an experiment | Power BI Desktop has to open one; then a button in the app |
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
@@ -424,11 +424,17 @@ Conformance runs need the owner's Power BI sign-in.*
   (`crates/dax/src/ties.rs`). It is checked for lists of up to nine items.
 - **Built 2026-12-25, not yet checked in Power BI:** a table variable used inside CALCULATE
   or an iterator, with the rows it had where it was defined; `IN` a table; GENERATE. 210 of
-  the queries without answers are for these. Two kinds of variable are still refused as
-  filters in another context, with a message: whole rows of a fact table, and columns of
-  several tables (KNOWN-LIMITS.md).
-- Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
-  filtering, or a clear warning where it is ignored.
+  the queries without answers are for these. A variable that holds whole rows of a
+  fact table is still refused as a filter in another context, with a message
+  (KNOWN-LIMITS.md).
+- **Built 2026-12-25, not yet checked in Power BI:** many-to-many relationships filter;
+  one-to-one relationships no longer count as two paths; ISCROSSFILTERED; M11.10
+  (DATATABLE, CROSSJOIN, and ROW); filters with columns of several tables. On the way,
+  filters over several columns were found to be kept or dropped whole when one column was
+  replaced, and `FILTER ( ALL ( T ), … )` not to replace the filters on T: wrong numbers,
+  now fixed. 170 of the queries without answers are for these; relationships need a
+  conformance model of their own.
+- Open: M11.9: dynamic format strings.
 
 **Stage 16. Formatting that survives import (M12).** *Should; area charts are launch.
 L. Strong for the mapping, standard for settings.*
@@ -532,11 +538,13 @@ Standard.*
 - Say plainly what a cloud AI sees: names, and the totals visuals show, by default.
 - The trademark footer: works with Power BI project files; not affiliated with Microsoft.
 - **Progress (2026-12-25).** The notice about Microsoft is in the README and, with #40, in
-  *About charted*. A first website is built, with its tables made from the repo's sources and
-  a check that they are current. It is no longer in #40: it stands on the branch `website`,
-  still written for the old headline, and nothing is published. Left: rewrite it for the new
-  headline, new pictures and videos, where it is published, and the repo's description and
-  topics.
+  *About charted*. The website is rewritten for the new headline (branch
+  `site-new-headline`): the lead story from a schema to an export, what a cloud AI sees, then
+  the rest. Its tables are made from the repo's sources, with a check that they are current,
+  and its pictures by `ui/demo/site.shots.ts`. Nothing is published. It says what the branch
+  `schema-start` does, so it goes in after that. When the `.pbit` export is in, step 3 of the
+  home page and the last list on *What opens* change. Left: videos, where it is published, and
+  the repo's description and topics.
 
 **Stage 22. Beta, then the post.** *Launch. Owner. Changed 2026-12-25.*
 - A public call finds five to ten people who build Power BI reports, use Claude Code or
@@ -559,7 +567,8 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - PBIP stays, for teams using git.
 - **Built as an experiment** (command line only): the package, the model as TMSL made from
   the same TMDL as the PBIP, up to about 10,000 rows with matching keys, *Sample data* or
-  *Real source*, and a card that says which. charted opens its own files with the rows.
+  *Real source*, and a card that says which. Rows that aren't made up need
+  `--include-real-rows`. charted opens its own files with the rows.
   The trial files of `pbit-spike` and its list of checks are still what the owner tries first.
 
 **Stage 24. Start from a schema.** *Launch. M. Standard.*

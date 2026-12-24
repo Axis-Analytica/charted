@@ -240,7 +240,7 @@ fn every_setting_is_carried_or_named() {
     let mut wrong = Vec::new();
     let mut count = Count::default();
     for def in &catalog().visuals {
-        let notes = check(&model(visual(def, json!({}))), true);
+        let notes = check(&model(visual(def, json!({}))), vec![], true);
         assert!(notes.is_empty(), "a plain {}: {notes:?}", def.ty);
         for o in &def.objects {
             for p in &o.props {
@@ -256,7 +256,7 @@ fn every_setting_is_carried_or_named() {
                     let files = files(&m);
                     let out = visual_of(&files);
                     wrong.extend(unknown(&dictionary, &out).map(|e| format!("{at} = {v}: {e}")));
-                    if !check(&m, true).is_empty() {
+                    if !check(&m, vec![], true).is_empty() {
                         named += 1;
                         continue;
                     }
@@ -464,9 +464,9 @@ fn the_theme_a_report_is_seen_in_goes_along() {
     let mut m = model(visual(def("card"), json!({})));
     let pine = theme_of(&files(&m));
     assert_eq!(pine["name"], json!("Pine"));
-    let notes = check(&m, false);
+    let notes = check(&m, vec![], false);
     assert_eq!(what(&notes), [("The report's colors", vec!["Pine"])]);
-    assert!(check(&m, true).is_empty());
+    assert!(check(&m, vec![], true).is_empty());
 
     let app = ReportTheme {
         name: "Mine".into(),
@@ -635,7 +635,7 @@ fn filters_are_carried_or_named() {
             let said = at["filterConfig"]["filters"][0].get("filter").is_some();
             assert_eq!(said, carried && f.is_active(), "{f:?}: {at}");
         }
-        let notes = check(&m, true);
+        let notes = check(&m, vec![], true);
         let named: Vec<_> = notes.iter().map(|n| n.visual.is_some()).collect();
         let mut expected = Vec::new();
         expected.extend((!on_page).then_some(false));
@@ -747,7 +747,7 @@ fn told() -> Model {
 #[test]
 fn choices_interactions_tooltips_and_bookmarks_are_carried() {
     let m = told();
-    assert_eq!(what(&check(&m, true)), []);
+    assert_eq!(what(&check(&m, vec![], true)), []);
     let files = files(&m);
     schemas::validate(files.iter().filter(|(p, _)| p.starts_with("definition/")));
     // Read back without charted's annotations.
@@ -807,7 +807,7 @@ fn what_is_left_is_named_with_its_place() {
         count: 1,
         unit: DateUnit::Days,
     });
-    let notes = check(&m, true);
+    let notes = check(&m, vec![], true);
     let at: Vec<_> = notes
         .iter()
         .map(|n| {
@@ -862,10 +862,10 @@ fn what_is_left_is_named_with_its_place() {
 #[test]
 fn names_power_bi_refuses_are_told() {
     let mut m = base();
-    assert!(check(&m, false).is_empty());
+    assert!(check(&m, vec![], false).is_empty());
     m.tables[0].measures[0].name = "AMOUNT".into();
     m.tables[0].measures[1].name = "amount".into();
-    let notes = check(&m, false);
+    let notes = check(&m, vec![], false);
     assert!(notes.iter().all(|n| n.level == ExportLevel::Refused));
     assert_eq!(
         what(&notes),
@@ -880,6 +880,23 @@ fn names_power_bi_refuses_are_told() {
             ),
         ]
     );
+}
+
+/// Whoever exports made-up rows is told which tables have them, before anything else but
+/// what stops the export.
+#[test]
+fn tables_with_made_up_rows_are_named() {
+    let mut m = model(visual(
+        def("card"),
+        json!({ "label": { "position": "above" } }),
+    ));
+    m.tables[0].measures[1].name = "Day".into();
+    let notes = check(&m, vec!["Sales".into(), "Store".into()], true);
+    let levels: Vec<_> = notes.iter().map(|n| n.level).collect();
+    use ExportLevel::{Data, Different, Refused};
+    assert_eq!(levels, [Refused, Data, Different]);
+    assert_eq!(notes[1].what, "Tables with made-up rows");
+    assert_eq!(notes[1].names, ["Sales", "Store"]);
 }
 
 /// The app shows a report's sentences in its own language.

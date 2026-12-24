@@ -26,6 +26,14 @@ fn ossie_round_trip_and_pbip_export() {
     let (ok, out) = charted(&["sample", "create", &p]);
     assert!(ok, "{out}");
 
+    // A template with rows of the project's data is refused until it is asked for.
+    let pbit = dir.path().join("Shop.pbit").display().to_string();
+    let (ok, out) = charted(&["export", "pbit", &p, &pbit]);
+    assert!(!ok && out.contains("--include-real-rows"), "{out}");
+    assert!(!dir.path().join("Shop.pbit").exists());
+    let (ok, out) = charted(&["export", "pbit", &p, &pbit, "--include-real-rows"]);
+    assert!(ok && out.contains("REAL ROWS"), "{out}");
+
     let ossie = dir.path().join("model.ossie.yaml").display().to_string();
     let (ok, out) = charted(&["export", "ossie", &p, &ossie]);
     assert!(ok, "{out}");

@@ -36,8 +36,9 @@ report say when that refresh was, if the file does.
 - **Calculated columns and tables show the values Power BI stored** until you edit or
   refresh something they read. Then charted computes them. The import report lists those
   where the two differ.
-- The import has not been checked against Power BI itself. Compare a few totals before you
-  rely on them.
+- Three Microsoft samples and one real report were compared with the Power BI Service in
+  December 2026. Nearly all the numbers compared agreed, and the ones that didn't were traced
+  and fixed. Compare a few totals of your own before you rely on them.
 
 Some files can't be opened, and charted says which kind it is and what to do:
 
@@ -125,8 +126,9 @@ imported again; settings Power BI didn't touch come back from the annotation. On
 settings work that way: a visual moved or given other fields in Power BI still comes back
 as charted wrote it.
 
-None of this has been compared with Power BI on screen. The mapping follows the files
-Power BI writes, nine sample reports and Microsoft's schemas.
+The mapping follows the files Power BI writes, nine sample reports and Microsoft's schemas.
+Four reports were compared with the Power BI Service on screen in December 2026: the look
+comes close, with known differences ([KNOWN-LIMITS.md](KNOWN-LIMITS.md#how-it-looks)).
 
 ### Power Query charted can't run
 
@@ -176,7 +178,9 @@ Power BI Desktop opens:
 Before anything is written, the export dialog lists what Power BI will show differently or
 not at all, by page and visual, with what to do about it. It also names what makes Power BI
 refuse the whole model, such as a measure with the name of a column of its table, in
-capitals or not. An export with nothing to say shows nothing extra.
+capitals or not. It names the tables with
+made-up rows, since nothing in the exported files marks them. An export with nothing to say
+shows nothing extra.
 
 On the command line, `charted export pbip` prints the same list, and `--check` prints it
 without writing files.
@@ -251,13 +255,18 @@ for opening it on another machine.
 **No Power BI Desktop has opened one of these yet**, so it is on the command line only. To
 hand a report over, export a project.
 
+- **Your data stays out unless you say so.** A template is made to be handed to others. When
+  any of its rows would be real, the command writes nothing and names the tables. That
+  covers typed-in tables, and made-up tables with real rows merged or appended to them.
+  `--include-real-rows` puts them in.
 - **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
   table are whole; larger ones are thinned, and a table that others look up keeps the rows
-  they need. Think of that before you pass the file on.
+  they need.
 - **Sample or real.** Power BI should ask for *Data* on opening: *Sample data*, or *Real
   source*, which reads what the project's queries read. Tables from a schema, with made-up
-  rows, read the table they stand for from a SQL Server, whose *Server* and *Database* are
-  asked for too. Tables typed in have only their rows.
+  rows, read the table they stand for, under the schema and name it was pasted with, from a
+  SQL Server whose *Server* and *Database* are asked for too. The steps of their queries
+  follow. Tables typed in have only their rows.
 - **A card** under the first page says when the data is a sample or made up.
 - charted opens its own templates with their rows. Where the real ones are read isn't kept
   then: the project the template came from has that.
@@ -271,9 +280,9 @@ The report export is checked against Microsoft's schemas, its formatting against
 Microsoft's theme schema, and a whole export round-trips through charted. Filters, slicer
 choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files.
 
-**Not verified yet:** how an export looks in Power BI Desktop. One opened there without file
-errors; its pages weren't compared. That leaves the report (PBIR) as Power BI draws it, and the M charted writes for Excel, Folder and
-other file sources and for the two JSON column steps, unchecked in Power BI.
+**In Power BI Desktop**, one export has been opened, in December 2026. It opened without
+errors, but no data was loaded. How the report (PBIR) looks there, and the M charted writes
+for Excel, Folder and other file sources and for the two JSON column steps, are unchecked.
 
 ## DAX
 
@@ -281,9 +290,9 @@ charted evaluates DAX with its own engine, and checks it two ways. Every support
 function is tested case by case, and with thousands of random measures, against a
 reference implementation. The fixed cases are also run through the Power BI Service and
 compared with Power BI's own answers: all 3,550 queries with a recorded answer agree.
-480 newer ones, for FORMAT, errors, table variables and GENERATE, haven't been run in Power BI yet.
+650 newer ones, for FORMAT, errors, table variables, GENERATE, CROSSJOIN and others, haven't been run in Power BI yet.
 
-[dax-support.md](dax-support.md) lists the 218 functions that are evaluated and the few
+[dax-support.md](dax-support.md) lists the 222 functions that are evaluated and the few
 that are recognised but not yet evaluated. Not every evaluated function was in the
 queries compared with Power BI: FORMAT, IFERROR and GENERATE, among others, are not yet
-checked. The commonest gaps today are DATATABLE, CROSSJOIN and dynamic format strings.
+checked. The commonest gaps today are UNION, window functions and dynamic format strings.

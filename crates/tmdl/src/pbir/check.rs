@@ -47,6 +47,8 @@ pub struct ExportedVisual {
 pub enum ExportLevel {
     /// Power BI refuses the model until it is changed.
     Refused,
+    /// What someone who gets the export should know of its data.
+    Data,
     /// Something looks or works differently, or isn't there.
     Different,
 }
@@ -402,6 +404,11 @@ const BOOKMARK_FILTER: Text = (
     "The bookmark doesn't set it in Power BI, so numbers can differ.",
     "Set it in Power BI and update the bookmark there.",
 );
+const MADE_UP: Text = (
+    "Tables with made-up rows",
+    "Power BI shows made-up rows like any others: nothing in the export marks them.",
+    "Tell whoever gets the export, or load the real data first.",
+);
 const LIKE_A_COLUMN: Text = (
     "A measure with the name of a column",
     "Power BI doesn't open a model where a table has a measure and a column of one name, in capitals or not.",
@@ -449,6 +456,7 @@ const OTHERS: &[Text] = &[
     FONTS,
     BOOKMARK_DRILL,
     BOOKMARK_FILTER,
+    MADE_UP,
     LIKE_A_COLUMN,
     SAME_MEASURE,
     SAME_COLUMN,
@@ -539,18 +547,26 @@ impl Notes {
     }
 
     fn refused(&mut self, text: Text, names: Vec<String>) {
+        self.at(ExportLevel::Refused, text, names);
+    }
+
+    /// Something of the model, at another level than most.
+    fn at(&mut self, level: ExportLevel, text: Text, names: Vec<String>) {
         self.add(None, None, text, names);
         if let Some(n) = self.0.iter_mut().find(|n| n.what == text.0) {
-            n.level = ExportLevel::Refused;
+            n.level = level;
         }
     }
 }
 
 /// What Power BI will show differently, leave out or refuse of a model and its report.
-/// `themed` says whether the app's theme goes along for a report that has none.
-pub fn check(model: &Model, themed: bool) -> Vec<ExportNote> {
+/// `made_up` are the tables whose rows charted made up, all or some of them. `themed` says whether the app's theme goes along for a report that has none.
+pub fn check(model: &Model, made_up: Vec<String>, themed: bool) -> Vec<ExportNote> {
     let mut notes = Notes(Vec::new());
     names(model, &mut notes);
+    if !made_up.is_empty() {
+        notes.at(ExportLevel::Data, MADE_UP, made_up);
+    }
     let Report {
         pages,
         filters,
@@ -587,7 +603,7 @@ pub fn check(model: &Model, themed: bool) -> Vec<ExportNote> {
         bookmark(model, b, &mut notes);
     }
     // What stops everything comes first.
-    notes.0.sort_by_key(|n| n.level != ExportLevel::Refused);
+    notes.0.sort_by_key(|n| n.level as u8);
     notes.0
 }
 

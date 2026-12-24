@@ -12,14 +12,16 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::madeup::{Origin, is_made_up, origin};
 use crate::session::{CoreError, Session};
 
 /// Rows a template holds, about, in all of its tables.
 pub const MAX_ROWS: u64 = 10_000;
 /// Tables up to this many rows are whole, while they leave half of the room to others.
 const WHOLE: u64 = 1_000;
-/// Where *Start from a schema* keeps the rows it makes up.
-const MADE_UP: &str = "data/made-up/";
+/// The folder a template says the data files are in: this computer's own is nobody's
+/// business who gets the file.
+const FOLDER: &str = "C:\\Data\\";
 
 /// What a template holds of a table.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,9 +29,63 @@ pub struct TableRows {
     pub table: String,
     pub kept: u64,
     pub all: u64,
+    /// Whether all of the rows are made up (*Start from a schema*). Any others are real.
     pub made_up: bool,
-    /// Whether the template can read the real rows.
-    pub real: bool,
+    /// Whether the template can read the rows where they come from.
+    pub source: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PbitOptions {
+    /// Rows that aren't made up may go into the file. Without it, a project that has any
+    /// gives no file: a template is made to be handed to others.
+    pub real_rows: bool,
+}
+
+/// Whether every row a query gives comes from made-up ones. One real source among them, or
+/// a table typed in, is enough for a no.
+fn all_made_up(q: &Query, queries: &[Query]) -> bool {
+    let read = q.sources_read(queries);
+    read.iter().any(|s| is_made_up(s))
+        && read
+            .iter()
+            .all(|s| is_made_up(s) || matches!(s, Source::Calendar { .. }))
+}
+
+/// Whether a query's own text has rows in it, which any export takes along.
+fn has_rows(q: &Query) -> bool {
+    match &q.source {
+        Source::Table { rows, .. } => !rows.is_empty(),
+        // As Power BI writes a typed-in table.
+        Source::PowerQuery { m, partitions, .. } => (partitions.iter().map(|p| &p.m))
+            .chain([m])
+            .any(|m| m.contains("Binary.FromText")),
+        _ => false,
+    }
+}
+
+/// Real rows a template would hold: each table or query with how many.
+fn real_rows(told: &[TableRows], session: &Session) -> Vec<String> {
+    let p = &session.project;
+    let mut out: Vec<String> = (told.iter())
+        .filter(|t| !t.made_up && t.kept > 0)
+        .map(|t| format!("{} ({} of {} rows)", t.table, t.kept, t.all))
+        .collect();
+    let named = |q: &Query| {
+        let mut tables = p
+            .model
+            .tables
+            .iter()
+            .filter(|t| !q.no_load && t.source == q.table);
+        tables.next().map_or(q.name.clone(), |t| t.name.clone())
+    };
+    for q in p.queries.iter().filter(|q| has_rows(q)) {
+        let name = named(q);
+        if !told.iter().any(|t| t.table == name) {
+            out.push(format!("{name} (typed in)"));
+        }
+    }
+    out
 }
 
 /// Which rows of each table, by its name in the database: a condition, or all.
@@ -101,12 +157,19 @@ fn physical(c: &Column) -> Option<&str> {
     }
 }
 
-/// Where the database that a schema came from has a table.
-fn origin(t: &Table) -> (String, String) {
-    let o = t.extras.get("charted").and_then(|c| c.get("origin"));
-    let get = |k: &str| Some(o?.get(k)?.as_str()?.to_string());
-    let schema = get("schema").unwrap_or_else(|| "dbo".into());
-    (schema, get("table").unwrap_or_else(|| t.name.clone()))
+/// The M that reads the table some made-up rows stand for, from a SQL Server.
+fn from_server(t: Option<&Table>, q: &Query, server: &str, database: &str) -> String {
+    let from = t.and_then(origin).unwrap_or_else(|| Origin {
+        table: t.map_or(&q.name, |t| &t.name).clone(),
+        ..Default::default()
+    });
+    format!(
+        "Sql.Database({}, {}){{[Schema={}, Item={}]}}[Data]",
+        m_ident(server),
+        m_ident(database),
+        m_string(from.schema.as_deref().unwrap_or("dbo")),
+        m_string(&from.table)
+    )
 }
 
 /// A name that no query and no table has.
@@ -149,8 +212,13 @@ fn kept(id: &str, name: &str, table: &str, m: String, about: Option<&str>) -> Qu
     }
 }
 
-/// Writes the template, and says what it holds of each table.
-pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreError> {
+/// Writes the template, and says what it holds of each table. Refuses, and writes
+/// nothing, when it would hold real rows that [`PbitOptions::real_rows`] doesn't allow.
+pub fn export(
+    session: &Session,
+    file: &Path,
+    options: &PbitOptions,
+) -> Result<Vec<TableRows>, CoreError> {
     let project = &session.project;
     let mut model = project.model.clone();
     let mut queries = project.queries.clone();
@@ -175,7 +243,27 @@ pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreErro
     let rows = sample(session, &filled)?;
     let [data, server, database] = ["Data", "Server", "Database"].map(|n| free(n, session));
     let mut told = Vec::new();
-    let mut from_server = false;
+    // Where made-up rows are read, the real source is the table they stand for, with the
+    // query's own steps after it.
+    let mut server_asked = false;
+    let mut database_is: Vec<Option<String>> = Vec::new();
+    let mut sourced = named.clone();
+    for (q, own) in sourced.iter_mut().zip(&mut queries) {
+        if is_made_up(&q.source) {
+            server_asked = true;
+            let mut tables = project.model.tables.iter();
+            let t = tables.find(|t| !q.no_load && t.source == q.table);
+            database_is.push(t.and_then(origin).and_then(|o| o.database));
+            q.source = Source::PowerQuery {
+                m: from_server(t, q, &server, &database),
+                snapshot: None,
+                columns: vec![],
+                partitions: vec![],
+            };
+            // For those that load no table: they only feed others.
+            own.source = q.source.clone();
+        }
+    }
     for t in &filled {
         let Some(q) = query_of(t) else { continue };
         let columns: Vec<(String, DataType)> = (t.columns.iter())
@@ -196,32 +284,28 @@ pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreErro
             .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .filter_map(|mut v| serde_json::from_value(v["r"].take()).ok())
             .collect();
-        let made_up = q.source.path().starts_with(MADE_UP);
+        let made_up = all_made_up(q, &named);
         let real = match &q.source {
-            _ if made_up => {
-                from_server = true;
-                let (schema, item) = origin(t);
+            // The database's table can have more columns than the schema named.
+            s if is_made_up(s) && q.steps.is_empty() => {
                 let list: Vec<String> = columns.iter().map(|(c, _)| m_string(c)).collect();
-                Some(format!(
-                    "Table.SelectColumns(Sql.Database({}, {}){{[Schema={}, Item={}]}}[Data], {{{}}})",
-                    m_ident(&server),
-                    m_ident(&database),
-                    m_string(&schema),
-                    m_string(&item),
-                    list.join(", ")
-                ))
+                let m = from_server(Some(t), q, &server, &database);
+                Some(format!("Table.SelectColumns({m}, {{{}}})", list.join(", ")))
             }
             // Typed in: the rows are the source.
             Source::Table { .. } if q.steps.is_empty() => None,
             Source::PowerQuery { partitions, .. } if !partitions.is_empty() => continue,
-            _ => Some(charted_tmdl::m_query(q, Some(t), &named)),
+            _ => {
+                let q = sourced.iter().find(|x| x.id == q.id).unwrap_or(q);
+                Some(charted_tmdl::m_query(q, Some(t), &sourced))
+            }
         };
         told.push(TableRows {
             table: t.name.clone(),
             kept: held.len() as u64,
             all: *all,
             made_up,
-            real: real.is_some(),
+            source: real.is_some(),
         });
         let m = template_m(&columns, &held, real.as_deref(), &data);
         if let Some(q) = queries.iter_mut().find(|x| x.id == q.id) {
@@ -234,12 +318,19 @@ pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreErro
             q.steps = vec![];
         }
     }
-    let choice = told.iter().any(|t| t.real);
+    let real = real_rows(&told, session);
+    if !real.is_empty() && !options.real_rows {
+        return Err(CoreError::RealRows(real));
+    }
+    let choice = told.iter().any(|t| t.source);
     let mut about = "This report comes with the rows it was made with.".to_string();
     if choice {
         about = format!(
             "Choose {SAMPLE_DATA} to see the report at once. Choose {REAL_SOURCE} to load your own."
         );
+        if !real.is_empty() {
+            about.push_str(" The sample holds rows of real data.");
+        }
         let list = format!("{{{}, {}}}", m_string(SAMPLE_DATA), m_string(REAL_SOURCE));
         let m = format!(
             "{} meta [IsParameterQuery=true, List={list}, DefaultValue={0}, Type=\"Text\", IsParameterQueryRequired=true]",
@@ -247,22 +338,30 @@ pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreErro
         );
         queries.push(kept("data", &data, "", m, Some(&about)));
     }
-    if from_server {
-        for (name, what) in [
-            (&server, "the SQL Server to read from"),
-            (&database, "the database on that server"),
+    if server_asked {
+        // The database, when the schema named one for all of its tables.
+        database_is.dedup();
+        let known = match database_is.as_slice() {
+            [Some(d)] => m_string(d),
+            _ => "null".into(),
+        };
+        for (name, what, value) in [
+            (&server, "the SQL Server to read from", "null"),
+            (&database, "the database on that server", &known),
         ] {
-            let m =
-                "null meta [IsParameterQuery=true, IsParameterQueryRequired=false, Type=\"Text\"]";
+            let m = format!(
+                "{value} meta [IsParameterQuery=true, IsParameterQueryRequired=false, Type=\"Text\"]"
+            );
             let what = format!("Only for {REAL_SOURCE}: {what}.");
-            queries.push(kept(what.as_str(), name, "", m.into(), Some(&what)));
+            queries.push(kept(what.as_str(), name, "", m, Some(&what)));
         }
     }
     let thinned = told.iter().any(|t| t.kept < t.all);
     let made_up = told.iter().any(|t| t.made_up);
     if choice || thinned || made_up {
         let note = match (made_up, thinned) {
-            (true, _) => "SAMPLE DATA: these figures are made up",
+            (true, _) if real.is_empty() => "SAMPLE DATA: these figures are made up",
+            (true, _) => "SAMPLE DATA: some made up, some a part of the real rows",
             (_, true) => "SAMPLE DATA: a part of the rows, so totals are too low",
             _ => "Data as it was when this file was made",
         };
@@ -274,9 +373,10 @@ pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreErro
             session,
         )?;
     }
-    let files = charted_tmdl::pbip(&project.manifest.name, &model, &queries, &project.dir_str());
-    let schema =
+    let files = charted_tmdl::pbip(&project.manifest.name, &model, &queries, FOLDER);
+    let mut schema =
         charted_tmdl::tmsl::database(&files, &project.manifest.name).map_err(CoreError::Invalid)?;
+    unasked(&mut schema);
     let report = (files.iter())
         .filter_map(|f| {
             let (_, path) = f.0.split_once(".Report/")?;
@@ -295,6 +395,30 @@ pub fn export(session: &Session, file: &Path) -> Result<Vec<TableRows>, CoreErro
         charted_pbix::template::write(std::io::Cursor::new(Vec::new()), &template).map_err(io)?;
     crate::atomic::write(file, &bytes.into_inner()).map_err(io)?;
     Ok(told)
+}
+
+/// Takes out the parameter for the folder of the data files when nothing reads one: Power
+/// BI would ask for it on opening.
+fn unasked(schema: &mut serde_json::Value) {
+    let tag = json!(charted_tmdl::kept::FOLDER_TAG);
+    let all = schema
+        .pointer("/model/expressions")
+        .and_then(|e| e.as_array());
+    let Some(folder) = all.into_iter().flatten().find(|e| e["lineageTag"] == tag) else {
+        return;
+    };
+    let name = m_ident(folder["name"].as_str().unwrap_or_default());
+    // In JSON, as the texts to look through are.
+    let name = json!(name).to_string();
+    let name = name.trim_matches('"');
+    let mut rest = schema["model"].clone();
+    if let Some(e) = rest["expressions"].as_array_mut() {
+        e.retain(|e| e["lineageTag"] != tag);
+    }
+    let read = [&rest["tables"], &rest["expressions"]];
+    if !read.iter().any(|v| v.to_string().contains(name)) {
+        schema["model"]["expressions"] = rest["expressions"].take();
+    }
 }
 
 /// Puts a card on the first page that says whose rows the report shows.

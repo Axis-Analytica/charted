@@ -16,6 +16,15 @@ afterwards from the Git history and the docs.
 - *Use as a template* puts a sample's page and measures on other tables: *Start from a
   schema* opens with the sample's tables to change, says which visuals find their fields
   before anything is created, and keeps the place of those that don't.
+- `charted export pbit`, an experiment on the command line: a report as one template file,
+  with a sample of its rows and a choice between those and the real source. It refuses to
+  put rows of real data in the file unless `--include-real-rows` says so. No Power BI
+  Desktop has opened one yet.
+- An export report: before a Power BI project is written, the export dialog lists what
+  Power BI will show differently or not at all, by page and visual, with what to do about
+  it, and what makes Power BI refuse the model, such as a measure with the name of a column
+  of its table. `charted export pbip` prints the same, and `--check` prints it without
+  writing. A test tries every setting of every visual: each is carried or named.
 - *Start from a schema* on the Welcome screen, in the File menu and in the command palette:
   paste `CREATE TABLE` statements (PostgreSQL, SQL Server, MySQL, Snowflake) or a plain list
   of tables and columns, check and correct the types and relationships charted read, and
@@ -25,14 +34,6 @@ afterwards from the Git history and the docs.
   `charted start-from-schema`.
 - The Welcome screen has three equal ways in, starting without data, from a file or from
   Power BI, and shows the recent projects without scrolling in a laptop's window.
-- `charted export pbit`, an experiment on the command line: a report as one template file,
-  with a sample of its rows and a choice between those and the real source. No Power BI
-  Desktop has opened one yet.
-- An export report: before a Power BI project is written, the export dialog lists what
-  Power BI will show differently or not at all, by page and visual, with what to do about
-  it, and what makes Power BI refuse the model, such as a measure with the name of a column
-  of its table. `charted export pbip` prints the same, and `--check` prints it without
-  writing. A test tries every setting of every visual: each is carried or named.
 - *Export data* writes every row of a visual to CSV, Excel or Parquet, with no row limit,
   under the filters, slicers, selections and roles that apply to it. Values are written in
   full, not as displayed; Excel keeps the number formats and goes on to further sheets
@@ -193,11 +194,6 @@ afterwards from the Git history and the docs.
 
 - The headline numbers of the Harbor & Pine page are tables of one row instead of cards:
   Power BI's card has no change beside its value. The export has nothing to say of the page.
-- Filters and Visualizations start as tabs in one place, with Fields beside them, so the
-  page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
-  and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
-  whose panes were never touched; the others stay as they were. A closed pane opens where
-  it was last.
 - A Power BI export looks more like the report in charted. It says the text sizes,
   gridlines, axis titles and other defaults that differ from Power BI's, and a report
   without a theme is exported in the theme it is seen in.
@@ -207,6 +203,11 @@ afterwards from the Git history and the docs.
   average, min, max, constant and trend lines; the settings of KPIs and page navigators; a
   gauge's limits; the columns of small multiples; a scatter chart's axis titles and
   gridlines; how a slicer selects; a picture's description.
+- Filters and Visualizations start as tabs in one place, with Fields beside them, so the
+  page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
+  and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
+  whose panes were never touched; the others stay as they were. A closed pane opens where
+  it was last.
 - Slicers with thousands of values are quick: the list draws only the rows in view, so
   5,000 values search, select and clear in well under a second instead of 5 to 13 s.
   The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and
@@ -248,6 +249,24 @@ afterwards from the Git history and the docs.
 - A number in thousands or millions keeps the dollar sign and the plus of a format like
   `+\$#,0;-\$#,0`: "+$232K" and not "232K".
 - A bar below zero is round at its own end and has its label past that end, not at zero.
+- Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
+  say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
+  or that mean something else there. Pictures are written as resources of the report.
+- Power BI import: a picture set to stretch comes in stretched, not fitted, and a page
+  background "Normal" comes in fitted, as Power BI draws it. Edited interactions and
+  bookmarks' filters that have names come across.
+- Many-to-many relationships filter. They were kept but ignored, so numbers across one were
+  wrong. As in Power BI, a row counts once however many rows match it, and rows without a
+  match are in the total only. This follows Microsoft's documentation; it hasn't been compared
+  with Power BI yet.
+- A one-to-one relationship no longer counts as two paths between its tables, which refused
+  another relationship that met it.
+- `CALCULATE ( …, FILTER ( ALL ( Product ), … ) )` replaces the filters on Product, and a filter
+  over several columns loses only the ones another filter replaces. Both could give wrong
+  numbers, for instance `FILTER ( Product, … )` around a measure that iterates categories.
+- `ALL ( Product )` no longer clears the filters on a table that also filters Product.
+- New in DAX: ISCROSSFILTERED, CROSSJOIN, DATATABLE, ROW, and tables with columns of several
+  tables as filters.
 - A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
   had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
   [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
@@ -260,12 +279,6 @@ afterwards from the Git history and the docs.
   iterator; a column `[x]` is not mistaken for a variable called x; SELECTEDVALUE and
   HASONEVALUE see filters the measure adds; and a rolling period with no dates in view is
   empty.
-- Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
-  say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
-  or that mean something else there. Pictures are written as resources of the report.
-- Power BI import: a picture set to stretch comes in stretched, not fitted, and a page
-  background "Normal" comes in fitted, as Power BI draws it. Edited interactions and
-  bookmarks' filters that have names come across.
 - Power BI's matrices come in with the rows open that were open there, one by one too, and
   with as many column levels; they opened collapsed. Scatter charts show the level that was
   chosen, not a point for each member of every field. Both go back on export.
@@ -275,7 +288,7 @@ afterwards from the Git history and the docs.
   shape or picture less than 20 pixels high keeps its height: thin lines were bands.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
 - CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (480 newer ones have none yet).
+  DAX queries with a recorded Power BI answer now agree (650 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

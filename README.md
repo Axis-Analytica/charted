@@ -18,6 +18,12 @@ Power BI project. Free, open source, and no account.
 
 ## What it does
 
+**The report before the data.** You know your tables but may not show their data to an AI? Paste
+the table definitions, and design on made-up rows, by hand or with your agent. charted marks the
+rows as made up in every view. Hand the result over as a Power BI project; whoever has access
+puts the real source in place of the made-up tables. A single file that asks for the source by
+itself is an experiment: nobody has opened one in Power BI yet.
+
 **Your agent builds the report.** Ask Claude Code or Codex, inside charted, for a page, a
 measure or a new look. Each change appears as you watch, and one Undo takes a whole request
 back. You install the agent and sign in with its own program; charted never sees a password,
@@ -35,10 +41,6 @@ in git.
 - **Model:** relationships, roles, calculation groups, date tables, and measures in DAX.
 - **Reports:** charts, tables, matrices, slicers, cross-filtering, drill-through, bookmarks and
   themes.
-
-**Next: the report before the data.** Give charted your table names and relationships, design on
-made-up rows, and hand over a file that connects to the real source in Power BI. This is being
-built, and isn't in charted yet.
 
 | | |
 |---|---|
@@ -82,8 +84,8 @@ Tarballs for other systems are on the
 ## How far to trust it
 
 - **DAX:** all 3,550 test queries with a recorded answer from the Power BI Service agree with it
-  ([how](conformance/README.md)). charted evaluates [218 DAX functions](docs/dax-support.md);
-  another 480 queries, for newer ones such as `FORMAT` and table variables, still wait for Power BI's answers.
+  ([how](conformance/README.md)). charted evaluates [222 DAX functions](docs/dax-support.md);
+  another 650 queries, for newer ones such as `FORMAT` and table variables, still wait for Power BI's answers.
 - **Importing:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.
@@ -94,8 +96,8 @@ Tarballs for other systems are on the
 Compare a few totals before you rely on them, and keep your original file.
 
 **Not there yet:** saving a `.pbix`, custom visuals, maps, R and Python visuals, DirectQuery and
-live connections, publishing, and many-to-many relationships, which are kept but don't filter. A
-table from a source charted can't read, such as SQL Server, has rows only if the `.pbix` held
+live connections, and publishing. Many-to-many relationships filter, but that hasn't been compared
+with Power BI yet. A table from a source charted can't read, such as SQL Server, has rows only if the `.pbix` held
 them. More in [what comes across](docs/powerbi.md) and [known limits](docs/KNOWN-LIMITS.md).
 
 ## Contributing
