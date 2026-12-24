@@ -176,6 +176,25 @@ struct Filter {
     query: bool,
 }
 
+/// Takes the filters off some columns. A filter over several columns keeps the others:
+/// the values they have in its rows, no longer tied to the ones taken off.
+fn take_off(filters: &mut Vec<Filter>, off: impl Fn(&Id, &Id) -> bool) {
+    filters.retain_mut(|f| {
+        let left: Vec<usize> = (0..f.columns.len())
+            .filter(|&i| !off(&f.table, &f.columns[i]))
+            .collect();
+        if left.len() < f.columns.len() && !left.is_empty() {
+            f.columns = left.iter().map(|&i| f.columns[i].clone()).collect();
+            f.tuples = f
+                .tuples
+                .iter()
+                .map(|t| left.iter().map(|&i| t[i].clone()).collect())
+                .collect();
+        }
+        !left.is_empty()
+    });
+}
+
 #[derive(Clone, Debug, Default)]
 struct Ctx {
     filters: Vec<Filter>,
@@ -1201,7 +1220,9 @@ impl<'a> Interp<'a> {
                     .find(|t| t.column(col).is_some())
                     .map(|t| t.id.clone())
                     .unwrap_or_else(|| r.table.clone());
-                c.filters.retain(|f| r.keep || !f.columns.contains(col));
+                if !r.keep {
+                    take_off(&mut c.filters, |_, x| x == col);
+                }
                 c.filters.push(Filter {
                     table,
                     columns: vec![col.clone()],
@@ -1319,15 +1340,12 @@ impl<'a> Interp<'a> {
                         let exp = self.expanded(&c, table);
                         c.filters.retain(|f| !exp.contains(&f.table));
                     } else {
-                        c.filters
-                            .retain(|f| !f.columns.iter().any(|x| columns.contains(x)));
+                        take_off(&mut c.filters, |_, x| columns.contains(x));
                     }
                 }
                 FilterArg::AllExcept { table, keep } => {
                     let exp = self.expanded(&c, table);
-                    c.filters.retain(|f| {
-                        !exp.contains(&f.table) || f.columns.iter().all(|x| keep.contains(x))
-                    });
+                    take_off(&mut c.filters, |t, x| exp.contains(t) && !keep.contains(x));
                 }
                 FilterArg::RemoveGrouping { table, columns } => c.filters.retain(|f| {
                     !(f.grouping
@@ -1343,8 +1361,7 @@ impl<'a> Interp<'a> {
         // Filter arguments replace the filters already there, and are ANDed together.
         for (f, keep) in &new {
             if !keep {
-                c.filters
-                    .retain(|x| !x.columns.iter().any(|col| f.columns.contains(col)));
+                take_off(&mut c.filters, |_, x| f.columns.contains(x));
             }
         }
         c.filters.extend(new.into_iter().map(|(f, _)| f));

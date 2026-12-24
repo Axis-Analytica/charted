@@ -34,11 +34,12 @@ use charted_model::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use ts_rs::TS;
 
 use crate::graph::Reach;
 use crate::quote::{ident, string};
-use charted_dax::bind::to_one;
+use charted_dax::bind::{to_one, whole_table_columns};
 
 /// The physical storage of the loaded tables, which the model may cast.
 pub trait Catalog {
@@ -199,13 +200,36 @@ enum Pred {
     /// the set was computed for (VALUES as a CALCULATE filter).
     InSet {
         set: usize,
-        columns: Vec<Id>,
+        /// The columns it filters, and the set's column for each (`v0`…).
+        columns: Vec<(Id, usize)>,
+        /// Those that tell its rows apart; all are matched once one of them is gone.
+        identity: Vec<Id>,
         keys: Vec<Key>,
         /// Groups where DATEADD or SAMEPERIODLASTYEAR saw a selection with gaps.
         /// The set of dates is empty for those groups; the expression that uses the
         /// filter raises [`DATE_SHIFT_GAP`] when its group is in this CTE.
         gap: Option<usize>,
     },
+}
+
+impl Pred {
+    /// The columns a value set's rows are matched on: those that tell them apart, or all
+    /// that are left when one of those is gone.
+    fn matched(&self) -> Vec<(&Id, usize)> {
+        let Pred::InSet {
+            columns, identity, ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        let has = |x: &Id| columns.iter().any(|(c, _)| c == x);
+        let whole = identity.iter().all(has);
+        columns
+            .iter()
+            .filter(|(c, _)| !whole || identity.contains(c))
+            .map(|(c, i)| (c, *i))
+            .collect()
+    }
 }
 
 /// Power BI's error when DATEADD or SAMEPERIODLASTYEAR is given a selection that is
@@ -222,50 +246,24 @@ struct CFilter {
     /// A filter the visual query supplied (a SUMMARIZECOLUMNS filter table), rather
     /// than one the expression added.
     query: bool,
+    /// `FILTER ( T, condition )` and `FILTER ( VALUES ( … ), condition )` are kept as the
+    /// condition alone, which is enough while the context they were read in lasts. This is
+    /// that context: once something of it is gone, the rows are computed (`settle`).
+    read_in: Option<ReadIn>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, PartialEq)]
+struct ReadIn {
+    ctx: Rc<Ctx>,
+    /// Whether the rows include the table's blank row (VALUES has it, the table hasn't).
+    blank: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Ctx {
     keys: Vec<Key>,
     filters: Vec<CFilter>,
     use_rels: Vec<Id>,
-}
-
-impl Ctx {
-    fn touches(&self, columns: &[Id], expanded: &[Id]) -> (Vec<usize>, Vec<usize>) {
-        let k = (0..self.keys.len())
-            .filter(|&i| {
-                if columns.is_empty() {
-                    expanded.contains(&self.keys[i].table)
-                } else {
-                    columns.contains(&self.keys[i].column)
-                }
-            })
-            .collect();
-        let f = (0..self.filters.len())
-            .filter(|&i| {
-                if columns.is_empty() {
-                    expanded.contains(&self.filters[i].table)
-                } else {
-                    self.filters[i].columns.iter().any(|c| columns.contains(c))
-                }
-            })
-            .collect();
-        (k, f)
-    }
-
-    fn remove(&mut self, keys: &[usize], filters: &[usize]) {
-        let mut i = 0;
-        self.keys.retain(|_| {
-            i += 1;
-            !keys.contains(&(i - 1))
-        });
-        let mut j = 0;
-        self.filters.retain(|_| {
-            j += 1;
-            !filters.contains(&(j - 1))
-        });
-    }
 }
 
 /// Values of an iterated row available in a frame: model column → frame column.
@@ -2292,11 +2290,9 @@ impl<'a> Compiler<'a> {
                 let (e, _) = self.column_sql(&f.table, col)?;
                 Some(template.replace('\u{7}', &e))
             }
-            Pred::InSet {
-                set, columns, keys, ..
-            } => {
+            Pred::InSet { set, keys, .. } => {
                 let mut conds = Vec::new();
-                for (i, c) in columns.iter().enumerate() {
+                for (c, i) in f.pred.matched() {
                     conds.push(format!(
                         "s.v{i} IS NOT DISTINCT FROM {}",
                         self.column_sql(&f.table, c)?.0
@@ -2553,6 +2549,7 @@ impl<'a> Compiler<'a> {
             if let Pred::InSet {
                 set,
                 columns,
+                identity,
                 keys: set_keys,
                 ..
             } = &f.pred
@@ -2561,7 +2558,8 @@ impl<'a> Compiler<'a> {
                 // Joined: each row counts for every key whose set holds its values.
                 let s = self.fresh("vs");
                 let mut on = Vec::new();
-                for (i, c) in columns.iter().enumerate() {
+                let matched = f.pred.matched();
+                for (c, i) in &matched {
                     on.push(format!(
                         "{s}.v{i} IS NOT DISTINCT FROM {}",
                         self.column_sql(&f.table, c)?.0
@@ -2573,11 +2571,23 @@ impl<'a> Compiler<'a> {
                         None => out_keys.push((k.clone(), format!("{s}.{}", k.name))),
                     }
                 }
-                from.push_str(&format!(
-                    " JOIN {} AS {s} ON {}",
-                    self.ctes[*set].name,
-                    on.join(" AND ")
-                ));
+                // Without the columns that told its rows apart, several may be alike.
+                let whole = identity.iter().all(|x| columns.iter().any(|(c, _)| c == x));
+                let rows = if whole {
+                    self.ctes[*set].name.clone()
+                } else {
+                    let cols: Vec<String> = matched
+                        .iter()
+                        .map(|(_, i)| format!("v{i}"))
+                        .chain(set_keys.iter().map(|k| k.name.clone()))
+                        .collect();
+                    format!(
+                        "(SELECT DISTINCT {} FROM {})",
+                        cols.join(", "),
+                        self.ctes[*set].name
+                    )
+                };
+                from.push_str(&format!(" JOIN {rows} AS {s} ON {}", on.join(" AND ")));
                 continue;
             }
             if let Some(p) = self.pred_sql(f)? {
@@ -2624,9 +2634,7 @@ impl<'a> Compiler<'a> {
             TableExpr::Table(t) => (t.clone(), None, true),
             TableExpr::Values { table, columns } => (
                 table.clone(),
-                Some(charted_dax::bind::whole_table_columns(
-                    self.model, table, columns,
-                )),
+                Some(whole_table_columns(self.model, table, columns)),
                 true,
             ),
             TableExpr::All { table, columns } => (
@@ -2952,7 +2960,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<Ctx> {
         // Filter arguments see the context before transition; the result starts after it.
         let outer = ctx.clone();
-        let mut c = self.transition(ctx, rows);
+        let mut c = self.transition(ctx, rows)?;
         // New filters, evaluated in the outer context.
         let mut added: Vec<(CFilter, bool)> = Vec::new();
         // Time intelligence on a date table (marked, or joined on the date column)
@@ -2965,9 +2973,11 @@ impl<'a> Compiler<'a> {
             };
             match inner {
                 FilterArg::RemoveFilters { table, columns } => {
-                    self.remove(&mut c, table, columns, None)
+                    self.remove(&mut c, table, columns, None)?
                 }
-                FilterArg::AllExcept { table, keep } => self.remove(&mut c, table, &[], Some(keep)),
+                FilterArg::AllExcept { table, keep } => {
+                    self.remove(&mut c, table, &[], Some(keep))?
+                }
                 FilterArg::RemoveGrouping { table, columns } => {
                     c.keys.retain(|k| {
                         !(&k.table == table && (columns.is_empty() || columns.contains(&k.column)))
@@ -2999,20 +3009,36 @@ impl<'a> Compiler<'a> {
         c.filters.retain(|f| !date_tables.contains(&f.table));
         // Filter arguments replace the filters already there, and are ANDed together.
         for (f, keep) in &added {
-            if !keep && !f.columns.is_empty() {
-                c.keys.retain(|k| !f.columns.contains(&k.column));
-                c.filters
-                    .retain(|x| !x.columns.iter().any(|col| f.columns.contains(col)));
+            if !keep {
+                self.take_off(&mut c, |_, x| f.columns.contains(x))?;
             }
         }
         c.filters.extend(added.into_iter().map(|(f, _)| f));
+        self.settle(&mut c)?;
         Ok(c)
     }
 
     /// The values of some columns visible in a context (VALUES), as a value set
     /// filter: one row per visible tuple and per key of the context the table reaches.
     fn value_set(&mut self, table_id: &str, columns: &[Id], outer: &Ctx) -> Result<CFilter> {
-        let (keys, preds, from, _) = self.scope(table_id, outer, &[table_id.to_string()], true)?;
+        self.rows_set(table_id, columns, outer, &[], None, true)
+    }
+
+    /// `value_set` of the rows that satisfy a row condition, which may look up columns of
+    /// the tables in `extra`.
+    fn rows_set(
+        &mut self,
+        table_id: &str,
+        columns: &[Id],
+        outer: &Ctx,
+        extra: &[Id],
+        condition: Option<&Bound>,
+        blank: bool,
+    ) -> Result<CFilter> {
+        let (keys, mut preds, from, _) = self.scope(table_id, outer, extra, true)?;
+        if let Some(b) = condition {
+            preds.push(bool_of(&self.row(b, None)?));
+        }
         let mut select = Vec::new();
         for (k, e) in &keys {
             select.push(format!("{e} AS {}", k.name));
@@ -3021,18 +3047,32 @@ impl<'a> Compiler<'a> {
         for (i, c) in columns.iter().enumerate() {
             select.push(format!("{} AS v{i}", self.column_sql(table_id, c)?.0));
         }
-        let sql = self.distinct_with_blank(&select.join(", "), table_id, &from, &preds)?;
+        let sql = if blank {
+            self.distinct_with_blank(&select.join(", "), table_id, &from, &preds)?
+        } else {
+            format!(
+                "SELECT DISTINCT {} FROM {from} WHERE {}",
+                select.join(", "),
+                if preds.is_empty() {
+                    "TRUE".to_string()
+                } else {
+                    preds.join(" AND ")
+                }
+            )
+        };
         let set = self.add_cte(sql, Vec::new());
         Ok(CFilter {
             table: table_id.to_string(),
             columns: columns.to_vec(),
             pred: Pred::InSet {
                 set,
-                columns: columns.to_vec(),
+                columns: columns.iter().cloned().zip(0..).collect(),
+                identity: columns.to_vec(),
                 keys,
                 gap: None,
             },
             query: false,
+            read_in: None,
         })
     }
 
@@ -3295,11 +3335,13 @@ impl<'a> Compiler<'a> {
             columns: vec![column.to_string()],
             pred: Pred::InSet {
                 set,
-                columns: vec![column.to_string()],
+                columns: vec![(column.to_string(), 0)],
+                identity: vec![column.to_string()],
                 keys: keys.into_iter().map(|(k, _)| k).collect(),
                 gap,
             },
             query: false,
+            read_in: None,
         })
     }
 
@@ -3354,7 +3396,13 @@ impl<'a> Compiler<'a> {
     }
 
     /// ALL / REMOVEFILTERS / ALLEXCEPT.
-    fn remove(&self, c: &mut Ctx, table: &str, columns: &[Id], except: Option<&[Id]>) {
+    fn remove(
+        &mut self,
+        c: &mut Ctx,
+        table: &str,
+        columns: &[Id],
+        except: Option<&[Id]>,
+    ) -> Result<()> {
         let expanded: Vec<Id> = if columns.is_empty() {
             let reach = Reach::expanded(self.model, table, &c.use_rels);
             self.model
@@ -3366,12 +3414,100 @@ impl<'a> Compiler<'a> {
         } else {
             Vec::new()
         };
-        let (mut k, mut f) = c.touches(columns, &expanded);
-        if let Some(keep) = except {
-            k.retain(|&i| !keep.contains(&c.keys[i].column));
-            f.retain(|&i| !c.filters[i].columns.iter().all(|x| keep.contains(x)));
+        self.take_off(c, |t, x| {
+            if columns.is_empty() {
+                expanded.contains(t) && except.is_none_or(|keep| !keep.contains(x))
+            } else {
+                columns.contains(x)
+            }
+        })
+    }
+
+    /// Takes the keys and filters off some columns. A filter over several columns keeps
+    /// the others: the values they have in its rows, no longer tied to those taken off.
+    fn take_off(&mut self, c: &mut Ctx, off: impl Fn(&Id, &Id) -> bool) -> Result<()> {
+        c.keys.retain(|k| !off(&k.table, &k.column));
+        let mut kept = Vec::new();
+        for mut f in std::mem::take(&mut c.filters) {
+            let gone: Vec<Id> = f
+                .columns
+                .iter()
+                .filter(|x| off(&f.table, x))
+                .cloned()
+                .collect();
+            if gone.len() == f.columns.len() {
+                continue;
+            }
+            if !gone.is_empty() {
+                // A condition that doesn't read them still holds for the others.
+                let read = match &f.pred {
+                    Pred::Cond(b) => {
+                        let mut read = false;
+                        charted_dax::bind::walk(b, &mut |x| {
+                            if let Bound::Column { column, .. } = x {
+                                read |= gone.contains(column);
+                            }
+                        });
+                        read || f.read_in.is_some()
+                    }
+                    _ => false,
+                };
+                if read {
+                    f = self.condition_set(&f)?;
+                }
+                f.columns.retain(|x| !gone.contains(x));
+                if let Pred::InSet { columns, .. } = &mut f.pred {
+                    columns.retain(|(x, _)| !gone.contains(x));
+                }
+            }
+            kept.push(f);
         }
-        c.remove(&k, &f);
+        c.filters = kept;
+        Ok(())
+    }
+
+    /// Computes the rows of the filters kept as a condition (`CFilter::read_in`) whose
+    /// context has lost a key or a filter that limited them.
+    fn settle(&mut self, c: &mut Ctx) -> Result<()> {
+        for i in 0..c.filters.len() {
+            let Some(read_in) = c.filters[i].read_in.clone() else {
+                continue;
+            };
+            let table = &c.filters[i].table;
+            let reach = Reach::with(self.model, table, &read_in.ctx.use_rels);
+            let lasts = read_in
+                .ctx
+                .keys
+                .iter()
+                .all(|k| !reach.reaches(table, &k.table) || c.keys.contains(k))
+                && read_in
+                    .ctx
+                    .filters
+                    .iter()
+                    .all(|f| !reach.reaches(table, &f.table) || c.filters.contains(f))
+                && read_in.ctx.use_rels == c.use_rels;
+            if !lasts {
+                c.filters[i] = self.condition_set(&c.filters[i].clone())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A filter that is a condition, as the rows that satisfy it: those of the context it
+    /// was read in, or of the whole table.
+    fn condition_set(&mut self, f: &CFilter) -> Result<CFilter> {
+        let Pred::Cond(condition) = &f.pred else {
+            return Ok(f.clone());
+        };
+        let columns = f.columns.clone();
+        let mut related = Vec::new();
+        related_refs(condition, &mut related);
+        let extra: Vec<Id> = related.into_iter().map(|(t, _)| t).collect();
+        let (ctx, blank) = match &f.read_in {
+            Some(r) => ((*r.ctx).clone(), r.blank),
+            None => (Ctx::default(), true),
+        };
+        self.rows_set(&f.table, &columns, &ctx, &extra, Some(condition), blank)
     }
 
     /// A table used as a CALCULATE filter.
@@ -3406,22 +3542,33 @@ impl<'a> Compiler<'a> {
                     TableExpr::All { table, columns } => added.push((
                         CFilter {
                             table: table.clone(),
-                            columns: columns.clone(),
+                            columns: whole_table_columns(self.model, table, columns),
                             pred: Pred::Cond((**condition).clone()),
                             query: false,
+                            read_in: None,
                         },
                         keep,
                     )),
                     // FILTER ( Table or VALUES, condition ): visible rows that satisfy it.
-                    TableExpr::Table(table) | TableExpr::Values { table, .. } => added.push((
-                        CFilter {
-                            table: table.clone(),
-                            columns: Vec::new(),
-                            pred: Pred::Cond((**condition).clone()),
-                            query: false,
-                        },
-                        true,
-                    )),
+                    TableExpr::Table(table) | TableExpr::Values { table, .. } => {
+                        let columns = match &**source {
+                            TableExpr::Values { columns, .. } => columns.as_slice(),
+                            _ => &[],
+                        };
+                        added.push((
+                            CFilter {
+                                table: table.clone(),
+                                columns: whole_table_columns(self.model, table, columns),
+                                pred: Pred::Cond((**condition).clone()),
+                                query: false,
+                                read_in: Some(ReadIn {
+                                    ctx: Rc::new(outer.clone()),
+                                    blank: matches!(**source, TableExpr::Values { .. }),
+                                }),
+                            },
+                            true,
+                        ))
+                    }
                     _ => unreachable!("matched above"),
                 }
             }
@@ -3441,7 +3588,7 @@ impl<'a> Compiler<'a> {
                 added.push((f, narrow));
             }
             TableExpr::Values { table, columns } => {
-                let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
+                let cols = whole_table_columns(self.model, table, columns);
                 added.push((self.value_set(table, &cols, outer)?, keep))
             }
             TableExpr::AllSelected { .. } => {
@@ -3476,6 +3623,7 @@ impl<'a> Compiler<'a> {
                     },
                     pred: Pred::Cond(Bound::Bool(true)),
                     query: false,
+                    read_in: None,
                 },
                 keep,
             )),
@@ -3621,13 +3769,9 @@ impl<'a> Compiler<'a> {
 
     /// Context transition: the current rows become keys, replacing the keys and filters
     /// on every column they have.
-    fn transition(&self, ctx: &Ctx, rows: &[RowBinding]) -> Ctx {
+    fn transition(&mut self, ctx: &Ctx, rows: &[RowBinding]) -> Result<Ctx> {
         let mut c = ctx.clone();
         for r in rows.iter().filter(|r| !r.spent) {
-            let all = self
-                .model
-                .table(&r.table)
-                .is_some_and(|t| t.columns.iter().all(|col| r.covers.contains(&col.id)));
             // A row of a date table (its date column) replaces every filter on the
             // table, as a CALCULATE filter on the date column does.
             let tables = || std::iter::once(&r.table).chain(&r.also);
@@ -3637,17 +3781,9 @@ impl<'a> Compiler<'a> {
                     c.filters.retain(|f| &f.table != t);
                 }
             }
-            c.keys.retain(|k| r.keep || !r.covers.contains(&k.column));
-            c.filters.retain(|f| {
-                if r.keep {
-                    true
-                } else if f.columns.is_empty() {
-                    // A condition on the whole table (FILTER ( Table, … )).
-                    !(all && f.table == r.table)
-                } else {
-                    !f.columns.iter().any(|col| r.covers.contains(col))
-                }
-            });
+            if !r.keep {
+                self.take_off(&mut c, |_, x| r.covers.contains(x))?;
+            }
             // Every column the row has becomes a filter (ALLEXCEPT may keep some of them),
             // on its own table (SUMMARIZE's rows carry related columns); added columns
             // don't filter.
@@ -3701,7 +3837,8 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        c
+        self.settle(&mut c)?;
+        Ok(c)
     }
 
     fn measure(
@@ -3731,7 +3868,7 @@ impl<'a> Compiler<'a> {
                 .map(|d| d.message.clone())
                 .unwrap_or_else(|| "it can't be evaluated".into()),
         })?;
-        let inner = self.transition(ctx, rows);
+        let inner = self.transition(ctx, rows)?;
         self.stack.push(id.to_string());
         let saved = std::mem::take(&mut self.vars);
         let saved_tables = std::mem::take(&mut self.table_vars);
@@ -4292,14 +4429,14 @@ impl<'a> Compiler<'a> {
         from: &str,
         cond_sql: &str,
     ) -> Result<CFilter> {
-        // Matched on the columns that identify a row; replaces filters on all it has.
-        let ident: Vec<(Id, String)> = b
+        // Matched on the columns that identify a row, and filters by all it has.
+        let own: Vec<(Id, String)> = b
             .columns
             .iter()
-            .filter(|(c, _)| b.identity.contains(c))
+            .filter(|(c, _)| b.identity.contains(c) || b.covers.contains(c))
             .cloned()
             .collect();
-        let columns: Vec<Id> = ident.iter().map(|(c, _)| c.clone()).collect();
+        let columns: Vec<Id> = own.iter().map(|(c, _)| c.clone()).collect();
         let Some(table) = columns.first().and_then(|c| self.table_of(c)) else {
             return Err(CompileError::Unsupported(
                 "a table of only new columns as a filter".into(),
@@ -4317,7 +4454,7 @@ impl<'a> Compiler<'a> {
             .iter()
             .map(|k| format!("f.{0} AS {0}", k.name))
             .collect();
-        for (i, (_, n)) in ident.iter().enumerate() {
+        for (i, (_, n)) in own.iter().enumerate() {
             select.push(format!("f.{n} AS v{i}"));
         }
         let sql = format!(
@@ -4335,11 +4472,13 @@ impl<'a> Compiler<'a> {
             columns: b.covers.clone(),
             pred: Pred::InSet {
                 set,
-                columns,
+                columns: columns.into_iter().zip(0..).collect(),
+                identity: b.identity.clone(),
                 keys: keys.to_vec(),
                 gap: None,
             },
             query: false,
+            read_in: None,
         })
     }
 
@@ -4871,9 +5010,7 @@ impl<'a> Compiler<'a> {
             TableExpr::Table(t) => (t.clone(), None, true),
             TableExpr::Values { table, columns } => (
                 table.clone(),
-                Some(charted_dax::bind::whole_table_columns(
-                    self.model, table, columns,
-                )),
+                Some(whole_table_columns(self.model, table, columns)),
                 true,
             ),
             TableExpr::All { table, columns } => (
@@ -5694,6 +5831,7 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
                             format!("CAST(\u{7} AS VARCHAR) IN (SELECT CAST(g0 AS VARCHAR) FROM ({}) AS topn)", sub.sql),
                         ),
                         query: true,
+                        read_in: None,
                     });
                 }
                 FilterKind::All => {}
@@ -5702,6 +5840,7 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
                     columns: vec![column.clone()],
                     pred: Pred::Kind(column.clone(), kind.clone()),
                     query: true,
+                    read_in: None,
                 }),
             },
             _ => value_filters.push((projection_bound(&f.field)?, &f.filter)),
