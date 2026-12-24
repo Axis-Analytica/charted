@@ -344,6 +344,46 @@ fn slicers_filter_the_page_unless_the_interaction_is_off() {
     assert!(r[0]["max"].starts_with("2024-12-31"), "{r:?}");
 }
 
+/// A page's own filter on a drill-through field holds until something is drilled to the
+/// page, which then takes its place. Its other filters stay.
+#[test]
+fn what_is_drilled_to_replaces_the_pages_own_choice() {
+    let mut s = Sample::new();
+    let year = s.col("Date", "Year");
+    let category = s.col("Product", "Category");
+    let sales = s.measure("Total Sales");
+    s.add("card", "card", vec![("values", vec![sales])]);
+    let page = s.page.clone();
+    let mut settings = s.model().report.page(&page).unwrap().settings.clone();
+    let filter = |id: &str, f: QueryFilter| ReportFilter {
+        id: id.into(),
+        field: f.field,
+        filter: f.filter,
+    };
+    settings.drillthrough = vec![year.clone()];
+    settings.filters = vec![filter("y", equals(year.clone(), "2024"))];
+    s.commit(vec![Change::SetPage {
+        page: page.clone(),
+        settings: settings.clone(),
+    }]);
+    let shown = |s: &Sample, extra| num(&s.data("card", extra, vec![])[0], "values:0");
+    let close = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{a} vs {b}");
+    let of = |y: &str| equals(year.clone(), y);
+    close(shown(&s, vec![]), s.total(vec![of("2024")]));
+    let other = s.total(vec![of("2023")]);
+    assert!(other > 0.0);
+    close(shown(&s, vec![of("2023")]), other);
+
+    // A field that isn't a drill-through field narrows, as before.
+    settings.drillthrough = vec![category];
+    s.commit(vec![Change::SetPage { page, settings }]);
+    let both = s.data("card", vec![of("2023")], vec![]);
+    assert!(
+        both.first()
+            .is_none_or(|r| r["values:0"].parse::<f64>().unwrap_or(0.0) == 0.0)
+    );
+}
+
 #[test]
 fn a_slicer_search_finds_values_past_the_ones_listed() {
     let mut s = Sample::new();

@@ -179,6 +179,13 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
+  blank before.
+- Text on a panel of an imported report no longer hides behind it: visuals of the same
+  layer are drawn in Power BI's order. Headings with two colours don't show `**`.
+- A page of an imported report keeps the value of its drill-through filter, instead of
+  showing everything.
+- Small negative percentages are shown: -0.12% was shown as 0.00%.
 - A number or date in a table or matrix is never cut at its column's width, as in
   "$5,057,6…": the column is drawn as wide as its widest number, totals included. The width
   that was set stays, and goes back on export.

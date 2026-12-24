@@ -264,6 +264,14 @@ section for the area you are about to change. The layout of the code is in
 - **DuckDB has no table without columns, and Power BI does** (for measures). Load queries
   through `session::fill`, which gives such a table the column `__no_columns`.
 - **Positions inside a visual group are relative to the group**, in both report formats.
+- **Newer `.pbix` files keep a column in one `.idfx`**, with no `.idfmeta` name in the
+  metadata: `charted_vertipaq::split_idfx` gives the two parts. A column that can't be read
+  is imported as nulls, so a layout charted doesn't know looks like a file without data.
+- **Visuals on a page can share a `z`.** Power BI then draws from the top of the page down,
+  and from left to right. `page_visuals` gives each a layer of its own.
+- **A drill-through field can have a value**, which filters its page until something is
+  drilled to it. charted has it as a page filter on that field; `visualq` leaves it out
+  when the field is drilled to, and the export writes the two as one filter.
 - **Never commit a sample or anything from one.** Tests make their files in code
   (`crates/pbix/tests/common`).
 

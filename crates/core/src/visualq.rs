@@ -282,11 +282,17 @@ pub fn report_visual_query(
             }
         }
     }
+    // A page can have a filter on one of its own drill-through fields: what it shows until
+    // something is drilled to it. What is drilled to then takes its place.
+    let replaced = |f: &&charted_model::ReportFilter| {
+        let on = |p: &Projection| p.field == f.field.field;
+        page.settings.drillthrough.iter().any(on) && extra.iter().any(|e| on(&e.field))
+    };
     let filters = model
         .report
         .filters
         .iter()
-        .chain(&page.settings.filters)
+        .chain(page.settings.filters.iter().filter(|f| !replaced(f)))
         .chain(&v.filters)
         .filter(|f| f.is_active())
         .map(|f| QueryFilter {
