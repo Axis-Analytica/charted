@@ -344,6 +344,10 @@ section for the area you are about to change. The layout of the code is in
   field or the editor needs it (Ctrl+Z, Ctrl+A, Enter, Escape, arrows).
 - **Keyboard handlers that `preventDefault` on plain arrows** swallow global shortcuts
   such as `Alt+ArrowDown`. Let modified keys through.
+- **A spread `DOMRect` is empty.** Its numbers are getters on the prototype, so
+  `{ ...el.getBoundingClientRect(), left: 0 }` has only `left`. Copy the fields.
+- **A pane can be open and hidden**, behind another tab. All tabs of a place stay mounted
+  so that searches, drafts and scrolling survive. Ask `paneInView`, not the pane's place.
 - **Pointer drags on canvases must `preventDefault` on pointerdown,** and the area
   needs `user-select: none`. Otherwise a text selection left by an earlier drag turns
   the next drag into a native drag, which fires `pointercancel`.
@@ -398,7 +402,8 @@ section for the area you are about to change. The layout of the code is in
 - **The specs share one sample project and one server.** A spec that changes the
   project must undo the change, or later specs must avoid what it touches. Don't assume
   page names: earlier specs rename and add pages. The layout persists too, so specs
-  that open panes close them in `afterEach`.
+  that open panes close them in `afterEach`. Filters starts behind the Visualizations
+  tab: `paneTab` (`e2e/sample.ts`) brings it forward, and Visualizations back after.
 - **Wait for the data, never retry on Linux.** Flakes have always been a read before
   the data arrived: wait for the chart's data, the table's numbers or the slicer's
   results. On CI's slower macOS and Windows machines a failing test gets one retry

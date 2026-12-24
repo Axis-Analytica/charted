@@ -4,9 +4,26 @@ import type { Place } from "./Place";
 
 export type PaneLayout = { place: Place, 
 /**
- * A docked pane's width, when the user resized it.
+ * Where a hidden pane shows when it is opened again.
+ */
+home?: Place, 
+/**
+ * Which spot it has in its place, in reading order. Panes of one place with the same
+ * number share the spot, as tabs.
+ */
+slot?: number, 
+/**
+ * The tab in front, where panes share a spot (the first when none says so).
+ */
+front?: boolean, 
+/**
+ * A pane's width at a side, when the user resized it.
  */
 width?: number, 
+/**
+ * Its share of the bottom edge against the panes beside it there (1 when not set).
+ */
+share?: number, 
 /**
  * Where it floats (kept while docked, so floating again puts it back).
  */

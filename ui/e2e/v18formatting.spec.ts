@@ -43,11 +43,13 @@ async function tick(page: Page, table: string, field: string) {
   await fieldRow(page, table, field).locator("input").click();
 }
 
-/** Adds a visual centred on `at` (page coordinates of a page `width` wide). */
+/** Adds a visual centred on `at` (page coordinates of a page `width` wide). `at` must be
+ * clear of the visuals there: with one selected, the gallery changes its type instead. */
 async function addVisual(page: Page, label: string, at: { x: number; y: number }, width = 1280): Promise<Locator> {
   const pageBox = (await page.getByTestId("report-page").boundingBox())!;
   const scale = pageBox.width / width;
   await page.mouse.click(pageBox.x + at.x * scale, pageBox.y + at.y * scale);
+  await expect(page.locator(".visual.is-selected")).toHaveCount(0);
   const before = await visuals(page).count();
   await page.locator(".viz-gallery").getByRole("button", { name: label, exact: true }).click();
   await expect(visuals(page)).toHaveCount(before + 1);
@@ -236,7 +238,8 @@ test("the look of tables, axes, legends, slicers, buttons and pages", async ({ p
   const items = await formatSection(page, "Values");
   await pick(items, "Text color", "#aa3366");
   await expect.poll(() => css(slicer.locator(".slicer-item").first(), "color")).toBe("rgb(170, 51, 102)");
-  const button = await addVisual(page, "Button", { x: 700, y: 540 });
+  // Not at 700: the matrix starts there, give or take the 8 px grid, by the page's zoom.
+  const button = await addVisual(page, "Button", { x: 560, y: 540 });
   const looks = await formatSection(page, "Button");
   await pick(looks, "Fill", "#aa3366");
   await expect.poll(() => css(button.locator(".action-button"), "background-color")).toBe("rgb(170, 51, 102)");

@@ -34,7 +34,8 @@ How to work:
 - Deleting a page, table, relationship, role, or a measure or column something uses asks the
   user first; if they say no, leave it and carry on.
 - You can also reshape charted itself for the user: describe_workspace, set_pane (dock a
-  pane left or right, float or hide it), split_view (a second view beside the first, e.g.
+  pane left, right or along the bottom, beside another pane or as tabs with it, float or
+  hide it), split_view (a second view beside the first, e.g.
   the model beside the report, or two report pages), hide_commands (list_commands shows
   how often each button is used; the user confirms) and layout profiles. Layout changes
   undo separately from the report (Layout menu).
