@@ -445,6 +445,11 @@ impl Database {
         Ok(self.lock().query_row(sql, [], |r| r.get::<_, i64>(0))? as u64)
     }
 
+    /// The one value of a query, as text; `None` for NULL.
+    pub fn query_text(&self, sql: &str) -> Result<Option<String>, DbError> {
+        Ok(self.lock().query_row(sql, [], |r| r.get(0))?)
+    }
+
     pub fn table_exists(&self, table: &str) -> Result<bool, DbError> {
         let conn = self.lock();
         let n: i64 = conn.query_row(

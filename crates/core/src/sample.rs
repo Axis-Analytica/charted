@@ -6,6 +6,8 @@ use charted_model::*;
 use charted_samplegen::Scale;
 use std::path::Path;
 
+use crate::gallery::For;
+use crate::gallery::draft::{Draft, GREY, Good, headline, headline_table};
 use crate::ids::stable_id;
 use crate::project::{Project, new_project};
 use crate::session::{CoreError, load_query};
@@ -13,9 +15,80 @@ use crate::types::from_duckdb;
 
 pub const SAMPLE_NAME: &str = "Harbor & Pine";
 
+type Columns = &'static [(&'static str, DataType)];
+
+/// The tables with their files and columns, in the order [`charted_samplegen::generate`] writes them.
+/// The model is made from this alone, so that a template needs no data
+/// (`crate::gallery::model`); a test holds it to the files.
+#[rustfmt::skip]
+const TABLES: &[(&str, &str, Columns)] = {
+    use DataType::{Boolean, Date, Decimal, Int64, String};
+    &[
+        ("Sales", "sales.parquet", &[
+            ("OrderNumber", String), ("LineNumber", Int64), ("OrderDateKey", Int64), ("ShipDateKey", Int64),
+            ("ProductKey", Int64), ("CustomerKey", Int64), ("StoreKey", Int64), ("Channel", String),
+            ("Quantity", Int64), ("UnitPrice", Decimal), ("Discount", Decimal), ("UnitCost", Decimal),
+            ("Amount", Decimal), ("Cost", Decimal),
+        ]),
+        ("Date", "date.csv", &[
+            ("DateKey", Int64), ("Date", Date), ("Year", Int64), ("Quarter", String), ("MonthNumber", Int64),
+            ("MonthName", String), ("YearMonth", String), ("Weekday", String), ("WeekdayNumber", Int64),
+            ("IsWeekend", Boolean), ("FiscalYear", String),
+        ]),
+        ("Product", "product.csv", &[
+            ("ProductKey", Int64), ("Product", String), ("Category", String), ("Subcategory", String),
+            ("Brand", String), ("Color", String), ("ListPrice", DataType::Double), ("UnitCost", DataType::Double),
+            ("LaunchDate", Date),
+        ]),
+        ("Customer", "customer.csv", &[
+            ("CustomerKey", Int64), ("Customer", String), ("Segment", String), ("City", String),
+            ("Country", String), ("Region", String), ("JoinDate", Date), ("BirthYear", Int64),
+        ]),
+        ("Store", "store.csv", &[
+            ("StoreKey", Int64), ("StoreCode", String), ("Store", String), ("City", String), ("Country", String),
+            ("Region", String), ("Channel", String), ("OpenDate", Date), ("CloseDate", Date), ("SquareFeet", Int64),
+        ]),
+        ("Targets", "targets.csv", &[("DateKey", Int64), ("StoreKey", Int64), ("TargetAmount", Int64)]),
+    ]
+};
+
 /// Generates data files and a ready-to-explore project in `dir`, which must be empty or
 /// not exist yet. Returns the saved project.
 pub fn create(dir: &Path, scale: Scale) -> Result<Project, CoreError> {
+    empty_for(dir)?;
+    charted_samplegen::generate(&dir.join("data"), scale)
+        .map_err(|e| CoreError::Invalid(e.to_string()))?;
+    let queries = (TABLES.iter())
+        .map(|(name, file, _)| {
+            let path = format!("data/{file}");
+            let source = if file.ends_with(".parquet") {
+                Source::Parquet { path }
+            } else {
+                Source::Csv {
+                    path,
+                    delimiter: None,
+                    header: true,
+                    encoding: None,
+                    decimal: None,
+                }
+            };
+            Query {
+                id: stable_id(&format!("query/{name}")),
+                name: name.to_string(),
+                table: name.to_lowercase(),
+                source,
+                steps: vec![],
+                step_names: Default::default(),
+                no_load: false,
+                power_bi: None,
+            }
+        })
+        .collect();
+    load(dir, SAMPLE_NAME, model(For::Sample), queries)
+}
+
+/// Refuses a folder that has something in it.
+pub(crate) fn empty_for(dir: &Path) -> Result<(), CoreError> {
     if dir.exists()
         && std::fs::read_dir(dir)
             .map(|mut d| d.next().is_some())
@@ -26,99 +99,75 @@ pub fn create(dir: &Path, scale: Scale) -> Result<Project, CoreError> {
             dir.display()
         )));
     }
-    let data = dir.join("data");
-    let files =
-        charted_samplegen::generate(&data, scale).map_err(|e| CoreError::Invalid(e.to_string()))?;
+    Ok(())
+}
 
-    let queries: Vec<Query> = files
-        .iter()
-        .map(|f| {
-            let file = format!("data/{}", f.file.file_name().unwrap().to_string_lossy());
-            let source = if file.ends_with(".parquet") {
-                Source::Parquet { path: file }
-            } else {
-                Source::Csv {
-                    path: file,
-                    delimiter: None,
-                    header: true,
-                    encoding: None,
-                    decimal: None,
-                }
-            };
-            Query {
-                id: stable_id(&format!("query/{}", f.name)),
-                name: f.name.to_string(),
-                table: f.name.to_lowercase(),
-                source,
-                steps: vec![],
-                step_names: Default::default(),
-                no_load: false,
-                power_bi: None,
-            }
-        })
-        .collect();
-
-    let mut project = new_project(
-        dir,
-        SAMPLE_NAME,
-        Model {
-            name: SAMPLE_NAME.into(),
-            // An empty page to build on; the designed "Sales overview" page goes in
-            // front of it once the model has its measures.
-            report: charted_model::Report {
-                pages: vec![charted_model::Page {
-                    id: stable_id("page/Page 1"),
-                    settings: charted_model::PageSettings::named("Page 1"),
-                    visuals: vec![],
-                }],
-                filters: vec![],
-                diagram: Default::default(),
-                theme: None,
-                bookmarks: Vec::new(),
-            },
-            ..Default::default()
-        },
-        queries,
-    );
+/// Loads a sample's queries into a new project with its model, and saves it.
+pub(crate) fn load(
+    dir: &Path,
+    name: &str,
+    model: Model,
+    queries: Vec<Query>,
+) -> Result<Project, CoreError> {
+    let mut project = new_project(dir, name, model, queries);
     let db = Database::open(Some(&project.database_path()), &Default::default())?;
-    for (q, f) in project.queries.iter().zip(&files) {
+    for q in &project.queries {
         load_query(&db, q, &project.dir_str())?;
-        let cols = db.describe(&sql::ident(&q.table))?;
-        project.model.tables.push(Table {
-            id: stable_id(&format!("table/{}", f.name)),
-            name: f.name.to_string(),
+        // A sample whose files aren't what its model says would open with wrong columns.
+        let found: Vec<(String, DataType)> = (db.describe(&sql::ident(&q.table))?.iter())
+            .map(|c| (c.name.clone(), from_duckdb(&c.duckdb_type)))
+            .collect();
+        let table = project.model.tables.iter().find(|t| t.source == q.table);
+        let said: Vec<(String, DataType)> = (table.iter().flat_map(|t| &t.columns))
+            .map(|c| (c.name.clone(), c.data_type))
+            .collect();
+        if found != said {
+            return Err(CoreError::Invalid(format!(
+                "the sample's table \"{}\" has the columns {found:?}, not {said:?}",
+                q.name
+            )));
+        }
+    }
+    project.save()?;
+    Ok(project)
+}
+
+/// The sample's model and report, without its data.
+pub(crate) fn model(purpose: For) -> Model {
+    let mut model = Model {
+        name: SAMPLE_NAME.into(),
+        ..Default::default()
+    };
+    for (name, _, columns) in TABLES {
+        model.tables.push(Table {
+            id: stable_id(&format!("table/{name}")),
+            name: name.to_string(),
             description: None,
-            source: q.table.clone(),
-            columns: cols
-                .iter()
-                .map(|c| {
-                    let data_type = from_duckdb(&c.duckdb_type);
-                    let is_key_like = c.name.ends_with("Key");
-                    Column {
-                        id: stable_id(&format!("column/{}/{}", f.name, c.name)),
-                        name: c.name.clone(),
-                        data_type,
-                        kind: ColumnKind::Data {
-                            source_column: c.name.clone(),
-                        },
-                        description: None,
-                        format_string: None,
-                        summarize_by: if is_key_like
-                            || c.name.ends_with("Number")
-                            || c.name == "BirthYear"
-                            || c.name == "Year"
-                        {
-                            Summarize::None
-                        } else {
-                            Summarize::Default
-                        },
-                        data_category: None,
-                        sort_by: None,
-                        display_folder: None,
-                        hidden: false,
-                        is_key: false,
-                        extras: Default::default(),
-                    }
+            source: name.to_lowercase(),
+            columns: (columns.iter())
+                .map(|(c, data_type)| Column {
+                    id: stable_id(&format!("column/{name}/{c}")),
+                    name: c.to_string(),
+                    data_type: *data_type,
+                    kind: ColumnKind::Data {
+                        source_column: c.to_string(),
+                    },
+                    description: None,
+                    format_string: None,
+                    summarize_by: if c.ends_with("Key")
+                        || c.ends_with("Number")
+                        || matches!(*c, "BirthYear" | "Year")
+                    {
+                        Summarize::None
+                    } else {
+                        Summarize::Default
+                    },
+                    data_category: None,
+                    sort_by: None,
+                    display_folder: None,
+                    hidden: false,
+                    is_key: false,
+                    extras: Default::default(),
                 })
                 .collect(),
             measures: vec![],
@@ -130,11 +179,17 @@ pub fn create(dir: &Path, scale: Scale) -> Result<Project, CoreError> {
             extras: Default::default(),
         });
     }
-    decorate(&mut project.model);
-    let overview = overview_page(&project.model);
-    project.model.report.pages.insert(0, overview);
-    project.save()?;
-    Ok(project)
+    decorate(&mut model);
+    // The designed page, and an empty one to build on.
+    model.report.pages = vec![
+        overview_page(&model, purpose),
+        Page {
+            id: stable_id("page/Page 1"),
+            settings: PageSettings::named("Page 1"),
+            visuals: vec![],
+        },
+    ];
+    model
 }
 
 fn col_id(model: &Model, table: &str, column: &str) -> (Id, Id) {
@@ -158,13 +213,30 @@ fn measure(name: &str, expression: &str, format: &str, folder: Option<&str>) -> 
         name: name.into(),
         expression: expression.into(),
         language: ExpressionLanguage::Dax,
-        description: None,
+        description: (SAYS.iter().find(|(n, _)| *n == name)).map(|(_, says)| says.to_string()),
         format_string: Some(format.into()),
         display_folder: folder.map(str::to_string),
         hidden: false,
         extras: Default::default(),
     }
 }
+
+/// What each measure is, for whoever meets it in the Fields pane.
+#[rustfmt::skip]
+const SAYS: &[(&str, &str)] = &[
+    ("Total Sales", "Everything sold, after discounts and returns."),
+    ("Total Cost", "What the goods sold cost the company."),
+    ("Units", "How many items were sold, less those returned."),
+    ("Orders", "How many orders there were, however many lines each has."),
+    ("Gross Margin %", "What is left of sales after the cost of the goods, as a share of sales."),
+    ("Average Order Value", "Sales for each order."),
+    ("Sales Last Year", "Sales in the same days a year earlier."),
+    ("Sales Growth %", "How much sales grew or fell from last year."),
+    ("Orders Growth %", "How much the number of orders grew or fell from last year."),
+    ("Gross Margin Change", "The change in gross margin from last year, in percentage points."),
+    ("Order Value Growth %", "How much the average order grew or shrank from last year."),
+    ("Target", "What the stores are to sell. Set by month."),
+];
 
 /// The display folder of the measures that compare with the year before.
 const COMPARE: &str = "Compared with last year";
@@ -323,7 +395,7 @@ pub const OVERVIEW: &str = "Sales overview";
 /// 720): a header with three slicers, four headline cards with the change on last year,
 /// sales by month against last year, by category and by region, and the top products.
 /// The Year slicer starts on the latest year so that "last year" means one thing.
-fn overview_page(m: &Model) -> Page {
+fn overview_page(m: &Model, purpose: For) -> Page {
     use serde_json::{Value, json};
     let column = |table: &str, column: &str| {
         let (t, c) = col_id(m, table, column);
@@ -374,12 +446,18 @@ fn overview_page(m: &Model) -> Page {
     let slicer_x = |i: f64| left + width - (3.0 - i) * slicer - (2.0 - i) * gap;
     let flat = json!({ "show": false, "border": false });
     let outlined = json!({ "show": false, "border": true });
+    let of = match purpose {
+        For::Sample => {
+            "Harbor & Pine Outfitters: the selected year against the year before. Sample data."
+        }
+        For::Template => "The selected year against the year before",
+    };
     let mut visuals = vec![visual(
         "Header",
         "textbox",
         (left, 20.0, 600.0, 64.0),
         json!({}),
-        json!({ "text": { "content": "# Sales overview\nHarbor & Pine Outfitters: the selected year against the year before. Sample data.", "fontSize": 13 }, "background": flat }),
+        json!({ "text": { "content": format!("# {OVERVIEW}\n{of}"), "fontSize": 13 }, "background": flat }),
         json!({}),
     )];
     for (i, (name, table, col, selection)) in [
@@ -404,62 +482,64 @@ fn overview_page(m: &Model) -> Page {
             json!({ "selection": selection }),
         ));
     }
-    for (i, (name, value, change, after, units)) in [
+    // The value and its change are two columns of a table: Power BI's card has no change
+    // beside its value, and puts the value in the middle.
+    for (i, (name, value, change, units)) in [
         (
             "Total sales",
             "Total Sales",
             "Sales Growth %",
-            "vs last year",
-            "auto",
+            Some(("M", "1")),
         ),
-        (
-            "Orders",
-            "Orders",
-            "Orders Growth %",
-            "vs last year",
-            "auto",
-        ),
+        ("Orders", "Orders", "Orders Growth %", Some(("K", "1"))),
         (
             "Gross margin",
             "Gross Margin %",
             "Gross Margin Change",
-            "vs last year",
-            "none",
+            None,
         ),
         (
             "Average order value",
             "Average Order Value",
             "Order Value Growth %",
-            "vs last year",
-            "none",
+            None,
         ),
     ]
     .into_iter()
     .enumerate()
     {
+        let mut value = headline(measure(value, Some(name)));
+        if let Some((units, decimals)) = units {
+            value = value.units(units, decimals);
+        }
+        let change = headline(measure(change, Some("vs last year"))).good(Good::Up);
+        let at = (left + i as f64 * (quarter + gap), 96.0, quarter, 92.0);
+        let mut card = headline_table(
+            at,
+            vec![value, change],
+            &[154.0, 126.0],
+            json!({ "background": { "border": true }, "grid": { "fontSize": 26, "rowLines": false } }),
+        );
         visuals.push(visual(
             &format!("Card {name}"),
-            "card",
-            (left + i as f64 * (quarter + gap), 96.0, quarter, 108.0),
-            json!({ "values": [measure(value, Some(name))], "delta": [measure(change, None)] }),
-            json!({
-                "callout": { "fontSize": 30, "align": "left", "displayUnits": units },
-                "label": { "show": true, "position": "above" },
-                "delta": { "label": after },
-            }),
+            "table",
+            at,
+            card["roles"].take(),
+            card["objects"].take(),
             json!({}),
         ));
     }
-    let (top, mid) = (216.0, 240.0);
+    let (top, mid) = (200.0, 252.0);
+    let before = measure("Sales Last Year", Some("Year before"));
     visuals.push(visual(
         "Sales by month",
         "lineChart",
         (left, top, wide, mid),
         json!({
             "category": [column("Date", "MonthName")],
-            "values": [measure("Total Sales", Some("Selected year")), measure("Sales Last Year", Some("Year before"))],
+            "values": [measure("Total Sales", Some("Selected year")), before.clone()],
         }),
-        json!({ "title": { "text": "Sales by month" }, "lines": { "width": 2 }, "background": outlined }),
+        json!({ "title": { "text": "Sales by month" }, "lines": { "width": 2 }, "background": outlined, "pointColors": { (Draft::key(&before)): GREY } }),
         json!({}),
     ));
     visuals.push(visual(
@@ -476,7 +556,7 @@ fn overview_page(m: &Model) -> Page {
         }),
         json!({ "sort": { "role": "values", "index": 0, "descending": true } }),
     ));
-    let (bottom, low) = (top + mid + gap, 228.0);
+    let (bottom, low) = (top + mid + gap, 232.0);
     visuals.push(visual(
         "Sales by region",
         "donutChart",

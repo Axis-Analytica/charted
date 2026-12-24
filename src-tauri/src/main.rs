@@ -111,15 +111,17 @@ async fn pick(
 
 /// Opens one of the few pages the app may open in the browser: a new GitHub issue for
 /// charted (a crash report the user reads and sends themselves), its discussions, its
-/// guide (the README), and the agents' own install pages (AI setup). No other page can
-/// be opened.
+/// guide (the README), the agents' own install pages (AI setup), and the writing on
+/// report design that the sample gallery names. No other page can be opened.
 #[tauri::command]
 fn open_issue(url: String) -> Result<(), ApiError> {
-    if !charted_core::crash::is_project_page(&url) && !charted_agent::provider::is_vendor_page(&url)
+    if !charted_core::crash::is_project_page(&url)
+        && !charted_agent::provider::is_vendor_page(&url)
+        && !charted_core::gallery::is_source_page(&url)
     {
         return Err(ApiError {
             code: "invalid".into(),
-            message: "only charted's GitHub pages and the agents' install pages can be opened"
+            message: "only charted's GitHub pages, the agents' install pages and the sources the sample gallery names can be opened"
                 .into(),
             detail: None,
         });

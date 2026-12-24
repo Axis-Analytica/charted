@@ -210,6 +210,52 @@ fn settle(schema: &mut Schema) {
     }
 }
 
+/// The model a schema makes, without its rows: names, types and relationships.
+pub(crate) fn model(schema: &Schema) -> Model {
+    let tables = (schema.tables.iter())
+        .map(|t| {
+            let mut table = bare_table(&t.name);
+            table.columns = (t.columns.iter())
+                .map(|c| charted_model::Column {
+                    id: c.name.clone(),
+                    name: c.name.clone(),
+                    data_type: c.data_type,
+                    kind: charted_model::ColumnKind::Data {
+                        source_column: c.name.clone(),
+                    },
+                    description: None,
+                    format_string: None,
+                    summarize_by: Summarize::Default,
+                    data_category: None,
+                    sort_by: None,
+                    display_folder: None,
+                    hidden: false,
+                    is_key: false,
+                    extras: Extras::default(),
+                })
+                .collect();
+            table
+        })
+        .collect();
+    let end = |table: &str, column: &str| {
+        let t = schema.table(table);
+        let c = t.and_then(|t| t.column(column));
+        let table = t.map_or(table, |t| &t.name).to_string();
+        (table, c.map_or(column, |c| &c.name).to_string())
+    };
+    let relationships = (schema.relationships.iter().enumerate())
+        .map(|(i, r)| {
+            let from = end(&r.from_table, &r.from_column);
+            relationship(schema, i, from, end(&r.to_table, &r.to_column))
+        })
+        .collect();
+    Model {
+        tables,
+        relationships,
+        ..Default::default()
+    }
+}
+
 fn bare_table(id: &str) -> Table {
     Table {
         id: id.into(),

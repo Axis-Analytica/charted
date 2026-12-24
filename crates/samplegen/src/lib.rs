@@ -16,6 +16,7 @@
 //! - about 1% of lines are returns (negative quantity)
 
 pub mod calendar;
+pub mod gallery;
 pub mod names;
 
 use duckdb::{Connection, params};

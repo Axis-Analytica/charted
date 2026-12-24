@@ -38,6 +38,7 @@ fn start(
         name: name.into(),
         dir: Some(dir.display().to_string()),
         schema,
+        template: None,
     })
     .unwrap()
 }
@@ -246,6 +247,7 @@ fn a_schema_that_does_not_hold_changes_nothing() {
             name: name.into(),
             dir: Some(tmp.path().display().to_string()),
             schema: schema.clone(),
+            template: None,
         })
         .unwrap_err()
         .message

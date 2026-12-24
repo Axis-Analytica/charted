@@ -1,6 +1,6 @@
 [package]
 name = "charted-samplegen"
-description = "Deterministic generator for charted's \"Harbor & Pine Outfitters\" sample data (CC0)"
+description = "Deterministic generator for charted's \"Harbor & Pine Outfitters\" and sample gallery data (CC0)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

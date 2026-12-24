@@ -48,10 +48,23 @@ pub enum Request {
         name: String,
         dir: Option<String>,
         schema: charted_schema::Schema,
+        /// A report of the sample gallery whose measures and page go on these tables
+        /// (`gallery::template`).
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        template: Option<String>,
     },
     /// Opens the sample project, generating it first if needed. Without `dir` it lives
     /// in the user's documents folder under charted/.
     OpenSample {
+        dir: Option<String>,
+    },
+    /// Opens a report of the sample gallery (`gallery::SAMPLES`), made first if it isn't
+    /// there yet.
+    OpenFromGallery {
+        sample: String,
+        /// Where to put it; the default projects folder when absent.
+        #[ts(optional = nullable)]
         dir: Option<String>,
     },
     CloseProject,
@@ -371,6 +384,16 @@ pub enum DataRequest {
     },
     /// Checks a schema after a correction (`crate::madeup::SchemaCheck`).
     CheckSchema {
+        schema: charted_schema::Schema,
+    },
+    /// The tables of a gallery sample as `CREATE TABLE` statements (a JSON string), to
+    /// start from as a template. No project has to be open.
+    TemplateSchema {
+        sample: String,
+    },
+    /// What a gallery sample would keep on a schema (`crate::gallery::template::TemplateFit`).
+    CheckTemplate {
+        sample: String,
         schema: charted_schema::Schema,
     },
     /// Stops the tagged queries nobody is waiting for any more (the visuals of a page the
@@ -1075,6 +1098,17 @@ impl App {
                 }
                 self.open(&dir)?;
             }
+            Request::OpenFromGallery { sample, dir } => {
+                if sample == crate::gallery::HARBOR {
+                    return self.apply(Request::OpenSample { dir });
+                }
+                let name = crate::gallery::sample(&sample)?.name;
+                let dir = dir.map_or_else(|| projects_dir().join(name), PathBuf::from);
+                if crate::project::locate(&dir).is_err() {
+                    crate::gallery::create(&dir, &sample)?;
+                }
+                self.open(&dir)?;
+            }
             Request::NewProject { name, dir } => {
                 let parent = dir.map(PathBuf::from).unwrap_or_else(projects_dir);
                 let dir = crate::project::create_empty(&parent, &name)?;
@@ -1084,9 +1118,17 @@ impl App {
                 let dir = crate::project::create_unique(&projects_dir(), &name)?;
                 self.open(&dir)?;
             }
-            Request::StartFromSchema { name, dir, schema } => {
+            Request::StartFromSchema {
+                name,
+                dir,
+                schema,
+                template,
+            } => {
                 let parent = dir.map(PathBuf::from).unwrap_or_else(projects_dir);
-                let dir = crate::madeup::create(&parent, &name, &schema)?;
+                let dir = match template {
+                    Some(id) => crate::gallery::template::create(&parent, &name, &id, &schema)?,
+                    None => crate::madeup::create(&parent, &name, &schema)?,
+                };
                 self.open(&dir)?;
             }
             Request::CloseProject => drop(self.close()),
@@ -1267,6 +1309,14 @@ impl App {
                 let found = crate::madeup::check(schema.clone());
                 return Ok(DataJob::Ready(json(Ok::<_, CoreError>(found))?));
             }
+            DataRequest::TemplateSchema { sample } => {
+                let text = crate::gallery::template::schema_text(sample);
+                return Ok(DataJob::Ready(json(text)?));
+            }
+            DataRequest::CheckTemplate { sample, schema } => {
+                let found = crate::gallery::template::check(sample, schema);
+                return Ok(DataJob::Ready(json(found)?));
+            }
             _ => {}
         }
         // A report of Power BI Desktop's becomes a project, so none has to be open.
@@ -1415,7 +1465,9 @@ impl App {
             DataRequest::ReadFont { .. }
             | DataRequest::Cancel { .. }
             | DataRequest::ReadSchema { .. }
-            | DataRequest::CheckSchema { .. } => {
+            | DataRequest::CheckSchema { .. }
+            | DataRequest::TemplateSchema { .. }
+            | DataRequest::CheckTemplate { .. } => {
                 unreachable!("answered before the session is needed")
             }
             DataRequest::QueryPreview {
