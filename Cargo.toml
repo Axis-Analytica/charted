@@ -13,7 +13,7 @@ rust-version = "1.91"
 # DuckDB 2.0. How it is linked is chosen by charted-engine's features: development
 # builds download DuckDB's official prebuilt library (which includes the Parquet and
 # JSON readers); `duckdb-bundled` compiles DuckDB from source instead.
-duckdb = { version = "1.20000.0", features = ["vscalar", "vscalar-arrow"] }
+duckdb = { version = "1.20000.0", features = ["vscalar", "vscalar-arrow", "appender-arrow"] }
 # Must match the arrow major version duckdb re-exports as `duckdb::arrow`.
 arrow-ipc = "60"
 arrow-cast = "60"
@@ -41,6 +41,9 @@ charted-compiler = { path = "crates/compiler" }
 charted-dax = { path = "crates/dax" }
 charted-tmdl = { path = "crates/tmdl" }
 charted-engine = { path = "crates/engine" }
+charted-pbix = { path = "crates/pbix" }
+charted-vertipaq = { path = "crates/vertipaq" }
+charted-xpress9 = { path = "crates/xpress9" }
 charted-core = { path = "crates/core" }
 charted-agent = { path = "crates/agent" }
 charted-samplegen = { path = "crates/samplegen" }

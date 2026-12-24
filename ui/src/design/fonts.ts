@@ -20,6 +20,7 @@ import "@fontsource-variable/merriweather";
 import "@fontsource-variable/lora";
 import "@fontsource-variable/playfair-display";
 import "@fontsource-variable/roboto-mono";
+import "./standins.css";
 import { create } from "zustand";
 import { quote } from "./fontNames";
 import type { FontFile } from "../bridge/generated/FontFile";

@@ -1,6 +1,6 @@
 //! An open project: model + undo history + loaded data, with crash recovery.
 
-use charted_compiler::steps::{self, Query};
+use charted_compiler::steps::{self, Query, Source};
 use charted_engine::{Database, DbError, DbOptions, sql};
 use charted_model::{Change, ChangeError, ColumnKind, ColumnProperty, History, Model};
 use serde::{Deserialize, Serialize};
@@ -34,8 +34,7 @@ pub enum CoreError {
     /// A database password isn't in the keyring (the connection, as user@host:port/db).
     #[error("enter the password for {0}")]
     Password(String),
-    /// A `.pbix` or `.pbit`, which charted doesn't read: the message is the guide to
-    /// saving it as a Power BI project.
+    /// A `.pbix` or `.pbit` that can't be opened: the message says why and what to do.
     #[error("{}", .0.message())]
     PowerBiDesktopFile(crate::pbix::DesktopFile),
 }
@@ -194,8 +193,149 @@ pub fn load_query(db: &Database, query: &Query, project_dir: &str) -> Result<u64
     materialise(db, query, &select)
 }
 
+/// Creates a table's data with its columns and no rows, for a table whose query can't be
+/// read yet, so the model and report still work.
+pub(crate) fn create_empty(db: &Database, table: &charted_model::Table) -> Result<(), CoreError> {
+    let mut cols: Vec<String> = table
+        .columns
+        .iter()
+        .filter_map(|c| match &c.kind {
+            ColumnKind::Data { source_column } => Some(format!(
+                "{} {}",
+                sql::ident(source_column),
+                charted_compiler::sqltype(c.data_type).unwrap_or("VARCHAR")
+            )),
+            ColumnKind::Calculated { .. } => None,
+        })
+        .collect();
+    if cols.is_empty() {
+        cols.push(format!("{NO_COLUMNS} VARCHAR"));
+    }
+    Ok(db.execute(&format!(
+        "CREATE OR REPLACE TABLE {} ({})",
+        sql::ident(&table.source),
+        cols.join(", ")
+    ))?)
+}
+
+/// The days an automatic date table can have, and the years between its first and last
+/// day within which it has every day.
+const MOST_DAYS: u64 = 200_000;
+const MOST_YEARS: i64 = 400;
+
+/// Power BI's automatic date table has every day from the column's first year to its
+/// last. One stray 9999-12-31 makes that three million, so over a very long time only
+/// the years that the column has dates in are there, each of them whole.
+fn whole_years(
+    model: &Model,
+    select: &str,
+    dates: &charted_model::Table,
+    owner: &charted_model::Table,
+    column: &charted_model::Column,
+) -> String {
+    let day = (model.relationships.iter())
+        .find(|r| r.from_column == column.id && r.to_table == dates.id)
+        .and_then(|r| dates.column(&r.to_column));
+    let Some(ColumnKind::Data { source_column }) = day.map(|d| &d.kind) else {
+        return select.to_string();
+    };
+    let d = sql::ident(source_column);
+    let of = match &column.kind {
+        ColumnKind::Data { source_column } => sql::ident(source_column),
+        ColumnKind::Calculated { .. } => {
+            sql::ident(&charted_compiler::calc_column_name(&column.id))
+        }
+    };
+    format!(
+        "WITH days AS MATERIALIZED ({select}) SELECT * FROM days WHERE \
+         (SELECT year(max({d})) - year(min({d})) FROM days) <= {MOST_YEARS} \
+         OR year({d}) IN (SELECT year({of}) FROM {} WHERE {of} IS NOT NULL)",
+        sql::ident(&owner.source)
+    )
+}
+
+/// The SQL of a calculated table: exactly its model columns and types.
+pub(crate) fn table_select(
+    model: &Model,
+    schema: &crate::visualq::Schema,
+    t: &charted_model::Table,
+) -> Result<String, String> {
+    let calc = t.calculated.as_ref().expect("calculated table");
+    if calc.language != charted_model::ExpressionLanguage::Dax {
+        return Err("only DAX calculated tables can be computed".into());
+    }
+    let (select, shape) =
+        charted_compiler::visual::calculated_table(model, schema, &calc.expression)
+            .map_err(|e| e.to_string())?;
+    let data: Vec<(&str, charted_model::DataType)> = t
+        .columns
+        .iter()
+        .filter_map(|c| match &c.kind {
+            ColumnKind::Data { source_column } => Some((source_column.as_str(), c.data_type)),
+            _ => None,
+        })
+        .collect();
+    Ok(if data.is_empty() {
+        select
+    } else {
+        let cols: Vec<String> = data
+            .iter()
+            .map(|(name, ty)| {
+                let n = sql::ident(name);
+                let has = shape.iter().find(|(s, _)| s == name);
+                match (has, charted_compiler::sqltype(*ty)) {
+                    (Some((_, from)), _) => {
+                        let from = charted_compiler::visual::ValueType::of(*from);
+                        let v = charted_compiler::visual::store_as(&format!("s.{n}"), from, *ty);
+                        format!("{v} AS {n}")
+                    }
+                    (None, Some(st)) => format!("CAST(NULL AS {st}) AS {n}"),
+                    (None, None) => format!("NULL AS {n}"),
+                }
+            })
+            .collect();
+        format!("SELECT {} FROM ({select}) AS s", cols.join(", "))
+    })
+}
+
+/// The project's cached data. It can have come with someone else's project, so it may
+/// only hold tables, which is all charted makes: a view or a macro in it could read any
+/// file, or contact any server, when a table's name is queried. A cache with one is
+/// thrown away and loaded again.
+fn open_cache(project: &Project) -> Result<Database, CoreError> {
+    let path = project.database_path();
+    let db = Database::open(Some(&path), &db_options(project))?;
+    let strange = db.query_u64(
+        "SELECT (SELECT count(*) FROM duckdb_views() WHERE NOT internal AND database_name = current_database()) \
+         + (SELECT count(*) FROM duckdb_functions() WHERE NOT internal AND database_name = current_database())",
+    )?;
+    if strange == 0 {
+        return Ok(db);
+    }
+    tracing::warn!("the project's cached data holds more than tables; loading it again");
+    drop(db);
+    std::fs::remove_file(&path).map_err(|e| CoreError::Invalid(e.to_string()))?;
+    let _ = std::fs::remove_file(path.with_extension("duckdb.wal"));
+    Ok(Database::open(Some(&path), &db_options(project))?)
+}
+
+/// DuckDB has no tables without columns; Power BI does, for measures. This column stands
+/// for none, in a table without rows.
+const NO_COLUMNS: &str = "__no_columns";
+
+/// Loads what a query gives into a table, also when that is no columns at all.
+pub(crate) fn fill(db: &Database, table: &str, select: &str) -> Result<u64, DbError> {
+    match db.materialise(table, select) {
+        Err(e) if e.to_string().contains("SELECT list is empty") => db.materialise(
+            table,
+            &format!("SELECT CAST(NULL AS VARCHAR) AS {NO_COLUMNS} WHERE false"),
+        ),
+        r => r,
+    }
+}
+
 fn materialise(db: &Database, query: &Query, select: &str) -> Result<u64, CoreError> {
-    db.materialise(&query.table, select).map_err(|e| {
+    fill(db, &query.table, select).map_err(|e| {
         CoreError::Invalid(format!(
             "could not load \"{}\" from {}: {e}",
             query.name,
@@ -220,6 +360,7 @@ pub struct Session {
     pub consent: crate::sources::Consent,
     /// Each file source's stamp when it was last loaded, by query id.
     stamps: crate::sources::Stamps,
+    network: crate::sources::Network,
     /// Cached CSV copies of the Excel sheets the queries read.
     sheets: std::collections::BTreeMap<String, String>,
     _lock: Lock,
@@ -232,40 +373,111 @@ impl Session {
 
     /// Opens a project, loading any table whose data isn't cached yet.
     pub fn open_with(path: &Path, consent: crate::sources::Consent) -> Result<Self, CoreError> {
-        let project = Project::open(path)?;
+        let mut project = Project::open(path)?;
         let lock = Lock::acquire(&project.cache_dir())?;
-        let db = Database::open(Some(&project.database_path()), &db_options(&project))?;
+        let db = open_cache(&project)?;
         dataview::attach(&db)?;
+        let network = crate::sources::Network::read(consent.state_dir.as_deref(), &project.dir);
         let mut stamps = crate::sources::read_stamps(&project.cache_dir());
+        let dir = project.dir_str();
+        // Rows that came with an import: loaded once, and no longer meant when a newer
+        // load replaced them (a refresh that wasn't saved).
+        let mut stored = std::mem::take(&mut project.manifest.stored);
+        let mut lost: Vec<String> = Vec::new();
+        stored.retain(|table, s| {
+            let there = db.table_exists(table).unwrap_or(false);
+            // Calculated tables see to theirs in `refresh_calculated`.
+            if s.table.is_some() || there && crate::stored::holds(&db, table, s).unwrap_or(false) {
+                return true;
+            }
+            if there {
+                return false;
+            }
+            let loaded = crate::stored::load(&db, &dir, table, s).unwrap_or_else(|e| {
+                tracing::warn!("could not load the stored rows of {table}: {e}");
+                false
+            });
+            if !loaded {
+                lost.push(table.clone());
+            }
+            loaded
+        });
+        for t in project
+            .model
+            .tables
+            .iter()
+            .filter(|t| lost.contains(&t.source))
+        {
+            project.warnings.push(format!(
+                "{}: the rows that came from Power BI aren't in the project folder any more",
+                t.name
+            ));
+        }
+        project.manifest.stored = stored;
         let missing: Vec<String> = project
             .queries
             .iter()
             .filter(|q| !q.no_load && !db.table_exists(&q.table).unwrap_or(false))
             .map(|q| q.id.clone())
             .collect();
-        let dir = project.dir_str();
         // Sources loaded before charted kept stamps count as current.
         for q in &project.queries {
             if !stamps.contains_key(&q.id)
+                && !project.manifest.stored.contains_key(&q.table)
+                && !crate::sources::is_held(q, &network)
                 && let Some(st) = crate::sources::full_stamp(&dir, &q.source)
             {
                 stamps.insert(q.id.clone(), st);
             }
         }
+        // A network path that came with an imported file isn't read by opening a project.
+        let reading =
+            crate::stored::stand_in(&dir, &project.queries, &project.manifest.stored, |_| false);
+        let (held, known): (Vec<&Query>, Vec<&Query>) = reading
+            .iter()
+            .partition(|q| crate::sources::held_by(q, &reading, &network).is_some());
+        for q in held.iter().filter(|q| missing.contains(&q.id)) {
+            if let Some(t) = project.model.tables.iter().find(|t| t.source == q.table) {
+                create_empty(&db, t)?;
+            }
+        }
+        let missing: Vec<String> = missing
+            .into_iter()
+            .filter(|id| known.iter().any(|q| q.id == *id))
+            .collect();
+        let known: Vec<Query> = known.into_iter().cloned().collect();
         let sheets = if missing.is_empty() {
-            crate::sources::prepare_sheets(&dir, &project.cache_dir(), &project.queries)
-                .unwrap_or_default()
+            crate::sources::prepare_sheets(&dir, &project.cache_dir(), &known).unwrap_or_default()
         } else {
-            let sheets = crate::sources::prepare(
-                &db,
-                &dir,
-                &project.cache_dir(),
-                &project.queries,
-                &consent,
-            )?;
-            for q in project.queries.iter().filter(|q| missing.contains(&q.id)) {
-                let select = crate::sources::query_sql(&dir, &project.queries, &sheets, q, None)?;
-                materialise(&db, q, &select)?;
+            let sheets =
+                match crate::sources::prepare(&db, &dir, &project.cache_dir(), &known, &consent) {
+                    // Not for want of a source whose stored rows are gone.
+                    Err(_) if !lost.is_empty() => Default::default(),
+                    r => r?,
+                };
+            for q in reading.iter().filter(|q| missing.contains(&q.id)) {
+                let load = |queries: &[Query], q: &Query| {
+                    let select = crate::sources::query_sql(&dir, queries, &sheets, q, None)?;
+                    materialise(&db, q, &select)
+                };
+                if let Err(e) = load(&reading, q) {
+                    // Data from Power BI that can't be read can't be loaded again either:
+                    // the project still opens, with that table empty.
+                    let kept = |q: &Query| Query {
+                        source: without_snapshot(&q.source),
+                        ..q.clone()
+                    };
+                    let table = project.model.tables.iter().find(|t| t.source == q.table);
+                    if let Some(t) = table.filter(|t| lost.contains(&t.source)) {
+                        create_empty(&db, t)?;
+                        continue;
+                    }
+                    if !q.sources_read(&reading).iter().any(|s| s.is_kept()) {
+                        return Err(e);
+                    }
+                    let all: Vec<Query> = reading.iter().map(kept).collect();
+                    load(&all, &kept(q))?;
+                }
                 if let Some(st) = crate::sources::full_stamp(&dir, &q.source) {
                     stamps.insert(q.id.clone(), st);
                 }
@@ -293,6 +505,7 @@ impl Session {
             import_report: None,
             consent,
             stamps,
+            network,
             sheets,
             _lock: lock,
         };
@@ -385,6 +598,7 @@ impl Session {
         let changes = self.prepare(changes, true)?;
         self.check_against_data(&changes)?;
         self.check_model(&changes)?;
+        self.check_kept_names(&changes)?;
         self.history
             .commit_grouped(&mut self.project.model, label, changes, group)?;
         self.refresh_calculated();
@@ -641,10 +855,39 @@ impl Session {
         Ok(())
     }
 
+    /// M that charted keeps as it is names other queries, and Power BI knows a table's
+    /// query by the table's name: a change can't take such a name away.
+    fn check_kept_names(&self, changes: &[Change]) -> Result<(), CoreError> {
+        let named = changes.iter().any(|c| {
+            matches!(
+                c,
+                Change::RenameTable { .. } | Change::RemoveTable { .. } | Change::AddTable { .. }
+            )
+        });
+        if !named || !self.project.queries.iter().any(|q| q.source.is_kept()) {
+            return Ok(());
+        }
+        let mut after = self.project.model.clone();
+        charted_model::apply_all(&mut after, changes)?;
+        self.kept_names_stay(&after, &self.project.queries)
+    }
+
+    fn kept_names_stay(&self, model: &Model, queries: &[Query]) -> Result<(), CoreError> {
+        match charted_tmdl::broken_references(
+            (&self.project.model, &self.project.queries),
+            (model, queries),
+        ) {
+            None => Ok(()),
+            Some((by, name)) => Err(CoreError::Invalid(format!(
+                "\"{name}\" has to keep its name and stay in the project: the Power Query of \"{by}\" uses it by name, and charted gives that query back to Power BI as it was"
+            ))),
+        }
+    }
+
     /// Computes calculated columns whose expression, type or relationships changed,
     /// storing their values in a column of the table's data.
     /// Gets the sources of a (draft) set of queries ready and returns the Excel sheets.
-    pub fn prepare_sources(
+    fn prepare_sources(
         &self,
         queries: &[Query],
     ) -> Result<std::collections::BTreeMap<String, String>, CoreError> {
@@ -655,6 +898,27 @@ impl Session {
             queries,
             &self.consent,
         )
+    }
+
+    /// Whether a query of a (draft) set reads a file on the network that came with an
+    /// import and still is as imported: neither located nor refreshed.
+    /// Queries that only give stored rows are not among them.
+    fn held<'a>(&self, query: &'a Query, queries: &'a [Query]) -> Option<&'a Query> {
+        query.queries_read(queries).into_iter().find(|q| {
+            let saved = self.project.queries.iter().find(|p| p.id == q.id);
+            crate::sources::is_held(q, &self.network) && saved.is_some_and(|p| p.source == q.source)
+        })
+    }
+
+    fn refuse_held(&self, query: &Query, queries: &[Query]) -> Result<(), CoreError> {
+        match self.held(query, queries) {
+            Some(q) => Err(CoreError::Invalid(format!(
+                "{} reads {}, a network location that came with the imported file. charted hasn't opened it. Change the source to where the file is, or Refresh to read it there.",
+                q.name,
+                q.source.path()
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// A query (from a draft set) up to `upto` steps, ready for the query editor.
@@ -668,7 +932,16 @@ impl Session {
         if !all.iter().any(|q| q.id == query.id) {
             all.push(query.clone());
         }
-        let sheets = self.prepare_sources(&all)?;
+        // Another query with stored rows gives those; this one shows what its source does.
+        let all = crate::stored::stand_in(
+            &self.project.dir_str(),
+            &all,
+            &self.project.manifest.stored,
+            |q| q.id == query.id,
+        );
+        let read: Vec<Query> = query.queries_read(&all).into_iter().cloned().collect();
+        self.refuse_held(query, &all)?;
+        let sheets = self.prepare_sources(&read)?;
         let dir = self.project.dir_str();
         let sql = crate::sources::query_sql(&dir, &all, &sheets, query, Some(upto))?;
         let type_change = crate::queryedit::type_change_before(query, upto, || {
@@ -684,7 +957,12 @@ impl Session {
 
     /// Each file source compared with when it was last loaded.
     pub fn source_status(&self) -> Vec<crate::sources::SourceStatus> {
-        crate::sources::status(&self.project.dir_str(), &self.project.queries, &self.stamps)
+        crate::sources::status(
+            &self.project.dir_str(),
+            &self.project.queries,
+            &self.stamps,
+            &self.network,
+        )
     }
 
     /// Replaces the project's queries (Close & Apply in the query editor): loads the
@@ -698,12 +976,28 @@ impl Session {
             .filter(|q| old.iter().find(|o| o.id == q.id) != Some(*q))
             .map(|q| q.id.clone())
             .collect();
-        // Queries that read a changed query (references, merges, appends) change with it.
+        // A query with stored rows that didn't change gives those, wherever its file is.
+        let reading = |live: &[String]| {
+            let stored = &self.project.manifest.stored;
+            crate::stored::stand_in(&self.project.dir_str(), &queries, stored, |q| {
+                live.contains(&q.id)
+            })
+        };
+        let read = reading(&ids);
+        for q in read.iter().filter(|q| ids.contains(&q.id)) {
+            self.refuse_held(q, &read)?;
+        }
+        // Queries that read a changed query (references, merges, appends) change with it,
+        // once everything they read has been located.
         loop {
             let more: Vec<String> = queries
                 .iter()
                 .filter(|q| !ids.contains(&q.id))
                 .filter(|q| q.references().iter().any(|r| ids.iter().any(|i| i == r)))
+                .filter(|q| {
+                    let live = [ids.as_slice(), std::slice::from_ref(&q.id)].concat();
+                    self.held(q, &reading(&live)).is_none()
+                })
                 .map(|q| q.id.clone())
                 .collect();
             if more.is_empty() {
@@ -725,6 +1019,49 @@ impl Session {
             .filter(|o| !queries.iter().any(|q| q.id == o.id))
             .cloned()
             .collect();
+        let model = &self.project.model;
+        for q in queries.iter().filter(|q| !q.steps.is_empty()) {
+            let table = model.tables.iter().find(|t| t.source == q.table);
+            let policy = q.source.is_kept()
+                && table
+                    .and_then(|t| t.extras.get("powerbi"))
+                    .is_some_and(|p| p.get(charted_tmdl::kept::REFRESH_POLICY).is_some());
+            let why = q.steps_refused().or(policy.then_some(
+                "Power BI refreshes it in parts (incremental refresh), which charted keeps as it is, so steps can't be added to it",
+            ));
+            if let Some(why) = why {
+                return Err(CoreError::Invalid(format!("\"{}\": {why}", q.name)));
+            }
+        }
+        for q in queries.iter().filter(|q| !q.no_load) {
+            if matches!(&q.source, Source::PowerQuery { snapshot: None, .. })
+                && !model.tables.iter().any(|t| t.source == q.table)
+            {
+                return Err(CoreError::Invalid(format!(
+                    "charted keeps the Power Query of \"{}\" but can't run it, so it can't load a table",
+                    q.name
+                )));
+            }
+        }
+        // What the export's names will be: a renamed query renames its table.
+        if queries.iter().any(|q| q.source.is_kept()) {
+            let mut after = model.clone();
+            after.tables.retain(|t| {
+                !removed.iter().any(|q| q.table == t.source)
+                    || queries.iter().any(|q| q.table == t.source)
+            });
+            for q in &queries {
+                if let Some(o) = old.iter().find(|o| o.id == q.id)
+                    && let Some(t) = after
+                        .tables
+                        .iter_mut()
+                        .find(|t| t.source == q.table && t.name == o.name)
+                {
+                    t.name.clone_from(&q.name);
+                }
+            }
+            self.kept_names_stay(&after, &queries)?;
+        }
         self.load_into_model(&queries, &ids, &removed, "Apply query changes")
     }
 
@@ -739,7 +1076,6 @@ impl Session {
         fiscal_start: u32,
         relate: &[(charted_model::Id, charted_model::Id)],
     ) -> Result<(), CoreError> {
-        use charted_compiler::steps::Source;
         let name = name.trim();
         if name.is_empty() {
             return Err(CoreError::Invalid("the date table needs a name".into()));
@@ -797,6 +1133,7 @@ impl Session {
             steps: Vec::new(),
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         };
         let mut queries = self.project.queries.clone();
         queries.push(q.clone());
@@ -870,7 +1207,53 @@ impl Session {
         label: &str,
     ) -> Result<(), CoreError> {
         let dir = self.project.dir_str();
-        let sheets = self.prepare_sources(queries)?;
+        // A query charted can't run keeps the rows it has: they can't be loaded again.
+        // Nor can those Power BI stored when the query's file isn't there.
+        let mut ids = ids.to_vec();
+        let mut kept: Vec<String> = Vec::new();
+        for q in queries.iter().filter(|q| ids.contains(&q.id) && !q.no_load) {
+            let sources = q.sources_read(queries);
+            let lost = sources.iter().any(|s| crate::sources::lost_data(&dir, s));
+            let none = matches!(&q.source, Source::PowerQuery { snapshot: None, .. });
+            let stored = self.project.manifest.stored.contains_key(&q.table)
+                && (sources.iter().all(|s| matches!(s, Source::Table { .. }))
+                    || sources.iter().any(|s| {
+                        s.is_kept() || s.is_file() && crate::sources::stamp(&dir, s).is_none()
+                    }));
+            if !(lost || none || stored) {
+                continue;
+            }
+            let same = self.project.queries.iter().any(|o| {
+                o.id == q.id && o.table == q.table && o.source == q.source && o.steps == q.steps
+            });
+            let loaded = self.db.table_exists(&q.table)?;
+            if loaded && (same || none) {
+                kept.push(q.id.clone());
+            } else if lost {
+                return Err(CoreError::Invalid(format!(
+                    "\"{}\" uses data from Power BI that isn't in the project folder any more, and charted can't load it again",
+                    q.name
+                )));
+            }
+        }
+        ids.retain(|id| !kept.contains(id));
+        let ids = ids.as_slice();
+        // Only what this load reads: another query's file may be gone, or on a network
+        // nobody agreed to contact. A query that isn't loaded now and has stored rows
+        // gives those.
+        let reading = crate::stored::stand_in(&dir, queries, &self.project.manifest.stored, |q| {
+            ids.contains(&q.id)
+        });
+        let mut read: Vec<Query> = Vec::new();
+        for q in reading.iter().filter(|q| ids.contains(&q.id)) {
+            for r in q.queries_read(&reading) {
+                if !read.iter().any(|x| x.id == r.id) {
+                    read.push(r.clone());
+                }
+            }
+        }
+        let mut sheets = self.sheets.clone();
+        sheets.extend(self.prepare_sources(&read)?);
         // Load into staging tables first, so a failure leaves everything as it was.
         let mut staged = Vec::new();
         let result = (|| {
@@ -879,17 +1262,17 @@ impl Session {
                 .filter(|q| ids.contains(&q.id) && !q.no_load)
                 .enumerate()
             {
-                let select = crate::sources::query_sql(&dir, queries, &sheets, q, None)?;
+                let select = crate::sources::query_sql(&dir, &reading, &sheets, q, None)?;
                 let tmp = format!("__staging_{i}");
-                let mut loaded = self.db.materialise(&tmp, &select);
+                let mut loaded = fill(&self.db, &tmp, &select);
                 // A value far down a CSV file that doesn't fit the type worked out from
                 // its start: read the whole file for types, once.
                 if let Err(e) = &loaded
                     && let Some(whole) =
                         crate::sources::whole_file_types(&sheets, q, &e.to_string())
                 {
-                    let select = crate::sources::query_sql(&dir, queries, &whole, q, None)?;
-                    loaded = self.db.materialise(&tmp, &select);
+                    let select = crate::sources::query_sql(&dir, &reading, &whole, q, None)?;
+                    loaded = fill(&self.db, &tmp, &select);
                 }
                 loaded.map_err(|e| {
                     let path = q.source.path();
@@ -928,9 +1311,15 @@ impl Session {
                     .execute(&format!("DROP TABLE IF EXISTS {}", sql::ident(&q.table)))?;
             }
         }
-        let changes = self.model_sync(queries, ids, &gone)?;
+        // Newer rows took the place of the stored ones.
+        self.project.manifest.stored.retain(|table, _| {
+            !staged.iter().any(|(_, t)| t == table) && !gone.iter().any(|q| q.table == *table)
+        });
+        let changes = self.model_sync(queries, ids, &kept, &gone)?;
         self.project.queries = queries.to_vec();
         self.sheets = sheets;
+        self.network
+            .allow(queries.iter().filter(|q| ids.contains(&q.id)));
         for q in queries.iter().filter(|q| ids.contains(&q.id)) {
             match crate::sources::full_stamp(&dir, &q.source) {
                 Some(st) => self.stamps.insert(q.id.clone(), st),
@@ -962,11 +1351,12 @@ impl Session {
 
     /// Changes bringing the model's tables in line with the loaded queries: new tables,
     /// added and removed columns, changed types, renamed queries; tables of removed
-    /// queries go.
+    /// queries go. Queries in `kept` weren't loaded, so their columns stay.
     fn model_sync(
         &self,
         queries: &[Query],
         ids: &[String],
+        kept: &[String],
         gone: &[&Query],
     ) -> Result<Vec<Change>, CoreError> {
         use charted_model::Table;
@@ -984,8 +1374,12 @@ impl Session {
             }
         }
         let mut taken: Vec<String> = model.tables.iter().map(|t| t.name.to_lowercase()).collect();
-        for q in queries.iter().filter(|q| ids.contains(&q.id) && !q.no_load) {
-            let cols = self.db.describe(&sql::ident(&q.table))?;
+        for q in queries
+            .iter()
+            .filter(|q| (ids.contains(&q.id) || kept.contains(&q.id)) && !q.no_load)
+        {
+            let mut cols = self.db.describe(&sql::ident(&q.table))?;
+            cols.retain(|c| c.name != NO_COLUMNS);
             match model.tables.iter().find(|t| t.source == q.table) {
                 None => {
                     let mut name = q.name.clone();
@@ -1033,6 +1427,9 @@ impl Session {
                             name: q.name.clone(),
                         });
                     }
+                    if kept.contains(&q.id) {
+                        continue;
+                    }
                     let physical: Vec<(String, charted_model::DataType)> = cols
                         .iter()
                         .map(|c| (c.name.clone(), crate::types::from_duckdb(&c.duckdb_type)))
@@ -1048,7 +1445,14 @@ impl Session {
     fn calculated_table_sync(&self) -> Vec<Change> {
         let model = &self.project.model;
         let mut changes = Vec::new();
+        let stored = &self.project.manifest.stored;
         for t in model.tables.iter().filter(|t| t.calculated.is_some()) {
+            // Stored rows have the columns they came with.
+            if let Some(s) = stored.get(&t.source)
+                && crate::stored::holds(&self.db, &t.source, s).unwrap_or(false)
+            {
+                continue;
+            }
             let expression = &t.calculated.as_ref().expect("calculated").expression;
             if let Ok((_, shape)) =
                 charted_compiler::visual::calculated_table(model, &self.schema, expression)
@@ -1067,48 +1471,27 @@ impl Session {
     /// blank and are kept in `calc_errors`.
     fn refresh_calculated(&mut self) {
         use crate::calcgraph::{self, Item};
-        use std::hash::{Hash, Hasher};
         let model = self.project.model.clone();
         let graph = calcgraph::build(&model);
-        let rels = serde_json::to_string(&model.relationships).unwrap_or_default();
+        let sigs = calcgraph::signatures(&model, &graph, &self.project.manifest.stored);
         let ids: std::collections::HashSet<&str> = graph.order.iter().map(|i| i.id()).collect();
         self.calc_state.retain(|k, _| ids.contains(k.as_str()));
         self.calc_errors.retain(|k, _| ids.contains(k.as_str()));
         self.drop_stale_calculated_tables(&model);
-        let mut sigs: std::collections::HashMap<&str, String> = Default::default();
         for item in &graph.order {
             let id = item.id();
-            let Some(t) = model.table(item.table()) else {
+            let (Some(t), Some(sig)) = (model.table(item.table()), sigs.get(id).cloned()) else {
                 continue;
             };
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            match item {
-                Item::Table { .. } => {
-                    if let Some(c) = &t.calculated {
-                        (&c.expression, format!("{:?}", c.language)).hash(&mut h);
-                    }
-                    for c in &t.columns {
-                        if let ColumnKind::Data { source_column } = &c.kind {
-                            (source_column, format!("{:?}", c.data_type)).hash(&mut h);
-                        }
-                    }
-                }
-                Item::Column { column, .. } => {
-                    if let Some(c) = t.column(column)
-                        && let ColumnKind::Calculated { expression, .. } = &c.kind
-                    {
-                        (expression, format!("{:?}", c.data_type)).hash(&mut h);
-                    }
-                }
-            }
-            rels.hash(&mut h);
-            graph.measures.get(id).hash(&mut h);
-            for d in graph.deps.get(id).into_iter().flatten() {
-                sigs.get(d.as_str()).hash(&mut h);
-            }
-            let sig = format!("{:016x}", h.finish());
-            sigs.insert(id, sig.clone());
             if self.calc_state.get(id) == Some(&sig) {
+                continue;
+            }
+            // What Power BI stored stands until something it depends on changes.
+            let stored = self.stored_dax(t, item);
+            if stored.as_ref().is_some_and(|s| s.basis == sig) && self.restore_stored(t, item) {
+                self.calc_errors.remove(id);
+                self.calc_state.insert(id.to_string(), sig);
+                self.schema = crate::visualq::Schema::read(&self.db, &model);
                 continue;
             }
             let result = match (graph.cycles.get(id), item) {
@@ -1119,6 +1502,13 @@ impl Session {
             match result {
                 Ok(()) => {
                     self.calc_errors.remove(id);
+                }
+                // Old values say more than none, as long as the expression is theirs.
+                Err(e) if stored.is_some() && self.restore_stored(t, item) => {
+                    self.calc_errors.insert(
+                        id.to_string(),
+                        format!("{e}. It still has the values Power BI stored"),
+                    );
                 }
                 Err(e) => {
                     tracing::warn!(
@@ -1145,47 +1535,76 @@ impl Session {
         }
     }
 
+    /// The stored values an import left for a calculated column or table, if they are the
+    /// result of its expression as it is now.
+    fn stored_dax(
+        &self,
+        t: &charted_model::Table,
+        item: &crate::calcgraph::Item,
+    ) -> Option<crate::stored::StoredDax> {
+        use crate::calcgraph::Item;
+        let stored = self.project.manifest.stored.get(&t.source)?;
+        let (dax, expression) = match item {
+            Item::Table { .. } => (
+                stored.table.as_ref(),
+                t.calculated.as_ref().map(|c| &c.expression),
+            ),
+            Item::Column { column, .. } => (
+                stored.calculated.iter().find(|c| c.id == *column),
+                t.column(column).and_then(|c| match &c.kind {
+                    ColumnKind::Calculated { expression, .. } => Some(expression),
+                    _ => None,
+                }),
+            ),
+        };
+        dax.filter(|d| Some(&d.expression) == expression).cloned()
+    }
+
+    /// Puts stored values (back) in place. False when they aren't there to put.
+    fn restore_stored(&self, t: &charted_model::Table, item: &crate::calcgraph::Item) -> bool {
+        use crate::calcgraph::Item;
+        let Some(stored) = self.project.manifest.stored.get(&t.source) else {
+            return false;
+        };
+        let dir = self.project.dir_str();
+        let done = match item {
+            Item::Table { .. } => crate::stored::holds(&self.db, &t.source, stored)
+                .and_then(|has| Ok(has || crate::stored::load(&self.db, &dir, &t.source, stored)?)),
+            Item::Column { column, .. } => crate::stored::restore_column(
+                &self.db,
+                &dir,
+                &t.source,
+                stored,
+                &charted_compiler::calc_column_name(column),
+            ),
+        };
+        done.unwrap_or_else(|e| {
+            tracing::warn!("could not read the stored values of {}: {e}", t.name);
+            false
+        })
+    }
+
     /// Materialises a calculated table with exactly its model columns and types.
     fn compute_table(&self, model: &Model, t: &charted_model::Table) -> Result<(), String> {
-        let calc = t.calculated.as_ref().expect("calculated table");
-        if calc.language != charted_model::ExpressionLanguage::Dax {
-            return Err("only DAX calculated tables can be computed".into());
+        let mut body = table_select(model, &self.schema, t)?;
+        let owner = model.auto_date_owner(&t.id);
+        if let Some((o, c)) = owner {
+            body = whole_years(model, &body, t, o, c);
         }
-        let (select, shape) =
-            charted_compiler::visual::calculated_table(model, &self.schema, &calc.expression)
-                .map_err(|e| e.to_string())?;
-        let data: Vec<(&str, charted_model::DataType)> = t
-            .columns
-            .iter()
-            .filter_map(|c| match &c.kind {
-                ColumnKind::Data { source_column } => Some((source_column.as_str(), c.data_type)),
-                _ => None,
-            })
-            .collect();
-        let body = if data.is_empty() {
-            select
-        } else {
-            let cols: Vec<String> = data
-                .iter()
-                .map(|(name, ty)| {
-                    let n = sql::ident(name);
-                    let has = shape.iter().any(|(s, _)| s == name);
-                    match (has, charted_compiler::sqltype(*ty)) {
-                        (true, Some(st)) => format!("TRY_CAST(s.{n} AS {st}) AS {n}"),
-                        (true, None) => format!("s.{n} AS {n}"),
-                        (false, Some(st)) => format!("CAST(NULL AS {st}) AS {n}"),
-                        (false, None) => format!("NULL AS {n}"),
-                    }
-                })
-                .collect();
-            format!("SELECT {} FROM ({select}) AS s", cols.join(", "))
-        };
+        let name = sql::ident(&t.source);
         self.db
-            .execute(&format!(
-                "CREATE OR REPLACE TABLE {} AS {body}",
-                sql::ident(&t.source)
-            ))
-            .map_err(|e| e.to_string())
+            .execute(&format!("CREATE OR REPLACE TABLE {name} AS {body}"))
+            .map_err(|e| e.to_string())?;
+        if owner.is_some() {
+            let rows = self
+                .db
+                .query_u64(&format!("SELECT count(*) FROM {name}"))
+                .map_err(|e| e.to_string())?;
+            if rows > MOST_DAYS {
+                return Err("the dates are in too many different years for a date table".into());
+            }
+        }
+        Ok(())
     }
 
     /// An empty calculated table with its model columns.
@@ -1225,15 +1644,16 @@ impl Session {
         let ColumnKind::Calculated { expression, .. } = &c.kind else {
             return Ok(());
         };
-        let (select, _) =
+        let (select, from) =
             charted_compiler::visual::calculated_column(model, &self.schema, &t.id, expression)
                 .map_err(|e| e.to_string())?;
         let col = sql::ident(&charted_compiler::calc_column_name(&c.id));
         let src = sql::ident(&t.source);
         let ty = charted_compiler::sqltype(c.data_type).unwrap_or("VARCHAR");
+        let value = charted_compiler::visual::store_as("s.v", from, c.data_type);
         let script = format!(
             "ALTER TABLE {src} DROP COLUMN IF EXISTS {col}; ALTER TABLE {src} ADD COLUMN {col} {ty}; \
-             UPDATE {src} SET {col} = TRY_CAST(s.v AS {ty}) FROM ({select}) AS s WHERE {src}.rowid = s.rid;"
+             UPDATE {src} SET {col} = {value} FROM ({select}) AS s WHERE {src}.rowid = s.rid;"
         );
         self.db.execute(&script).map_err(|e| e.to_string())
     }
@@ -1303,6 +1723,7 @@ impl Session {
     /// Replaces the model with an Ossie document's model, as one undoable step.
     pub fn import_ossie(&mut self, file: &Path) -> Result<(), CoreError> {
         let (model, _) = crate::interop::import_diff(&self.project.model, file)?;
+        self.kept_names_stay(&model, &self.project.queries)?;
         let changes = whole_model_changes(&self.project.model, &model);
         self.history.commit(
             &mut self.project.model,
@@ -1455,9 +1876,13 @@ fn whole_model_changes(from: &Model, to: &Model) -> Vec<Change> {
                 relationship: r.id.clone(),
             }),
     );
-    changes.extend(from.tables.iter().map(|t| Change::RemoveTable {
-        table: t.id.clone(),
-    }));
+    // Automatic date tables have gone with their relationship.
+    let gone = |t: &&charted_model::Table| from.auto_date_owner(&t.id).is_some();
+    changes.extend(
+        (from.tables.iter().filter(|t| !gone(t))).map(|t| Change::RemoveTable {
+            table: t.id.clone(),
+        }),
+    );
     changes.extend(to.tables.iter().map(|t| Change::AddTable {
         table: t.clone(),
         index: None,
@@ -1524,6 +1949,15 @@ fn new_column(name: &str, data_type: charted_model::DataType) -> charted_model::
         is_key: false,
         extras: Default::default(),
     }
+}
+
+/// A kept query's source without its data; others as they are.
+fn without_snapshot(source: &Source) -> Source {
+    let mut source = source.clone();
+    if let Source::PowerQuery { snapshot, .. } = &mut source {
+        *snapshot = None;
+    }
+    source
 }
 
 /// Changes bringing a table's data columns in line with `physical` (the loaded or

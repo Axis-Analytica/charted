@@ -17,9 +17,36 @@ or TMSL (`model.bim`), and its report in PBIR or the older `report.json`. You ca
 import a `model.bim` on its own. Use *File → Import Power BI project…* in the app, or
 `charted import-pbip <file>`.
 
-**`.pbix` and `.pbit` files** are not read yet. Open the file in Power BI Desktop,
-choose *File → Save as*, and pick *Power BI project files (\*.pbip)* as the type. Then
-import the `.pbip`. charted tells you this when you open one.
+**`.pbix` and `.pbit` files** open directly: open or import one, drop it on the window, or
+run `charted import-pbip <file>`. You get a charted project with the file's pages,
+visuals, measures, tables and relationships.
+
+**The data comes with it**, as of the file's last refresh in Power BI. charted copies each
+table to a Parquet file in the project's `data` folder, and the first lines of the import
+report say when that refresh was, if the file does.
+
+- **It is a one-way import.** The file itself is never changed, and charted never writes a
+  `.pbix`: it saves a charted project, and exports a Power BI project. The export has the
+  original queries, not the copied rows.
+- **Every row is in the project**, whatever the file's security roles say. Think of that
+  before you pass a project on.
+- **The rows stay until newer ones replace them.** Where charted can read the source (a
+  CSV or Excel file, for instance), *Locate…* or a *Refresh* that finds it loads it.
+  Otherwise a *Refresh* leaves the table as it is.
+- **Calculated columns and tables show the values Power BI stored** until you edit or
+  refresh something they read. Then charted computes them. The import report lists those
+  where the two differ.
+- The import has not been checked against Power BI itself. Compare a few totals before you
+  rely on them.
+
+Some files can't be opened, and charted says which kind it is and what to do:
+
+- **Encrypted by a sensitivity label.** Only Power BI can open it, for the people it was
+  shared with.
+- **Connected to a model that isn't in the file**, such as a published one.
+- **A model stored in a way charted doesn't read** (compressed by several threads at once,
+  or from before 2018), or a damaged file. Open it in Power BI Desktop, choose *File →
+  Save as*, pick *Power BI project files (\*.pbip)*, and import the `.pbip`.
 
 | Comes across | Notes |
 |---|---|
@@ -28,21 +55,98 @@ import the `.pbip`. charted tells you this when you open one.
 | Calculated columns and tables | |
 | Relationships (cardinality, cross-filter direction, active or inactive) | |
 | Hierarchies | |
+| Automatic date tables: `Sales[Date].[Month]` in formulas, and date hierarchies in visuals, filters, slicers and bookmarks | The hidden tables aren't listed; a date column has its hierarchy under it in the Fields pane. One that is missing or isn't what Power BI makes is left out, and the report lists the date column. |
 | Roles with DAX row filters | |
 | Calculation groups, field parameters and what-if parameters | |
 | Power Query that loads files: CSV, Excel, Parquet and JSON, on disk or on the web | Covers promoted headers, type changes, removed, selected and renamed columns, skipped and kept rows, sorted rows, distinct rows and grouped rows (`Table.Group` with sum, average, minimum, maximum and count). A file that has moved is reported; locate it in *Transform data*. Web files load when you *Refresh*, after asking. |
 | Queries that start from another query (*Reference*), tables typed in with *Enter data*, and calendars built with `List.Dates` | |
 | JSON columns: *Parse → JSON* (`Table.TransformColumns` with `Json.Document`), then `Table.ExpandRecordColumn` and `Table.ExpandListColumn` on the parsed column | They become charted's *Expanded JSON* and *Expanded JSON to Rows* steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place. |
-| Report pages and visuals of the types charted has, with their fields, position, sort, title and basic filters | |
+| Report pages and visuals of the types charted has, with their fields, position, sort and title | From PBIR and the older format alike. Visuals in a group come out of it, in the same place. |
+| Filters on the report, pages and visuals, and what slicers have chosen | Lists of values, comparisons, contains, starts with, and two conditions with and/or. |
+| Bookmarks | The page, its filters, slicer choices and sorting. |
+| The report's theme | Its custom theme, else the base theme it names, else Power BI's default colours of that time. |
+| Formatting: titles, backgrounds (of pages too) and borders, text boxes, buttons and shapes, colours of series and points, cards, tables and matrices with column widths and conditional formatting, axes, legend, data labels, slicers | See [Formatting](#formatting). |
+| Pictures the file holds (PNG, JPEG, GIF, WebP, SVG), up to 5 MB each | A picture on the web is not fetched; the report lists it. |
+| Area charts, stacked and 100% stacked too | |
 
 | Doesn't come across yet | What happens |
 |---|---|
-| Other M (databases, APIs, custom functions, steps charted doesn't know) | The table comes in with its columns but no data. The report names the M function. |
+| Other M (databases, APIs, custom functions, steps charted doesn't know) | The table comes in with its columns but no data (from a `.pbix`, with the rows it holds), and the M is [kept for the export](#power-query-charted-cant-run). The report names the M function. |
+| Tables with several partitions, or one that isn't M (an entity, a policy range, a query on a data source) | The same: no data here, and the partitions are kept for the export. |
 | Visual types charted doesn't have (custom visuals, R and Python visuals, maps, and others) | Left out; the report lists each one by page. |
+| Other formatting: shadows, padding, analytics lines, a legend's title, settings for one series' labels, chart colours by rule, colours taken from a field, icons in cells | charted's own look; the report counts the settings by kind. |
+| The new card and the button and list slicers | They come in as a multi-row card and a slicer (the button slicer as tiles); the report says how many. The card's reference labels come along when each value has as many. They go back as the older card and slicer, without the labels. |
 | Fields a visual uses that aren't in the model, or have no matching role in charted | Left out of that visual; the report counts them. |
+| Top N and relative date filters, and conditions on totals | The filter comes in without filtering; the report lists each one. |
+| Bookmarks that show or hide visuals | The bookmark comes in without that part; the report lists them. |
+| Binary columns inside a `.pbix` | The column is empty; the report names it. |
 | Dynamic format strings | The measure keeps its static format. |
 | Perspectives and translations | Left out. |
-| DirectQuery, composite models and live connections | charted is import-only (DuckDB). |
+| DirectQuery, composite models and live connections | charted is import-only (DuckDB). A DirectQuery table's partition is kept for the export; a report connected to a published dataset can't be imported. |
+
+### Formatting
+
+- **Colours** that point to the theme (with how much lighter or darker) become the colour
+  they stood for, because charted's settings hold no theme references. Picking another
+  theme later doesn't change them.
+- **Text sizes** are points in Power BI and pixels in charted: 12 pt comes in as 16. Sizes
+  in a theme file are points too.
+- **Conditional formatting** of cells comes across as gradients, rules by number and data
+  bars. A rule in percent is kept only for charted's own import of an export.
+- **A text box** has one size, colour, font and alignment in charted. Text that mixes them
+  gets those of most of it, and sizes mixed on one line their average; bold, italic and
+  links stay where they were.
+- **Fonts** this computer doesn't have are replaced by similar ones, so text can be wider
+  than it was in Power BI. An imported text box that would overflow is drawn smaller, to
+  60% at the least, and scrolls after that. The setting is *Shrink text that doesn't fit*;
+  the text size itself doesn't change, and an export has the size Power BI gave.
+- **Column widths** stay as set, but a column is drawn wider where a number or date in it
+  wouldn't fit. Text is cut with an ellipsis.
+- **Colours by a rule** on bars, columns and points aren't read. Those charts have the
+  theme's colour, and the report counts the rule.
+- **What isn't set** in the file looks as Power BI's defaults of that file's time do,
+  worked out from its base theme: borders, axis titles and the background's colour.
+- **The report counts only settings someone made**: not Power BI's defaults, nor settings of
+  something that is switched off.
+
+An export writes the same settings the way Power BI does, beside charted's annotation. If
+a setting was changed in Power BI afterwards, the change wins when the report is
+imported again; settings Power BI didn't touch come back from the annotation. Only these
+settings work that way: a visual moved or given other fields in Power BI still comes back
+as charted wrote it.
+
+None of this has been compared with Power BI on screen. The mapping follows the files
+Power BI writes, nine sample reports and Microsoft's schemas.
+
+### Power Query charted can't run
+
+charted keeps it as it is, and an export gives it back word for word:
+
+- **Tables:** the M, the partition's name, mode, query group, annotations and other
+  properties, and the table's refresh policy (incremental refresh).
+- **Shared queries:** functions, parameters with their `meta [...]`, staging queries and
+  their query groups. Text parameters charted reads are kept too.
+- **Data sources** of older models, and the compatibility level when it is above the one
+  charted writes.
+
+In charted such a table has its columns and no rows, and *Refresh* leaves it as it is.
+*Transform data* shows the M, read only. Steps can't be added, because there are no rows
+to work on.
+
+Kept M finds other queries by name. charted therefore refuses to rename or remove a
+query, or a table, that kept M uses, and says which query uses it.
+
+Two things do change:
+
+- **M that charted runs is written anew.** It gives the same columns, but its text is
+  charted's: files are read relative to charted's `SourceFolder` parameter. If the
+  project already has a parameter of that name, charted's is called `SourceFolder 2`.
+- Line breaks inside the M follow the exported file (`\n`).
+
+**Data files on a network.** An import never contacts a server that the file names
+(`\\server\share\…`), since that would tell the server who you are. Those tables come in
+empty (or with the rows of the `.pbix`); choose *Locate…*, or *Refresh* to read the file
+where it is. charted remembers that for the project on your computer, not in the project.
 
 ## Exporting (charted → Power BI)
 
@@ -50,7 +154,10 @@ Use *File → Export Power BI project…*, or `charted export pbip`. This writes
 Power BI Desktop opens:
 
 - **The model as TMDL:** tables, columns, measures, relationships, hierarchies, roles and
-  calculation groups, with an M partition per table generated from its load steps.
+  calculation groups, with an M partition per table generated from its load
+  steps, or [the original M](#power-query-charted-cant-run) where charted only keeps it.
+- **Automatic date tables** go back as they came, with a new template beside them and
+  *Auto date/time* on. A project without any has it off, as before.
 - **The report as PBIR:** written to Microsoft's published schemas, which the tests
   check.
 
@@ -83,7 +190,8 @@ Where the two differ:
 
 What PBIR has no place for is carried in annotations, so importing charted's own export
 brings everything back exactly. That covers advanced and Top N filters, slicer choices,
-drill state, bookmark states and charted's own formatting. Power BI ignores those
+drill state, bookmark states and the formatting Power BI has no setting for or charted
+doesn't [write yet](#formatting). Power BI ignores those
 annotations, so those parts don't show there.
 
 Optionally the export copies the data files and sets the folder Power BI reads them from,
@@ -108,7 +216,7 @@ compared with Power BI's own answers: 3,547 of 3,550 queries agree, and the thre
 differ (the order of tied items in CONCATENATEX) are listed in
 `conformance/known.json`.
 
-[dax-support.md](dax-support.md) lists the 215 functions that are evaluated and the few
+[dax-support.md](dax-support.md) lists the 217 functions that are evaluated and the few
 that are recognised but not yet evaluated. The commonest gaps today are DATATABLE,
 CROSSJOIN and dynamic format strings. FORMAT and IFERROR are not yet checked against
 Power BI.

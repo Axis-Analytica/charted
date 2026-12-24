@@ -989,14 +989,18 @@ dependencies = [
  "charted-engine",
  "charted-model",
  "charted-ossie",
+ "charted-pbix",
  "charted-samplegen",
  "charted-tmdl",
+ "charted-vertipaq",
  "dirs",
  "dunce",
  "insta",
  "keyring",
  "libc",
  "notify",
+ "ripbi-xpress9",
+ "rusqlite",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
@@ -1058,6 +1062,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "charted-pbix"
+version = "1.7.0"
+dependencies = [
+ "charted-tmdl",
+ "charted-xpress9",
+ "ripbi-xpress9",
+ "roxmltree",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
 name = "charted-samplegen"
 version = "1.7.0"
 dependencies = [
@@ -1072,6 +1091,7 @@ dependencies = [
 name = "charted-tmdl"
 version = "1.7.0"
 dependencies = [
+ "base64 0.23.1",
  "charted-compiler",
  "charted-dax",
  "charted-model",
@@ -1084,6 +1104,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "charted-vertipaq"
+version = "1.7.0"
+dependencies = [
+ "rusqlite",
+]
+
+[[package]]
 name = "charted-wasm"
 version = "1.7.0"
 dependencies = [
@@ -1092,6 +1119,13 @@ dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "charted-xpress9"
+version = "1.7.0"
+dependencies = [
+ "ripbi-xpress9",
 ]
 
 [[package]]
@@ -1801,7 +1835,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3219,6 +3253,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsqlite3-sys"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
+dependencies = [
+ "cc",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4373,6 +4418,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "ripbi-xpress9"
+version = "0.18.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d803d7112c232081c8ae229e4143208330ff5cd27317e8e4d23e2a88d5ac2880"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "rusqlite"
+version = "0.44.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
+dependencies = [
+ "bitflags 2.13.2",
+ "fallible-iterator",
+ "fallible-streaming-iterator",
+ "libsqlite3-sys",
+ "smallvec",
+]
+
+[[package]]
 name = "rust_xlsxwriter"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4406,7 +4482,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5509,7 +5585,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6361,7 +6437,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

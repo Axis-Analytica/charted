@@ -28,6 +28,9 @@ const NONE: (string | null)[] = [];
 /** A row's height until the first one is measured (the style sheet's minimum). */
 const ROW_HEIGHT = 24;
 
+/** The most values drawn as tiles, which are all drawn at once. */
+const MOST_TILES = 200;
+
 function setSelection(page: Page, visual: Visual, selection: FilterKind | null, label = "Slicer selection") {
   return useApp.getState().edit(label, editVisual(page.id, visual.id, (v) => ({ ...v, selection })));
 }
@@ -53,10 +56,10 @@ export function Slicer({ visual, page, model, data }: { visual: Visual; page: Pa
   const active = !!sel && sel.kind !== "all";
   if (!field) return null;
   return (
-    <div className="slicer" data-style={style}>
+    <div className="slicer" data-style={style} style={slicerText(visual, def)}>
       {showHeader && (label || active) && (
-        <div className="slicer-head">
-          <span className="slicer-title" style={{ fontSize: headerSize, fontFamily: fontStack(prop<string>(visual.objects, def, "header", "fontFamily")) }}>{label}</span>
+        <div className="slicer-head" style={{ background: prop<string>(visual.objects, def, "header", "background") || undefined }}>
+          <span className="slicer-title" style={{ fontSize: headerSize, color: prop<string>(visual.objects, def, "header", "color") || undefined, fontFamily: fontStack(prop<string>(visual.objects, def, "header", "fontFamily")) }}>{label}</span>
           {active && (
             <button type="button" className="slicer-clear" aria-label={t("Clear selections")} title={t("Clear selections")} onClick={() => setSelection(page, visual, null, "Clear slicer")}>
               <Eraser size={13} />
@@ -69,21 +72,31 @@ export function Slicer({ visual, page, model, data }: { visual: Visual; page: Pa
       ) : style === "relative" ? (
         <RelativeSlicer visual={visual} page={page} />
       ) : (
-        <ListSlicer visual={visual} page={page} model={model} data={data} dropdown={style === "dropdown" || cramped} />
+        <ListSlicer visual={visual} page={page} model={model} data={data} dropdown={style === "dropdown" || (cramped && style !== "tiles")} tiles={style === "tiles"} />
       )}
     </div>
   );
 }
 
-function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; page: Page; model: Model; data: VisualData | null; dropdown: boolean }) {
+/** The look of the values, whatever the style: variables the style sheet reads. */
+function slicerText(visual: Visual, def: ReturnType<typeof visualDef>): React.CSSProperties {
+  const p = (name: string) => prop<unknown>(visual.objects, def, "items", name);
+  const out: React.CSSProperties & Record<`--${string}`, string> = { fontSize: Number(p("fontSize")), fontFamily: fontStack(p("fontFamily") as string) };
+  if (p("color")) out["--slicer-fg"] = String(p("color"));
+  if (p("background")) out["--slicer-bg"] = String(p("background"));
+  return out;
+}
+
+function ListSlicer({ visual, page, model, data, dropdown, tiles }: { visual: Visual; page: Page; model: Model; data: VisualData | null; dropdown: boolean; tiles: boolean }) {
   const { t } = useT();
   const locale = useLanguage((s) => s.locale);
   const def = visualDef("slicer");
   const field = visual.roles.field![0]!;
   const f = projectionFormat(model, field);
   const multi = prop<boolean>(visual.objects, def, "selection", "multi");
-  const selectAll = prop<boolean>(visual.objects, def, "selection", "selectAll");
-  const searchable = prop<boolean>(visual.objects, def, "selection", "search");
+  // Tiles are the values and nothing else.
+  const selectAll = !tiles && prop<boolean>(visual.objects, def, "selection", "selectAll");
+  const searchable = !tiles && prop<boolean>(visual.objects, def, "selection", "search");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -143,7 +156,7 @@ function ListSlicer({ visual, page, model, data, dropdown }: { visual: Visual; p
   const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
   const header = selectAll && (!q || shown.length > 0);
   const offset = header ? rowHeight : 0;
-  const win = rowWindow(shown.length, rowHeight, scrollTop, viewport, OVERSCAN, offset);
+  const win = tiles ? { start: 0, end: Math.min(shown.length, MOST_TILES), before: 0, after: 0 } : rowWindow(shown.length, rowHeight, scrollTop, viewport, OVERSCAN, offset);
   useLayoutEffect(() => {
     const h = listEl.current?.querySelector<HTMLElement>("[role=option]")?.offsetHeight;
     if (h && h !== rowHeight) setRowHeight(h);

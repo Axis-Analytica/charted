@@ -363,9 +363,65 @@ impl Model {
     pub fn relationship(&self, id: &str) -> Option<&Relationship> {
         self.relationships.iter().find(|r| r.id == id)
     }
+
+    /// The automatic date table behind a date column, and its column of dates: what
+    /// `Sales[Date].[Month]` and the column's date hierarchy read.
+    pub fn auto_date_table(&self, column: &str) -> Option<(&Table, &Column)> {
+        self.relationships
+            .iter()
+            .filter(|r| r.from_column == column)
+            .find_map(|r| {
+                let t = self.table(&r.to_table).filter(|t| t.is_auto_date())?;
+                Some((t, t.column(&r.to_column)?))
+            })
+    }
+
+    /// The date column an automatic date table is for, and that column's table.
+    pub fn auto_date_owner(&self, table: &str) -> Option<(&Table, &Column)> {
+        self.table(table).filter(|t| t.is_auto_date())?;
+        self.relationships
+            .iter()
+            .filter(|r| r.to_table == table)
+            .find_map(|r| {
+                let t = self.table(&r.from_table)?;
+                Some((t, t.column(&r.from_column)?))
+            })
+    }
+
+    /// A column of an automatic date table by its table's id: whether it is one.
+    pub fn is_auto_date(&self, table: &str) -> bool {
+        self.table(table).is_some_and(Table::is_auto_date)
+    }
+
+    /// `Table[Column]` as a formula writes it: a column of an automatic date table goes
+    /// by the date column it is for, `Sales[Date].[Month]`.
+    pub fn column_label(&self, table: &str, column: &str) -> Option<String> {
+        let t = self.table(table)?;
+        let c = t.column(column)?;
+        Some(match self.auto_date_owner(table) {
+            Some((ot, oc)) => format!("{}[{}].[{}]", ot.name, oc.name, c.name),
+            None => format!("{}[{}]", t.name, c.name),
+        })
+    }
 }
 
+/// Power BI's name for the property that marks an automatic date table, kept in the
+/// table's `powerbi` extras.
+pub const AUTO_DATE: &str = "showAsVariationsOnly";
+
 impl Table {
+    /// One of Power BI's automatic date tables: a hidden calendar for one date column of
+    /// another table, reached only through that column (see "Automatic date tables" in
+    /// ARCHITECTURE.md).
+    pub fn is_auto_date(&self) -> bool {
+        self.calculated.is_some()
+            && self
+                .extras
+                .get("powerbi")
+                .and_then(|p| p.get(AUTO_DATE))
+                .is_some_and(|v| v == true)
+    }
+
     pub fn column(&self, id: &str) -> Option<&Column> {
         self.columns.iter().find(|c| c.id == id)
     }

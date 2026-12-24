@@ -7,7 +7,7 @@ use calamine::{Data, Reader, open_workbook_auto};
 use charted_compiler::steps::{self, Ctx, Query, Source};
 use charted_engine::{Database, sql};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
@@ -129,66 +129,24 @@ pub fn put_file(
     data: &str,
     last: bool,
 ) -> Result<Option<String>, CoreError> {
-    use base64::Engine;
-    use std::io::Write;
-    let invalid = |m: String| CoreError::Invalid(m);
-    let plain = Path::new(name).file_name().and_then(|n| n.to_str()) == Some(name);
-    if !plain
-        || name.starts_with('.')
-        || name.contains(['/', '\\', ':'])
-        || name.chars().any(char::is_control)
-    {
-        return Err(invalid(format!("\"{name}\" can't be a file name here")));
-    }
     let extension = Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
     if !DROP_EXTENSIONS.contains(&extension.as_str()) {
-        return Err(invalid(format!(
+        return Err(CoreError::Invalid(format!(
             "charted doesn't read .{extension} files as data"
         )));
     }
-    if !upload_id_ok(upload) {
-        return Err(invalid("the dropped file has no usable id".into()));
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .map_err(|e| invalid(format!("a part of {name} arrived damaged: {e}")))?;
     let cache = project.join(".cache");
-    let part = cache.join(format!("incoming-{upload}"));
-    let fail = |m: String| {
-        let _ = std::fs::remove_file(&part);
-        invalid(m)
-    };
-    if offset + bytes.len() as u64 > DROP_MAX {
-        return Err(fail(format!(
-            "{name} is larger than {} MB; choose it with Get data instead, and charted reads it where it is",
-            DROP_MAX >> 20
-        )));
-    }
-    let io = |e: std::io::Error| fail(format!("couldn't copy {name} into the project: {e}"));
-    std::fs::create_dir_all(&cache).map_err(io)?;
-    let mut file = if offset == 0 {
-        std::fs::File::create(&part).map_err(io)?
-    } else {
-        let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-        if have != offset {
-            return Err(fail(format!(
-                "the parts of {name} arrived out of order; drop it again"
-            )));
-        }
-        std::fs::OpenOptions::new()
-            .append(true)
-            .open(&part)
-            .map_err(io)?
-    };
-    file.write_all(&bytes).map_err(io)?;
-    drop(file);
-    if !last {
+    let Some(part) = put_part(&cache, name, upload, offset, data, last)? else {
         return Ok(None);
-    }
+    };
+    let io = |e: std::io::Error| {
+        let _ = std::fs::remove_file(&part);
+        CoreError::Invalid(format!("couldn't copy {name} into the project: {e}"))
+    };
     let dir = project.join("data");
     std::fs::create_dir_all(&dir).map_err(io)?;
     let stem = Path::new(name)
@@ -214,6 +172,117 @@ pub fn put_file(
         },
     );
     Ok(Some(format!("data/{kept}")))
+}
+
+/// Where a dropped `.pbix` or `.pbit` waits for its import, a folder for each.
+const DROPPED_DIR: &str = "dropped";
+
+/// The same for a `.pbix` or `.pbit` (the caller checked the name's extension), which is
+/// kept in charted's `state_dir` until it is imported (`forget_dropped`). The last part
+/// returns the copy's whole path.
+pub fn put_report(
+    state_dir: &Path,
+    name: &str,
+    upload: &str,
+    offset: u64,
+    data: &str,
+    last: bool,
+) -> Result<Option<String>, CoreError> {
+    let dropped = state_dir.join(DROPPED_DIR);
+    if offset == 0 {
+        // Copies whose import never came (the app was closed in between).
+        let day = std::time::Duration::from_secs(24 * 60 * 60);
+        for e in std::fs::read_dir(&dropped).into_iter().flatten().flatten() {
+            let old = e.metadata().and_then(|m| m.modified());
+            if old.is_ok_and(|t| t.elapsed().is_ok_and(|a| a > day)) {
+                let _ = std::fs::remove_file(e.path());
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let Some(part) = put_part(&dropped, name, upload, offset, data, last)? else {
+        return Ok(None);
+    };
+    // The project gets its name from the file's.
+    let dir = dropped.join(upload);
+    let kept = dir.join(name);
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::rename(&part, &kept))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            CoreError::Invalid(format!("couldn't copy {name}: {e}"))
+        })?;
+    Ok(Some(kept.display().to_string()))
+}
+
+/// Deletes the copy `put_report` made, if `path` is one, and says whether it was.
+pub fn forget_dropped(state_dir: &Path, path: &Path) -> bool {
+    if let Some(dir) = path.parent()
+        && dir.parent() == Some(&state_dir.join(DROPPED_DIR))
+    {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_dir(dir);
+        return true;
+    }
+    false
+}
+
+/// Adds one part of a dropped file to those before it in `cache`. The last part returns
+/// the file they make, for the caller to move where it belongs.
+fn put_part(
+    cache: &Path,
+    name: &str,
+    upload: &str,
+    offset: u64,
+    data: &str,
+    last: bool,
+) -> Result<Option<PathBuf>, CoreError> {
+    use base64::Engine;
+    use std::io::Write;
+    let invalid = |m: String| CoreError::Invalid(m);
+    let plain = Path::new(name).file_name().and_then(|n| n.to_str()) == Some(name);
+    if !plain
+        || name.starts_with('.')
+        || name.contains(['/', '\\', ':'])
+        || name.chars().any(char::is_control)
+    {
+        return Err(invalid(format!("\"{name}\" can't be a file name here")));
+    }
+    if !upload_id_ok(upload) {
+        return Err(invalid("the dropped file has no usable id".into()));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| invalid(format!("a part of {name} arrived damaged: {e}")))?;
+    let part = cache.join(format!("incoming-{upload}"));
+    let fail = |m: String| {
+        let _ = std::fs::remove_file(&part);
+        invalid(m)
+    };
+    if offset.saturating_add(bytes.len() as u64) > DROP_MAX {
+        return Err(fail(format!(
+            "{name} is larger than {} MB; choose it in a file dialog instead, and charted reads it where it is",
+            DROP_MAX >> 20
+        )));
+    }
+    let io = |e: std::io::Error| fail(format!("couldn't copy {name}: {e}"));
+    std::fs::create_dir_all(cache).map_err(io)?;
+    let mut file = if offset == 0 {
+        std::fs::File::create(&part).map_err(io)?
+    } else {
+        let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        if have != offset {
+            return Err(fail(format!(
+                "the parts of {name} arrived out of order; drop it again"
+            )));
+        }
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&part)
+            .map_err(io)?
+    };
+    file.write_all(&bytes).map_err(io)?;
+    Ok(last.then_some(part))
 }
 
 fn csv_cell(d: &Data) -> String {
@@ -310,7 +379,8 @@ pub fn stamp(project_dir: &str, source: &Source) -> Option<(u64, u64)> {
         Source::Postgres { .. }
         | Source::Calendar { .. }
         | Source::Reference { .. }
-        | Source::Table { .. } => None,
+        | Source::Table { .. }
+        | Source::PowerQuery { .. } => None,
         Source::Folder { pattern, .. } => {
             let ext = pattern.trim_start_matches('*').to_lowercase();
             let entries = std::fs::read_dir(&path).ok()?;
@@ -347,7 +417,8 @@ pub fn content_hash(project_dir: &str, source: &Source) -> Option<u64> {
         Source::Postgres { .. }
         | Source::Calendar { .. }
         | Source::Reference { .. }
-        | Source::Table { .. } => return None,
+        | Source::Table { .. }
+        | Source::PowerQuery { .. } => return None,
         Source::Folder { pattern, .. } => {
             let ext = pattern.trim_start_matches('*').to_lowercase();
             let mut files: Vec<(String, u64)> = std::fs::read_dir(&path)
@@ -544,6 +615,89 @@ pub fn whole_file_types(
     Some(out)
 }
 
+/// The network locations a project may read, because the user located the file there or
+/// refreshed. Kept in charted's state folder by the project's own folder: anything in the
+/// project, its cache included, can come from someone else.
+#[derive(Debug, Clone, Default)]
+pub struct Network {
+    /// Where the list is kept; without a state folder it lasts as long as the session.
+    file: Option<PathBuf>,
+    project: String,
+    allowed: BTreeSet<String>,
+}
+
+type NetworkFile = BTreeMap<String, BTreeSet<String>>;
+
+impl Network {
+    pub fn read(state_dir: Option<&Path>, project_dir: &Path) -> Self {
+        let project = crate::os::canonicalize(project_dir)
+            .unwrap_or_else(|_| project_dir.to_path_buf())
+            .display()
+            .to_string();
+        let file = state_dir.map(|d| d.join("network.json"));
+        let allowed = (file.as_deref())
+            .and_then(|f| Self::all(f).remove(&project))
+            .unwrap_or_default();
+        Self {
+            file,
+            project,
+            allowed,
+        }
+    }
+
+    fn all(file: &Path) -> NetworkFile {
+        std::fs::read_to_string(file)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    /// Remembers that the user had charted read these queries' files.
+    pub fn allow<'a>(&mut self, queries: impl IntoIterator<Item = &'a Query>) {
+        let before = self.allowed.len();
+        let paths = queries
+            .into_iter()
+            .filter(|q| !q.source.is_kept())
+            .map(|q| q.source.path())
+            .filter(|p| steps::is_network_path(p));
+        self.allowed.extend(paths);
+        let Some(file) = &self.file else {
+            return;
+        };
+        if self.allowed.len() == before {
+            return;
+        }
+        let mut all = Self::all(file);
+        all.insert(self.project.clone(), self.allowed.clone());
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let json = serde_json::to_vec_pretty(&all).unwrap_or_default();
+        if let Err(e) = crate::atomic::write(file, &json) {
+            tracing::warn!("could not remember the network locations: {e}");
+        }
+    }
+}
+
+/// Whether a query's file is on the network (or a device) and the user never had charted
+/// read it for this project: the path came with someone else's file. Even asking whether
+/// such a file exists contacts the server it names, and Windows signs in to it, so nothing
+/// does until the user locates the file or refreshes.
+pub fn is_held(query: &Query, network: &Network) -> bool {
+    // A snapshot is only ever read from the project folder (`has_snapshot`).
+    !query.source.is_kept()
+        && steps::is_network_path(&query.source.path())
+        && !network.allowed.contains(&query.source.path())
+}
+
+/// The first held query among those `query` reads, itself included.
+pub fn held_by<'a>(query: &'a Query, queries: &'a [Query], network: &Network) -> Option<&'a Query> {
+    query
+        .queries_read(queries)
+        .into_iter()
+        .find(|q| is_held(q, network))
+}
+
 /// Caches every Excel sheet the queries read (again when the workbook changed) and
 /// returns where each is, for `Ctx::sheets`, with what reading each CSV file's start
 /// found (see `detect_csv`).
@@ -602,6 +756,9 @@ pub fn prepare_sheets(
 pub struct Consent {
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// charted's state folder, when the session has one (see `Network`).
+    #[serde(skip)]
+    pub state_dir: Option<PathBuf>,
 }
 
 impl Consent {
@@ -610,10 +767,14 @@ impl Consent {
     }
 
     pub fn read(state_dir: &Path) -> Self {
-        std::fs::read_to_string(Self::file(state_dir))
+        let read: Self = std::fs::read_to_string(Self::file(state_dir))
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        Self {
+            state_dir: Some(state_dir.to_path_buf()),
+            ..read
+        }
     }
 
     pub fn allow(state_dir: &Path, name: &str) -> Result<Self, CoreError> {
@@ -757,6 +918,9 @@ pub fn prepare(
 }
 
 /// The SQL of a query (up to `upto` steps), ready to run.
+///
+/// Data that came with a Power BI import and is no longer in the project folder counts as
+/// none: a table without rows opens, an error wouldn't.
 pub fn query_sql(
     project_dir: &str,
     queries: &[Query],
@@ -764,6 +928,21 @@ pub fn query_sql(
     query: &Query,
     upto: Option<usize>,
 ) -> Result<String, CoreError> {
+    let present;
+    let own;
+    let (queries, query) = if std::iter::once(query)
+        .chain(queries)
+        .any(|q| lost_data(project_dir, &q.source))
+    {
+        present = queries
+            .iter()
+            .map(|q| without_lost_data(project_dir, q))
+            .collect::<Vec<_>>();
+        own = without_lost_data(project_dir, query);
+        (present.as_slice(), &own)
+    } else {
+        (queries, query)
+    };
     let ctx = Ctx {
         project_dir,
         queries,
@@ -776,6 +955,36 @@ pub fn query_sql(
     .map_err(|e| CoreError::Invalid(e.to_string()))
 }
 
+/// Whether a source is Power Query charted keeps, whose data file isn't there any more.
+pub fn lost_data(project_dir: &str, source: &Source) -> bool {
+    matches!(source, Source::PowerQuery { snapshot: Some(p), .. }
+        if !has_snapshot(project_dir, p))
+}
+
+/// Whether a snapshot is there and in the project folder, links followed. A path that
+/// isn't the project's own is never looked at: the project may be someone else's.
+pub fn has_snapshot(project_dir: &str, path: &str) -> bool {
+    if !steps::is_project_path(path) {
+        return false;
+    }
+    let inside = || {
+        let dir = std::fs::canonicalize(project_dir).ok()?;
+        let file = std::fs::canonicalize(Path::new(project_dir).join(path)).ok()?;
+        Some(file.starts_with(dir) && file.is_file())
+    };
+    inside().unwrap_or(false)
+}
+
+fn without_lost_data(project_dir: &str, q: &Query) -> Query {
+    let mut q = q.clone();
+    if lost_data(project_dir, &q.source)
+        && let Source::PowerQuery { snapshot, .. } = &mut q.source
+    {
+        *snapshot = None;
+    }
+    q
+}
+
 /// A source's state compared with when it was last loaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -784,6 +993,9 @@ pub enum SourceState {
     Current,
     Changed,
     Missing,
+    /// On the network, by a path that came with an imported file: not looked for until
+    /// the user locates it or refreshes (`is_held`).
+    Held,
 }
 
 #[cfg(test)]
@@ -957,6 +1169,27 @@ mod tests {
         assert!(super::put_file(dir.path(), "orders.csv", "d1", 0, "not base64!", true).is_err());
         assert!(!dir.path().join("data").exists());
     }
+
+    #[test]
+    fn a_dropped_report_waits_outside_any_project_until_it_is_imported() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |name: &str, offset: u64, bytes: &[u8], last: bool| {
+            super::put_report(dir.path(), name, "a1", offset, &b64(bytes), last)
+        };
+        assert_eq!(put("Sales.pbix", 0, b"PK", false).unwrap(), None);
+        let path = put("Sales.pbix", 2, b"rest", true).unwrap().unwrap();
+        let path = std::path::Path::new(&path);
+        assert_eq!(path.file_name().unwrap(), "Sales.pbix");
+        assert_eq!(std::fs::read(path).unwrap(), b"PKrest");
+        assert!(put("../Sales.pbix", 0, b"PK", true).is_err());
+        // Only a copy of its own is deleted.
+        let other = dir.path().join("Mine.pbix");
+        std::fs::write(&other, b"PK").unwrap();
+        assert!(!super::forget_dropped(dir.path(), &other));
+        assert!(other.exists());
+        assert!(super::forget_dropped(dir.path(), path));
+        assert!(!path.exists() && !path.parent().unwrap().exists());
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -988,7 +1221,12 @@ pub fn write_stamps(cache: &Path, stamps: &Stamps) {
 
 type HashCache = std::collections::HashMap<(String, u64), Option<u64>>;
 
-pub fn status(project_dir: &str, queries: &[Query], stamps: &Stamps) -> Vec<SourceStatus> {
+pub fn status(
+    project_dir: &str,
+    queries: &[Query],
+    stamps: &Stamps,
+    network: &Network,
+) -> Vec<SourceStatus> {
     // Hashes of sources whose time changed, by path and time, so a poll hashes a file
     // once rather than every few seconds.
     static HASHES: std::sync::LazyLock<std::sync::Mutex<HashCache>> =
@@ -997,8 +1235,10 @@ pub fn status(project_dir: &str, queries: &[Query], stamps: &Stamps) -> Vec<Sour
         .iter()
         .filter(|q| q.source.is_file())
         .map(|q| {
-            let now = stamp(project_dir, &q.source);
+            let held = is_held(q, network);
+            let now = (!held).then(|| stamp(project_dir, &q.source)).flatten();
             let state = match (now, stamps.get(&q.id)) {
+                (None, _) if held => SourceState::Held,
                 (None, _) => SourceState::Missing,
                 (Some((mtime, size)), Some(was)) if (mtime, size) != (was.mtime, was.size) => {
                     // Only the time changed (a copy, a save of the same bytes): look inside.

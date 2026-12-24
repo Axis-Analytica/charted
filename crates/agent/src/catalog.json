@@ -51,6 +51,16 @@
        ]
       },
       {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
        "name": "align",
        "type": "select",
        "default": "center",
@@ -77,6 +87,23 @@
         "above",
         "below"
        ]
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -116,13 +143,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -133,6 +175,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -145,9 +219,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -160,6 +258,12 @@
     {
      "name": "values",
      "label": "Fields",
+     "kind": "value",
+     "max": null
+    },
+    {
+     "name": "reference",
+     "label": "Reference labels",
      "kind": "value",
      "max": null
     }
@@ -191,6 +295,21 @@
         "M",
         "B"
        ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -208,6 +327,27 @@
        "name": "accent",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "accentColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "accentWidth",
+       "type": "number",
+       "default": 3,
+       "min": 1,
+       "max": 40
+      },
+      {
+       "name": "accentAt",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "right"
+       ]
       }
      ]
     },
@@ -218,6 +358,57 @@
        "name": "show",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "reference",
+     "props": [
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -238,13 +429,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -255,6 +461,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -267,9 +505,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -327,13 +589,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -344,6 +621,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -361,9 +670,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -384,6 +717,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -404,6 +798,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -419,8 +901,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -500,9 +1023,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -560,13 +1107,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -577,6 +1139,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -594,9 +1188,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -617,6 +1235,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -637,6 +1316,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -652,8 +1419,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -733,9 +1541,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -793,13 +1625,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -810,6 +1657,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -827,9 +1706,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -850,6 +1753,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -870,6 +1834,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -892,6 +1944,16 @@
        "name": "smooth",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "style",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -907,8 +1969,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -988,9 +2091,1679 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "areaChart",
+   "label": "Area chart",
+   "roles": [
+    {
+     "name": "category",
+     "label": "X-axis",
+     "kind": "grouping",
+     "max": null
+    },
+    {
+     "name": "series",
+     "label": "Legend",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "values",
+     "label": "Values",
+     "kind": "value",
+     "max": null
+    },
+    {
+     "name": "smallMultiples",
+     "label": "Small multiples",
+     "kind": "grouping",
+     "max": 1
+    }
+   ],
+   "size": {
+    "width": 560,
+    "height": 300
+   },
+   "decor": false,
+   "objects": [
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "legend",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "top",
+       "options": [
+        "top",
+        "topCenter",
+        "topRight",
+        "bottom",
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
+       ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "categoryAxis",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "title",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "gridlines",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "valueAxis",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "title",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "gridlines",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "lines",
+     "props": [
+      {
+       "name": "width",
+       "type": "number",
+       "default": 2,
+       "min": 1,
+       "max": 8
+      },
+      {
+       "name": "markers",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "smooth",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "style",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "area",
+     "props": [
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 60,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "name": "dataLabels",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "props": [
+      {
+       "name": "fill",
+       "type": "color",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "smallMultiples",
+     "props": [
+      {
+       "name": "columns",
+       "type": "number",
+       "default": 3,
+       "min": 1,
+       "max": 6
+      },
+      {
+       "name": "sharedY",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "analytics",
+     "props": [
+      {
+       "name": "constant",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "constantValue",
+       "type": "number",
+       "default": 0
+      },
+      {
+       "name": "average",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "min",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "max",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "trend",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "labels",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "stackedAreaChart",
+   "label": "Stacked area chart",
+   "roles": [
+    {
+     "name": "category",
+     "label": "X-axis",
+     "kind": "grouping",
+     "max": null
+    },
+    {
+     "name": "series",
+     "label": "Legend",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "values",
+     "label": "Values",
+     "kind": "value",
+     "max": null
+    },
+    {
+     "name": "smallMultiples",
+     "label": "Small multiples",
+     "kind": "grouping",
+     "max": 1
+    }
+   ],
+   "size": {
+    "width": 560,
+    "height": 300
+   },
+   "decor": false,
+   "objects": [
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "legend",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "top",
+       "options": [
+        "top",
+        "topCenter",
+        "topRight",
+        "bottom",
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
+       ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "categoryAxis",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "title",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "gridlines",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "valueAxis",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "title",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "gridlines",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "lines",
+     "props": [
+      {
+       "name": "width",
+       "type": "number",
+       "default": 2,
+       "min": 1,
+       "max": 8
+      },
+      {
+       "name": "markers",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "smooth",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "style",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "area",
+     "props": [
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 60,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "name": "dataLabels",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "props": [
+      {
+       "name": "fill",
+       "type": "color",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "smallMultiples",
+     "props": [
+      {
+       "name": "columns",
+       "type": "number",
+       "default": 3,
+       "min": 1,
+       "max": 6
+      },
+      {
+       "name": "sharedY",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "analytics",
+     "props": [
+      {
+       "name": "constant",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "constantValue",
+       "type": "number",
+       "default": 0
+      },
+      {
+       "name": "average",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "min",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "max",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "trend",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "labels",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "hundredPercentStackedAreaChart",
+   "label": "100% stacked area chart",
+   "roles": [
+    {
+     "name": "category",
+     "label": "X-axis",
+     "kind": "grouping",
+     "max": null
+    },
+    {
+     "name": "series",
+     "label": "Legend",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "values",
+     "label": "Values",
+     "kind": "value",
+     "max": null
+    },
+    {
+     "name": "smallMultiples",
+     "label": "Small multiples",
+     "kind": "grouping",
+     "max": 1
+    }
+   ],
+   "size": {
+    "width": 560,
+    "height": 300
+   },
+   "decor": false,
+   "objects": [
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "legend",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "top",
+       "options": [
+        "top",
+        "topCenter",
+        "topRight",
+        "bottom",
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
+       ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "categoryAxis",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "title",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "gridlines",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "valueAxis",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "title",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "gridlines",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "lines",
+     "props": [
+      {
+       "name": "width",
+       "type": "number",
+       "default": 2,
+       "min": 1,
+       "max": 8
+      },
+      {
+       "name": "markers",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "smooth",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "style",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "area",
+     "props": [
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 60,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "name": "dataLabels",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "props": [
+      {
+       "name": "fill",
+       "type": "color",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "smallMultiples",
+     "props": [
+      {
+       "name": "columns",
+       "type": "number",
+       "default": 3,
+       "min": 1,
+       "max": 6
+      },
+      {
+       "name": "sharedY",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -1048,13 +3821,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -1065,6 +3853,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1082,9 +3902,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1105,6 +3949,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1125,6 +4030,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1140,6 +4133,72 @@
        "name": "title",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1162,6 +4221,16 @@
        "name": "smooth",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "style",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1177,8 +4246,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -1241,9 +4351,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -1301,13 +4435,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -1318,6 +4467,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1335,9 +4516,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1358,6 +4563,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1378,6 +4644,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1393,6 +4747,72 @@
        "name": "title",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1415,6 +4835,16 @@
        "name": "smooth",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "style",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1430,8 +4860,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -1494,9 +4965,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -1554,13 +5049,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -1571,6 +5081,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1588,9 +5130,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1611,6 +5177,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1631,6 +5258,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1646,8 +5361,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -1727,9 +5483,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -1787,13 +5567,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -1804,6 +5599,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1821,9 +5648,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -1844,6 +5695,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1864,6 +5776,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -1879,8 +5879,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -1960,9 +6001,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2020,13 +6085,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2037,6 +6117,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2054,9 +6166,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2077,6 +6213,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2097,6 +6294,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2112,8 +6397,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -2153,9 +6479,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2213,13 +6563,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2230,6 +6595,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2247,9 +6644,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2270,6 +6691,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2290,6 +6772,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2305,8 +6875,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -2346,9 +6957,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2394,13 +7029,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2411,6 +7061,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2428,15 +7110,44 @@
        "default": "right",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
     {
      "name": "dataLabels",
      "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
       {
        "name": "content",
        "type": "select",
@@ -2445,8 +7156,55 @@
         "category",
         "percent",
         "value",
+        "name",
+        "categoryValue",
+        "valuePercent",
+        "all",
         "none"
        ]
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "outside",
+       "options": [
+        "outside",
+        "inside"
+       ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "none",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
       }
      ]
     },
@@ -2459,9 +7217,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2507,13 +7289,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2524,6 +7321,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2541,15 +7370,44 @@
        "default": "right",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
     {
      "name": "dataLabels",
      "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
       {
        "name": "content",
        "type": "select",
@@ -2558,8 +7416,55 @@
         "category",
         "percent",
         "value",
+        "name",
+        "categoryValue",
+        "valuePercent",
+        "all",
         "none"
        ]
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "outside",
+       "options": [
+        "outside",
+        "inside"
+       ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "none",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
       }
      ]
     },
@@ -2572,9 +7477,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2638,13 +7567,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2655,6 +7599,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2672,9 +7648,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2690,6 +7690,192 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      }
+     ]
+    },
+    {
+     "name": "categoryAxis",
+     "props": [
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "valueAxis",
+     "props": [
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2714,9 +7900,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2768,13 +7978,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2785,6 +8010,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2802,9 +8059,33 @@
        "default": "top",
        "options": [
         "top",
+        "topCenter",
+        "topRight",
         "bottom",
-        "right"
+        "bottomCenter",
+        "bottomRight",
+        "left",
+        "leftCenter",
+        "right",
+        "rightCenter"
        ]
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2825,6 +8106,67 @@
        "name": "gridlines",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2845,6 +8187,94 @@
        "name": "gridlines",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "min",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "max",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleText",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "titleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "titleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "titleFontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "gridlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "gridlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "gridlineStyle",
+       "type": "select",
+       "default": "solid",
+       "options": [
+        "solid",
+        "dashed",
+        "dotted"
+       ]
       }
      ]
     },
@@ -2897,8 +8327,49 @@
        "name": "fontSize",
        "type": "number",
        "default": 11,
-       "min": 8,
-       "max": 24
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "displayUnits",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "none",
+        "K",
+        "M",
+        "B"
+       ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "position",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "insideEnd",
+        "outsideEnd",
+        "insideCenter",
+        "insideBase",
+        "above",
+        "under"
+       ]
       }
      ]
     },
@@ -2911,9 +8382,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -2959,13 +8454,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -2976,6 +8486,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -2991,6 +8533,23 @@
        "name": "percent",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3013,9 +8572,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3067,13 +8650,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -3084,6 +8682,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3099,6 +8729,23 @@
        "name": "values",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3111,9 +8758,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3171,13 +8842,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -3188,6 +8874,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3207,6 +8925,18 @@
       {
        "name": "target",
        "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 10,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
        "default": ""
       }
      ]
@@ -3230,6 +8960,11 @@
      "name": "callout",
      "props": [
       {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
        "name": "fontSize",
        "type": "number",
        "default": 28,
@@ -3247,6 +8982,31 @@
         "M",
         "B"
        ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       }
      ]
     },
@@ -3259,9 +9019,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3317,6 +9101,21 @@
         "M",
         "B"
        ]
+      },
+      {
+       "name": "decimals",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3381,13 +9180,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -3398,6 +9212,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3410,9 +9256,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3452,13 +9322,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -3469,6 +9354,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3488,6 +9405,54 @@
        "default": true
       },
       {
+       "name": "rowLineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "rowLineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "columnLines",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "columnLineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "columnLineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "outlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "outlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "rowPadding",
+       "type": "number",
+       "default": 4,
+       "min": 0,
+       "max": 60
+      },
+      {
        "name": "banded",
        "type": "bool",
        "default": false
@@ -3501,6 +9466,96 @@
        "name": "show",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      }
+     ]
+    },
+    {
+     "name": "headers",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "wrap",
+       "type": "bool",
+       "default": false
+      }
+     ]
+    },
+    {
+     "name": "cells",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "altColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "altBackground",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3513,9 +9568,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3567,13 +9646,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -3584,6 +9678,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3598,9 +9724,78 @@
        "max": 24
       },
       {
+       "name": "rowLines",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "rowLineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "rowLineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "columnLines",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "columnLineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "columnLineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "outlineColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "outlineWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "rowPadding",
+       "type": "number",
+       "default": 4,
+       "min": 0,
+       "max": 60
+      },
+      {
        "name": "banded",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "columns",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "fixed"
+       ]
+      },
+      {
+       "name": "columnWidth",
+       "type": "number",
+       "default": 100,
+       "min": 0,
+       "max": 2000
       }
      ]
     },
@@ -3621,6 +9816,207 @@
        "name": "subtotals",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      }
+     ]
+    },
+    {
+     "name": "subtotals",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      }
+     ]
+    },
+    {
+     "name": "columnTotals",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      }
+     ]
+    },
+    {
+     "name": "headers",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "wrap",
+       "type": "bool",
+       "default": false
+      }
+     ]
+    },
+    {
+     "name": "rowHeaders",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "wrap",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "indent",
+       "type": "number",
+       "default": 16,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "buttons",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "buttonColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "buttonSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 40
+      }
+     ]
+    },
+    {
+     "name": "cells",
+     "props": [
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "altColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "altBackground",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3633,9 +10029,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3667,6 +10087,7 @@
        "default": "list",
        "options": [
         "list",
+        "tiles",
         "dropdown",
         "between",
         "relative"
@@ -3718,6 +10139,43 @@
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "items",
+     "props": [
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
       }
      ]
     },
@@ -3738,13 +10196,28 @@
        "name": "fontSize",
        "type": "number",
        "default": 13,
-       "min": 8,
-       "max": 40
+       "min": 6,
+       "max": 96
       },
       {
        "name": "fontFamily",
        "type": "font",
        "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
       },
       {
        "name": "align",
@@ -3755,6 +10228,38 @@
         "center",
         "right"
        ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3767,9 +10272,33 @@
        "default": true
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3824,6 +10353,95 @@
        "name": "color",
        "type": "color",
        "default": ""
+      },
+      {
+       "name": "fit",
+       "type": "bool",
+       "default": false
+      }
+     ]
+    },
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
       }
      ]
     },
@@ -3836,9 +10454,33 @@
        "default": false
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3875,6 +10517,90 @@
      ]
     },
     {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
      "name": "background",
      "props": [
       {
@@ -3883,9 +10609,33 @@
        "default": false
       },
       {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": false
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3917,9 +10667,26 @@
        ]
       },
       {
+       "name": "fillShow",
+       "type": "bool",
+       "default": true
+      },
+      {
        "name": "fill",
        "type": "color",
        "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "outlineShow",
+       "type": "bool",
+       "default": true
       },
       {
        "name": "outline",
@@ -3932,6 +10699,143 @@
        "default": 2,
        "min": 0,
        "max": 20
+      },
+      {
+       "name": "outlineTransparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -3960,8 +10864,18 @@
         "bookmark",
         "pageNavigation",
         "drillthrough",
-        "information"
+        "information",
+        "leftArrow",
+        "rightArrow",
+        "help",
+        "reset",
+        "qna"
        ]
+      },
+      {
+       "name": "iconColor",
+       "type": "color",
+       "default": ""
       },
       {
        "name": "text",
@@ -3972,12 +10886,12 @@
        "name": "fontSize",
        "type": "number",
        "default": 14,
-       "min": 8,
-       "max": 60
+       "min": 6,
+       "max": 96
       },
       {
-       "name": "fill",
-       "type": "color",
+       "name": "fontFamily",
+       "type": "font",
        "default": ""
       },
       {
@@ -3986,14 +10900,97 @@
        "default": ""
       },
       {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "center",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "valign",
+       "type": "select",
+       "default": "middle",
+       "options": [
+        "top",
+        "middle",
+        "bottom"
+       ]
+      },
+      {
+       "name": "fillShow",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "fill",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "image",
+       "type": "image",
+       "default": ""
+      },
+      {
+       "name": "fit",
+       "type": "select",
+       "default": "contain",
+       "options": [
+        "contain",
+        "cover",
+        "none"
+       ]
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "border",
        "type": "bool",
        "default": true
       },
       {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "borderWidth",
+       "type": "number",
+       "default": 1,
+       "min": 0,
+       "max": 20
+      },
+      {
+       "name": "borderTransparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
        "name": "rounded",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 8,
+       "min": 0,
+       "max": 100
       }
      ]
     },
@@ -4004,6 +11001,13 @@
        "name": "fill",
        "type": "color",
        "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       },
       {
        "name": "color",
@@ -4019,6 +11023,13 @@
        "name": "fill",
        "type": "color",
        "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       },
       {
        "name": "color",
@@ -4062,6 +11073,129 @@
        "name": "tooltip",
        "type": "text",
        "default": ""
+      }
+     ]
+    },
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }
@@ -4115,6 +11249,129 @@
        "name": "color",
        "type": "color",
        "default": ""
+      }
+     ]
+    },
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
       }
      ]
     }

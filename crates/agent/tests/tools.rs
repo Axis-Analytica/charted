@@ -930,3 +930,62 @@ fn named_themes_for_the_report_and_the_app() {
     ok(&app, &turn, "set_app_theme", json!({ "theme": "default" }));
     assert_eq!(app.lock().unwrap().app_theme(), None);
 }
+
+#[test]
+fn power_query_kept_from_power_bi_is_shown_and_takes_no_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let contoso = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/Contoso/Contoso.pbip");
+    let (project, _) = charted_core::pbimport::import(&contoso, &dir.path().join("p")).unwrap();
+    let mut app = App::new(dir.path().join("state"));
+    app.handle(Request::OpenProject {
+        path: project.display().to_string(),
+    })
+    .unwrap();
+    // A function charted keeps gives no table at all.
+    let mut queries = app.session().unwrap().project.queries.clone();
+    let mut function = queries
+        .iter()
+        .find(|q| q.name == "Targets")
+        .unwrap()
+        .clone();
+    function.id = "clean".into();
+    function.name = "Clean".into();
+    function.table = "clean".into();
+    function.no_load = true;
+    function.source = charted_compiler::steps::Source::PowerQuery {
+        m: "(a) => a".into(),
+        snapshot: None,
+        columns: vec![],
+        partitions: vec![],
+    };
+    queries.push(function);
+    let app = Mutex::new(app);
+    let turn = Fake::new("kept");
+    turn.set_draft(Some(queries));
+
+    let list = ok(&app, &turn, "describe_queries", json!({})).text;
+    assert!(list.contains("charted can't run it"), "{list}");
+    assert!(!list.contains("Sql.Database"), "{list}");
+    let one = ok(
+        &app,
+        &turn,
+        "describe_queries",
+        json!({ "query": "Targets" }),
+    )
+    .text;
+    assert!(
+        one.contains("Sql.Database") && one.contains("Region"),
+        "{one}"
+    );
+    let f = ok(&app, &turn, "describe_queries", json!({ "query": "Clean" })).text;
+    assert!(f.contains("(a) => a"), "{f}");
+
+    let e = err(
+        &app,
+        &turn,
+        "draft_query",
+        json!({ "action": "add_step", "query": "Targets", "step": { "op": "removeColumns", "columns": ["Region"] } }),
+    );
+    assert!(e.contains("Targets"), "{e}");
+}

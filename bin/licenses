@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Writes THIRD_PARTY_LICENSES.md: the licences of what charted is shipped with, which are
-// DuckDB, the bundled fonts, the Rust crates built into the app (from `cargo metadata`)
-// and the UI's production packages (from `pnpm licenses`). Each distinct licence or
-// notice file is printed once, under the packages it came with.
+// DuckDB, Microsoft's XPress9 (ported in crates/xpress9), the bundled fonts, the Rust
+// crates built into the app (from `cargo metadata`) and the UI's production packages (from
+// `pnpm licenses`). Each distinct licence or notice file is printed once, under the
+// packages it came with.
 //
 //   bin/licenses            (needs cargo, pnpm and `pnpm install` done in ui/)
 "use strict";
@@ -129,6 +130,8 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
+const xpress9Licence = readFileSync(join(root, "crates/xpress9/LICENSE-MICROSOFT"), "utf8").trim();
+
 const out = `# Third-party licences
 
 charted is Apache-2.0 (see LICENSE). It is shipped with the software and fonts below,
@@ -145,6 +148,16 @@ ${duckdbLicence}
 
 The library includes third-party code under its own licences; see
 <https://github.com/duckdb/duckdb/tree/main/third_party>.
+
+## XPress9
+
+charted's decoder for the data in \`.pbix\` files (\`crates/xpress9\`) is a port of
+Microsoft's XPress9 (<https://github.com/microsoft/Extensible-Storage-Engine>), under the
+MIT licence:
+
+\`\`\`text
+${xpress9Licence}
+\`\`\`
 
 ## Fonts
 

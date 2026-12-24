@@ -1,0 +1,25 @@
+[package]
+name = "charted-pbix"
+description = "Reads Power BI Desktop's .pbix and .pbit files: the report, the model, and the files its data is stored in"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Native only: it links SQLite and writes temporary files, so it stays out of the
+# WebAssembly check.
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# The backup's directory is XML. No dependencies of its own.
+roxmltree = "0.21"
+# The model's metadata is a SQLite database; `bundled` compiles SQLite in.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "hooks", "limits", "serialize"] }
+tempfile = "3"
+charted-xpress9.workspace = true
+
+[dev-dependencies]
+# Microsoft's encoder (C), to make the tests' files with.
+ripbi-xpress9 = { version = "0.18", features = ["encoder"] }
+charted-tmdl.workspace = true

@@ -173,6 +173,81 @@ fn reachable(from: &str, deps: &BTreeMap<Id, BTreeSet<Id>>) -> BTreeSet<String> 
     seen
 }
 
+/// What each item's result depends on, as one short text by id: its expression, types,
+/// the relationships, the measures it uses, which tables still have the rows they were
+/// imported with, and the same of the items it reads. Saved in projects
+/// ([`crate::stored::StoredDax`]), so it is the same on every system.
+pub fn signatures(
+    model: &Model,
+    graph: &Graph,
+    stored: &crate::stored::StoredTables,
+) -> std::collections::HashMap<Id, String> {
+    use std::hash::{Hash, Hasher};
+    let rels = serde_json::to_string(&model.relationships).unwrap_or_default();
+    let mut sigs = std::collections::HashMap::new();
+    for item in &graph.order {
+        let id = item.id();
+        let Some(t) = model.table(item.table()) else {
+            continue;
+        };
+        let mut h = Fnv::default();
+        match item {
+            Item::Table { .. } => {
+                if let Some(c) = &t.calculated {
+                    (&c.expression, format!("{:?}", c.language)).hash(&mut h);
+                }
+                for c in &t.columns {
+                    if let ColumnKind::Data { source_column } = &c.kind {
+                        (source_column, format!("{:?}", c.data_type)).hash(&mut h);
+                    }
+                }
+            }
+            Item::Column { column, .. } => {
+                if let Some(c) = t.column(column)
+                    && let ColumnKind::Calculated { expression, .. } = &c.kind
+                {
+                    (expression, format!("{:?}", c.data_type)).hash(&mut h);
+                }
+            }
+        }
+        rels.hash(&mut h);
+        for m in graph.measures.get(id).into_iter().flatten() {
+            m.hash(&mut h);
+        }
+        for (table, s) in stored {
+            (table, &s.file).hash(&mut h);
+        }
+        for d in graph.deps.get(id).into_iter().flatten() {
+            if let Some(sig) = sigs.get(d) {
+                String::hash(sig, &mut h);
+            }
+        }
+        sigs.insert(id.to_string(), format!("{:016x}", h.finish()));
+    }
+    sigs
+}
+
+/// FNV-1a. The standard library's hasher may change with the compiler.
+struct Fnv(u64);
+
+impl Default for Fnv {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl std::hash::Hasher for Fnv {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 /// The message for an item in a cycle.
 pub fn cycle_message(members: &[String]) -> String {
     format!(
@@ -197,7 +272,7 @@ impl Refs {
     /// `whole_tables`: a table named on its own brings its calculated columns along
     /// (a calculated table's rows carry every column of the table they come from).
     fn expression(&mut self, model: &Model, src: &str, row: Option<&Table>, whole_tables: bool) {
-        let parsed = charted_dax::parse(src);
+        let parsed = charted_dax::parse_for(model, src, row.map(|t| t.id.as_str()));
         self.walk(model, &parsed.expr, row, whole_tables);
     }
 
@@ -286,7 +361,7 @@ impl Refs {
             return;
         }
         self.measure_text.push(expression.to_string());
-        let parsed = charted_dax::parse(expression);
+        let parsed = charted_dax::parse_for(model, expression, charted_dax::home_of(model, id));
         self.walk(model, &parsed.expr, None, false);
     }
 }

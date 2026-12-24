@@ -63,6 +63,15 @@ export const useQueryDraft = create<QueryDraft>()((set, get) => ({
   },
 }));
 
+/** What the editor can do with Power Query that charted keeps but can't run (null for a
+ * query it runs). `rows`: Power BI's rows came with it; `steps`: steps can follow it. */
+export function keptQuery(q: Query | null): { rows: boolean; steps: boolean; columns: boolean; partitions: number; m: string } | null {
+  if (q?.source.kind !== "powerQuery") return null;
+  const { snapshot, partitions, columns, m } = q.source;
+  const rows = !!snapshot;
+  return { rows, steps: rows && !partitions?.length, columns: rows || !!columns?.length, partitions: partitions?.length ?? 0, m };
+}
+
 /** Whether the draft differs from what the project has. */
 export function isDirty(base: Query[], queries: Query[]): boolean {
   return JSON.stringify(base) !== JSON.stringify(queries);

@@ -709,6 +709,27 @@ table Sales
 	measure 'Region Quantities' = CONCATENATEX ( VALUES ( Store[Region] ), [Quantity], "|" )
 		lineageTag: m:Region Quantities
 
+	measure 'First Category Sold' = FIRSTNONBLANK ( Product[Category], [Quantity] )
+		lineageTag: m:First Category Sold
+
+	measure 'Last Product Over Ten' = LASTNONBLANK ( Product[Product], IF ( [Quantity] > 10, 1 ) )
+		lineageTag: m:Last Product Over Ten
+
+	measure 'Is First Color Red' = IF ( FIRSTNONBLANK ( Product[Color], 0 ) = "Red", 1, 0 )
+		lineageTag: m:Is First Color Red
+
+	measure 'First Product Sales' = CALCULATE ( [Sales Amount], FIRSTNONBLANK ( Product[Product], [Quantity] ) )
+		lineageTag: m:First Product Sales
+
+	measure 'Average Per Category Kept' = AVERAGEX ( KEEPFILTERS ( VALUES ( Product[Category] ) ), CALCULATE ( [Sales Amount] ) )
+		lineageTag: m:Average Per Category Kept
+
+	measure 'All Categories Kept' = SUMX ( KEEPFILTERS ( ALL ( Product[Category] ) ), [Sales Amount] )
+		lineageTag: m:All Categories Kept
+
+	measure 'Big Categories Kept' = COUNTROWS ( FILTER ( KEEPFILTERS ( ALL ( Product[Category] ) ), [Quantity] > 10 ) )
+		lineageTag: m:Big Categories Kept
+
 	measure 'Red Sales Rows' = COUNTROWS ( CALCULATETABLE ( Sales, Product[Color] = "Red" ) )
 		lineageTag: m:Red Sales Rows
 

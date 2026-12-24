@@ -1,77 +1,78 @@
-//! Power BI Desktop's own files (`.pbix` reports and `.pbit` templates). charted reads
-//! Power BI projects, not these, so opening one is answered with what to do instead:
-//! save it as a project in Power BI Desktop. docs/pbix-spike.md has what reading them
-//! would take.
+//! Power BI Desktop's own files (`.pbix` reports and `.pbit` templates): which ones
+//! charted can't open, and what to do instead. Reading them is `charted-pbix`'s work,
+//! and `pbimport` makes a project of what it finds.
 
-use crate::session::CoreError;
-use std::io::Read;
+use charted_pbix::Error;
 use std::path::Path;
 
-/// A file of Power BI Desktop's that charted doesn't read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use crate::session::CoreError;
+
+/// Why a file of Power BI Desktop's can't be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesktopFile {
-    /// A report with its model and data.
-    Pbix,
-    /// A template: a report and model without data.
-    Pbit,
-    /// A `.pbix` or `.pbit` encrypted by a sensitivity label, for the people it was
-    /// shared with: only Power BI can open it. (A label that doesn't encrypt leaves
-    /// the file an ordinary one.)
+    /// Encrypted by a sensitivity label, for the people it was shared with: only Power
+    /// BI can open it. (A label that doesn't encrypt leaves the file an ordinary one.)
     Protected,
+    /// A report on a model that is somewhere else (a published one, for example).
+    Connected,
+    /// A kind of file charted doesn't read, and what kind.
+    Unsupported(String),
+    /// Damaged, too large, or not from Power BI, and which.
+    Unreadable(String),
 }
 
-/// An encrypted Office-style file starts as an OLE compound file, not as a zip.
-const COMPOUND_FILE: [u8; 8] = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+const SAVE_AS: &str = "Open the file in Power BI Desktop, choose File > Save as, and pick \"Power BI project files (*.pbip)\" as the type. Then open the .pbip in charted.";
 
 impl DesktopFile {
-    /// What `path` is, by its extension; then whether it is a protected one, by its
-    /// first bytes. None for every other file.
-    pub fn of(path: &Path) -> Option<Self> {
-        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-        let kind = match ext.as_str() {
-            "pbix" => Self::Pbix,
-            "pbit" => Self::Pbit,
-            _ => return None,
-        };
-        let mut head = [0u8; 8];
-        let protected = std::fs::File::open(path)
-            .and_then(|mut f| f.read_exact(&mut head))
-            .is_ok_and(|()| head == COMPOUND_FILE);
-        Some(if protected { Self::Protected } else { kind })
-    }
-
     /// The name the UI switches on (`ApiError.detail`).
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
-            Self::Pbix => "pbix",
-            Self::Pbit => "pbit",
             Self::Protected => "protected",
+            Self::Connected => "connected",
+            Self::Unsupported(_) => "unsupported",
+            Self::Unreadable(_) => "unreadable",
         }
     }
 
     /// What to tell the user, for where the UI has no words of its own (the command
     /// line, the agent).
-    pub fn message(self) -> &'static str {
+    pub fn message(&self) -> String {
         match self {
-            Self::Pbix => {
-                "charted can't open .pbix files yet. Open the file in Power BI Desktop, choose File > Save as, and pick \"Power BI project files (*.pbip)\" as the type. Then open the .pbip in charted."
-            }
-            Self::Pbit => {
-                "charted can't open .pbit templates yet. Open the template in Power BI Desktop, choose File > Save as, and pick \"Power BI project files (*.pbip)\" as the type. Then open the .pbip in charted."
-            }
             Self::Protected => {
-                "This Power BI file is protected by a sensitivity label. It is encrypted, so only Power BI can open it, for the people it was shared with. charted reads Power BI projects (.pbip): ask the file's owner whether it can be saved as one."
+                "This Power BI file is protected by a sensitivity label. It is encrypted, so only Power BI can open it, for the people it was shared with. charted reads Power BI projects (.pbip): ask the file's owner whether it can be saved as one.".into()
             }
+            Self::Connected => {
+                "This report uses a model that isn't in the file, such as one published to Power BI, so there is nothing for charted to import. Open the file that has the model instead.".into()
+            }
+            Self::Unsupported(why) => {
+                format!("charted can't read this Power BI file: {why}. {SAVE_AS}")
+            }
+            Self::Unreadable(why) => format!(
+                "charted couldn't read this Power BI file: {why}. If Power BI Desktop opens it, save it as a project there. {SAVE_AS}"
+            ),
         }
     }
 }
 
-/// Refuses a Power BI Desktop file with the guide to saving it as a project.
-pub fn refuse(path: &Path) -> Result<(), CoreError> {
-    match DesktopFile::of(path) {
-        Some(kind) => Err(CoreError::PowerBiDesktopFile(kind)),
-        None => Ok(()),
-    }
+/// Whether `path` is a file of Power BI Desktop's, by its extension.
+pub fn is_desktop_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("pbix") || e.eq_ignore_ascii_case("pbit"))
+}
+
+/// What a file that didn't open is answered with.
+pub fn refusal(path: &Path, e: Error) -> CoreError {
+    CoreError::PowerBiDesktopFile(match e {
+        Error::Protected => DesktopFile::Protected,
+        Error::Unsupported(kind) => DesktopFile::Unsupported(kind.to_string()),
+        Error::NotPowerBi | Error::Damaged(_) | Error::TooLarge(_) => {
+            DesktopFile::Unreadable(e.to_string())
+        }
+        Error::Io(e) => {
+            return CoreError::Invalid(format!("couldn't read {}: {e}", path.display()));
+        }
+    })
 }
 
 #[cfg(test)]
@@ -79,50 +80,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_files_by_extension_and_first_bytes() {
-        let tmp = tempfile::tempdir().unwrap();
-        let file = |name: &str, bytes: &[u8]| {
-            let p = tmp.path().join(name);
-            std::fs::write(&p, bytes).unwrap();
-            p
-        };
-        assert_eq!(
-            DesktopFile::of(&file("Sales.pbix", b"PK\x03\x04rest")),
-            Some(DesktopFile::Pbix)
-        );
-        assert_eq!(
-            DesktopFile::of(&file("SALES.PBIX", b"PK")),
-            Some(DesktopFile::Pbix)
-        );
-        assert_eq!(
-            DesktopFile::of(&file("Sales.pbit", b"PK\x03\x04rest")),
-            Some(DesktopFile::Pbit)
-        );
-        let mut labelled = COMPOUND_FILE.to_vec();
-        labelled.extend_from_slice(&[0; 64]);
-        assert_eq!(
-            DesktopFile::of(&file("Secret.pbix", &labelled)),
-            Some(DesktopFile::Protected)
-        );
-        // A file that isn't there is still named by its extension.
-        assert_eq!(
-            DesktopFile::of(&tmp.path().join("gone.pbix")),
-            Some(DesktopFile::Pbix)
-        );
-        assert_eq!(DesktopFile::of(&file("Sales.pbip", b"{}")), None);
-        assert_eq!(DesktopFile::of(tmp.path()), None);
+    fn desktop_files_by_extension() {
+        for (name, is) in [
+            ("Sales.pbix", true),
+            ("SALES.PBIT", true),
+            ("Sales.pbip", false),
+            ("pbix", false),
+        ] {
+            assert_eq!(is_desktop_file(Path::new(name)), is, "{name}");
+        }
     }
 
     #[test]
-    fn the_refusal_says_what_to_do() {
-        let tmp = tempfile::tempdir().unwrap();
-        let p = tmp.path().join("Sales.pbix");
-        std::fs::write(&p, b"PK\x03\x04").unwrap();
-        let e = refuse(&p).unwrap_err();
-        assert_eq!(e.code(), "powerBiDesktopFile");
-        assert_eq!(e.detail().as_deref(), Some("pbix"));
-        let text = e.to_string();
-        assert!(text.contains("Save as") && text.contains(".pbip"), "{text}");
-        assert!(refuse(&tmp.path().join("Sales.pbip")).is_ok());
+    fn the_refusals_say_what_to_do() {
+        let said = |e: Error| {
+            let e = refusal(Path::new("Sales.pbix"), e);
+            assert_eq!(e.code(), "powerBiDesktopFile");
+            (e.detail().unwrap(), e.to_string())
+        };
+        let (kind, text) = said(Error::Protected);
+        assert_eq!(kind, "protected");
+        assert!(text.contains("sensitivity label") && !text.contains("Save as"));
+        let (kind, text) = said(Error::Unsupported(charted_pbix::Variant::Multithreaded));
+        assert_eq!(kind, "unsupported");
+        assert!(text.contains("multithreaded") && text.contains("Save as"));
+        let (kind, text) = said(Error::Damaged("its model ends early"));
+        assert_eq!(kind, "unreadable");
+        assert!(text.contains("ends early") && text.contains(".pbip"));
     }
 }

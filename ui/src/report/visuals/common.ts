@@ -37,16 +37,32 @@ export function fmt(v: unknown, f: FieldFormat, locale: string): string {
 }
 
 /** Display units for a big number: "auto" picks K, M or B by size, like Power BI. */
-export function withUnits(v: number, units: string, f: FieldFormat, locale: string): string {
+export function withUnits(v: number, units: string, f: FieldFormat, locale: string, decimals?: string | number): string {
   const abs = Math.abs(v);
+  const places = decimalPlaces(decimals);
   const unit = units === "auto" ? (abs >= 1e9 ? "B" : abs >= 1e6 ? "M" : abs >= 1e4 ? "K" : "none") : units;
   const div = unit === "K" ? 1e3 : unit === "M" ? 1e6 : unit === "B" ? 1e9 : 1;
-  if (div === 1) return fmt(v, f, locale);
+  if (div === 1) return places === undefined ? fmt(v, f, locale) : withPlaces(v, f, locale, places);
   // Keep the format's currency prefix and percent sign, but show one or two decimals.
   const scaled = v / div;
-  const body = new Intl.NumberFormat(locale, { maximumFractionDigits: Math.abs(scaled) < 10 ? 2 : 1 }).format(scaled);
+  const body = new Intl.NumberFormat(locale, places === undefined ? { maximumFractionDigits: Math.abs(scaled) < 10 ? 2 : 1 } : fixed(places)).format(scaled);
   const prefix = /^\\?\$|^"\$"/.test(f.format ?? "") ? "$" : "";
   return `${scaled < 0 && prefix ? "-" : ""}${prefix}${prefix ? body.replace("-", "") : body}${unit}`;
+}
+
+/** A setting for decimal places: undefined for as many as fit. */
+export function decimalPlaces(v: unknown): number | undefined {
+  const n = v === "" || v === null || v === undefined ? NaN : Number(v);
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.round(n))) : undefined;
+}
+
+const fixed = (places: number) => ({ minimumFractionDigits: places, maximumFractionDigits: places });
+
+/** A number with this many decimals, with its format's currency or percent sign. */
+function withPlaces(v: number, f: FieldFormat, locale: string, places: number): string {
+  if (f.format && /%/.test(f.format.replace(/\\%|"[^"]*"/g, ""))) return new Intl.NumberFormat(locale, { style: "percent", ...fixed(places) }).format(v);
+  const prefix = /^\\?\$|^"\$"/.test(f.format ?? "") ? "$" : "";
+  return `${v < 0 ? "-" : ""}${prefix}${new Intl.NumberFormat(locale, fixed(places)).format(Math.abs(v))}`;
 }
 
 /** Compact axis labels (1.2K, 3.4M), keeping a currency sign. */

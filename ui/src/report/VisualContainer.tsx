@@ -1,4 +1,5 @@
 import { fontStack } from "../design/fontNames";
+import { useFit } from "./visuals/useFit";
 import {
   AlertTriangle,
   ArrowDown,
@@ -21,7 +22,7 @@ import {
   Sheet,
   Trash2,
 } from "lucide-react";
-import { type PointerEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { InteractionKind } from "../bridge/generated/InteractionKind";
 import type { Model } from "../bridge/generated/Model";
@@ -38,7 +39,8 @@ import { editVisual, isGrouping, newId, pageSettings, projectionName, useReport,
 import { interaction, interactionKinds, isDataVisual, selectionEffect, useSelection } from "../state/selection";
 import { toast } from "../state/toasts";
 import { type VisualData, useViewedRoles, useVisualData } from "./data";
-import { prop, visualDef } from "./registry";
+import { prop, type VisualDef, visualDef } from "./registry";
+import { clear as seeThrough } from "./backdrop";
 import { CanvasScale } from "./scale";
 import { VisualBoundary } from "./VisualBoundary";
 import { ActionButton, PageNavigator } from "./visuals/Buttons";
@@ -77,6 +79,9 @@ const CARTESIAN = [
   "columnChart",
   "barChart",
   "lineChart",
+  "areaChart",
+  "stackedAreaChart",
+  "hundredPercentStackedAreaChart",
   "stackedColumnChart",
   "stackedBarChart",
   "hundredPercentStackedColumnChart",
@@ -150,6 +155,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const showTitle = prop<boolean>(o, def, "title", "show");
   const bg = prop<boolean>(o, def, "background", "show");
   const border = prop<boolean>(o, def, "background", "border");
+  const box = boxStyle(o, def, bg, border);
   const title = def?.objects.some((x) => x.name === "title") ? visualTitle(model, visual, t) : "";
   const Icon = def?.icon;
   // The source of the interactions being edited: the one selected visual.
@@ -278,12 +284,15 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
       aria-selected={standalone ? undefined : selected}
       tabIndex={-1}
       className={`visual ${standalone ? "is-standalone" : ""} ${selected && !standalone ? "is-selected" : ""} ${bg ? "has-bg" : ""} ${border ? "has-border" : ""} ${touched ? "is-agent-touched" : ""}`}
-      style={style}
+      style={{ ...style, ...box }}
       onPointerDown={standalone ? undefined : onPointerDown}
     >
       {showTitle && title && (
-        <div className="visual-title" style={{ fontSize: prop<number>(o, def, "title", "fontSize"), fontFamily: fontStack(prop<string>(o, def, "title", "fontFamily")), textAlign: prop<"left" | "center" | "right">(o, def, "title", "align") }}>
-          {title}
+        <Title style={titleStyle(o, def)}>{title}</Title>
+      )}
+      {!!def?.objects.some((x) => x.name === "title") && prop<boolean>(o, def, "title", "subtitleShow") && prop<string>(o, def, "title", "subtitle") && (
+        <div className="visual-subtitle" style={subtitleStyle(o, def)}>
+          {prop<string>(o, def, "title", "subtitle")}
         </div>
       )}
       <div className="visual-body">
@@ -410,6 +419,53 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
       )}
     </div>
   );
+}
+
+/** A visual's own background, border colour and corners; its classes say whether each shows. */
+function boxStyle(o: Visual["objects"], def: VisualDef | undefined, bg: boolean, border: boolean): CSSProperties {
+  const style: CSSProperties & Record<`--${string}`, string> = {};
+  const color = prop<string>(o, def, "background", "color");
+  const clear = prop<number>(o, def, "background", "transparency");
+  if (bg && (color || clear)) style.background = seeThrough(color || "var(--bg-raised)", clear);
+  // What stays in view over the rest, such as a table's header, has the same.
+  if (!bg) style["--visual-bg"] = "transparent";
+  else if (color || clear) style["--visual-bg"] = seeThrough(color || "var(--bg-raised)", clear);
+  const line = prop<string>(o, def, "background", "borderColor");
+  if (border && line) style["--visual-border"] = line;
+  const radius = prop<number>(o, def, "background", "radius");
+  if (radius && (bg || border)) style["--visual-radius"] = `${radius}px`;
+  return style;
+}
+
+/** A visual's title: a little smaller if that makes it fit, else cut off with an ellipsis. */
+function Title({ style, children }: { style: CSSProperties; children: string }) {
+  const ref = useFit<HTMLDivElement>({ size: Number(style.fontSize), on: true, floor: 0.85, spare: 8 });
+  return (
+    <div ref={ref} className="visual-title" style={style}>
+      {children}
+    </div>
+  );
+}
+
+function titleStyle(o: Visual["objects"], def: VisualDef | undefined): CSSProperties {
+  return {
+    fontSize: prop<number>(o, def, "title", "fontSize"),
+    fontFamily: fontStack(prop<string>(o, def, "title", "fontFamily")),
+    textAlign: prop<"left" | "center" | "right">(o, def, "title", "align"),
+    color: prop<string>(o, def, "title", "color") || undefined,
+    fontWeight: prop<boolean>(o, def, "title", "bold") ? undefined : 400,
+    fontStyle: prop<boolean>(o, def, "title", "italic") ? "italic" : undefined,
+    background: prop<string>(o, def, "title", "background") || undefined,
+  };
+}
+
+function subtitleStyle(o: Visual["objects"], def: VisualDef | undefined): CSSProperties {
+  return {
+    fontSize: prop<number>(o, def, "title", "subtitleFontSize"),
+    fontFamily: fontStack(prop<string>(o, def, "title", "subtitleFontFamily")),
+    textAlign: prop<"left" | "center" | "right">(o, def, "title", "align"),
+    color: prop<string>(o, def, "title", "subtitleColor") || undefined,
+  };
 }
 
 const noRegister = () => {};

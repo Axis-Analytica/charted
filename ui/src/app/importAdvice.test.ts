@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { IN_QUERY_EDITOR, NEXT_STEP } from "./importAdvice";
+import { IN_QUERY_EDITOR, KEPT, NEXT_STEP } from "./importAdvice";
 
 describe("the import report's next steps", () => {
   it("has one for every reason the core gives", () => {
@@ -16,6 +16,6 @@ describe("the import report's next steps", () => {
     const steps = Object.values(NEXT_STEP);
     expect(new Set(steps).size).toBe(steps.length);
     for (const s of steps) expect(s).toMatch(/\.$/);
-    for (const code of IN_QUERY_EDITOR) expect(NEXT_STEP[code]).toBeTruthy();
+    for (const code of [...IN_QUERY_EDITOR, ...KEPT]) expect(NEXT_STEP[code]).toBeTruthy();
   });
 });

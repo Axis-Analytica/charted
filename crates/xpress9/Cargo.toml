@@ -1,0 +1,13 @@
+[package]
+name = "charted-xpress9"
+description = "XPress9 decoder in safe Rust, for the data inside Power BI files"
+version.workspace = true
+edition.workspace = true
+# A port of Microsoft's MIT-licensed decoder: see LICENSE-MICROSOFT.
+license = "Apache-2.0 AND MIT"
+repository.workspace = true
+
+[dev-dependencies]
+# Microsoft's C code, for the tests to compare with. Never a normal dependency: the point
+# of this crate is that charted runs no C decoder on other people's files.
+ripbi-xpress9 = { version = "0.18.2", features = ["encoder"] }

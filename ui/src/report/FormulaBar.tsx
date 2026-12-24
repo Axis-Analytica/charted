@@ -214,6 +214,7 @@ function MeasureFormulaBar({ model }: { model: Model }) {
         <DaxEditor
           ref={ref}
           label={t("Measure formula")}
+          measureOf={measure ? homeId : null}
           model={model}
           value={text}
           onChange={setText}

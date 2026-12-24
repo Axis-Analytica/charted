@@ -43,6 +43,22 @@ table Product
 
 		annotation SummarizationSetBy = User
 
+	column LaunchDate
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 1a7c9e0f-3b5d-4c8e-9f1a-6b2d4e8a0c31
+		summarizeBy: none
+		sourceColumn: LaunchDate
+
+		variation Variation
+			isDefault
+			relationship: 2b7e1d3c-62a1-4c55-9f0e-71b8c3a5f2a5
+			defaultHierarchy: LocalDateTable_2b7e1d3c-62a1-4c55-9f0e-71b8c3a5f2a4.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
 	hierarchy 'Category Hierarchy'
 		lineageTag: 5b8e0d2f-1c5a-4f9d-8a3b-5c0e3f9b19c0
 
@@ -58,9 +74,9 @@ table Product
 		mode: import
 		source =
 				let
-				    Source = Csv.Document(File.Contents(SourceFolder & "data\products.csv"),[Delimiter=",", Columns=5, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+				    Source = Csv.Document(File.Contents(SourceFolder & "data\products.csv"),[Delimiter=",", Columns=6, Encoding=65001, QuoteStyle=QuoteStyle.None]),
 				    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
-				    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{{"ProductKey", Int64.Type}, {"Product", type text}, {"Category", type text}, {"Subcategory", type text}, {"ListPrice", type number}})
+				    #"Changed Type" = Table.TransformColumnTypes(#"Promoted Headers",{{"ProductKey", Int64.Type}, {"Product", type text}, {"Category", type text}, {"Subcategory", type text}, {"ListPrice", type number}, {"LaunchDate", type date}})
 				in
 				    #"Changed Type"
 

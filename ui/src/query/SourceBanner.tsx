@@ -1,6 +1,7 @@
 // Notices when a query's source file changes or disappears (polled every few seconds:
 // works on every file system, including shared folders without change events) and
-// offers Refresh, or Locate… for a missing file.
+// offers Refresh, or Locate… for a missing file or one on a network that came with an
+// import.
 import { useEffect, useState } from "react";
 import { transport } from "../bridge";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
@@ -11,6 +12,7 @@ import { Banner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { clearQueryCache } from "./data";
 import { projectPath } from "./NewSource";
+import { toast } from "../state/toasts";
 
 const POLL_MS = 3000;
 
@@ -37,12 +39,17 @@ export function SourceBanner({ project }: { project: ProjectSnapshot }) {
   }, [project.path, project.queries]);
 
   const missing = status.filter((s) => s.state === "missing");
+  const held = status.filter((s) => s.state === "held");
   const changed = status.filter((s) => s.state === "changed");
-  if (!missing.length && !changed.length) return null;
+  if (!missing.length && !held.length && !changed.length) return null;
 
   const refresh = async () => {
     clearQueryCache();
-    if (await useApp.getState().rpc({ type: "refresh" }, t("Refreshing…"))) setStatus([]);
+    if (await useApp.getState().rpc({ type: "refresh" }, t("Refreshing…"))) {
+      setStatus([]);
+      const kept = project.queries.map((q) => q.definition).filter((q) => q.source.kind === "powerQuery" && !q.noLoad);
+      if (kept.length) toast({ kind: "info", title: t("Kept as they were, since charted can't run their Power Query: %1", kept.map((q) => q.name).join(", ")) });
+    }
   };
   const locate = async (s: SourceStatus) => {
     const q = project.queries.find((x) => x.id === s.query)?.definition;
@@ -65,6 +72,25 @@ export function SourceBanner({ project }: { project: ProjectSnapshot }) {
         }
       >
         {t("The source of %1 is missing: %2", missing[0]!.name, missing[0]!.path)}
+      </Banner>
+    );
+  // A network path that came with an imported file: charted contacts it only if asked.
+  if (held.length)
+    return (
+      <Banner
+        tone="warning"
+        actions={
+          <>
+            <Button size="sm" onPress={refresh}>
+              {t("Refresh")}
+            </Button>
+            <Button size="sm" variant="primary" onPress={() => locate(held[0]!)}>
+              {t("Locate…")}
+            </Button>
+          </>
+        }
+      >
+        {t("%1 reads a network location named in the imported file: %2. Locate the file, or refresh to read it there.", held[0]!.name, held[0]!.path)}
       </Banner>
     );
   return (

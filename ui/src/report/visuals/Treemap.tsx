@@ -13,8 +13,10 @@ import { useApp } from "../../state/app";
 import { hierarchy } from "../../state/drill";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
+import { labelParts } from "./chartParts";
 import { ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
+import { pointColor } from "./points";
 import { axisLabel, type FieldFormat, fade, fmt, numberAt, palette, projectionFormat } from "./common";
 import { chartTheme, useEChart } from "./echart";
 import type { Interact } from "./interact";
@@ -85,6 +87,7 @@ export function Treemap({ visual, model, data, interact }: { visual: Visual; mod
     if (!c || !el.current) return;
     const th = chartTheme(el.current);
     const o = visual.objects;
+    const labelLook = labelParts(o, def, th);
     const colors = palette(el.current);
     const vf = val ? projectionFormat(model, val) : { type: "Double" as const, format: null };
     const showLabels = prop<boolean>(o, def, "dataLabels", "show");
@@ -128,15 +131,16 @@ export function Treemap({ visual, model, data, interact }: { visual: Visual; mod
             squareRatio: 0.5 * (1 + Math.sqrt(5)),
             label: {
               show: showLabels,
-              color: th.strong,
-              fontSize: 11,
+              color: labelLook.color ?? th.strong,
+              fontSize: labelLook.fontSize,
+              fontFamily: labelLook.fontFamily,
               overflow: "truncate",
               formatter: (p: { data: { name: string; value: number } }) => (showValues ? `${p.data.name}\n${axisLabel(p.data.value, vf, locale)}` : p.data.name),
             },
-            upperLabel: detail ? { show: showLabels, height: 18, color: th.strong, fontSize: 11 } : undefined,
+            upperLabel: detail ? { show: showLabels, height: Math.round(labelLook.fontSize * 1.6), color: labelLook.color ?? th.strong, fontSize: labelLook.fontSize, fontFamily: labelLook.fontFamily } : undefined,
             levels: detail ? [{ itemStyle: { gapWidth: 2, borderColor: th.bg } }, { itemStyle: { gapWidth: 1 } }] : undefined,
             data: nodes.map((n, g) => {
-              const color = colors[g % colors.length] ?? "#888";
+              const color = pointColor(visual, n.keys.at(-1)) ?? colors[g % colors.length] ?? "#888";
               return { ...item(n, color, g), children: n.children?.map((ch, d) => item(ch, color, g, d)) };
             }),
           },

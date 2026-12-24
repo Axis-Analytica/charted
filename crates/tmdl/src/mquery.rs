@@ -1030,6 +1030,7 @@ pub fn to_query(
                 steps: vec![],
                 step_names: Default::default(),
                 no_load: false,
+                power_bi: None,
             };
             let text = charted_compiler::steps::to_m(&q, &[]);
             if let Ok((_, made)) = to_query_at(&text, params)
@@ -1697,6 +1698,7 @@ in
             steps: own.clone(),
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         };
         let exported = charted_compiler::steps::to_m(&q, &[]);
         assert_eq!(to_query(&exported, &BTreeMap::new()).unwrap().1, own);
@@ -1758,6 +1760,7 @@ in
             steps: vec![Step::RemoveTopRows { count: 1 }],
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         };
         let back = to_query(&charted_compiler::steps::to_m(&q, &[]), &BTreeMap::new()).unwrap();
         assert_eq!(back, (s, q.steps.clone()));
@@ -1814,6 +1817,7 @@ in
             steps: vec![],
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         };
         let m = charted_compiler::steps::to_m(&q, &[]);
         assert_eq!(to_query(&m, &BTreeMap::new()).unwrap(), (own, vec![]));

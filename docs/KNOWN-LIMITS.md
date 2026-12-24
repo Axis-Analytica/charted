@@ -39,7 +39,8 @@ know about import and export see [powerbi.md](powerbi.md).
   tabular layout switch and no drill buttons.
 - Highlights apply to column, bar, pie, donut and scatter charts. Line charts filter,
   as in Power BI.
-- Images are stored as data URLs in the visual's objects, with a 5 MB cap.
+- Images are stored as data URLs in the visual's objects, with a 5 MB cap. An import
+  takes 96 MB of them in all; the report lists the rest.
 - Selection and expansion state is lost when switching pages. Power BI keeps them.
   **(unverified)**
 - Drill works on charts' axes and the pie legend; the matrix keeps expand and collapse.
@@ -47,7 +48,8 @@ know about import and export see [powerbi.md](powerbi.md).
   There is no cross-report drill-through. Drill-through filters are view state.
 - Bookmarks keep data state only: no visibility, spotlight, selection or "current
   page" options. Showing one is an undoable edit.
-- Area charts do not exist; import turns them into line charts.
+- Area charts filter like line charts and can't show a highlight. A 100% stacked area
+  chart cuts negative values off at 0, as the 100% stacked columns do.
 - The Format pane is thin compared with Power BI's (see GAPS.md, "Report formatting").
 
 ## Model and DAX
@@ -70,10 +72,11 @@ know about import and export see [powerbi.md](powerbi.md).
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
-- CROSSFILTER, FIRSTNONBLANK, LASTNONBLANK and GENERATE are recognised but not
-  evaluated. DATATABLE, CROSSJOIN, ROW, UNION, CONVERT,
-  HASONEFILTER and CALENDARAUTO are not recognised. NETWORKDAYS takes no holidays
-  table.
+- CROSSFILTER and GENERATE are recognised but not evaluated. DATATABLE,
+  CROSSJOIN, ROW, UNION, CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
+  NETWORKDAYS takes no holidays table.
+- FIRSTNONBLANK and LASTNONBLANK of a column with blanks, or whose table has the blank
+  row, count the blank as its first value. **(unverified)**
 - Calculation items apply to the measures a visual shows, not to measures those
   measures use (Power BI applies them to every measure reference). An item's format
   string applies only when it is the one item picked for the visual.
@@ -152,13 +155,87 @@ Where the documentation is silent charted made these choices. **(all unverified)
 ## Power BI import and export
 
 - Perspectives, translations, measures' dynamic format strings and M beyond the file
-  shapes in `crates/tmdl/src/mquery.rs` are reported, not imported. A table whose M is
-  not understood comes in with its columns and no data.
-- Visual formatting from Power BI is limited to titles and text boxes.
+  shapes in `crates/tmdl/src/mquery.rs` are reported, not imported. A table whose M
+  charted can't run comes in with its columns and no data; the M is kept and exported
+  unchanged.
+- Kept Power Query is checked by reading charted's own export back. No export with it
+  has been opened or refreshed in Power BI Desktop. **(unverified)**
+- M that charted runs is exported as charted writes it, not as it was.
+- From a `model.bim`, partitions that aren't M, data sources and refresh policies are
+  turned into TMDL from its documentation: no sample project has them. **(unverified)**
+  A setting that is a list of objects (other than annotations) isn't kept; the report
+  names it.
+- Kept M whose first line is just ``` doesn't survive an export (it isn't valid M).
+- A query that kept M uses can't be renamed or removed. charted looks at the names in
+  the M and, when unsure, counts one as used. Names built as text
+  (`Expression.Evaluate`, `#shared`) aren't seen.
+- Not all of Power BI's formatting comes across (powerbi.md, "Formatting"). What doesn't:
+  - Shadows, dividers and padding, and small multiples' own settings.
+  - A legend's title; an axis that is logarithmic, inverted or on the other side; a
+    chart's analytics lines; labels set for one series, or with a detail line.
+  - Colours for a pair of values, and chart colours that follow a rule.
+  - In tables: colours taken from a field, rules on text or percent, icons, values shown
+    on rows, totals of one level, and a data bar's axis colour or direction.
+  - In the new card: labels when values have different numbers of them, a label's look when
+    they aren't all alike, cards for each value of a field, and the values' share of the
+    height.
+  - A line's style or colour for one series, and a colour that changes along the line.
+  - A button's padding and its look when disabled; pictures larger than 5 MB.
+- The range of an axis is ignored on a 100% stacked chart, which always runs from 0 to 100%.
+- How imported formatting looks has not been compared with Power BI. That covers its
+  default colours, borders and axis titles by a file's age, and how a picture fits.
+  **(unverified)**
+- Theme colours become plain colours on import.
+- Fonts that aren't installed are replaced. Imported text boxes, card values, button text
+  and titles are then drawn smaller where they would overflow; text in tables and charts is
+  not. Segoe UI's, Tahoma's, Georgia's and Times New Roman's stand-ins are scaled to the
+  published average widths of those fonts, so one line can still be wider or narrower. The
+  widths of DIN and Cambria aren't published; theirs aren't scaled. **(unverified)**
+- A title or subtitle with a text but nothing on whether it is shown is taken as shown,
+  and a table without a title's text as having no title. **(unverified)**
 - PBIR export writes `themeCollection: {}` unless the report has a custom theme.
-- `.pbix` and `.pbit` files are not read. Opening one says so and explains how to save
-  it as a Power BI project in Power BI Desktop. What reading them would take is in
-  [pbix-spike.md](pbix-spike.md).
+- **Opening a `.pbix` is a one-way import**, and it has not been checked against Power BI
+  itself. The data was checked against the file's own statistics and for being complete,
+  on eight public samples; totals and visuals were not compared with Power BI's. Encrypted
+  files, reports connected to a model elsewhere, models compressed by several threads and
+  models with metadata from before 2018 are refused, with what to do instead. Dynamic
+  format strings, linguistic schemas and custom visuals' code are not read.
+  [pbix-spike.md](pbix-spike.md) has the format.
+- The data of a `.pbix` is a copy, as of the file's last refresh in Power BI (some files
+  don't say when that was). It has every row, whatever the security roles say. A
+  *Refresh* that finds the table's source replaces them, and so does editing the query.
+- Binary columns of a `.pbix` stay empty, and so does a column whose values can't be read
+  or don't agree with the file's statistics. The import report names each.
+- Calculated columns and tables of a `.pbix` keep Power BI's stored values until their
+  formula, or something it reads, is edited or refreshed. The import report lists those
+  where charted's own result differs. Dates are kept to the microsecond, so a formula
+  that turns a time into milliseconds can differ in the third decimal. A formula charted
+  can't compute keeps its stored values only until then. The comparison stops after a
+  minute, and a formula it didn't reach isn't listed.
+- Automatic date tables come only from a Power BI file: a date column made in charted
+  has no `.[Month]`. Use *New date table*.
+- Rows with no date have no (Blank) on a date hierarchy, as with any relationship whose key
+  is blank. Power BI may show one. **(unverified)**
+- A slicer on a date hierarchy shows only its first level. A visual drilled into one value
+  opens at that level with every value; the file doesn't always say which it was.
+  **(unverified)**
+- Projects imported before automatic date tables were read don't get them; import the file
+  again.
+- Importing a `.pbix` shows no progress and can't be cancelled. The largest sample (1.3
+  million rows) takes about two seconds. An import stops with a message at a thousand
+  million rows or 32 GB on disk.
+- Rows replaced by a refresh leave their Parquet file in the project's `data` folder.
+- A data file on a network path (`\\server\share`) isn't loaded by an import or by opening
+  a project, until you have used *Locate…* or *Refresh* for it in that project on this
+  computer. Moving the project's folder asks again. A mapped drive letter looks like any other
+  folder and is read.
+- charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
+- Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two
+  conditions with and/or are read. Top N, relative dates and conditions on totals come in
+  as filters that don't filter yet, and the import report lists each.
+- Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
+  visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
+- Visual groups are taken apart: members keep their places, layers and visibility.
 - charted's exports have not been opened in Power BI Desktop. They are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.

@@ -18,7 +18,7 @@ import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { isNumeric } from "../views/data/DataGrid";
 import { CATEGORIES, FormatPicker, SUMMARIZE } from "../views/data/FormatPicker";
-import { folderPath, folderString, moveMeasure, tableFolders } from "./fieldTree";
+import { folderPath, folderString, moveMeasure, tableFolders, withoutAutoDates } from "./fieldTree";
 
 export type PropsTarget = { kind: "measure" | "column" | "hierarchy"; table: string; id: string };
 
@@ -146,7 +146,7 @@ function MeasureProps({ model, table, measure, onClose }: { model: Model; table:
         <label className="field">
           <span className="field-label">{t("Home table")}</span>
           <select className="select" aria-label={t("Home table")} value={home} onChange={(e) => setHome(e.target.value)}>
-            {model.tables.map((x) => (
+            {withoutAutoDates(model).tables.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
               </option>

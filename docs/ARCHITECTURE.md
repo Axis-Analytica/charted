@@ -34,9 +34,12 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `crates/model` | Model and report types (`types.rs`, `report.rs`), `Change` with its inverse (`change.rs`), `History` with undo, redo, grouped commits and a saved marker (`history.rs`). Builds for wasm. |
 | `crates/ossie` | Apache Ossie document types, the model to Ossie mapping, the `POWER_BI` and `CHARTED` vendor blobs (`stash.rs`), schema validation. Builds for wasm. |
 | `crates/dax` | Lexer, error-tolerant Pratt parser, binder (`bind.rs`: names to ids, table expressions, filter arguments, row contexts), the shared library-function table (`library.rs`), the catalog that generates `docs/dax-support.md` (`catalog.rs`), calculation-item substitution (`calcitem.rs`), FORMAT and number-to-text rules (`format.rs`), and the editor services (`ide.rs`). Builds for wasm. |
-| `crates/compiler` | `steps.rs`: a `Query {source, steps}` to one SELECT with a CTE per step, and to Power Query M. `mformula.rs`: custom-column formulas. `visual.rs`: a visual's measures to one SQL query. `interp.rs`: the reference interpreter used as the test oracle. `graph.rs`: relationship paths and ambiguity. `ossie.rs`: portable SQL written on save. `clock.rs`: a clock tests can fix. Builds for wasm. |
+| `crates/compiler` | `steps.rs`: a `Query {source, steps}` to one SELECT with a CTE per step, and to Power Query M. `mrefs.rs`: the names a piece of M uses. `mformula.rs`: custom-column formulas. `visual.rs`: a visual's measures to one SQL query. `interp.rs`: the reference interpreter used as the test oracle. `graph.rs`: relationship paths and ambiguity. `ossie.rs`: portable SQL written on save. `clock.rs`: a clock tests can fix. Builds for wasm. |
 | `crates/engine` | The DuckDB wrapper (`db.rs`), Arrow IPC encoding, JSON and CSV output, SQL quoting. `tests/duckdb_behaviour.rs` pins the DuckDB behaviour the DAX work relies on. |
-| `crates/tmdl` | Power BI formats. `lib.rs` writes PBIP and TMDL. `read.rs` reads TMDL and `model.bim`. `mquery.rs` recognises the M charted can load. `pbir.rs` exports and imports PBIR and reads the legacy `report.json`. Microsoft's PBIR schemas are vendored in `schema/pbir`. |
+| `crates/tmdl` | Power BI formats. `lib.rs` writes PBIP and TMDL. `read.rs` reads TMDL and `model.bim`. `kept.rs` writes back what charted keeps without using it (M it can't run, partitions, refresh policies). `mquery.rs` recognises the M charted can load. `pbir.rs` exports and imports PBIR and reads the older `report.json`; `pbir/parts.rs` has what both formats share (filters, groups, bookmarks, themes), `pbir/format.rs` the table that maps formatting both ways, and `pbir/look.rs` the theme behind it (every colour is read there). `images.rs` checks pictures. Microsoft's PBIR schemas are vendored in `schema/pbir`. |
+| `crates/pbix` | Unwraps `.pbix` and `.pbit` files into what `crates/tmdl` reads: the zip (`package.rs`), the model's XPress9 backup, streamed to a temporary file (`xpress9.rs`, `backup.rs`), its SQLite metadata (`metadata.rs`) as TMSL (`tmsl.rs`), and the older files' Power Query package (`mashup.rs`). Treats every file as hostile: all sizes and counts are held to `Limits`. Native only. |
+| `crates/xpress9` | The decoder for the XPress9 compression of a `.pbix` model. Native only, no unsafe code. |
+| `crates/vertipaq` | Decodes the column store inside a `.pbix`: dictionaries and segments to batches of values, checked against the file's own statistics. Reads slices, opens nothing. |
 | `crates/core` | Everything with state. The project folder format (`project.rs`, `reportfile.rs`, `atomic.rs`), `Session` (history, recovery, lock, apply and refresh), the `App` and its request API (`api.rs`), and the feature modules listed below. |
 | `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), the agents themselves as providers (`provider.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
 | `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
@@ -54,7 +57,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `visualq.rs` | A report visual to a query: roles to groups and values, filters from the report, page, visual and slicers, highlight, matrix levels, drill. |
 | `queryedit.rs` | Query editor previews, step info (SQL and M), profiles, and analyses (first row, split parts, types, JSON structure). |
 | `sources.rs` | Excel to cached CSV, CSV detection, extension consent, PostgreSQL passwords in the system keyring, source stamps. |
-| `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project; `.chartedz` bundles. |
+| `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
+| `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project or a `.pbix` (both read into one `Content`, then one path makes the project); `.chartedz` bundles. |
 | `calcgraph.rs`, `calcgroups.rs`, `fieldparams.rs`, `roles.rs` | The calculated-item dependency graph; calculation groups; field parameters; roles and *View as*. |
 | `workspace.rs` | Layout profiles, kept per user in `<state dir>/workspace.json`, with their own undo. |
 | `fonts.rs` | The user's font library, copied into a project when the report uses a font. |
@@ -500,13 +504,58 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
 - x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
   the blank row match Power BI. 64-bit integer arithmetic keeps its text.
-- 215 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
+- 217 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
 - M11.8: FORMAT is one engine, `charted_dax::format`. The interpreter calls it; SQL
   calls it through four scalars registered in `Database::open` (`dax_format_number`,
   `dax_format_datetime`, `dax_format_bool`, `dax_format_blank`), one per kind of value.
 - M11.7: IFERROR and ISERROR compile to `TRY` around the value (`try_sql` in
   `visual.rs`), with its subqueries computed outside the TRY. Not checked in Power BI.
 - Not done: M11.9 and M11.10 (see [PLAN.md](PLAN.md)).
+
+### Automatic date tables (merged, not released)
+
+With *Auto date/time* on, Power BI Desktop makes a hidden calculated table for each date
+column: `LocalDateTable_<guid>`, a `CALENDAR` over the full years the column spans, with
+Year, Quarter, Month and Day columns and a hierarchy of them. The column points at it with
+a "variation", and `Sales[Date].[Month]` in a formula or a date hierarchy in a visual means
+"that column of the table behind `Sales[Date]`".
+
+**What charted does.** Each one comes in as an ordinary calculated table with an ordinary
+relationship, marked by `showAsVariationsOnly` in its `powerbi` extras
+(`Table::is_auto_date`). It is last in the model, hidden, and left out of every list of
+tables. A date column shows its hierarchy under itself in the Fields pane.
+
+- `Table[Date].[Month]` is syntax only. `charted_dax::parse_for` turns it into a reference
+  to the hidden table's column before binding (`variation.rs`), so the compiler, the
+  interpreter and the calculation graph have nothing new to know. In a row of the date's
+  own table it becomes RELATED.
+- A visual's or filter's hierarchy level becomes the same column (`date_part` in
+  `tmdl/src/pbir.rs`), so axes, matrices, slicers, bookmarks and drilling work as for any
+  other field, and it is written back through the date column.
+- A relationship to an automatic date table joins on the day: a date with a time finds it.
+- Which variation belongs to which column isn't stored: the relationship says it.
+  Removing the date column removes its table.
+- The template (`DateTableTemplate_<guid>`) is dropped on import and made again on export.
+- Month names are in the file's language: `FORMAT ( [Date], "MMMM" )` gets the model's
+  culture as its third argument while in charted.
+
+**Why not work the parts out from the date** (`Sales[Date].[Month]` as
+`FORMAT ( Sales[Date], "MMMM" )`), which would leave no tables behind? The hidden table is
+what gives Power BI's results. A filter on `.[Year]` is a filter on another table, so
+`ALL ( Sales[Date] )` doesn't remove it and `ALL ( Sales[Date].[Year] )` does; months
+without a sale are still there for `COUNTROWS` or a running total; time intelligence over
+`.[Date]` has every day of the year to shift to; Month sorts by MonthNo; and names and
+languages come from the file. Expressions would need a rule of their own for each of those,
+in two engines. The tables also bring values Power BI computed, which the import compares
+with charted's own, and go back to Power BI as they came. The price is a small table per
+date column in the project's files (one TMDL file of about 80 lines, 365 rows a year) and
+one join.
+
+**Limits on what a file can ask for** (it is untrusted). Only a formula that starts as a
+`CALENDAR` is accepted. A calendar of more than 400 years keeps only the years the column
+has dates in, so one mistyped year 9999 doesn't make three million rows; past 200,000 days
+the table is empty with an error. A model brings at most 300. What isn't the shape Desktop
+makes is left out and named in the import report.
 
 ### JSON columns (merged, not released)
 

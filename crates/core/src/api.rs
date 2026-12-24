@@ -426,6 +426,9 @@ pub enum DataRequest {
     /// keeps a copy in its `data` folder. Parts come in order; the last one answers with
     /// the copy's project-relative path (JSON `{ path }`, null before that). See
     /// `sources::put_file` for what is accepted.
+    ///
+    /// A `.pbix` or `.pbit` needs no open project: it goes to charted's own folder, the
+    /// answer is its whole path, and importing it deletes the copy.
     PutFile {
         /// The file's own name, e.g. "orders.csv".
         name: String,
@@ -746,10 +749,17 @@ impl App {
         Ok(())
     }
 
-    /// Imports a Power BI project as a new project under `parent` and opens it with
-    /// its import report.
+    /// Imports a Power BI project or file as a new project under `parent` and opens it
+    /// with its import report.
     fn import_powerbi(&mut self, path: &Path, parent: &Path) -> Result<(), CoreError> {
-        let (project, report) = crate::pbimport::import(path, parent)?;
+        let imported = crate::pbimport::import_for(path, parent, Some(&self.state_dir));
+        // A copy made of a dropped file has served its purpose, whatever came of it.
+        let dropped = crate::sources::forget_dropped(&self.state_dir, path);
+        let (project, mut report) = imported?;
+        if dropped && let Some(name) = path.file_name() {
+            // The file's own name: the copy is gone.
+            report.source = name.to_string_lossy().into_owned();
+        }
         self.open(&project)?;
         if let Some(s) = self.session.as_mut() {
             s.import_report = Some(report);
@@ -874,9 +884,9 @@ impl App {
                         let dir = crate::bundle::unpack(p, &projects_dir())?;
                         self.open(&dir)?;
                     }
-                    Some("pbip" | "bim") => self.import_powerbi(p, &projects_dir())?,
-                    // Power BI Desktop's own files: answered with how to save a project.
-                    Some("pbix" | "pbit") => crate::pbix::refuse(p)?,
+                    Some("pbip" | "bim" | "pbix" | "pbit") => {
+                        self.import_powerbi(p, &projects_dir())?
+                    }
                     _ => self.open(p)?,
                 }
             }
@@ -1080,6 +1090,22 @@ impl App {
                 &self.state_dir,
                 project,
                 file,
+            )?));
+        }
+        // A report of Power BI Desktop's becomes a project, so none has to be open.
+        if let DataRequest::PutFile {
+            name,
+            upload,
+            offset,
+            data,
+            last,
+        } = &request
+            && crate::pbix::is_desktop_file(Path::new(name))
+        {
+            let path =
+                crate::sources::put_report(&self.state_dir, name, upload, *offset, data, *last);
+            return Ok(DataJob::Ready(json(
+                path.map(|path| serde_json::json!({ "path": path })),
             )?));
         }
         let s = self.session.as_ref().ok_or(CoreError::NoProject)?;

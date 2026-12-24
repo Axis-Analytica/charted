@@ -76,6 +76,24 @@ export function hierarchyFields(table: Table, h: Hierarchy): FieldRef[] {
   return h.levels.filter((l) => table.columns.some((c) => c.id === l.column)).map((l) => ({ kind: "column", table: table.id, column: l.column }));
 }
 
+/** One of Power BI's automatic date tables: a hidden calendar for one date column, reached
+ * only through that column (ARCHITECTURE.md, "Automatic date tables"). */
+export const isAutoDates = (table: Table): boolean => !!table.calculated && (table.extras?.powerbi as Record<string, unknown> | undefined)?.showAsVariationsOnly === true;
+
+/** The model without its automatic date tables, for the views that list tables. The same
+ * object when it has none. */
+export function withoutAutoDates(model: Model): Model {
+  const auto = new Set(model.tables.filter(isAutoDates).map((t) => t.id));
+  if (!auto.size) return model;
+  return { ...model, tables: model.tables.filter((t) => !auto.has(t.id)), relationships: model.relationships.filter((r) => !auto.has(r.toTable) && !auto.has(r.fromTable)) };
+}
+
+/** The automatic date table behind a date column. */
+export function autoDatesOf(model: Model, column: string): Table | undefined {
+  const to = new Set(model.relationships.filter((r) => r.fromColumn === column).map((r) => r.toTable));
+  return to.size ? model.tables.find((t) => to.has(t.id) && isAutoDates(t)) : undefined;
+}
+
 /** A new hierarchy with one level, named after its column as Power BI does. */
 export function newHierarchy(table: Table, column: Column, id: string): Hierarchy {
   return { id, name: uniqueFieldName(table, `${column.name} Hierarchy`), description: null, levels: [{ name: column.name, column: column.id }], hidden: false, displayFolder: null };

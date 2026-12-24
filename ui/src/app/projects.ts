@@ -6,9 +6,8 @@ import { t } from "../i18n";
 import { beforeSwitch, replaceProject } from "./leave";
 import { useNewProject } from "./NewProject";
 
-// .pbix and .pbit can be picked so that choosing one gets an answer (how to save it as a
-// project) instead of being greyed out in the file dialog.
-export const POWER_BI = [{ name: "Power BI project", extensions: ["pbip", "bim", "pbix", "pbit"] }];
+// A project (.pbip, or its model alone), or Power BI Desktop's own files.
+export const POWER_BI = [{ name: "Power BI", extensions: ["pbip", "bim", "pbix", "pbit"] }];
 
 export const newProject = () => beforeSwitch(() => useNewProject.getState().set(true));
 
@@ -28,7 +27,7 @@ export const openFile = () =>
 
 export const openSample = () => beforeSwitch(() => replaceProject({ type: "openSample", dir: null }, t("Preparing the Harbor & Pine sample…")));
 
-/** Imports a Power BI project as a new charted project (shown with its import report). */
+/** Imports a Power BI project or file as a new charted project (shown with its import report). */
 export const importPowerBi = () =>
   beforeSwitch(async () => {
     const path = await transport.pick({ title: t("Import a Power BI project"), filters: POWER_BI });

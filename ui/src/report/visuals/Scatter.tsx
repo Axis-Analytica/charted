@@ -16,7 +16,9 @@ import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
 import { CanvasScale, ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
-import { axisLabel, fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
+import { axisParts, gapFor, titleRoom, legendParts } from "./chartParts";
+import { pointColor } from "./points";
+import { fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
 import { additive, type Interact } from "./interact";
 
 echarts.use([ScatterChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
@@ -118,18 +120,24 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
     const yf = yp ? projectionFormat(model, yp) : { type: "Double" as const, format: null };
     const sf = sp ? projectionFormat(model, sp) : null;
     const showLegend = prop<boolean>(o, def, "legend", "show") && shaped.groups.length > 1;
-    const legendPos = prop<string>(o, def, "legend", "position");
+    const tones = { fg, faint, border, font };
+    const legendLook = legendParts(o, def, showLegend, shaped.groups.map(([name]) => name), el.current.offsetWidth, tones);
+    const room = legendLook.room;
+    const yLook = axisParts(o, def, "valueAxis", tones);
+    const titled = prop<boolean>(o, def, "axes", "titles");
     const markerSize = prop<number>(o, def, "markers", "size");
-    const axis = (p: Projection | undefined, f: typeof xf) => ({
+    const axis = (p: Projection | undefined, f: typeof xf, look: ReturnType<typeof axisParts>, numbers: string[] = []) => ({
       type: "value" as const,
       scale: true,
-      name: p && prop<boolean>(o, def, "axes", "titles") ? projectionName(model, p, t) : undefined,
+      name: p && prop<boolean>(o, def, "axes", "titles") ? look.title(projectionName(model, p, t)) : undefined,
+      min: look.min,
+      max: look.max,
       nameLocation: "middle" as const,
-      nameGap: 28,
-      nameTextStyle: { color: faint, fontFamily: font },
-      splitLine: { show: prop<boolean>(o, def, "axes", "gridlines"), lineStyle: { color: border, opacity: 0.6 } },
+      nameGap: numbers.length ? gapFor(numbers, look.size, 20) : 17 + look.size,
+      nameTextStyle: look.nameTextStyle,
+      splitLine: { show: prop<boolean>(o, def, "axes", "gridlines"), lineStyle: { ...look.grid, opacity: look.grid.color === border ? 0.6 : 1 } },
       axisLine: { lineStyle: { color: border } },
-      axisLabel: { color: fg, fontFamily: font, fontSize: 11, formatter: (v: number) => axisLabel(v, f, locale) },
+      axisLabel: { ...look.label, formatter: (v: number) => look.text(v, f, locale) },
     });
     const size = (v: number | null) => (v === null || !shaped.maxSize ? markerSize : 6 + 34 * Math.sqrt(Math.abs(v) / shaped.maxSize));
     c.setOption(
@@ -137,17 +145,9 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
         animation: document.documentElement.dataset.motion !== "off",
         animationDuration: 250,
         textStyle: { fontFamily: font },
-        grid: { left: 8, right: 16, top: showLegend && legendPos === "top" ? 32 : 16, bottom: showLegend && legendPos === "bottom" ? 32 : 8, containLabel: true },
+        grid: { left: 8 + room.left + (yp && titled ? titleRoom("y", yLook) : 0), right: 16 + room.right, top: room.top ? 12 + room.top : 16, bottom: (room.bottom ? 12 + room.bottom : 8) + (xp && titled ? titleRoom("x", axisParts(o, def, "categoryAxis", tones)) : 0), containLabel: true },
         legend: {
-          show: showLegend,
-          type: "scroll",
-          orient: legendPos === "right" ? "vertical" : "horizontal",
-          [legendPos === "right" ? "right" : legendPos === "bottom" ? "bottom" : "top"]: 0,
-          left: legendPos === "right" ? undefined : 0,
-          textStyle: { color: fg, fontSize: 11 },
-          icon: "circle",
-          itemWidth: 8,
-          itemHeight: 8,
+          ...legendLook.option,
         },
         tooltip: {
           trigger: "item",
@@ -166,10 +166,10 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
             return `<div style="font-weight:600">${escape(pt.label)}</div>${rows.map((r) => `<div>${r}</div>`).join("")}`;
           },
         },
-        xAxis: axis(xp, xf),
-        yAxis: axis(yp, yf),
+        xAxis: axis(xp, xf, axisParts(o, def, "categoryAxis", tones)),
+        yAxis: axis(yp, yf, yLook, [yLook.text(Math.max(0, ...shaped.groups.flatMap(([, pts]) => pts.map((q) => Math.abs(q.y ?? 0)))), yf, locale)]),
         series: shaped.groups.map(([name, pts], gi) => {
-          const color = colors[gi % colors.length] ?? "#888";
+          const color = (legend && pointColor(visual, pts[0]?.tuple.at(-1))) || (colors[gi % colors.length] ?? "#888");
           return {
             type: "scatter" as const,
             name: name || (yp ? projectionName(model, yp, t) : ""),

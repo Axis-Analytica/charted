@@ -12,8 +12,10 @@ import { useApp } from "../../state/app";
 import { hierarchy } from "../../state/drill";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
+import { labelParts, onColor } from "./chartParts";
 import { ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
+import { pointColor } from "./points";
 import { axisLabel, fmt, numberAt, palette, projectionFormat } from "./common";
 import { chartTheme, useEChart } from "./echart";
 import type { Interact } from "./interact";
@@ -52,6 +54,7 @@ export function Funnel({ visual, model, data, interact }: { visual: Visual; mode
     if (!c || !el.current) return;
     const th = chartTheme(el.current);
     const o = visual.objects;
+    const labelLook = labelParts(o, def, th);
     const vf = val ? projectionFormat(model, val) : { type: "Double" as const, format: null };
     const color = prop<string>(o, def, "colors", "fill") || palette(el.current)[0] || "#4e79a7";
     const first = stages[0]?.value || 0;
@@ -88,8 +91,9 @@ export function Funnel({ visual, model, data, interact }: { visual: Visual; mode
             label: {
               show: prop<boolean>(o, def, "dataLabels", "show"),
               position: "inside",
-              color: th.strong,
-              fontSize: 11,
+              color: labelLook.color ?? th.strong,
+              fontSize: labelLook.fontSize,
+              fontFamily: labelLook.fontFamily,
               formatter: (p: { dataIndex: number }) => {
                 const s = stages[p.dataIndex];
                 return s ? `${s.name}: ${axisLabel(s.value, vf, locale)}${showPct ? ` (${pct(s.value)})` : ""}` : "";
@@ -97,7 +101,7 @@ export function Funnel({ visual, model, data, interact }: { visual: Visual; mode
             },
             labelLine: { show: false },
             itemStyle: { borderWidth: 0 },
-            data: stages.map((s) => ({ name: s.name, value: s.value, itemStyle: { color, opacity: interact.chosen(s.keys) === false ? 0.35 : 1 } })),
+            data: stages.map((s) => ({ name: s.name, value: s.value, itemStyle: { color: pointColor(visual, s.keys.at(-1)) ?? color, opacity: interact.chosen(s.keys) === false ? 0.35 : 1 }, ...(labelLook.color ? {} : { label: { color: onColor(pointColor(visual, s.keys.at(-1)) ?? color) } }) })),
           },
         ],
       },

@@ -77,6 +77,7 @@ impl Fx {
             steps: vec![],
             step_names: BTreeMap::new(),
             no_load: false,
+            power_bi: None,
         };
         let info: QueryInfo = serde_json::from_slice(
             &self
@@ -576,6 +577,7 @@ fn types_are_detected_as_written() {
         }],
         step_names: BTreeMap::new(),
         no_load: false,
+        power_bi: None,
     };
     use charted_model::DataType as T;
     let types = detect(&fx, &q);

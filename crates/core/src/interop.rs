@@ -46,12 +46,12 @@ pub fn export_pbip(
         _ => project.dir_str(),
     };
     let files = charted_tmdl::pbip(name, &project.model, &project.queries, &folder);
-    for (rel, text) in &files {
-        let path = dir.join(rel);
+    for file in &files {
+        let path = dir.join(&file.0);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(io(parent))?;
         }
-        atomic::write(&path, text.as_bytes()).map_err(io(&path))?;
+        atomic::write(&path, &charted_tmdl::file_bytes(file)).map_err(io(&path))?;
     }
     Ok(dir.join(format!("{}.pbip", charted_tmdl::project_file_name(name))))
 }

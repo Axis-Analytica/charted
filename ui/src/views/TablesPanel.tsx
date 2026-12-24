@@ -1,10 +1,11 @@
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import type { Table } from "../bridge/generated/Table";
 import { formatNumber, useT } from "../i18n";
 import { useApp } from "../state/app";
 import { useShortcut } from "../app/shortcuts";
+import { withoutAutoDates } from "../report/fieldTree";
 import { useDataView } from "../state/dataview";
 import { ColumnIcon, MeasureIcon, TableIcon } from "./icons";
 
@@ -34,7 +35,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone(name: string
 }
 
 export function TablesPanel({
-  project,
+  project: whole,
   selected,
   onSelect,
   onSelectColumn,
@@ -44,6 +45,7 @@ export function TablesPanel({
   onSelect(id: string): void;
   onSelectColumn(table: string, column: string): void;
 }) {
+  const project = useMemo(() => ({ ...whole, model: withoutAutoDates(whole.model) }), [whole]);
   const selectedColumns = useDataView((s) => s.selected);
   const { t } = useT();
   const commit = useApp((s) => s.commit);

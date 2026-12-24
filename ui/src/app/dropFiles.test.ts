@@ -11,7 +11,8 @@ describe("what a dropped file is", () => {
     expect(dropKind("Contoso.pbip")).toBe("project");
     expect(dropKind("shared.chartedz")).toBe("project");
     expect(dropKind("photo.png")).toBe("other");
-    expect(dropKind("Contoso.pbix")).toBe("other");
+    expect(dropKind("Contoso.PBIX")).toBe("project");
+    expect(dropKind("Template.pbit")).toBe("project");
   });
 
   it("takes a project before data, and one file of several", () => {

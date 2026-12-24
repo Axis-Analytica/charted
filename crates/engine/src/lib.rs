@@ -10,3 +10,4 @@ pub mod sql;
 
 pub use arrow::{ArrowError, query_arrow_ipc};
 pub use db::{ColumnInfo, Database, DbError, DbOptions, InterruptHandle};
+pub use duckdb::arrow as arrow_rs;

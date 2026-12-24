@@ -59,9 +59,9 @@ counts per Microsoft category were not redone.
 | Statistical | 11 | RANK.EQ, NORM/T/CHISQ/BETA/POISSON/EXPON distributions, LINEST(X), SAMPLE, COMBIN, PERMUT, CONFIDENCE |
 | Table | 9 | GENERATE (recognised), DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
 | Text | 23 | None of note |
-| Time intelligence | 21 | FIRSTNONBLANK and LASTNONBLANK (recognised), STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
+| Time intelligence | 23 | STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
 
-By how much each function is used, coverage is far better than 215 of 341 suggests.
+By how much each function is used, coverage is far better than 217 of 341 suggests.
 Of the ~44 functions practitioners use most, charted lacks only CALENDARAUTO and
 USERPRINCIPALNAME (TREATAS works as a CALCULATE filter). The corpus's misses on
 2026-11-01 were DATATABLE (10 uses), PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3),
@@ -81,7 +81,7 @@ since.
   not caught (KNOWN-LIMITS.md).
 - **Many-to-many relationships** are stored but don't filter (`compiler/src/graph.rs`).
 - **Time intelligence edges:** the year-end argument of PREVIOUSYEAR (DATESYTD and
-  TOTALYTD take one), FIRSTNONBLANK/LASTNONBLANK. DateTime values and date arithmetic
+  TOTALYTD take one). DateTime values and date arithmetic
   came with M11.4.
 - **Window functions** (GA 2023): OFFSET, INDEX, WINDOW, RANK, ROWNUMBER. They map well
   onto DuckDB window functions.
@@ -111,35 +111,31 @@ Power BI Pro sign-in.
 A column chart's Format pane has about 15 settings in charted and well over 100 in
 Power BI. `ui/src/report/registry.ts` has, for every chart:
 
-- **Title:** show, text, size, font, alignment.
-  - Missing: bold, italic and underline; colour; background; subtitle; divider;
-    spacing.
-- **Legend:** show, and three positions.
-  - Missing: eight positions, title, font, colour and size.
-- **Axes:** show, title, gridlines.
-  - Missing: range min/max, log scale, display units, decimal places, label font,
-    colour and rotation, continuous or categorical type, invert, concatenate labels,
-    and gridline colour, width and style.
-- **Data labels:** show and size.
-  - Missing: position, display units, decimals, colour, font, background, series name
-    and detail, and per-series settings.
-- **Colours:** one default fill.
-  - Missing: colour per series and per data point; conditional colour (fx) by rules,
+- **Title:** show, text, size, font, alignment, bold, italic, colour, background, and a
+  subtitle with its own size, font and colour.
+  - Missing: underline; divider; spacing.
+- **Legend:** show, ten positions, text size, colour and font.
+  - Missing: a title.
+- **Axes:** show, title with its own text, size, colour and font, range, display units,
+  decimal places, label font, colour and size, and gridlines with colour, width and style.
+  - Missing: log scale, label rotation, continuous or categorical type, invert and
+    concatenate labels.
+- **Data labels:** show, size, position, display units, decimals, colour and font.
+  - Missing: background, series name and detail, and per-series settings.
+- **Colours:** one default fill, and one for each series or data point.
+  - Missing: conditional colour (fx) by rules,
     gradient or field value; spacing, border and transparency.
-- **Effects:** background and border on/off.
-  - Missing: background colour and transparency; border colour, radius and width;
-    shadow; padding.
+- **Effects:** background with colour and transparency; border with colour and radius.
+  - Missing: border width; shadow; padding.
 - **Missing everywhere:** tooltip styling, visual header icons, alt text on data
   visuals, the zoom slider, responsive layout, and conditional formatting on titles.
 
 Each setting is mostly a `PropDef` plus the chart reading it, and should come across in
-PBIR import and export at the same time (Power BI files with these settings lose them on
-import today).
+PBIR import and export at the same time (a row in `crates/tmdl/src/pbir/format.rs`).
 
 ## Visuals and interactions
 
 - **Missing visuals:**
-  - Area and stacked area. Import turns them into line charts.
   - Ribbon chart.
   - Maps. Offline, a filled or shape map from bundled GeoJSON is possible; tile maps
     need the network.
@@ -225,7 +221,7 @@ import today).
   - Fuzzy merge.
   - Locale for types.
 - **Model:**
-  - Auto date/time.
+  - Auto date/time for new date columns (those of a Power BI file work).
   - Object-level security.
   - Perspectives.
   - Translations.
@@ -261,7 +257,7 @@ be. Difficulty out of 10 in brackets.
    live there), query groups, error cells.
 4. **M14: DAX semantics (8).** TREATAS beyond a CALCULATE filter, CROSSFILTER,
    many-to-many filtering, HASONEFILTER, ISCROSSFILTERED, CONTAINS(ROW), UNION /
-   INTERSECT / EXCEPT, FIRSTNONBLANK / LASTNONBLANK, the rest of time intelligence
+   INTERSECT / EXCEPT, the rest of time intelligence
    (STARTOF / ENDOF, balances), window functions, USERPRINCIPALNAME. The conformance
    run it depended on exists now. (TREATAS as a CALCULATE filter, ISEMPTY and DateTime
    came with M11.)

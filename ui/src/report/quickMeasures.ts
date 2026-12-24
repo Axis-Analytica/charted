@@ -2,6 +2,7 @@
 // here is checked on the sample by crates/core/tests/quickmeasures.rs.
 import type { Model } from "../bridge/generated/Model";
 import { msg } from "../i18n";
+import { withoutAutoDates } from "./fieldTree";
 
 export type Calc =
   | "sum"
@@ -81,7 +82,7 @@ export const quoteTable = (s: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s
 /** Every measure and column as a DAX reference; date columns of a marked date table first. */
 export function fieldOptions(model: Model): FieldOption[] {
   const out: FieldOption[] = [];
-  for (const tb of model.tables) {
+  for (const tb of withoutAutoDates(model).tables) {
     for (const m of tb.measures) out.push({ ref: `[${m.name}]`, label: m.name, short: m.name, kind: "measure", numeric: true, date: false, table: tb.name });
     for (const c of tb.columns) {
       const numeric = c.dataType === "Int64" || c.dataType === "Double" || c.dataType === "Decimal";

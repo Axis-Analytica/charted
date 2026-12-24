@@ -43,11 +43,45 @@ pub fn check(path: &Path) -> CheckReport {
     }
 
     // Every query's source file must exist, and every table must have a query.
+    let network = Default::default();
     for q in project.queries.iter().filter(|q| q.source.is_file()) {
+        if crate::sources::is_held(q, &network) {
+            report.warnings.push(format!(
+                "query \"{}\": {} is on the network, so it was not looked for",
+                q.name,
+                q.source.path()
+            ));
+            continue;
+        }
         let p = charted_compiler::steps::resolve_path(&project.dir_str(), &q.source.path());
         if !Path::new(&p).exists() {
+            if project.manifest.stored.contains_key(&q.table) {
+                report.warnings.push(format!(
+                    "query \"{}\": source file {} does not exist, so the table has the rows Power BI stored",
+                    q.name,
+                    q.source.path()
+                ));
+                continue;
+            }
             report.errors.push(format!(
                 "query \"{}\": source file {} does not exist",
+                q.name,
+                q.source.path()
+            ));
+        }
+    }
+    for (table, stored) in &project.manifest.stored {
+        if !crate::sources::has_snapshot(&project.dir_str(), &stored.file) {
+            report.warnings.push(format!(
+                "table \"{table}\": the rows Power BI stored ({}) aren't in the project folder",
+                stored.file
+            ));
+        }
+    }
+    for q in &project.queries {
+        if crate::sources::lost_data(&project.dir_str(), &q.source) {
+            report.warnings.push(format!(
+                "query \"{}\": its data from Power BI ({}) isn't in the project folder, and charted can't load it again",
                 q.name,
                 q.source.path()
             ));

@@ -172,6 +172,7 @@ fn writes_a_power_bi_project() {
             }],
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         },
         Query {
             id: "q2".into(),
@@ -187,6 +188,7 @@ fn writes_a_power_bi_project() {
             steps: vec![],
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         },
     ];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/home/me/Shop");
@@ -368,6 +370,30 @@ fn reported() -> Model {
             ],
         ),
         (
+            "areaChart",
+            vec![
+                ("category", vec![c("c-year")]),
+                ("series", vec![c("c-cat")]),
+                ("values", vec![m.clone()]),
+            ],
+        ),
+        (
+            "stackedAreaChart",
+            vec![
+                ("category", vec![c("c-year")]),
+                ("values", vec![m.clone(), sum.clone()]),
+            ],
+        ),
+        (
+            "hundredPercentStackedAreaChart",
+            vec![
+                ("category", vec![c("c-year")]),
+                ("series", vec![c("c-cat")]),
+                ("values", vec![sum.clone()]),
+                ("smallMultiples", vec![c("c-cat")]),
+            ],
+        ),
+        (
             "lineClusteredColumnComboChart",
             vec![
                 ("category", vec![c("c-year")]),
@@ -465,8 +491,18 @@ fn reported() -> Model {
             }),
             objects: match *t {
                 "textbox" => serde_json::from_value(
-                    serde_json::json!({ "text": { "content": "Hello\nworld" } }),
+                    serde_json::json!({ "text": { "content": "Hello\nworld", "fontSize": 24, "color": "#336699", "align": "center", "bold": true, "fontFamily": "Lora" } }),
                 )
+                .unwrap(),
+                "image" => serde_json::from_value(
+                    serde_json::json!({ "image": { "src": "data:image/gif;base64,R0lGODdhAQ==", "fit": "cover" } }),
+                )
+                .unwrap(),
+                "lineChart" => serde_json::from_value(serde_json::json!({
+                    "title": { "show": true, "text": "It's up", "fontSize": 18, "fontFamily": "Lora", "color": "#112233", "bold": false, "italic": true, "align": "right", "background": "#EEEEEE" },
+                    "background": { "show": true, "color": "#FFFFFF", "transparency": 25, "border": true, "borderColor": "#ABCDEF", "radius": 6 },
+                    "categoryAxis": { "title": true }, "valueAxis": { "title": false }
+                }))
                 .unwrap(),
                 "card" => serde_json::from_value(
                     serde_json::json!({ "title": { "show": true, "text": "Sales, all time" } }),
@@ -504,6 +540,12 @@ fn reported() -> Model {
             },
         },
     ];
+    overview.background = Some(Backdrop {
+        color: Some("#102030".into()),
+        image: Some("data:image/gif;base64,R0lGODdhAQ==".into()),
+        fit: Some("cover".into()),
+        transparency: Some(20.0),
+    });
     let mut detail = PageSettings::named("Detail");
     detail.drillthrough = vec![c("c-cat")];
     detail.keep_all_filters = false;
@@ -570,7 +612,128 @@ fn reported() -> Model {
             visuals: Default::default(),
         }],
     };
+    with_auto_dates(&mut model);
     model
+}
+
+/// Gives Sales[Day] its automatic date table, and a chart that uses it: levels of the
+/// hierarchy, a column outside it, one that is counted, a sort and a filter.
+fn with_auto_dates(model: &mut Model) {
+    let hidden = |id: &str, name: &str, ty: DataType, dax: Option<&str>, category: &str| Column {
+        kind: match dax {
+            Some(e) => ColumnKind::Calculated {
+                expression: e.into(),
+                language: ExpressionLanguage::Dax,
+            },
+            None => ColumnKind::Data {
+                source_column: name.into(),
+            },
+        },
+        summarize_by: Summarize::None,
+        data_category: Some(category.into()),
+        hidden: true,
+        ..col(id, name, ty)
+    };
+    let level = |c: &str, name: &str| Level {
+        name: name.into(),
+        column: c.into(),
+    };
+    let month = "FORMAT([Date], \"MMMM\")";
+    model.tables.push(Table {
+        id: "t-dates".into(),
+        name: "LocalDateTable_1".into(),
+        source: calculated_table_source("t-dates"),
+        columns: vec![
+            hidden("a-date", "Date", DataType::Date, None, "PaddedDateTableDates"),
+            hidden("a-year", "Year", DataType::Int64, Some("YEAR([Date])"), "Years"),
+            hidden("a-no", "MonthNo", DataType::Int64, Some("MONTH([Date])"), "MonthOfYear"),
+            Column {
+                sort_by: Some("a-no".into()),
+                ..hidden("a-month", "Month", DataType::String, Some(month), "Months")
+            },
+        ],
+        hierarchies: vec![Hierarchy {
+            id: "h-dates".into(),
+            name: "Date Hierarchy".into(),
+            description: None,
+            levels: vec![level("a-year", "Year"), level("a-month", "Month")],
+            hidden: false,
+            display_folder: None,
+            extras: Default::default(),
+        }],
+        hidden: true,
+        calculated: Some(CalculatedTable {
+            expression: "Calendar(Date(Year(MIN('Sales'[Day])), 1, 1), Date(Year(MAX('Sales'[Day])), 12, 31))".into(),
+            language: ExpressionLanguage::Dax,
+        }),
+        extras: [(
+            "powerbi".to_string(),
+            serde_json::json!({ (AUTO_DATE): true }),
+        )]
+        .into(),
+        ..top_table()
+    });
+    model.relationships.push(Relationship {
+        id: "r-dates".into(),
+        from_table: "t-sales".into(),
+        from_column: "c-day".into(),
+        to_table: "t-dates".into(),
+        to_column: "a-date".into(),
+        from_cardinality: Cardinality::Many,
+        to_cardinality: Cardinality::One,
+        cross_filter: CrossFilter::Single,
+        active: true,
+        extras: Default::default(),
+    });
+    let part = |id: &str| Projection {
+        field: FieldRef::Column {
+            table: "t-dates".into(),
+            column: id.into(),
+        },
+        aggregation: None,
+        display_name: None,
+    };
+    let chart = model.report.pages[0].visuals.iter();
+    let mut v = (chart.clone().find(|v| v.visual_type == "columnChart"))
+        .unwrap()
+        .clone();
+    v.id = "v-dates".into();
+    v.position.z = 1000;
+    v.roles = [
+        (
+            "category".to_string(),
+            vec![part("a-year"), part("a-month")],
+        ),
+        (
+            "values".into(),
+            vec![
+                Projection {
+                    aggregation: Some(Aggregation::DistinctCount),
+                    ..part("a-month")
+                },
+                Projection {
+                    aggregation: Some(Aggregation::Max),
+                    ..part("a-no")
+                },
+            ],
+        ),
+    ]
+    .into();
+    v.drill = vec![DrillStep::Expand];
+    v.sort = Some(VisualSort {
+        role: "category".into(),
+        index: 0,
+        descending: true,
+    });
+    v.filters = vec![ReportFilter {
+        id: "f-dates".into(),
+        field: part("a-month"),
+        filter: FilterKind::Basic {
+            values: vec![Some("March".into())],
+            exclude: false,
+        },
+    }];
+    model.report.pages[0].visuals.push(v);
 }
 
 /// Every PBIR file validates against Microsoft's schema it names (vendored in
@@ -629,6 +792,51 @@ fn the_report_matches_the_pbir_schemas() {
     assert!(checked >= 20, "only {checked} files checked");
 }
 
+/// A date column's parts are written as Desktop writes them, and read back from that
+/// alone when charted's own notes are gone.
+#[test]
+fn date_parts_are_written_through_the_date_column() {
+    let model = reported();
+    let files = charted_tmdl::pbip("Shop", &model, &[], "/data");
+    let mut report: std::collections::BTreeMap<String, String> = files
+        .iter()
+        .filter_map(|(p, t)| Some((p.strip_prefix("Shop.Report/")?.to_string(), t.clone())))
+        .collect();
+    let own = model.report.pages[0].visual("v-dates").unwrap();
+    let (path, text) = report
+        .iter_mut()
+        .find(|(_, t)| t.contains("Day.Variation.Date Hierarchy.Month"))
+        .unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(text).unwrap();
+    doc.as_object_mut().unwrap().remove("annotations");
+    let state = &doc["visual"]["query"]["queryState"];
+    let refs: Vec<&str> = ["Category", "Y"]
+        .iter()
+        .flat_map(|r| state[r]["projections"].as_array().unwrap())
+        .map(|p| p["queryRef"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        refs,
+        [
+            "Sales.Day.Variation.Date Hierarchy.Year",
+            "Sales.Day.Variation.Date Hierarchy.Month",
+            "Count(Sales.Day.Variation.Month)",
+            "Max(Sales.Day.Variation.MonthNo)"
+        ],
+        "{path}"
+    );
+    *text = doc.to_string();
+    let mut skipped = Vec::new();
+    let back = charted_tmdl::pbir::read_pbir(&model, &report, &mut skipped).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let v = (back.pages[0].visuals.iter())
+        .find(|v| v.roles == own.roles)
+        .expect("its fields");
+    assert_eq!((&v.drill, &v.sort), (&own.drill, &own.sort));
+    assert_eq!(v.filters[0].field, own.filters[0].field);
+    assert_eq!(v.filters[0].filter, own.filters[0].filter);
+}
+
 /// Exporting and importing again gives the same model and report.
 #[test]
 fn the_project_comes_back_from_its_export() {
@@ -664,6 +872,7 @@ fn the_project_comes_back_from_its_export() {
         ],
         step_names: Default::default(),
         no_load: false,
+        power_bi: None,
     }];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/data");
     let def: std::collections::BTreeMap<String, String> = files
@@ -726,6 +935,10 @@ fn edited_themes_come_back_from_the_report() {
     v.as_object_mut().unwrap().remove("annotations");
     *json = v.to_string();
     let back = charted_tmdl::pbir::read_pbir(&model, &report, &mut skipped).unwrap();
+    // With what Power BI draws a visual on where the theme doesn't say: its page's colour.
+    let mut theme = theme;
+    theme.json["visualStyles"]["*"]["*"]["background"] =
+        serde_json::json!([{ "color": { "solid": { "color": "#FFFFFF" } } }]);
     assert_eq!(back.theme, Some(theme));
 }
 
@@ -855,7 +1068,12 @@ fn power_bi_visual_types_map_to_charted() {
     ]);
     let mut skipped = Vec::new();
     let report = charted_tmdl::pbir::read_pbir(&model, &files, &mut skipped).unwrap();
-    assert!(skipped.is_empty(), "{skipped:?}");
+    // The new card isn't a multi-row card, which the import report says.
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(
+        (skipped[0].name.as_str(), skipped[0].code),
+        ("New card", charted_tmdl::read::SkipCode::VisualShownAs)
+    );
     let mut got: Vec<(String, Vec<String>)> = report.pages[0]
         .visuals
         .iter()
@@ -915,6 +1133,7 @@ fn power_query_sources_come_back_from_their_m() {
         steps,
         step_names: Default::default(),
         no_load: false,
+        power_bi: None,
     };
     let model = Model {
         name: "Shop".into(),

@@ -32,6 +32,7 @@ pub mod sample;
 pub mod session;
 pub mod shell;
 pub mod sources;
+pub mod stored;
 mod types;
 pub mod visualq;
 pub mod workspace;

@@ -8,6 +8,46 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- Area, stacked area and 100% stacked area charts. Power BI's area charts now come in as
+  area charts instead of line charts; projects imported before are unchanged.
+- More of a Power BI report's look comes across, and goes back on export: titles (colour,
+  bold, italic, alignment, size, font, background), visual backgrounds and borders, text
+  box text, slicer headers, axis titles, button text and pictures. A report without a
+  theme of its own gets Power BI's colours, and visuals have a border only where Power BI
+  draws one. The import report counts the settings that didn't come across, by kind.
+- Pages have a background and a wallpaper: a colour, a picture and a transparency, set
+  under Format with nothing selected. Those of a Power BI report come in and go back on
+  export, so white text on a dark page can be read.
+- Buttons and shapes look as they did in Power BI: fill and outline with transparency,
+  text colour, size, font and alignment, corners, icon colour, a picture in a button, and
+  a button's hovered and pressed colours. All of it is in the Format pane.
+- A colour for one series, bar or slice, and for a card's value and label with their size,
+  font and decimal places. These come across from Power BI too, and visuals of reports
+  from before 2019 have no background unless they say so, as Power BI draws them.
+- Axes can have a range, a title of their own, units and decimals, and text and gridlines
+  of any size, colour and style; legends stand on any side, centred or not; data labels
+  have a position, colour, font and units; slicers have colours and text sizes. All of it
+  comes across from Power BI and goes back. Labels that would overlap are left out, and
+  labels on bars are dark or light as the bar needs.
+- Text sizes in a theme file are read as points, as Power BI has them. They were read as
+  pixels, so text sized by a theme is now a third larger.
+- Tables and matrices can have colours, fonts and lines for headers, values, totals and
+  subtotals, and a width, alignment, units, decimals and colours for one column. These
+  come across from Power BI, and so does conditional formatting of cells: gradients,
+  rules by number and data bars.
+- Text laid out for a font this computer doesn't have no longer loses words. A text box
+  from Power BI is drawn smaller when it would overflow (to 60% at the least, then it
+  scrolls), card values, button text and titles too; the size in the file stays as it was.
+  Text boxes made in charted have it as a setting, off. The fonts that stand in for Segoe
+  UI (Light, Semibold and Bold too), Tahoma, Georgia and Times New Roman are drawn at the
+  width of the real ones, DIN and Arial look for closer matches first, and a text box in
+  the theme's own title or text font is drawn in it.
+- More of the newest Power BI reports: subtitles, the new card's reference labels and
+  accent bar, button slicers as tiles, a gauge's value and labels, width, markers, style
+  and smoothing of lines, and a matrix's fixed column width and expand buttons. All are in
+  the Format pane.
+- Every visual can have a title, a background colour with transparency, a border colour
+  and rounded corners, and the Format pane takes any colour, not only the theme's.
 - A new Welcome screen: *Open a Power BI project* is the main action, with the sample's
   page drawn in the current theme, a place to start from a file, and a link to the
   documentation.
@@ -20,8 +60,25 @@ afterwards from the Git history and the docs.
   dropped file without its folder).
 - The import report says what to do next for every line, and offers to open Transform
   data when the next step is there.
-- Opening, importing or dropping a `.pbix` or `.pbit` says how to save it as a Power BI
-  project in Power BI Desktop, in place of a generic error.
+- `.pbix` and `.pbit` files open as charted projects, with their pages, visuals, measures,
+  tables, relationships and the data the `.pbix` holds, as of its last refresh in Power
+  BI. The rows stay until a refresh or an edited query loads newer ones, and calculated
+  columns and tables keep Power BI's values until something they read changes. The import
+  is one way (charted doesn't write `.pbix` files) and has not been checked against Power
+  BI itself. A file that can't be opened (encrypted, connected to a model elsewhere, or of
+  an unsupported kind) says why and what to do.
+- Power BI's automatic date tables work: `Sales[Date].[Month]` in measures and calculated
+  columns, and date hierarchies on axes, in matrices, slicers, filters and bookmarks,
+  with drilling, in the file's language. The hidden tables stay out of sight, a date
+  column shows its hierarchy in the Fields pane, and all of it goes back on export.
+- FIRSTNONBLANK and LASTNONBLANK, and KEEPFILTERS around an iterated table.
+- A measure can name a column of its own table without the table, as in
+  `SUM ( [Amount] )`.
+- Power BI imports bring bookmarks (page, filters, slicer choices, sorting), slicer
+  choices, more kinds of filter conditions, and visuals inside groups. Reports in the
+  older format also bring their custom theme, visual filters, sorting, renamed fields and
+  tooltip and drill-through pages. Filters that can't be read are listed in the import
+  report; before, they were left out without a word.
 - macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.
@@ -85,11 +142,35 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
+  blank before.
+- Text on a panel of an imported report no longer hides behind it: visuals of the same
+  layer are drawn in Power BI's order. Headings with two colours don't show `**`.
+- A page of an imported report keeps the value of its drill-through filter, instead of
+  showing everything.
+- Small negative percentages are shown: -0.12% was shown as 0.00%.
+- A number or date in a table or matrix is never cut at its column's width, as in
+  "$5,057,6…": the column is drawn as wide as its widest number, totals included. The width
+  that was set stays, and goes back on export.
+- Imported tables and matrices no longer get a title Power BI doesn't draw, which pushed
+  their headers down. Bars whose colours follow a rule charted can't bring in have the
+  theme's colour, not the one under the rule. Small pies get smaller to make room for
+  their labels, or have none, and never lines without text.
+- Importing a Power BI project and exporting it again no longer loses queries. Power
+  Query charted can't run is kept word for word and exported unchanged, and so are a
+  table's partitions when it has several or one that isn't M, functions, parameters,
+  staging queries, query groups, data sources and refresh policies. The import report
+  lists them as kept, Transform data shows their M, and a query they use by name can't
+  be renamed or removed. Nobody has opened such an export in Power BI Desktop yet.
 - macOS: ⌘Q from the DAX editor, from a text field in the Format pane, or from the menu
   quit without asking about unsaved changes, and ⌘W from a text field asked about
   quitting instead of closing the project.
 - Several results now match Power BI, such as TOPN ordering, gapped DATEADD and 64-bit
   integer text.
+- Projects with a table that has only measures (no columns) can be refreshed, and such a
+  table imports.
+- A matrix without column fields showed no values.
+- A calculated column that subtracts dates was blank when its type was a number.
 - A file dropped on the window and then cancelled in Get data no longer leaves its copy
   in the project's `data` folder (repeated tries piled up `orders (2).csv`,
   `orders (3).csv`). The copy stays only when something is loaded from it.
@@ -98,7 +179,7 @@ afterwards from the Git history and the docs.
 - macOS: View > *Enter full screen* reads *Exit full screen* while the window is in full
   screen, however it got there.
 - macOS: Quit from the Dock menu, logging out and restarting ask about unsaved changes
-  before charted goes, as ⌘Q does. Not yet tried on a Mac.
+  before charted goes, as ⌘Q does.
 - macOS: in a text field, Edit > *Redo* is enabled only when there is typing to redo.
 - The times in the Recent list ("4 minutes ago") follow the app's language; in Arabic
   they stayed English.
@@ -108,6 +189,16 @@ afterwards from the Git history and the docs.
 
 ### Security
 
+- Importing a Power BI project or file no longer looks for data files on network paths it
+  names (`\\server\share`): on Windows, looking is enough to contact that server and offer
+  it your sign-in. The tables come in empty until you locate the file or refresh. Opening
+  a project waits in the same way until you have done so for that project on this
+  computer. That is kept outside the project, so a project someone sends can't claim it.
+  Projects that already load files from a network path ask for one *Refresh* after the
+  update.
+- Data that came with a Power BI import is only read from the project's own folder.
+  Cached data that holds views or macros, which charted never makes, is thrown away and
+  loaded again.
 - A crafted custom column formula could run SQL, including reading files, from a project
   or from an agent's draft that had not been applied. 1.7.0 and earlier are affected.
 - A `.chartedz` bundle could plant a data cache, an agent conversation, the data access

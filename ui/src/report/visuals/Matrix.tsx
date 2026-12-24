@@ -2,6 +2,7 @@
 // hierarchy, with totals. The core sends every level at once (`level:rows`,
 // `level:columns`), so expanding and collapsing is instant. Rows start collapsed to the
 // first level, as in Power BI; Expand all and Collapse all are in the visual's menu.
+import { columnPaths } from "./calc";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -14,6 +15,7 @@ import { prop, visualDef } from "../registry";
 import { CfContent, lookStyle } from "./CfCell";
 import { fmt, numberAt, projectionFormat } from "./common";
 import { CF_KINDS, type CfKind, type CellLook, cellLook, cfColumn, cfKey, columnFormatting, stats } from "./conditional";
+import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
 import { additive, type Interact } from "./interact";
 
 /** Expanded row paths per matrix visual (view state, not saved). `all` expands
@@ -143,7 +145,20 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
   const cfs = useMemo(() => values.map((p) => columnFormatting(visual, p)), [values, visual]);
   const extra = useMemo(() => values.flatMap((p, v) => CF_KINDS.filter((k) => cfs[v]![k]?.field).map((k) => cfColumn(cfKey(p), k))), [values, cfs]);
   const shaped = useMemo(() => shapeMatrix(visual, model, data, t("(Blank)"), locale, extra), [visual, model, data, t, locale, extra]);
-  const fontSize = prop<number>(visual.objects, def, "grid", "fontSize");
+  const parts = tableLook(visual.objects, def);
+  // One width for the columns that have none of their own.
+  const width = prop<string>(visual.objects, def, "grid", "columns") === "fixed" ? prop<number>(visual.objects, def, "grid", "columnWidth") : undefined;
+  const own = values.map((p) => ({ width, ...columnFormat(visual, p) }));
+  const buttons = prop<boolean>(visual.objects, def, "rowHeaders", "buttons");
+  const buttonColor = prop<string>(visual.objects, def, "rowHeaders", "buttonColor") || undefined;
+  const buttonSize = prop<number>(visual.objects, def, "rowHeaders", "buttonSize");
+  const style = own.map(columnStyle);
+  const whole = style.map((s, v) => (misreads(vfmt[v]!) ? wholeStyle(s) : s));
+  // The row headers are one column, as wide as their first field's.
+  const headWidth = rows[0] ? columnFormat(visual, rows[0]).width : undefined;
+  const head = columnStyle({ width: headWidth });
+  const heads = rows.map((p) => (misreads(projectionFormat(model, p)) ? wholeStyle(head) : head));
+  const sized = headWidth !== undefined || own.some((c) => c.width !== undefined);
   const banded = prop<boolean>(visual.objects, def, "grid", "banded");
   const rowTotals = prop<boolean>(visual.objects, def, "totals", "rows");
   const colTotals = prop<boolean>(visual.objects, def, "totals", "columns") && cols.length > 0;
@@ -158,7 +173,7 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
     }
   };
   walk(shaped.root);
-  const colPaths = [...shaped.columns.map((c) => c.path), ...(colTotals ? [""] : [])];
+  const colPaths = columnPaths(shaped.columns, cols.length > 0, colTotals);
   const valueHeads = values.map((p) => projectionName(model, p, t));
   // The number a kind is based on in a cell, and the range over the cells shown (values
   // only, not totals, as Power BI applies it by default).
@@ -181,25 +196,25 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
   };
   const cell = (n: Node, cpath: string, v: number) => {
     const raw = n.cells.get(cpath)?.[v];
-    return raw === null || raw === undefined ? "" : fmt(raw, vfmt[v]!, locale);
+    return raw === null || raw === undefined ? "" : columnText(raw, vfmt[v]!, own[v]!, locale);
   };
   const headerDepth = Math.max(1, cols.length) + (values.length > 1 || !cols.length ? 1 : 0);
 
   return (
-    <div className={`table-visual matrix-visual ${banded ? "is-banded" : ""} has-lines`} style={{ fontSize }}>
+    <div className={`table-visual matrix-visual ${banded ? "is-banded" : ""} ${sized ? "is-sized" : ""}`} style={parts.box}>
       <table>
         <thead>
           {cols.length > 0 &&
             cols.map((_, level) => (
               <tr key={level}>
-                {level === 0 && <th rowSpan={headerDepth} className="matrix-corner">{rows.map((p) => projectionName(model, p, t)).join(" / ")}</th>}
+                {level === 0 && <th rowSpan={headerDepth} className="matrix-corner" style={{ ...head, ...parts.header }}>{rows.map((p) => projectionName(model, p, t)).join(" / ")}</th>}
                 {groupHeads(shaped.columns, level).map((g, i) => (
-                  <th key={i} colSpan={g.span * Math.max(1, values.length)} className="is-num matrix-col-head">
+                  <th key={i} colSpan={g.span * Math.max(1, values.length)} className="is-num matrix-col-head" style={parts.header}>
                     {g.label}
                   </th>
                 ))}
                 {colTotals && level === 0 && (
-                  <th rowSpan={cols.length} colSpan={Math.max(1, values.length)} className="is-num matrix-col-head">
+                  <th rowSpan={cols.length} colSpan={Math.max(1, values.length)} className="is-num matrix-col-head" style={{ ...parts.header, ...parts.columnTotal }}>
                     {t("Total")}
                   </th>
                 )}
@@ -207,10 +222,10 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
             ))}
           {(values.length > 1 || !cols.length) && (
             <tr>
-              {!cols.length && <th className="matrix-corner">{rows.map((p) => projectionName(model, p, t)).join(" / ")}</th>}
+              {!cols.length && <th className="matrix-corner" style={{ ...head, ...parts.header }}>{rows.map((p) => projectionName(model, p, t)).join(" / ")}</th>}
               {colPaths.flatMap((cp) =>
                 valueHeads.map((h, v) => (
-                  <th key={`${cp}${v}`} className="is-num">
+                  <th key={`${cp}${v}`} className="is-num" style={{ ...style[v], color: undefined, background: undefined, ...parts.header }}>
                     {h}
                   </th>
                 )),
@@ -219,7 +234,7 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
           )}
         </thead>
         <tbody>
-          {visible.map((n) => {
+          {visible.map((n, r) => {
             const hasKids = n.children.length > 0 && n.depth < rows.length;
             const expanded = open?.has(n.path);
             const chosen = interact.chosen(n.keys);
@@ -228,7 +243,7 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
                 <th
                   scope="row"
                   className="matrix-row-head"
-                  style={{ paddingInlineStart: 8 + (n.depth - 1) * 16 }}
+                  style={{ ...heads[n.depth - 1], background: parts.cell(r).background, color: parts.cell(r).color, ...parts.rowHeader, ...(expanded && showSub ? parts.subtotal : {}), paddingInlineStart: 8 + (n.depth - 1) * parts.indent }}
                   onClick={(e) => interact.choose(rows.slice(0, n.depth), n.keys, additive(e))}
                   onContextMenu={(e) => {
                     if (!interact.menu) return;
@@ -236,10 +251,11 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
                     interact.menu(rows.slice(0, n.depth), n.keys, { x: e.clientX, y: e.clientY });
                   }}
                 >
-                  {hasKids ? (
+                  {hasKids && buttons ? (
                     <button
                       type="button"
                       className="matrix-toggle"
+                      style={{ color: buttonColor }}
                       aria-label={expanded ? t("Collapse %1", n.labels.at(-1) ?? "") : t("Expand %1", n.labels.at(-1) ?? "")}
                       aria-expanded={!!expanded}
                       onClick={(e) => {
@@ -247,7 +263,7 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
                         toggle(visual.id, n.path);
                       }}
                     >
-                      {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      {expanded ? <ChevronDown size={buttonSize} /> : <ChevronRight size={buttonSize} />}
                     </button>
                   ) : (
                     <span className="matrix-toggle-space" />
@@ -258,7 +274,7 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
                   values.map((_, v) => {
                     const lk = expanded ? null : look(n, cp, v);
                     return (
-                      <td key={`${cp}${v}`} className={`is-num tabular ${lk?.bar ? "has-bar" : ""}`} style={lookStyle(lk)}>
+                      <td key={`${cp}${v}`} className={`is-num tabular ${lk?.bar ? "has-bar" : ""}`} style={{ ...parts.cell(r), ...whole[v], ...(cp === "" && cols.length ? parts.columnTotal : {}), ...(expanded && showSub ? parts.subtotal : {}), ...lookStyle(lk) }}>
                         <CfContent look={lk}>{expanded && !showSub ? "" : cell(n, cp, v)}</CfContent>
                       </td>
                     );
@@ -271,12 +287,12 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
         {rowTotals && values.length > 0 && (
           <tfoot>
             <tr>
-              <th scope="row" className="matrix-row-head">
+              <th scope="row" className="matrix-row-head" style={{ ...head, ...parts.total }}>
                 {t("Total")}
               </th>
               {colPaths.flatMap((cp) =>
                 values.map((_, v) => (
-                  <td key={`${cp}${v}`} className="is-num tabular">
+                  <td key={`${cp}${v}`} className="is-num tabular" style={{ ...whole[v], color: undefined, background: undefined, ...parts.total }}>
                     {cell(shaped.root, cp, v)}
                   </td>
                 )),

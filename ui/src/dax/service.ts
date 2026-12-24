@@ -63,7 +63,7 @@ export function syncModel(model: Model) {
 }
 
 export const dax = {
-  diagnostics: (text: string, home: string | null) => call<DaxDiagnostic[]>("diagnostics", text, home ?? undefined),
+  diagnostics: (text: string, home: string | null, measureOf: string | null = null) => call<DaxDiagnostic[]>("diagnostics", text, home ?? undefined, measureOf ?? undefined),
   /** Problems in a table expression (a calculated table). */
   tableDiagnostics: (text: string) => call<DaxDiagnostic[]>("table_diagnostics", text),
   /** Problems in a calculation item's expression (SELECTEDMEASURE () is allowed). */

@@ -1,6 +1,7 @@
-// Opening a .pbix or .pbit: the core refuses it (code "powerBiDesktopFile", with the
-// kind as the detail), and this is what the user is told instead: charted reads Power
-// BI projects, and Power BI Desktop saves any report as one.
+// A .pbix or .pbit that can't be opened: the core refuses it (code "powerBiDesktopFile",
+// with the reason's name as the detail), and this is what the user is told, with what to
+// do instead. Power BI Desktop saves any report it can open as a project, which charted
+// reads too.
 import { isApiError } from "../bridge/transport";
 import { t } from "../i18n";
 
@@ -9,18 +10,20 @@ const SAVE_AS = () => t("Open it in Power BI Desktop, choose File > Save as, and
 /** The message for a refused Power BI Desktop file, or null for any other error. */
 export function pbixGuide(e: unknown): { title: string; detail: string } | null {
   if (!isApiError(e) || e.code !== "powerBiDesktopFile") return null;
-  if (e.detail === "protected")
-    return {
-      title: t("This Power BI file is protected by a sensitivity label"),
-      detail: t("It is encrypted, so only Power BI can open it, for the people it was shared with. charted reads Power BI projects (.pbip): ask the file's owner whether it can be saved as one."),
-    };
-  return { title: e.detail === "pbit" ? t("charted can't open .pbit templates yet") : t("charted can't open .pbix files yet"), detail: SAVE_AS() };
-}
-
-/** The same message for a file known only by its name (one dropped on the window), or
- * null when it is not a Power BI Desktop file. */
-export function pbixGuideFor(name: string | undefined): { title: string; detail: string } | null {
-  const ext = /\.([^./\\]+)$/.exec(name ?? "")?.[1]?.toLowerCase();
-  if (ext !== "pbix" && ext !== "pbit") return null;
-  return { title: ext === "pbit" ? t("charted can't open .pbit templates yet") : t("charted can't open .pbix files yet"), detail: SAVE_AS() };
+  switch (e.detail) {
+    case "protected":
+      return {
+        title: t("This Power BI file is protected by a sensitivity label"),
+        detail: t("It is encrypted, so only Power BI can open it, for the people it was shared with. charted reads Power BI projects (.pbip): ask the file's owner whether it can be saved as one."),
+      };
+    case "connected":
+      return {
+        title: t("This report's model isn't in the file"),
+        detail: t("The report uses a model kept somewhere else, such as one published to Power BI. Open the file that has the model instead."),
+      };
+    case "unsupported":
+      return { title: t("charted can't read this kind of Power BI file"), detail: SAVE_AS() };
+    default:
+      return { title: t("charted couldn't read this Power BI file"), detail: `${t("It may be damaged, or larger than charted reads.")} ${SAVE_AS()}` };
+  }
 }

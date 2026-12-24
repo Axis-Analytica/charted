@@ -4,7 +4,7 @@
 import { Upload } from "lucide-react";
 import { useT } from "../i18n";
 import { ConfirmDialog } from "../kit/Dialog";
-import { useFileDrop } from "./dropFiles";
+import { extension, REPORT_EXTENSIONS, useFileDrop } from "./dropFiles";
 import { openFile } from "./projects";
 
 export function FileDrop() {
@@ -18,14 +18,18 @@ export function FileDrop() {
           <div className="file-drop-card">
             <Upload size={26} />
             <strong>{t("Drop to open")}</strong>
-            <span>{t("A CSV, Excel, JSON or Parquet file, or a Power BI project")}</span>
+            <span>{t("A CSV, Excel, JSON or Parquet file, or a Power BI file or project")}</span>
           </div>
         </div>
       )}
       <ConfirmDialog
         open={!!locate}
         title={t("Choose %1 to open it", locate ?? "")}
-        message={t("A file dropped on the window arrives without its location, and charted opens a project from the folder it is in. Choose the same file in the next step.")}
+        message={
+          REPORT_EXTENSIONS.includes(extension(locate ?? ""))
+            ? t("The file is too large to drop on the window. Choose it in the next step, and charted reads it where it is.")
+            : t("A file dropped on the window arrives without its location, and charted opens a project from the folder it is in. Choose the same file in the next step.")
+        }
         confirm={t("Choose the file…")}
         cancel={t("Cancel")}
         onCancel={() => useFileDrop.setState({ locate: null })}

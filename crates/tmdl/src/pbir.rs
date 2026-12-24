@@ -23,6 +23,13 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+mod fields;
+mod format;
+mod look;
+mod parts;
+
+use look::Look;
+
 /// (charted role, Power BI role) pairs.
 type Roles = &'static [(&'static str, &'static str)];
 
@@ -34,6 +41,13 @@ const TYPES: &[(&str, &str, Roles)] = &[
     ("stackedColumnChart", "columnChart", CARTESIAN),
     ("stackedBarChart", "barChart", CARTESIAN),
     ("lineChart", "lineChart", CARTESIAN),
+    ("areaChart", "areaChart", CARTESIAN),
+    ("stackedAreaChart", "stackedAreaChart", CARTESIAN),
+    (
+        "hundredPercentStackedAreaChart",
+        "hundredPercentStackedAreaChart",
+        CARTESIAN,
+    ),
     (
         "pieChart",
         "pieChart",
@@ -157,16 +171,64 @@ const ALIASES: &[(&str, &str)] = &[
     ("cardVisual", "multiRowCard"),
     ("table", "table"),
     ("matrix", "matrix"),
-    ("areaChart", "lineChart"),
-    ("stackedAreaChart", "lineChart"),
     ("basicShape", "shape"),
     ("advancedSlicerVisual", "slicer"),
     ("listSlicer", "slicer"),
 ];
 
+/// The fields a visual type takes, or none for text boxes, pictures, shapes and buttons.
+fn roles_of(ours: &str) -> Roles {
+    TYPES
+        .iter()
+        .find(|(t, _, _)| *t == ours)
+        .map(|(_, _, r)| *r)
+        .unwrap_or(&[])
+}
+
 fn table_name(model: &Model, id: &str) -> String {
     model.table(id).map(|t| t.name.clone()).unwrap_or_default()
 }
+
+/// A column of an automatic date table, as a part of the date column it is behind: a
+/// level of its hierarchy, which is how Desktop has it in a visual, or the column by
+/// itself.
+fn date_part(model: &Model, table: &str, c: &Column, level: bool) -> Option<DatePart> {
+    let (owner, date) = model.auto_date_owner(table)?;
+    let source = json!({ "PropertyVariationSource": {
+        "Expression": { "SourceRef": { "Entity": owner.name } },
+        "Name": VARIATION,
+        "Property": date.name,
+    } });
+    let h = model.table(table)?.hierarchies.first();
+    let at = h.and_then(|h| Some((h, h.levels.iter().find(|l| l.column == c.id)?)));
+    Some(match at.filter(|_| level) {
+        Some((h, l)) => DatePart {
+            expr: json!({ "HierarchyLevel": {
+                "Expression": { "Hierarchy": { "Expression": source, "Hierarchy": h.name } },
+                "Level": l.name,
+            } }),
+            query_ref: format!(
+                "{}.{}.{VARIATION}.{}.{}",
+                owner.name, date.name, h.name, l.name
+            ),
+            native: format!("{} {}", date.name, l.name),
+        },
+        None => DatePart {
+            expr: json!({ "Column": { "Expression": source, "Property": c.name } }),
+            query_ref: format!("{}.{}.{VARIATION}.{}", owner.name, date.name, c.name),
+            native: format!("{} {}", date.name, c.name),
+        },
+    })
+}
+
+struct DatePart {
+    expr: Value,
+    query_ref: String,
+    native: String,
+}
+
+/// The name Desktop gives a date column's link to its automatic date table.
+pub(crate) const VARIATION: &str = "Variation";
 
 /// A field as a Power BI query expression, with its query reference.
 fn field_expr(model: &Model, p: &Projection) -> Option<(Value, String, String)> {
@@ -174,10 +236,21 @@ fn field_expr(model: &Model, p: &Projection) -> Option<(Value, String, String)> 
     match &p.field {
         FieldRef::Column { table, column } => {
             let c = model.table(table)?.column(column)?;
-            let col = json!({ "Column": { "Expression": source(table), "Property": c.name } });
-            let tn = table_name(model, table);
+            let plain = || {
+                let tn = table_name(model, table);
+                DatePart {
+                    expr: json!({ "Column": { "Expression": source(table), "Property": c.name } }),
+                    query_ref: format!("{tn}.{}", c.name),
+                    native: c.name.clone(),
+                }
+            };
+            let DatePart {
+                expr: col,
+                query_ref,
+                native,
+            } = date_part(model, table, c, p.aggregation.is_none()).unwrap_or_else(plain);
             match p.aggregation {
-                None => Some((col, format!("{tn}.{}", c.name), c.name.clone())),
+                None => Some((col, query_ref, native)),
                 Some(a) => {
                     let (f, label) = match a {
                         Aggregation::Sum => (0, "Sum"),
@@ -189,13 +262,13 @@ fn field_expr(model: &Model, p: &Projection) -> Option<(Value, String, String)> 
                     };
                     Some((
                         json!({ "Aggregation": { "Expression": col, "Function": f } }),
-                        format!("{label}({tn}.{})", c.name),
+                        format!("{label}({query_ref})"),
                         format!(
                             "{} of {}",
                             label
                                 .replace("CountNonNull", "Count")
                                 .replace("Avg", "Average"),
-                            c.name
+                            native
                         ),
                     ))
                 }
@@ -259,16 +332,17 @@ fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>) -> Optio
             ..f.field.clone()
         },
     )?;
-    let mut out = json!({ "name": short(&f.id), "field": field.clone() });
+    let mut out = json!({ "name": short(&f.id), "field": field });
     if let Some(h) = how {
         out["howCreated"] = json!(h);
     }
     if let FilterKind::Basic { values, exclude } = &f.filter {
-        let FieldRef::Column { table, .. } = &f.field.field else {
+        let FieldRef::Column { table, column } = &f.field.field else {
             return Some(out);
         };
         let alias = "t";
-        let col = json!({ "Column": { "Expression": { "SourceRef": { "Source": alias } }, "Property": field["Column"]["Property"].clone() } });
+        let name = &model.table(table)?.column(column)?.name;
+        let col = json!({ "Column": { "Expression": { "SourceRef": { "Source": alias } }, "Property": name } });
         let mut cond = json!({ "In": { "Expressions": [col], "Values": values.iter().map(|v| json!([literal_for(model, &f.field, v)])).collect::<Vec<_>>() } });
         if *exclude {
             cond = json!({ "Not": { "Expression": cond } });
@@ -302,8 +376,8 @@ const ACTIONS: &[(&str, &str)] = &[
     ("drillthrough", "Drillthrough"),
 ];
 
-/// A button's icon, text and action in Power BI's objects (`icon`, `text`) and its
-/// `visualLink`, which names bookmarks and pages by their PBIR names.
+/// A button's action as its `visualLink`, which names bookmarks and pages by their PBIR
+/// names. Its icon and text are formatting (`format`).
 fn button_json(v: &Visual, visual: &mut Value) {
     let get = |object: &str, name: &str| v.objects.get(object).and_then(|o| o.get(name));
     let text_of =
@@ -311,13 +385,6 @@ fn button_json(v: &Visual, visual: &mut Value) {
     let kind = get("button", "kind")
         .and_then(Value::as_str)
         .unwrap_or("blank");
-    let mut objects =
-        json!({ "icon": [{ "properties": { "shapeType": { "expr": text_literal(kind) } } }] });
-    let text = text_of("button", "text");
-    if !text.is_empty() {
-        objects["text"] = json!([{ "properties": { "show": { "expr": { "Literal": { "Value": "true" } } }, "text": { "expr": text_literal(text) } } }]);
-    }
-    visual["objects"] = objects;
     let show = get("action", "show")
         .and_then(Value::as_bool)
         .unwrap_or(true);
@@ -366,37 +433,14 @@ fn button_json(v: &Visual, visual: &mut Value) {
     visual["visualContainerObjects"]["visualLink"] = json!([{ "properties": link }]);
 }
 
-/// A Power BI button's icon, text and action as charted's objects.
-fn button_objects(vis: &Value, objects: &mut serde_json::Map<String, Value>) {
+/// A Power BI button's action as charted's.
+fn button_action(vis: &Value, objects: &mut serde_json::Map<String, Value>) {
     let lit = |p: &str| {
         vis.pointer(p)
             .and_then(|x| x.get("expr"))
             .and_then(literal_text)
             .flatten()
     };
-    let mut button = serde_json::Map::new();
-    if let Some(kind) = lit("/objects/icon/0/properties/shapeType") {
-        let known = [
-            "blank",
-            "back",
-            "bookmark",
-            "pageNavigation",
-            "drillthrough",
-            "information",
-        ];
-        let kind = known
-            .iter()
-            .find(|k| k.eq_ignore_ascii_case(&kind))
-            .copied()
-            .unwrap_or("blank");
-        button.insert("kind".into(), json!(kind));
-    }
-    if let Some(text) = lit("/objects/text/0/properties/text") {
-        button.insert("text".into(), json!(text));
-    }
-    if !button.is_empty() {
-        objects.insert("button".into(), Value::Object(button));
-    }
     let link = "/visualContainerObjects/visualLink/0/properties";
     let Some(ty) = lit(&format!("{link}/type")) else {
         return;
@@ -433,7 +477,15 @@ fn sync_group(v: &Visual) -> Option<&str> {
         .filter(|g| v.is_slicer() && !g.is_empty())
 }
 
-fn visual_json(model: &Model, page: &Page, v: &Visual) -> Value {
+/// What [`fields`] wrote, in the record of what an export wrote.
+const BY_FIELD: &str = "fields";
+
+fn visual_json(
+    model: &Model,
+    page: &Page,
+    v: &Visual,
+    pictures: &mut BTreeMap<String, String>,
+) -> Value {
     let (pbi_type, roles) = TYPES
         .iter()
         .find(|(t, _, _)| *t == v.visual_type)
@@ -487,103 +539,21 @@ fn visual_json(model: &Model, page: &Page, v: &Visual) -> Value {
         visual["query"] = query;
         visual["drillFilterOtherVisuals"] = json!(true);
     }
-    // The title, and a text box's text, in Power BI's own objects.
-    let title = v.objects.get("title");
-    let mut title_props = serde_json::Map::new();
-    if let Some(show) = title.and_then(|t| t.get("show")).and_then(Value::as_bool) {
-        title_props.insert(
-            "show".into(),
-            json!({ "expr": { "Literal": { "Value": show.to_string() } } }),
-        );
-    }
-    if let Some(text) = title
-        .and_then(|t| t.get("text"))
-        .and_then(Value::as_str)
-        .filter(|t| !t.trim().is_empty())
-    {
-        title_props.insert("text".into(), json!({ "expr": text_literal(text) }));
-    }
-    if let Some(font) = title
-        .and_then(|t| t.get("fontFamily"))
-        .and_then(Value::as_str)
-        .filter(|t| !t.trim().is_empty())
-    {
-        title_props.insert("fontFamily".into(), json!({ "expr": text_literal(font) }));
-    }
-    if !title_props.is_empty() {
-        visual["visualContainerObjects"] = json!({ "title": [{ "properties": title_props }] });
-    }
+    // Formatting in Power BI's own objects, and what was written of it, so that an import
+    // can tell what someone changed in Power BI from what is charted's own.
+    let mut written = format::write(v, &mut visual, pictures);
+    fields::write(model, v, &mut visual);
+    let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
+    written.insert(BY_FIELD.into(), by_field.json());
     if v.visual_type == "actionButton" {
         button_json(v, &mut visual);
-    }
-    // A slicer's header (its name, size and whether it shows), in its visual objects.
-    if v.visual_type == "slicer"
-        && let Some(h) = v.objects.get("header").and_then(Value::as_object)
-    {
-        let mut props = serde_json::Map::new();
-        if let Some(show) = h.get("show").and_then(Value::as_bool) {
-            props.insert(
-                "show".into(),
-                json!({ "expr": { "Literal": { "Value": show.to_string() } } }),
-            );
-        }
-        if let Some(text) = h
-            .get("text")
-            .and_then(Value::as_str)
-            .filter(|t| !t.trim().is_empty())
-        {
-            props.insert("text".into(), json!({ "expr": text_literal(text) }));
-        }
-        if let Some(size) = h.get("fontSize").and_then(Value::as_f64) {
-            props.insert(
-                "fontSize".into(),
-                json!({ "expr": { "Literal": { "Value": format!("{size}D") } } }),
-            );
-        }
-        if let Some(font) = h
-            .get("fontFamily")
-            .and_then(Value::as_str)
-            .filter(|t| !t.trim().is_empty())
-        {
-            props.insert("fontFamily".into(), json!({ "expr": text_literal(font) }));
-        }
-        if !props.is_empty() {
-            visual["objects"] = json!({ "header": [{ "properties": props }] });
-        }
-    }
-    if v.visual_type == "textbox"
-        && let Some(text) = v
-            .objects
-            .get("text")
-            .and_then(|t| t.get("content"))
-            .and_then(Value::as_str)
-    {
-        let font = v
-            .objects
-            .get("text")
-            .and_then(|t| t.get("fontFamily"))
-            .and_then(Value::as_str)
-            .filter(|f| !f.trim().is_empty());
-        let paragraphs: Vec<Value> = text
-            .split('\n')
-            .map(|l| {
-                let mut runs = markdown_runs(l);
-                if let Some(f) = font {
-                    for r in &mut runs {
-                        r["textStyle"]["fontFamily"] = json!(f);
-                    }
-                }
-                json!({ "textRuns": runs })
-            })
-            .collect();
-        visual["objects"] = json!({ "general": [{ "properties": { "paragraphs": paragraphs } }] });
     }
     let mut out = json!({
         "$schema": VISUAL_SCHEMA,
         "name": short(&v.id),
         "position": { "x": v.position.x, "y": v.position.y, "z": v.position.z, "width": v.position.width, "height": v.position.height, "tabOrder": v.position.z },
         "visual": visual,
-        "annotations": [annotation("chartedVisual", v)],
+        "annotations": [annotation("chartedVisual", v), annotation("chartedFormat", &written)],
     });
     if v.hidden {
         out["isHidden"] = json!(true);
@@ -626,16 +596,19 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
     if !filters.is_empty() {
         report["filterConfig"] = json!({ "filters": filters });
     }
+    // The theme, and the pages' pictures.
+    let mut resources = Vec::new();
     if let Some(theme) = &r.theme {
         let file = format!("{}.json", short(&theme.name.replace(' ', "_")));
         report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": "5.61", "type": "RegisteredResources" } });
-        report["resourcePackages"] = json!([{ "name": "RegisteredResources", "type": "RegisteredResources", "items": [{ "name": file, "path": file, "type": "CustomTheme" }] }]);
+        resources.push(json!({ "name": file, "path": file, "type": "CustomTheme" }));
         files.push((
             format!("StaticResources/RegisteredResources/{file}"),
             pretty(&theme.json),
         ));
     }
-    files.push(("definition/report.json".into(), pretty(&report)));
+    // report.json goes here, once the pages' pictures are known.
+    let at = files.len();
     // A report has at least one page.
     let blank = Page {
         id: "Page1".into(),
@@ -651,6 +624,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         "definition/pages/pages.json".into(),
         pretty(&json!({ "$schema": PAGES_SCHEMA, "pageOrder": pages.iter().map(|p| short(&p.id)).collect::<Vec<_>>(), "activePageName": pages.first().map(|p| short(&p.id)).unwrap_or_default() })),
     ));
+    let mut pictures = BTreeMap::new();
     for p in pages {
         let s = &p.settings;
         let mut page = json!({
@@ -662,12 +636,24 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
             "width": s.width,
             "annotations": [annotation("chartedPage", s)],
         });
+        let wrote = format::write_page(s, &mut page, &mut pictures);
+        if !wrote.is_empty() {
+            let wrote = annotation("chartedFormat", &wrote);
+            if let Some(a) = page["annotations"].as_array_mut() {
+                a.push(wrote);
+            }
+        }
         if s.hidden {
             page["visibility"] = json!("HiddenInViewMode");
         }
+        // A filter on a drill-through field is that field's own in Power BI.
+        let of_drill = |f: &&ReportFilter| {
+            f.is_active() && s.drillthrough.iter().any(|d| d.field == f.field.field)
+        };
         let mut filters: Vec<Value> = s
             .filters
             .iter()
+            .filter(|f| !of_drill(f))
             .filter_map(|f| filter_container(model, f, Some("User")))
             .collect();
         if !s.drillthrough.is_empty() {
@@ -676,7 +662,9 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
                 let f = ReportFilter {
                     id: format!("{}-drill{i}", short(&p.id)),
                     field: d.clone(),
-                    filter: FilterKind::All,
+                    filter: (s.filters.iter())
+                        .find(|f| f.is_active() && f.field.field == d.field)
+                        .map_or(FilterKind::All, |f| f.filter.clone()),
                 };
                 if let Some(c) = filter_container(model, &f, Some("Drillthrough")) {
                     params.push(json!({ "name": format!("{}-param{i}", short(&p.id)), "boundFilter": f.id, "fieldExpr": c["field"].clone() }));
@@ -719,10 +707,18 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         for v in &p.visuals {
             files.push((
                 format!("{dir}/visuals/{}/visual.json", short(&v.id)),
-                pretty(&visual_json(model, p, v)),
+                pretty(&visual_json(model, p, v, &mut pictures)),
             ));
         }
     }
+    for (name, src) in pictures {
+        resources.push(json!({ "name": name, "path": name, "type": "Image" }));
+        files.push((format!("StaticResources/RegisteredResources/{name}"), src));
+    }
+    if !resources.is_empty() {
+        report["resourcePackages"] = json!([{ "name": "RegisteredResources", "type": "RegisteredResources", "items": resources }]);
+    }
+    files.insert(at, ("definition/report.json".into(), pretty(&report)));
     if !r.bookmarks.is_empty() {
         files.push((
             "definition/bookmarks/bookmarks.json".into(),
@@ -739,6 +735,23 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
 }
 
 // --- Import -------------------------------------------------------------------------
+
+/// Whether an expression is a column: by itself, or as a level of a hierarchy.
+fn is_column(e: &Value) -> bool {
+    e.get("Column").is_some() || e.get("HierarchyLevel").is_some()
+}
+
+/// The drill steps that show the levels Power BI marks as active: from the first of
+/// them to the last. Which member it was drilled into isn't in the file.
+fn drill_to(active: &[bool]) -> Vec<DrillStep> {
+    let Some(first) = active.iter().position(|a| *a) else {
+        return Vec::new();
+    };
+    let last = active.iter().rposition(|a| *a).unwrap_or(first);
+    let mut steps = vec![DrillStep::Next; first];
+    steps.resize(last, DrillStep::Expand);
+    steps
+}
 
 /// A Power BI field expression as a charted projection.
 fn projection(
@@ -757,13 +770,33 @@ fn projection(
                     .and_then(|a| aliases.get(a).cloned())
             })
     };
-    let column = |c: &Value| -> Option<(Id, Id)> {
-        let t = model.table_by_name(&entity(c.get("Expression")?)?)?;
+    // The table of an expression: a model table, or the automatic date table behind one
+    // of its columns.
+    let table = |e: &Value| -> Option<&Table> {
+        let Some(v) = e.get("PropertyVariationSource") else {
+            return model.table_by_name(&entity(e)?);
+        };
+        let t = model.table_by_name(&entity(v.get("Expression")?)?)?;
+        let c = t.column_by_name(v.get("Property")?.as_str()?)?;
+        model.auto_date_table(&c.id).map(|(t, _)| t)
+    };
+    let column = |f: &Value| -> Option<(Id, Id)> {
+        if let Some(l) = f.get("HierarchyLevel") {
+            let of = l.get("Expression")?.get("Hierarchy")?;
+            let t = table(of.get("Expression")?)?;
+            let name = of.get("Hierarchy")?.as_str()?;
+            let level = l.get("Level")?.as_str()?;
+            let h = t.hierarchies.iter().find(|h| h.name == name)?;
+            let l = h.levels.iter().find(|l| l.name == level)?;
+            return Some((t.id.clone(), l.column.clone()));
+        }
+        let c = f.get("Column")?;
+        let t = table(c.get("Expression")?)?;
         let col = t.column_by_name(c.get("Property")?.as_str()?)?;
         Some((t.id.clone(), col.id.clone()))
     };
-    if let Some(c) = field.get("Column") {
-        let (table, column) = column(c)?;
+    if is_column(field) {
+        let (table, column) = column(field)?;
         return Some(Projection {
             field: FieldRef::Column { table, column },
             aggregation: None,
@@ -784,7 +817,7 @@ fn projection(
         });
     }
     if let Some(a) = field.get("Aggregation") {
-        let (table, column) = column(a.get("Expression")?.get("Column")?)?;
+        let (table, column) = column(a.get("Expression")?)?;
         let aggregation = match a.get("Function")?.as_u64()? {
             0 => Aggregation::Sum,
             1 => Aggregation::Average,
@@ -830,68 +863,6 @@ fn literal_text(v: &Value) -> Option<Option<String>> {
     Some(Some(s.trim_end_matches(['L', 'D', 'M']).to_string()))
 }
 
-/// A Power BI filter container as a charted filter (categorical filters keep their
-/// values; others filter nothing yet).
-fn report_filter(model: &Model, f: &Value) -> Option<ReportFilter> {
-    // PBIR names the field `field`; the older report.json `expression`.
-    let field = projection(
-        model,
-        f.get("field").or(f.get("expression"))?,
-        &BTreeMap::new(),
-    )?;
-    let mut kind = FilterKind::All;
-    if let Some(def) = f.get("filter") {
-        let aliases: BTreeMap<String, String> = def
-            .get("From")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|s| {
-                        Some((
-                            s.get("Name")?.as_str()?.to_string(),
-                            s.get("Entity")?.as_str()?.to_string(),
-                        ))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let _ = aliases;
-        if let Some(cond) = def
-            .get("Where")
-            .and_then(|w| w.get(0))
-            .and_then(|w| w.get("Condition"))
-        {
-            let (inner, exclude) = match cond.get("Not") {
-                Some(n) => (n.get("Expression")?, true),
-                None => (cond, false),
-            };
-            if let Some(values) = inner
-                .get("In")
-                .and_then(|i| i.get("Values"))
-                .and_then(Value::as_array)
-            {
-                let values: Vec<Option<String>> = values
-                    .iter()
-                    .filter_map(|t| t.get(0).and_then(literal_text))
-                    .collect();
-                kind = FilterKind::Basic { values, exclude };
-            }
-        }
-    }
-    Some(ReportFilter {
-        id: f
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_default(),
-        field: Projection {
-            aggregation: None,
-            ..field
-        },
-        filter: kind,
-    })
-}
-
 fn charted_type(pbi: &str) -> Option<&'static str> {
     TYPES
         .iter()
@@ -908,14 +879,146 @@ fn annotation_of<T: serde::de::DeserializeOwned>(v: &Value, name: &str) -> Optio
         .and_then(|a| serde_json::from_str(a.get("value")?.as_str()?).ok())
 }
 
+/// A sort by one of a visual's own fields.
+fn visual_sort(
+    model: &Model,
+    roles: &BTreeMap<String, Vec<Projection>>,
+    field: &Value,
+    descending: bool,
+) -> Option<VisualSort> {
+    let p = projection(model, field, &BTreeMap::new())?;
+    let (role, index) = roles.iter().find_map(|(r, ps)| {
+        ps.iter()
+            .position(|x| x.field == p.field && x.aggregation == p.aggregation)
+            .map(|i| (r.clone(), i))
+    })?;
+    Some(VisualSort {
+        role,
+        index,
+        descending,
+    })
+}
+
+/// What a report's visuals are read with, and what is counted over all of them.
+struct Reading<'a> {
+    look: Look,
+    packages: Option<&'a Value>,
+    files: &'a BTreeMap<String, String>,
+    notes: format::Notes,
+    /// Visuals shown as another type: Power BI's type and charted's → how many.
+    shown_as: BTreeMap<(&'static str, &'static str), usize>,
+    /// How much more picture data the report may take in: one picture can be on many
+    /// visuals, and each keeps its own copy.
+    pictures: usize,
+}
+
+/// Most picture data (as text) in all of a report's visuals.
+const MAX_PICTURES: usize = 96 << 20;
+
+impl<'a> Reading<'a> {
+    fn new(
+        config: &Value,
+        packages: Option<&'a Value>,
+        files: &'a BTreeMap<String, String>,
+    ) -> Reading<'a> {
+        Reading {
+            look: Look::new(config, packages, files),
+            packages,
+            files,
+            notes: Default::default(),
+            shown_as: Default::default(),
+            pictures: MAX_PICTURES,
+        }
+    }
+
+    /// The picture an image visual shows as a data URL, from the file's own resources.
+    /// Err says why there is none.
+    fn picture(&mut self, vis: &Value) -> Result<Option<String>, String> {
+        self.data_url(format::picture(vis))
+    }
+
+    fn data_url(&mut self, at: Option<format::Picture>) -> Result<Option<String>, String> {
+        const NOT_READ: &str = "its picture isn't in the file as one charted draws (PNG, JPEG, GIF, WebP or SVG, up to 5 MB)";
+        let url = match at {
+            None => return Ok(None),
+            Some(format::Picture::Field) => {
+                return Err("its picture comes from the data, which charted's images don't".into());
+            }
+            Some(format::Picture::Resource(name, shared)) => {
+                parts::resource(name, shared, self.packages, self.files)
+                    .and_then(|u| crate::images::checked_data_url(u))
+            }
+            Some(format::Picture::Address(a)) if a.trim_start().starts_with("data:") => {
+                crate::images::checked_data_url(&a)
+            }
+            Some(format::Picture::Address(a)) => {
+                let a: String = a.chars().filter(|c| !c.is_control()).take(200).collect();
+                return Err(format!(
+                    "its picture is at an address, which an import doesn't open: {a}"
+                ));
+            }
+        };
+        let url = url.ok_or(NOT_READ)?;
+        if url.len() > self.pictures {
+            return Err("the report has more picture data than charted takes in".into());
+        }
+        self.pictures -= url.len();
+        Ok(Some(url))
+    }
+
+    /// Reads a page's background and wallpaper into its settings.
+    fn page(&mut self, page: &Value, s: &mut PageSettings) {
+        let look = std::mem::take(&mut self.look);
+        let lost = format::read_page(page, &look, s, |at| self.data_url(at).ok().flatten());
+        self.look = look;
+        self.notes.page(lost);
+    }
+
+    /// Lists what was counted.
+    fn report(self, skipped: &mut Vec<Skipped>) {
+        for ((theirs, ours), n) in self.shown_as {
+            skipped.push(Skipped {
+                kind: "visual".into(),
+                name: theirs.into(),
+                reason: match n {
+                    1 => format!("1 of them comes in as a {ours}"),
+                    n => format!("{n} of them come in as {ours}s"),
+                },
+                code: SkipCode::VisualShownAs,
+            });
+        }
+        self.notes.report(skipped);
+    }
+}
+
+/// Visual types that come in as another one, as the import report names both.
+const SHOWN_AS: &[(&str, &str, &str)] = &[
+    ("cardVisual", "New card", "multi-row card"),
+    ("advancedSlicerVisual", "Button slicer", "slicer"),
+    ("listSlicer", "List slicer", "slicer"),
+];
+
 /// A visual from its PBIR (or older `config`) description.
 fn import_visual(
     model: &Model,
     v: &Value,
     page: &str,
+    reading: &mut Reading,
     skipped: &mut Vec<Skipped>,
 ) -> Option<Visual> {
-    if let Some(own) = annotation_of::<Visual>(v, "chartedVisual") {
+    if let Some(mut own) = annotation_of::<Visual>(v, "chartedVisual") {
+        // An export from before formatting was written natively says nothing of it.
+        if let (Some(Value::Object(wrote)), Some(vis)) =
+            (annotation_of::<Value>(v, "chartedFormat"), v.get("visual"))
+        {
+            let look = std::mem::take(&mut reading.look);
+            format::merge(&mut own, &wrote, vis, &look, |at| {
+                reading.data_url(at).ok().flatten()
+            });
+            let now = fields::read(model, vis, &own.visual_type, &look);
+            fields::merge(&mut own.objects, wrote.get(BY_FIELD), &now);
+            reading.look = look;
+        }
         return Some(own);
     }
     let name = v
@@ -936,13 +1039,13 @@ fn import_visual(
         });
         return None;
     };
-    let roles_map = TYPES
-        .iter()
-        .find(|(c, _, _)| *c == ours)
-        .map(|(_, _, r)| *r)
-        .unwrap_or(&[]);
+    let roles_map = roles_of(ours);
+    if let Some((_, theirs, as_)) = SHOWN_AS.iter().find(|(t, _, _)| *t == pbi_type) {
+        *reading.shown_as.entry((theirs, as_)).or_default() += 1;
+    }
     let mut roles: BTreeMap<String, Vec<Projection>> = BTreeMap::new();
     let mut lost = 0;
+    let mut active: Vec<bool> = Vec::new();
     if let Some(state) = vis
         .get("query")
         .and_then(|q| q.get("queryState"))
@@ -975,6 +1078,9 @@ fn import_visual(
                             .get("displayName")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        if drill_role(ours) == Some(r) {
+                            active.push(p.get("active").and_then(Value::as_bool) == Some(true));
+                        }
                         roles.entry(r.into()).or_default().push(proj);
                     }
                     _ => lost += 1,
@@ -993,81 +1099,42 @@ fn import_visual(
         });
     }
     let mut objects = serde_json::Map::new();
-    let lit = |x: &Value| x.get("expr").and_then(literal_text).flatten();
-    if let Some(t) = vis
-        .get("visualContainerObjects")
-        .and_then(|o| o.get("title"))
-        .and_then(|t| t.get(0))
-        .and_then(|t| t.get("properties"))
-    {
-        let mut title = serde_json::Map::new();
-        if let Some(show) = t.get("show").and_then(lit) {
-            title.insert("show".into(), json!(show == "true"));
-        }
-        if let Some(text) = t.get("text").and_then(lit) {
-            title.insert("text".into(), json!(text));
-        }
-        if let Some(font) = t.get("fontFamily").and_then(lit) {
-            title.insert("fontFamily".into(), json!(font));
-        }
-        if !title.is_empty() {
-            objects.insert("title".into(), Value::Object(title));
+    format::read(vis, ours, &reading.look, &mut objects);
+    let look = std::mem::take(&mut reading.look);
+    let lost = format::read_fills(vis, ours, &look, &mut objects, |at| {
+        reading.data_url(at).ok().flatten()
+    });
+    reading.look = look;
+    reading.notes.fills(lost);
+    format::defaults(vis, pbi_type, ours, &reading.look, &mut objects);
+    let mut by_field = fields::read(model, vis, ours, &reading.look);
+    if pbi_type == "cardVisual" {
+        let labels = fields::reference_labels(model, vis, &reading.look, &mut by_field);
+        if !labels.is_empty() {
+            roles.insert("reference".into(), labels);
         }
     }
-    if ours == "textbox"
-        && let Some(ps) = vis
-            .pointer("/objects/general/0/properties/paragraphs")
-            .and_then(Value::as_array)
-    {
-        let text: Vec<String> = ps
-            .iter()
-            .map(|p| {
-                p.get("textRuns")
-                    .and_then(Value::as_array)
-                    .map(|r| r.iter().map(run_markdown).collect::<String>())
-                    .unwrap_or_default()
-            })
-            .collect();
-        let mut t = json!({ "content": text.join("\n") });
-        if let Some(f) = ps
-            .iter()
-            .flat_map(|p| {
-                p.get("textRuns")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-            })
-            .find_map(|r| r.pointer("/textStyle/fontFamily").and_then(Value::as_str))
-        {
-            t["fontFamily"] = json!(f);
-        }
-        objects.insert("text".into(), t);
-    }
+    fields::put(&mut objects, &by_field);
+    reading
+        .notes
+        .visual(vis, pbi_type, ours, &by_field, &reading.look);
     if ours == "actionButton" {
-        button_objects(vis, &mut objects);
+        button_action(vis, &mut objects);
     }
-    if ours == "slicer"
-        && let Some(h) = vis.pointer("/objects/header/0/properties")
-    {
-        let mut header = serde_json::Map::new();
-        if let Some(show) = h.get("show").and_then(lit) {
-            header.insert("show".into(), json!(show == "true"));
-        }
-        if let Some(text) = h.get("text").and_then(lit) {
-            header.insert("text".into(), json!(text));
-        }
-        if let Some(font) = h.get("fontFamily").and_then(lit) {
-            header.insert("fontFamily".into(), json!(font));
-        }
-        if let Some(size) = h
-            .get("fontSize")
-            .and_then(lit)
-            .and_then(|n| n.trim_end_matches(['D', 'L']).parse::<f64>().ok())
-        {
-            header.insert("fontSize".into(), json!(size));
-        }
-        if !header.is_empty() {
-            objects.insert("header".into(), Value::Object(header));
+    if ours == "textbox" {
+        // Laid out for a font this computer may not have.
+        format::set(&mut objects, ("text", "fit"), json!(true));
+    }
+    if ours == "image" {
+        match reading.picture(vis) {
+            Ok(None) => {}
+            Ok(Some(src)) => format::set(&mut objects, ("image", "src"), json!(src)),
+            Err(reason) => skipped.push(Skipped {
+                kind: "visual".into(),
+                name: format!("{page}: image"),
+                reason,
+                code: SkipCode::ImageNotRead,
+            }),
         }
     }
     if ours == "slicer"
@@ -1076,23 +1143,54 @@ fn import_visual(
         objects.insert("syncGroup".into(), json!({ "groupName": g }));
     }
     let sort = vis.pointer("/query/sortDefinition/sort/0").and_then(|s| {
-        let p = projection(model, s.get("field")?, &BTreeMap::new())?;
-        let (role, index) = roles.iter().find_map(|(r, ps)| {
-            ps.iter()
-                .position(|x| x.field == p.field && x.aggregation == p.aggregation)
-                .map(|i| (r.clone(), i))
-        })?;
-        Some(VisualSort {
-            role,
-            index,
-            descending: s.get("direction").and_then(Value::as_str) == Some("Descending"),
-        })
+        let descending = s.get("direction").and_then(Value::as_str) == Some("Descending");
+        visual_sort(model, &roles, s.get("field")?, descending)
     });
-    let filters = v
-        .pointer("/filterConfig/filters")
-        .and_then(Value::as_array)
-        .map(|fs| fs.iter().filter_map(|f| report_filter(model, f)).collect())
-        .unwrap_or_default();
+    let at = format!("{page}: {ours}");
+    let filters = parts::plain_filters(
+        model,
+        v.pointer("/filterConfig/filters"),
+        &name,
+        &at,
+        skipped,
+    );
+    let mut selection = None;
+    if ours == "slicer" {
+        let field = roles.values().flatten().next().map(|p| &p.field);
+        let of = match field {
+            Some(FieldRef::Column { table, column }) => {
+                model.table(table).and_then(|t| t.column(column))
+            }
+            _ => None,
+        };
+        if roles.values().flatten().count() > 1
+            && let Some(first) = of
+        {
+            skipped.push(Skipped {
+                kind: "visual".into(),
+                name: at.clone(),
+                reason: format!(
+                    "charted's slicer shows one field, so this one has only [{}]",
+                    first.name
+                ),
+                code: SkipCode::VisualShownAs,
+            });
+        }
+        match parts::slicer_choice(vis.get("objects"), of) {
+            Ok(choice) => selection = choice,
+            Err(()) => skipped.push(Skipped {
+                kind: "filter".into(),
+                name: at,
+                reason: "charted doesn't read what this slicer had chosen, so it starts empty"
+                    .into(),
+                code: SkipCode::FilterCondition,
+            }),
+        }
+        // From one value to another: charted's list slicer has no such choice.
+        if matches!(selection, Some(FilterKind::Advanced { .. })) {
+            objects.insert("slicer".into(), json!({ "style": "between" }));
+        }
+    }
     Some(Visual {
         id: name,
         visual_type: ours.into(),
@@ -1112,13 +1210,14 @@ fn import_visual(
         filters,
         sort,
         objects,
-        selection: None,
-        drill: Vec::new(),
+        selection,
+        drill: drill_to(&active),
         hidden: v.get("isHidden").and_then(Value::as_bool).unwrap_or(false),
     })
 }
 
-/// Reads a PBIR report (files relative to the `<Name>.Report` folder).
+/// Reads a PBIR report (files relative to the `<Name>.Report` folder; pictures among them
+/// as data URLs, `images::data_url`).
 pub fn read_pbir(
     model: &Model,
     files: &BTreeMap<String, String>,
@@ -1130,6 +1229,7 @@ pub fn read_pbir(
     let report =
         json("definition/report.json").ok_or("the report has no definition/report.json")?;
     let own: Option<Value> = annotation_of(&report, "chartedReport");
+    let mut reading = Reading::new(&report, report.get("resourcePackages"), files);
     let mut out = Report::default();
     match &own {
         Some(o) => {
@@ -1138,30 +1238,17 @@ pub fn read_pbir(
             out.theme = serde_json::from_value(o["theme"].clone()).unwrap_or_default();
         }
         None => {
-            out.filters = report
-                .pointer("/filterConfig/filters")
-                .and_then(Value::as_array)
-                .map(|fs| fs.iter().filter_map(|f| report_filter(model, f)).collect())
-                .unwrap_or_default();
-            // A custom theme file.
-            if let Some(name) = report
-                .pointer("/themeCollection/customTheme/name")
-                .and_then(Value::as_str)
-                && let Some(theme) = files
-                    .get(&format!("StaticResources/RegisteredResources/{name}"))
-                    .and_then(|t| serde_json::from_str::<Value>(t).ok())
-            {
-                out.theme = Some(ReportTheme {
-                    name: theme
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or(name)
-                        .to_string(),
-                    json: theme,
-                });
-            }
+            out.filters = parts::plain_filters(
+                model,
+                report.pointer("/filterConfig/filters"),
+                "report",
+                "All pages",
+                skipped,
+            );
+            out.theme = Some(reading.look.report_theme());
         }
     }
+    let mut ids = parts::Ids::default();
     let order: Vec<String> = json("definition/pages/pages.json")
         .and_then(|p| p.get("pageOrder").cloned())
         .and_then(|o| serde_json::from_value(o).ok())
@@ -1182,7 +1269,16 @@ pub fn read_pbir(
             continue;
         };
         let settings = match annotation_of::<PageSettings>(&p, "chartedPage") {
-            Some(s) => s,
+            Some(mut s) => {
+                if let Some(Value::Object(wrote)) = annotation_of::<Value>(&p, "chartedFormat") {
+                    let look = std::mem::take(&mut reading.look);
+                    format::merge_page(&mut s, &wrote, &p, &look, |at| {
+                        reading.data_url(at).ok().flatten()
+                    });
+                    reading.look = look;
+                }
+                s
+            }
             None => {
                 let mut s = PageSettings::named(
                     p.get("displayName")
@@ -1194,23 +1290,13 @@ pub fn read_pbir(
                 let tooltip = p.get("type").and_then(Value::as_str) == Some("Tooltip")
                     || p.pointer("/pageBinding/type").and_then(Value::as_str) == Some("Tooltip");
                 s.tooltip = tooltip;
-                for f in p
-                    .pointer("/filterConfig/filters")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    let drill = f.get("howCreated").and_then(Value::as_str) == Some("Drillthrough");
-                    if let Some(rf) = report_filter(model, f) {
-                        if drill && tooltip {
-                            s.tooltip_fields.push(rf.field);
-                        } else if drill {
-                            s.drillthrough.push(rf.field);
-                        } else {
-                            s.filters.push(rf);
-                        }
-                    }
-                }
+                parts::page_filters(
+                    model,
+                    p.pointer("/filterConfig/filters"),
+                    &name,
+                    &mut s,
+                    skipped,
+                );
                 if p.pointer("/pageBinding/acceptsFilterContext")
                     .and_then(Value::as_str)
                     == Some("None")
@@ -1218,55 +1304,93 @@ pub fn read_pbir(
                     s.keep_all_filters = false;
                 }
                 s.hidden = p.get("visibility").and_then(Value::as_str) == Some("HiddenInViewMode");
+                reading.page(&p, &mut s);
                 s
             }
         };
         let prefix = format!("definition/pages/{name}/visuals/");
-        let mut visuals: Vec<Visual> = files
-            .iter()
-            .filter(|(k, _)| k.starts_with(&prefix) && k.ends_with("/visual.json"))
-            .filter_map(|(_, t)| {
-                serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok()
-            })
-            .filter_map(|v| import_visual(model, &v, &settings.name, skipped))
+        let visuals = files
+            .range(prefix.clone()..)
+            .take_while(|(k, _)| k.starts_with(&prefix))
+            .filter(|(k, _)| k.ends_with("/visual.json"))
+            .filter_map(|(_, t)| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
             .collect();
-        visuals.sort_by_key(|v| v.position.z);
+        let visuals = parts::page_visuals(
+            model,
+            &name,
+            &settings.name,
+            visuals,
+            &mut ids,
+            &mut reading,
+            skipped,
+        );
         out.pages.push(Page {
             id: name,
             settings,
             visuals,
         });
     }
+    if own.is_none() {
+        // The list has names, in groups or not; each bookmark is a file of its own.
+        let list = json("definition/bookmarks/bookmarks.json");
+        let list = parts::flatten_names(list.as_ref().and_then(|l| l.get("items")));
+        let list: Vec<Value> = list
+            .iter()
+            .filter_map(|n| json(&format!("definition/bookmarks/{n}.bookmark.json")))
+            .collect();
+        parts::bookmarks(model, &list, &ids, &mut out, skipped);
+    }
+    reading.report(skipped);
     Ok(out)
 }
 
-/// Reads an older report (`report.json` with sections and visual containers whose
-/// `config` is JSON in a string).
+/// Reads an older report (`report.json`, or a `.pbix` file's `Layout`: sections and
+/// visual containers whose `config` is JSON in a string). `files` are the report
+/// folder's resources by their path in it: themes, and pictures as data URLs.
 pub fn read_legacy(
     model: &Model,
     text: &str,
+    files: &BTreeMap<String, String>,
     skipped: &mut Vec<Skipped>,
 ) -> Result<Report, String> {
     let r: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("report.json isn't valid JSON: {e}"))?;
-    let mut out = Report::default();
     let parse = |v: Option<&Value>| -> Value {
         v.and_then(Value::as_str)
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default()
     };
-    for f in parse(r.get("filters")).as_array().into_iter().flatten() {
-        if let Some(rf) = report_filter(model, f) {
-            out.filters.push(rf);
-        }
+    let mut config = parse(r.get("config"));
+    // Before theme collections the report itself named its theme.
+    if let (Some(c), Some(theme)) = (config.as_object_mut(), r.get("theme")) {
+        c.entry("theme").or_insert_with(|| theme.clone());
     }
-    for (i, s) in r
+    let mut reading = Reading::new(&config, r.get("resourcePackages"), files);
+    let mut out = Report {
+        filters: parts::plain_filters(
+            model,
+            Some(&parse(r.get("filters"))),
+            "report",
+            "All pages",
+            skipped,
+        ),
+        theme: Some(reading.look.report_theme()),
+        ..Default::default()
+    };
+    let mut ids = parts::Ids::default();
+    let mut sections: Vec<(usize, &Value)> = r
         .get("sections")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .enumerate()
-    {
+        .collect();
+    sections.sort_by_key(|(i, s)| {
+        s.get("ordinal")
+            .and_then(Value::as_u64)
+            .unwrap_or(*i as u64)
+    });
+    for (i, s) in sections {
         let name = s
             .get("name")
             .and_then(Value::as_str)
@@ -1277,93 +1401,133 @@ pub fn read_legacy(
                 .and_then(Value::as_str)
                 .unwrap_or(&name),
         );
+        let config = parse(s.get("config"));
+        let number = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64);
         settings.width = s.get("width").and_then(Value::as_f64).unwrap_or(1280.0) as u32;
         settings.height = s.get("height").and_then(Value::as_f64).unwrap_or(720.0) as u32;
-        settings.hidden = s.get("visibility").and_then(Value::as_u64) == Some(1);
-        for f in parse(s.get("filters")).as_array().into_iter().flatten() {
-            if let Some(rf) = report_filter(model, f) {
-                settings.filters.push(rf);
-            }
-        }
-        let mut visuals = Vec::new();
-        for c in s
+        settings.hidden =
+            number(s, "visibility") == Some(1) || number(&config, "visibility") == Some(1);
+        settings.tooltip = number(&config, "type") == Some(1);
+        reading.page(&config, &mut settings);
+        parts::page_filters(
+            model,
+            Some(&parse(s.get("filters"))),
+            &name,
+            &mut settings,
+            skipped,
+        );
+        let visuals = s
             .get("visualContainers")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-        {
-            let config = parse(c.get("config"));
-            let single = config.get("singleVisual").cloned().unwrap_or_default();
-            // The prototype query names each field (`queryRef`) and its table alias.
-            let proto = single.get("prototypeQuery").cloned().unwrap_or_default();
-            let aliases: BTreeMap<String, String> = proto
-                .get("From")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|s| {
-                            Some((
-                                s.get("Name")?.as_str()?.to_string(),
-                                s.get("Entity")?.as_str()?.to_string(),
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let mut select: BTreeMap<String, Value> = BTreeMap::new();
-            for sel in proto
-                .get("Select")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(n) = sel.get("Name").and_then(Value::as_str) {
-                    // Resolve aliases to entities, as PBIR writes them.
-                    let resolved = resolve_aliases(sel, &aliases);
-                    select.insert(n.to_string(), resolved);
-                }
-            }
-            let mut query_state = serde_json::Map::new();
-            for (role, ps) in single
-                .get("projections")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
-                let projections: Vec<Value> = ps
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|p| {
-                        let q = p.get("queryRef")?.as_str()?;
-                        let mut field = select.get(q)?.clone();
-                        if let Some(o) = field.as_object_mut() {
-                            o.remove("Name");
-                            o.remove("NativeReferenceName");
-                        }
-                        Some(json!({ "field": field, "queryRef": q }))
-                    })
-                    .collect();
-                query_state.insert(role.clone(), json!({ "projections": projections }));
-            }
-            let layout = config.pointer("/layouts/0/position").cloned().unwrap_or_else(|| json!({ "x": c.get("x"), "y": c.get("y"), "z": c.get("z"), "width": c.get("width"), "height": c.get("height") }));
-            let v = json!({
-                "name": config.get("name").cloned().unwrap_or(json!(format!("visual{}", visuals.len()))),
-                "position": layout,
-                "visual": { "visualType": single.get("visualType").cloned().unwrap_or(json!("")), "query": { "queryState": query_state }, "objects": single.get("objects").cloned().unwrap_or_default(), "visualContainerObjects": single.get("vcObjects").cloned().unwrap_or_default(), "syncGroup": single.get("syncGroup").cloned().unwrap_or_default() },
-                "isHidden": single.pointer("/display/mode").and_then(Value::as_str) == Some("hidden"),
-            });
-            if let Some(vis) = import_visual(model, &v, &settings.name, skipped) {
-                visuals.push(vis);
-            }
-        }
+            .enumerate()
+            .map(|(i, c)| legacy_visual(i, c, &parse(c.get("config")), parse(c.get("filters"))))
+            .collect();
+        let visuals = parts::page_visuals(
+            model,
+            &name,
+            &settings.name,
+            visuals,
+            &mut ids,
+            &mut reading,
+            skipped,
+        );
         out.pages.push(Page {
             id: name,
             settings,
             visuals,
         });
     }
+    let list = parts::flatten(config.get("bookmarks"));
+    parts::bookmarks(model, &list, &ids, &mut out, skipped);
+    reading.report(skipped);
     Ok(out)
+}
+
+/// An older report's visual container in PBIR's shape. `config` and `filters` are its
+/// parts of that name, parsed.
+fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
+    let name = config
+        .get("name")
+        .cloned()
+        .unwrap_or_else(|| json!(format!("visual{i}")));
+    let position = config
+        .pointer("/layouts/0/position")
+        .cloned()
+        .unwrap_or_else(|| {
+            json!({ "x": c.get("x"), "y": c.get("y"), "z": c.get("z"), "width": c.get("width"), "height": c.get("height") })
+        });
+    let mut out = json!({
+        "name": name,
+        "position": position,
+        "parentGroupName": config.get("parentGroupName"),
+        "filterConfig": { "filters": filters },
+    });
+    if let Some(g) = config.get("singleVisualGroup").filter(|g| g.is_object()) {
+        out["visualGroup"] =
+            json!({ "displayName": g.get("displayName"), "objects": g.get("objects") });
+        out["isHidden"] = json!(g.get("isHidden").and_then(Value::as_bool) == Some(true));
+        return out;
+    }
+    let single = config.get("singleVisual").cloned().unwrap_or_default();
+    // The prototype query names each field (`queryRef`) and its table alias.
+    let proto = single.get("prototypeQuery").cloned().unwrap_or_default();
+    let aliases = parts::query_aliases(&proto);
+    let list = |k: &str| proto.get(k).and_then(Value::as_array).into_iter().flatten();
+    let mut select: BTreeMap<&str, Value> = BTreeMap::new();
+    for sel in list("Select") {
+        if let Some(n) = sel.get("Name").and_then(Value::as_str) {
+            // Resolve aliases to entities, as PBIR writes them.
+            select.insert(n, resolve_aliases(sel, &aliases));
+        }
+    }
+    let mut query_state = serde_json::Map::new();
+    for (role, ps) in single
+        .get("projections")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let projections: Vec<Value> = ps
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| {
+                let q = p.get("queryRef")?.as_str()?;
+                let mut field = select.get(q)?.clone();
+                if let Some(o) = field.as_object_mut() {
+                    o.remove("Name");
+                    o.remove("NativeReferenceName");
+                }
+                let shown = single
+                    .get("columnProperties")
+                    .and_then(|c| c.get(q)?.get("displayName"));
+                Some(json!({ "field": field, "queryRef": q, "displayName": shown, "active": p.get("active") }))
+            })
+            .collect();
+        query_state.insert(role.clone(), json!({ "projections": projections }));
+    }
+    let sort: Vec<Value> = list("OrderBy")
+        .filter_map(|o| {
+            let down = o.get("Direction").and_then(Value::as_u64) == Some(2);
+            Some(json!({
+                "field": resolve_aliases(o.get("Expression")?, &aliases),
+                "direction": if down { "Descending" } else { "Ascending" },
+            }))
+        })
+        .collect();
+    let part = |k: &str| single.get(k).cloned().unwrap_or_default();
+    out["visual"] = json!({
+        "visualType": single.get("visualType").cloned().unwrap_or(json!("")),
+        "query": { "queryState": query_state, "sortDefinition": { "sort": sort } },
+        "objects": part("objects"),
+        "visualContainerObjects": part("vcObjects"),
+        "syncGroup": part("syncGroup"),
+    });
+    out["isHidden"] =
+        json!(single.pointer("/display/mode").and_then(Value::as_str) == Some("hidden"));
+    out
 }
 
 /// `SourceRef: {Source: alias}` → `SourceRef: {Entity: table}`, everywhere in `v`.
@@ -1415,7 +1579,7 @@ fn markdown_runs(line: &str) -> Vec<Value> {
     runs
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Style {
     bold: bool,
     italic: bool,
@@ -1504,36 +1668,76 @@ fn inline_runs(s: &str, st: Style, out: &mut Vec<Value>) {
     push_run(out, &text, st, None);
 }
 
-/// A Power BI text run as markdown, so styled text in a report's text boxes comes across.
-fn run_markdown(run: &Value) -> String {
-    let value = run.get("value").and_then(Value::as_str).unwrap_or("");
-    if value.trim().is_empty() {
-        return value.to_string();
+/// A paragraph's text runs as markdown, so styled text in a report's text boxes comes
+/// across. Neighbours that differ only in what markdown can't say (a color, a size) are
+/// one stretch: `**a****b**` isn't bold text.
+fn runs_markdown<'a>(runs: impl Iterator<Item = &'a Value>) -> String {
+    let mut out = String::new();
+    let mut open: Option<(Style, Option<String>)> = None;
+    let mut text = String::new();
+    for run in runs {
+        let Some(value) = run.get("value").and_then(Value::as_str) else {
+            continue;
+        };
+        let marks = Some(run_marks(run));
+        if marks != open {
+            push_markdown(&mut out, &text, open.as_ref());
+            text.clear();
+            open = marks;
+        }
+        text.push_str(value);
     }
+    push_markdown(&mut out, &text, open.as_ref());
+    out
+}
+
+/// What markdown can say of a text run: its emphasis and its link.
+fn run_marks(run: &Value) -> (Style, Option<String>) {
     let st = run.get("textStyle");
     let has = |k: &str, want: &[&str]| {
         st.and_then(|s| s.get(k))
             .and_then(Value::as_str)
             .is_some_and(|v| want.iter().any(|w| v.eq_ignore_ascii_case(w)))
     };
-    // Markers go inside the run's own spaces ("**bold** ", not "**bold **").
+    let style = Style {
+        bold: has("fontWeight", &["bold", "700", "800", "900"]),
+        italic: has("fontStyle", &["italic"]),
+        strike: has("textDecoration", &["line-through"]),
+    };
+    // Pasted addresses can end in marks nobody sees, which would undo the link.
+    let url = run.get("url").and_then(Value::as_str).map(|u| {
+        u.chars()
+            .filter(|c| !c.is_whitespace() && !c.is_control() && *c != '\u{feff}')
+            .collect()
+    });
+    (style, url)
+}
+
+fn push_markdown(out: &mut String, value: &str, marks: Option<&(Style, Option<String>)>) {
+    // Markers go inside the text's own spaces ("**bold** ", not "**bold **").
     let core = value.trim();
+    let Some((style, url)) = marks.filter(|_| !core.is_empty()) else {
+        out.push_str(value);
+        return;
+    };
     let (lead, trail) = (
         &value[..value.len() - value.trim_start().len()],
         &value[value.trim_end().len()..],
     );
-    let mut out = core.replace('*', "\\*").replace('_', "\\_");
-    if has("textDecoration", &["line-through"]) {
-        out = format!("~~{out}~~");
+    let mut text = core.replace('*', "\\*").replace('_', "\\_");
+    if style.strike {
+        text = format!("~~{text}~~");
     }
-    if has("fontStyle", &["italic"]) {
-        out = format!("*{out}*");
+    if style.italic {
+        text = format!("*{text}*");
     }
-    if has("fontWeight", &["bold", "700", "800", "900"]) {
-        out = format!("**{out}**");
+    if style.bold {
+        text = format!("**{text}**");
     }
-    if let Some(u) = run.get("url").and_then(Value::as_str) {
-        out = format!("[{out}]({u})");
+    if let Some(u) = url {
+        text = format!("[{text}]({u})");
     }
-    format!("{lead}{out}{trail}")
+    out.push_str(lead);
+    out.push_str(&text);
+    out.push_str(trail);
 }

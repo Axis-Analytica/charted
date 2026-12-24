@@ -87,8 +87,8 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Import a Power BI project (.pbip, its folder, or a model.bim) as a new charted
-    /// project, and report what didn't come across.
+    /// Import from Power BI (a .pbip, its folder, a model.bim, a .pbix or a .pbit) as a
+    /// new charted project, and report what didn't come across.
     ImportPbip {
         input: PathBuf,
         /// The folder to create the project in (default: Documents/charted).
@@ -167,9 +167,19 @@ fn fail(msg: impl std::fmt::Display) -> i32 {
     1
 }
 
+/// Opens a project as the app does, with what the user has agreed to there.
+fn open(project: &Path) -> Result<charted_core::Session, charted_core::session::CoreError> {
+    let consent = charted_core::sources::Consent::read(&charted_core::os::state_dir());
+    charted_core::Session::open_with(project, consent)
+}
+
 fn import_pbip(input: &Path, into: Option<PathBuf>, json: bool) -> i32 {
     let parent = into.unwrap_or_else(charted_core::api::projects_dir);
-    let (dir, report) = match charted_core::pbimport::import(input, &parent) {
+    let (dir, report) = match charted_core::pbimport::import_for(
+        input,
+        &parent,
+        Some(&charted_core::os::state_dir()),
+    ) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
@@ -194,9 +204,15 @@ fn import_pbip(input: &Path, into: Option<PathBuf>, json: bool) -> i32 {
     for n in &report.notes {
         println!("  note: {n}");
     }
-    if !report.skipped.is_empty() {
-        println!("Not imported, or only partly ({}):", report.skipped.len());
-        for s in &report.skipped {
+    let (kept, lost): (Vec<_>, Vec<_>) = report.skipped.iter().partition(|s| s.code.is_kept());
+    for (title, list) in [
+        ("Kept for Power BI, but not run here", kept),
+        ("Not imported, or only partly", lost),
+    ] {
+        if !list.is_empty() {
+            println!("{title} ({}):", list.len());
+        }
+        for s in list {
             println!("  {} {}: {}", s.kind, s.name, s.reason);
         }
     }
@@ -318,7 +334,7 @@ pub fn run(command: Command) -> i32 {
 }
 
 fn query(project: &Path, sql: &str, json: bool, csv: bool, limit: u64) -> i32 {
-    let session = match charted_core::Session::open(project) {
+    let session = match open(project) {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
@@ -361,7 +377,7 @@ fn query_visual(
     limit: u64,
 ) -> i32 {
     use charted_core::visualq;
-    let session = match charted_core::Session::open(project) {
+    let session = match open(project) {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
@@ -529,7 +545,7 @@ fn import(project: &Path, file: &Path, dry_run: bool, json: bool) -> i32 {
     if dry_run || diff.differences.is_empty() {
         return 0;
     }
-    let mut session = match charted_core::Session::open(project) {
+    let mut session = match open(project) {
         Ok(s) => s,
         Err(e) => return fail(e),
     };

@@ -14,6 +14,7 @@ import type { VisualData } from "../data";
 import { prop, visualDef } from "../registry";
 import { ThemeKey } from "../scale";
 import { fade, fmt, numberAt, projectionFormat, withUnits } from "./common";
+import { textStyle } from "./textStyle";
 import { chartTheme, useEChart } from "./echart";
 import { noInteract } from "./interact";
 import { kpiState } from "./calc";
@@ -67,7 +68,6 @@ export function Kpi({ visual, model, data }: { visual: Visual; model: Model; dat
   const vf = ind ? projectionFormat(model, ind) : { type: "Double" as const, format: null };
   const gf = goalField ? projectionFormat(model, goalField) : vf;
   const units = prop<string>(o, def, "callout", "displayUnits");
-  const size = prop<number>(o, def, "callout", "fontSize");
   const distance = prop<string>(o, def, "goals", "distance");
   const pct = state.distance === null ? "" : `${state.distance >= 0 ? "+" : ""}${new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(state.distance)}`;
   const goalText = state.goal === null ? "" : distance === "percent" ? t("Target: %1 (%2)", withUnits(state.goal, units, gf, locale), pct) : distance === "value" ? t("Target: %1", fmt(state.goal, gf, locale)) : t("Target: %1 (%2)", fmt(state.goal, gf, locale), pct);
@@ -75,8 +75,8 @@ export function Kpi({ visual, model, data }: { visual: Visual; model: Model; dat
     <div className={`kpi-visual ${state.good === null ? "" : state.good ? "is-good" : "is-bad"}`}>
       <div ref={el} className="cartesian kpi-trend" aria-hidden />
       <div className="kpi-body">
-        <div className="kpi-value tabular" style={{ fontSize: size }} title={state.value === null ? undefined : fmt(state.value, vf, locale)}>
-          {state.value === null ? t("(Blank)") : withUnits(state.value, units, vf, locale)}
+        <div className="kpi-value tabular" style={textStyle(o, def, "callout")} title={state.value === null ? undefined : fmt(state.value, vf, locale)}>
+          {state.value === null ? t("(Blank)") : withUnits(state.value, units, vf, locale, prop<string>(o, def, "callout", "decimals"))}
         </div>
         {prop<boolean>(o, def, "goals", "show") && goalText && <div className="kpi-goal tabular">{goalText}</div>}
       </div>

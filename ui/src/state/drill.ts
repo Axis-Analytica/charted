@@ -11,7 +11,7 @@ import { editVisual } from "./report";
 
 /** The role whose fields form a visual type's hierarchy (as `drill_role` in Rust). */
 export function drillRole(visualType: string): string | null {
-  const category = ["columnChart", "barChart", "stackedColumnChart", "stackedBarChart", "lineChart", "hundredPercentStackedColumnChart", "hundredPercentStackedBarChart"];
+  const category = ["columnChart", "barChart", "stackedColumnChart", "stackedBarChart", "lineChart", "areaChart", "stackedAreaChart", "hundredPercentStackedAreaChart", "hundredPercentStackedColumnChart", "hundredPercentStackedBarChart"];
   if ([...category, "lineClusteredColumnComboChart", "lineStackedColumnComboChart", "waterfallChart", "funnel"].includes(visualType)) return "category";
   if (visualType === "pieChart" || visualType === "donutChart") return "legend";
   if (visualType === "treemap") return "group";

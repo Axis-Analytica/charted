@@ -44,11 +44,6 @@ table Orders
 		summarizeBy: none
 		sourceColumn: OrderDate
 
-		variation Variation
-			isDefault
-			relationship: 9d1e4f2a-7c66-4f0b-8a3e-5b2d9c7e1f04
-			defaultHierarchy: LocalDateTable_2b7e1d3c-62a1-4c55-9f0e-71b8c3a5f2a4.'Date Hierarchy'
-
 		annotation SummarizationSetBy = Automatic
 
 		annotation UnderlyingDateTimeDataType = Date

@@ -136,7 +136,8 @@ pub fn check_dax(
     expression: &str,
     measure: Option<&str>,
 ) -> DaxCheck {
-    let (bound, diagnostics) = charted_dax::check(model, expression);
+    let home = measure.and_then(|m| charted_dax::home_of(model, m));
+    let (bound, diagnostics) = charted_dax::check_measure(model, expression, home);
     if bound.is_none() {
         return DaxCheck {
             diagnostics,
@@ -280,11 +281,17 @@ pub fn report_visual_query(
             }
         }
     }
+    // A page can have a filter on one of its own drill-through fields: what it shows until
+    // something is drilled to it. What is drilled to then takes its place.
+    let replaced = |f: &&charted_model::ReportFilter| {
+        let on = |p: &Projection| p.field == f.field.field;
+        page.settings.drillthrough.iter().any(on) && extra.iter().any(|e| on(&e.field))
+    };
     let filters = model
         .report
         .filters
         .iter()
-        .chain(&page.settings.filters)
+        .chain(page.settings.filters.iter().filter(|f| !replaced(f)))
         .chain(&v.filters)
         .filter(|f| f.is_active())
         .map(|f| QueryFilter {
@@ -349,7 +356,12 @@ pub fn report_visual_query(
     q.limit = Some(match v.visual_type.as_str() {
         "card" | "multiRowCard" | "gauge" => 1,
         _ if multiples => 10_000,
-        "lineChart" | "scatterChart" | "kpi" => 10_000,
+        "lineChart"
+        | "areaChart"
+        | "stackedAreaChart"
+        | "hundredPercentStackedAreaChart"
+        | "scatterChart"
+        | "kpi" => 10_000,
         "table" | "matrix" | "slicer" => 5_000,
         _ => 1_000,
     });
