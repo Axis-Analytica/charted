@@ -431,6 +431,8 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     });
     // The largest number, as its axis writes it: near enough for the room it takes.
     const longest = (list: Series[], look: typeof valLook, f: FieldFormat) => look.text(list.flatMap((s) => s.values).reduce<number>((m, v) => Math.max(m, Math.abs(v ?? 0)), 0), f, locale);
+    // The labels of bars below zero stand past their end, where the category names begin.
+    const roomBelow = horizontal && labels && !stacked && panels.some((p) => p.series.some((x) => x.values.some((v) => v !== null && v < 0)));
     const valueAxis = (pi: number, f: FieldFormat, name?: string, second = false, look = second ? secLook : valLook) => ({
       type: "value" as const,
       gridIndex: pi,
@@ -442,6 +444,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
       position: second ? ("right" as const) : undefined,
       min: percent ? 0 : (look.min ?? shared?.min),
       max: percent ? 1 : (look.max ?? shared?.max),
+      ...(roomBelow ? { boundaryGap: ["18%", "14%"] } : {}),
       splitLine: { show: !second && valGrid, lineStyle: { ...look.grid, opacity: look.grid.color === border ? 0.6 : 1 } },
       axisLabel: { ...look.label, formatter: (v: number) => (percent ? axisLabel(v, pf, locale) : look.text(v, f, locale)), hideOverlap: true },
     });
@@ -473,6 +476,10 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     });
     // A label on a bar is dark or light, as the bar needs.
     const onBar = (color: string) => (labels && !labelLook.color && barAt.startsWith("inside") ? { label: { color: onColor(color) } } : {});
+    // A bar below zero ends at its other side: round there, with its label past that end.
+    const below = (v: number | null) => v !== null && v < 0;
+    const round = (v: number | null) => (stacked ? 0 : horizontal ? (below(v) ? [4, 0, 0, 4] : [0, 4, 4, 0]) : below(v) ? [0, 0, 4, 4] : [4, 4, 0, 0]);
+    const past = (v: number | null) => (labels && !stacked && below(v) && (barAt === "right" || barAt === "top") ? { label: { position: horizontal ? ("left" as const) : ("bottom" as const) } } : {});
     // A bar's opacity: faded when another point in this chart is chosen.
     const dim = (category: number, series: number, panel: number) => {
       const pt = point(category, series, panel);
@@ -525,7 +532,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
               ...base,
               id: `v:${si}:${pi}`,
               stack: stacked ? `total${pi}` : undefined,
-              data: values.map((v, i) => ({ value: v, ...onBar(barColor(si, i)), itemStyle: { color: barColor(si, i), opacity: dim(i, si, pi), borderRadius: stacked ? 0 : horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] } })),
+              data: values.map((v, i) => ({ value: v, ...onBar(barColor(si, i)), ...past(v), itemStyle: { color: barColor(si, i), opacity: dim(i, si, pi), borderRadius: round(v) } })),
               label: label(f),
               markLine: percent ? undefined : analytics(si, s.values, color, f),
             },

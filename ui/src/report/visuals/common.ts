@@ -46,8 +46,15 @@ export function withUnits(v: number, units: string, f: FieldFormat, locale: stri
   // Keep the format's currency prefix and percent sign, but show one or two decimals.
   const scaled = v / div;
   const body = new Intl.NumberFormat(locale, places === undefined ? { maximumFractionDigits: Math.abs(scaled) < 10 ? 2 : 1 } : fixed(places)).format(scaled);
-  const prefix = /^\\?\$|^"\$"/.test(f.format ?? "") ? "$" : "";
-  return `${scaled < 0 && prefix ? "-" : ""}${prefix}${prefix ? body.replace("-", "") : body}${unit}`;
+  const { prefix, plus } = signs(f.format);
+  return `${scaled < 0 && prefix ? "-" : scaled > 0 ? plus : ""}${prefix}${prefix ? body.replace("-", "") : body}${unit}`;
+}
+
+/** What a format puts before a number: a dollar sign, and a plus for more than nothing
+ * (`+\\$#,0;-\\$#,0`). */
+function signs(format: string | null): { prefix: string; plus: string } {
+  const m = /^(\+)?(\\?\$|"\$")?/.exec(format ?? "");
+  return { prefix: m?.[2] ? "$" : "", plus: m?.[1] ?? "" };
 }
 
 /** A setting for decimal places: undefined for as many as fit. */
@@ -61,16 +68,16 @@ const fixed = (places: number) => ({ minimumFractionDigits: places, maximumFract
 /** A number with this many decimals, with its format's currency or percent sign. */
 function withPlaces(v: number, f: FieldFormat, locale: string, places: number): string {
   if (f.format && /%/.test(f.format.replace(/\\%|"[^"]*"/g, ""))) return new Intl.NumberFormat(locale, { style: "percent", ...fixed(places) }).format(v);
-  const prefix = /^\\?\$|^"\$"/.test(f.format ?? "") ? "$" : "";
-  return `${v < 0 ? "-" : ""}${prefix}${new Intl.NumberFormat(locale, fixed(places)).format(Math.abs(v))}`;
+  const { prefix, plus } = signs(f.format);
+  return `${v < 0 ? "-" : v > 0 ? plus : ""}${prefix}${new Intl.NumberFormat(locale, fixed(places)).format(Math.abs(v))}`;
 }
 
 /** Compact axis labels (1.2K, 3.4M), keeping a currency sign. */
 export function axisLabel(v: number, f: FieldFormat, locale: string): string {
   if (f.format && /%/.test(f.format.replace(/\\%|"[^"]*"/g, ""))) return fmt(v, f, locale);
-  const prefix = /^\\?\$|^"\$"/.test(f.format ?? "") ? "$" : "";
+  const { prefix, plus } = signs(f.format);
   const body = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(v));
-  return `${v < 0 ? "-" : ""}${prefix}${body}`;
+  return `${v < 0 ? "-" : v > 0 ? plus : ""}${prefix}${body}`;
 }
 
 /** The live chart palette from the theme tokens (the report theme's when `el` is on a
