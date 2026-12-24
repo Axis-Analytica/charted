@@ -1572,7 +1572,7 @@ fn markdown_runs(line: &str) -> Vec<Value> {
     runs
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Style {
     bold: bool,
     italic: bool,
@@ -1661,41 +1661,76 @@ fn inline_runs(s: &str, st: Style, out: &mut Vec<Value>) {
     push_run(out, &text, st, None);
 }
 
-/// A Power BI text run as markdown, so styled text in a report's text boxes comes across.
-fn run_markdown(run: &Value) -> String {
-    let value = run.get("value").and_then(Value::as_str).unwrap_or("");
-    if value.trim().is_empty() {
-        return value.to_string();
+/// A paragraph's text runs as markdown, so styled text in a report's text boxes comes
+/// across. Neighbours that differ only in what markdown can't say (a color, a size) are
+/// one stretch: `**a****b**` isn't bold text.
+fn runs_markdown<'a>(runs: impl Iterator<Item = &'a Value>) -> String {
+    let mut out = String::new();
+    let mut open: Option<(Style, Option<String>)> = None;
+    let mut text = String::new();
+    for run in runs {
+        let Some(value) = run.get("value").and_then(Value::as_str) else {
+            continue;
+        };
+        let marks = Some(run_marks(run));
+        if marks != open {
+            push_markdown(&mut out, &text, open.as_ref());
+            text.clear();
+            open = marks;
+        }
+        text.push_str(value);
     }
+    push_markdown(&mut out, &text, open.as_ref());
+    out
+}
+
+/// What markdown can say of a text run: its emphasis and its link.
+fn run_marks(run: &Value) -> (Style, Option<String>) {
     let st = run.get("textStyle");
     let has = |k: &str, want: &[&str]| {
         st.and_then(|s| s.get(k))
             .and_then(Value::as_str)
             .is_some_and(|v| want.iter().any(|w| v.eq_ignore_ascii_case(w)))
     };
-    // Markers go inside the run's own spaces ("**bold** ", not "**bold **").
+    let style = Style {
+        bold: has("fontWeight", &["bold", "700", "800", "900"]),
+        italic: has("fontStyle", &["italic"]),
+        strike: has("textDecoration", &["line-through"]),
+    };
+    // Pasted addresses can end in marks nobody sees, which would undo the link.
+    let url = run.get("url").and_then(Value::as_str).map(|u| {
+        u.chars()
+            .filter(|c| !c.is_whitespace() && !c.is_control() && *c != '\u{feff}')
+            .collect()
+    });
+    (style, url)
+}
+
+fn push_markdown(out: &mut String, value: &str, marks: Option<&(Style, Option<String>)>) {
+    // Markers go inside the text's own spaces ("**bold** ", not "**bold **").
     let core = value.trim();
+    let Some((style, url)) = marks.filter(|_| !core.is_empty()) else {
+        out.push_str(value);
+        return;
+    };
     let (lead, trail) = (
         &value[..value.len() - value.trim_start().len()],
         &value[value.trim_end().len()..],
     );
-    let mut out = core.replace('*', "\\*").replace('_', "\\_");
-    if has("textDecoration", &["line-through"]) {
-        out = format!("~~{out}~~");
+    let mut text = core.replace('*', "\\*").replace('_', "\\_");
+    if style.strike {
+        text = format!("~~{text}~~");
     }
-    if has("fontStyle", &["italic"]) {
-        out = format!("*{out}*");
+    if style.italic {
+        text = format!("*{text}*");
     }
-    if has("fontWeight", &["bold", "700", "800", "900"]) {
-        out = format!("**{out}**");
+    if style.bold {
+        text = format!("**{text}**");
     }
-    if let Some(u) = run.get("url").and_then(Value::as_str) {
-        // Pasted addresses can end in marks nobody sees, which would undo the link.
-        let u: String = u
-            .chars()
-            .filter(|c| !c.is_whitespace() && !c.is_control() && *c != '\u{feff}')
-            .collect();
-        out = format!("[{out}]({u})");
+    if let Some(u) = url {
+        text = format!("[{text}]({u})");
     }
-    format!("{lead}{out}{trail}")
+    out.push_str(lead);
+    out.push_str(&text);
+    out.push_str(trail);
 }

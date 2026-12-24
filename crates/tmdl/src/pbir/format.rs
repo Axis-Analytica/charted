@@ -1266,7 +1266,7 @@ fn text_box(ps: &[Value], look: &Look) -> Value {
         if i > 0 {
             content.push('\n');
         }
-        text_runs(p).for_each(|r| content.push_str(&run_markdown(r)));
+        content.push_str(&runs_markdown(text_runs(p)));
         if content.len() > MAX_BOX {
             content = content.chars().take(MAX_BOX).collect();
             break;
