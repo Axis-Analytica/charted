@@ -100,9 +100,8 @@ since.
 
 Done in M11. Every golden measure in every golden shape is written as the DAX query a
 Power BI visual sends, run through the Power BI Service, and compared with charted's
-answer (`conformance/`, see its README). 3,547 of 3,550 queries agree. The three that
-differ are CONCATENATEX tie orders, listed in `conformance/known.json`. The reference
-interpreter still checks the random tests, and it is corrected whenever Power BI
+answer (`conformance/`, see its README). All 3,550 queries with a recorded answer
+agree; 270 newer ones (FORMAT and errors) have none yet. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
 disagrees with it. The run is repeated whenever a function family is added; it needs a
 Power BI Pro sign-in.
 

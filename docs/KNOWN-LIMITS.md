@@ -83,12 +83,14 @@ know about import and export see [powerbi.md](powerbi.md).
 - A measure that is never blank: dax-support.md says it shows a row only where the
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
-- Three CONCATENATEX tie orders differ from Power BI (`conformance/known.json`).
+- CONCATENATEX with an order expression leaves tied rows where Power BI does in every
+  recorded answer, which cover lists of up to nine values, descending. For longer lists
+  and ascending order the same rule is assumed.
 
 ### FORMAT and errors, not yet checked in Power BI
 
 FORMAT, IFERROR, ISERROR and ERROR follow Microsoft's documentation and have not been
-through the conformance run (200 queries in `conformance/queries.json` wait for it).
+through the conformance run (270 queries in `conformance/queries.json` wait for it).
 Where the documentation is silent charted made these choices. **(all unverified)**
 
 - A value that rounds to zero under its format uses the zero section, or the first

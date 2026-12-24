@@ -142,6 +142,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
+  DAX queries with a recorded Power BI answer now agree (270 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same
