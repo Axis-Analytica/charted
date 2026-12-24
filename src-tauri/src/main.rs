@@ -25,6 +25,8 @@ struct Shared {
     env: EnvPaths,
     /// Decides whether a close or an exit may go ahead (`leaving.rs`).
     quit: charted_core::shell::QuitGuard,
+    /// Whether the window was in full screen when last looked at (`fullscreen-changed`).
+    fullscreen: std::sync::atomic::AtomicBool,
 }
 
 fn lock(app: &Arc<Mutex<App>>) -> std::sync::MutexGuard<'_, App> {
@@ -163,6 +165,40 @@ async fn quit(
     .await
 }
 
+/// The UI's side of a quit that macOS asked for and the shell refused
+/// (`leaving::terminate`): `heard` when the request reached it, before it asks, and
+/// not `heard` when the user answered Cancel, so that the next request asks again.
+#[tauri::command]
+fn quit_question(state: tauri::State<'_, Shared>, heard: bool) {
+    if heard {
+        state.quit.asked();
+    } else {
+        state.quit.kept();
+    }
+}
+
+/// Whether the window is in full screen. Changes arrive as `fullscreen-changed`.
+#[tauri::command]
+fn is_fullscreen(window: tauri::Window) -> bool {
+    window.is_fullscreen().unwrap_or(false)
+}
+
+/// The window changed size, which is also how entering and leaving full screen shows
+/// (by the menu item, the green button or the system's shortcut): tells the UI when
+/// that state changed, so the View menu can say "Exit full screen".
+fn on_resize(window: &tauri::Window) {
+    use std::sync::atomic::Ordering;
+    let full = window.is_fullscreen().unwrap_or(false);
+    if window
+        .state::<Shared>()
+        .fullscreen
+        .swap(full, Ordering::SeqCst)
+        != full
+    {
+        let _ = window.emit("fullscreen-changed", full);
+    }
+}
+
 /// The native menu bar, as the UI built it from its commands (macOS; a no-op elsewhere,
 /// where the menus are in the window).
 #[tauri::command]
@@ -229,6 +265,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
         initial: Mutex::new(initial),
         env: EnvPaths::from_env(),
         quit: Default::default(),
+        fullscreen: Default::default(),
     };
     // A screenshot or PDF run has nobody to answer "save changes?": its exit is final.
     if screenshot.is_some() || export_pdf.is_some() {
@@ -274,6 +311,8 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             initial_path,
             pick,
             quit,
+            quit_question,
+            is_fullscreen,
             set_menu,
             open_issue,
             spike_arrow,
@@ -282,6 +321,8 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             pdf::exit_with
         ])
         .setup(move |tauri_app| {
+            #[cfg(target_os = "macos")]
+            leaving::terminate::install(tauri_app.handle());
             let handle = tauri_app.handle().clone();
             let paths = EnvPaths::from_env();
             let watch_paths = paths.clone();
@@ -315,10 +356,10 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                leaving::on_close(window, api);
-            }
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => leaving::on_close(window, api),
+            WindowEvent::Resized(_) => on_resize(window),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("error while building charted")

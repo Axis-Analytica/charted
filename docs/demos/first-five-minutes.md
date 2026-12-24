@@ -12,6 +12,12 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 ## Before you start
 
 - Run the bundled app (`bin/build`, then open it), not only `bin/dev`.
+- **Start the app with its own state and documents folders,** so the run never touches
+  the real Recent list, settings or `Documents/charted`:
+  `XDG_STATE_HOME=<folder>/state XDG_DOCUMENTS_DIR=<folder>/documents <path to>/charted.app/Contents/MacOS/charted open`.
+  Only an app started that way has them. Reopening charted from the Dock, Finder or
+  Spotlight starts it without them, on the real folders: if the app is closed during
+  the run, start it again from the terminal, and tell the person at the computer so.
 - Have ready: a small CSV (a header and a few rows), an `.xlsx` with two sheets, a file
   over 256 MB of any data kind, a picture, and a Power BI project folder (the repo has
   one: `crates/core/tests/fixtures/Contoso/Contoso.pbip`).
@@ -34,7 +40,8 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 5. On a Mac: the **File** menu has *Get data…*, and **Help** has *Documentation*. Both
    work with no project open.
 6. Switch the language to Arabic (System Settings, then restart charted). The Welcome
-   screen mirrors; the sample picture does not.
+   screen mirrors; the sample picture does not. The times in the Recent list are in
+   Arabic too.
 
 ## 2. Drop a data file (by hand)
 
@@ -48,10 +55,15 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 10. Look in the project folder (Documents/charted/…): `data/` holds a copy of the CSV.
 11. With that project open, drop the `.xlsx`. Get data lists its sheets; tick both, then
     *Transform first*. The query editor opens with both queries.
-12. Drop the picture: a toast says charted can't open it, and nothing else changes.
+12. Drop the picture: a toast says charted can't open it, and nothing else changes. Drop
+    it again while the toast is still there: there is still one toast, not two.
 13. Drop the file over 256 MB: Get data says it is too large and to choose it with
     Browse. Then choose it with the drop zone's click: it previews without being copied.
 14. Drop two CSV files at once: the first opens, and a toast says to drop one at a time.
+    *Cancel*, and look in the project's `data/` folder: no copy of the cancelled file
+    is left. Do it twice more: still none (no `name (2).csv`, `name (3).csv`). Then drop
+    one CSV and, with its preview showing, drop another: only the second one's copy is
+    in `data/`, and after *Load* it stays.
 15. On Windows: repeat step 8 with charted run normally and the file dragged from an
     Explorer window, and note whether the drop is accepted at all. (A window run as
     administrator refuses drops from Explorer; that is Windows, not charted.)
@@ -75,8 +87,11 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 
 20. *Get data…* on the Welcome screen, then *Excel workbook*: the file dialog shows
     workbooks only. Choose one; the preview follows the sheet you click.
-21. Open Get data again: the file is under *Recent files*. Search "data": only the two
-    databases remain in the list.
+21. *Cancel* and open Get data again: the workbook is **not** under *Recent files* (a
+    file that was only previewed is not remembered). Choose it again and *Load*; open
+    Get data once more: now it is. Search "data": *SQLite database*, *PostgreSQL
+    database* and *Enter data* remain. On a Mac, no suggestion bubble from the system
+    appears under the search box while typing (nor under the Fields pane's).
 22. *PostgreSQL database* and *SQLite database* open their own dialogs; *Enter data*
     opens the grid.
 

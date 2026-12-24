@@ -33,10 +33,91 @@ pub const DROP_EXTENSIONS: [&str; 11] = [
     "csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods", "json", "jsonl", "ndjson", "parquet",
 ];
 
+/// A copy `put_file` made: its name in the project's `data` folder and its size.
+struct Dropped {
+    name: String,
+    size: u64,
+}
+
+/// The copies `put_file` made since the app started, by project folder and upload id.
+/// `discard_file` removes only what is listed here, so the page can never name a file
+/// to delete: it names an upload, and the core knows which file that upload made. Kept
+/// in memory on purpose: after a restart nothing can be discarded any more.
+static DROPPED: std::sync::LazyLock<std::sync::Mutex<BTreeMap<(PathBuf, String), Dropped>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn upload_id_ok(upload: &str) -> bool {
+    !upload.is_empty()
+        && upload.len() <= 64
+        && upload
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Whether two paths are the same file or folder, by their real locations where those
+/// can be found and by their text otherwise.
+fn same_place(a: &Path, b: &Path) -> bool {
+    match (crate::os::canonicalize(a), crate::os::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Removes the copy an upload left in the project's `data` folder, when Get data was
+/// cancelled before anything was loaded from it (`DataRequest::DiscardFile`). Answers
+/// whether a file was removed.
+///
+/// It only ever removes a file `put_file` itself created for that upload since the app
+/// started, which is never a file that was there before (a drop never overwrites). The
+/// copy is kept when a query of the project reads it (or reads the folder it is in), or
+/// when it is no longer the file that was written (another size, or not a plain file).
+pub fn discard_file(project: &Path, upload: &str, queries: &[Query]) -> Result<bool, CoreError> {
+    if !upload_id_ok(upload) {
+        return Err(CoreError::Invalid(
+            "the dropped file has no usable id".into(),
+        ));
+    }
+    let key = (project.to_path_buf(), upload.to_string());
+    // Forgotten whatever happens next: an upload is discarded once or not at all.
+    let Some(dropped) = DROPPED
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&key)
+    else {
+        return Ok(false);
+    };
+    let dir = project.join("data");
+    let file = dir.join(&dropped.name);
+    let plain = std::fs::symlink_metadata(&file)
+        .is_ok_and(|m| m.file_type().is_file() && m.len() == dropped.size);
+    if !plain {
+        return Ok(false);
+    }
+    let project_dir = project.to_string_lossy();
+    let used = queries.iter().any(|q| {
+        if !q.source.is_file() {
+            return false;
+        }
+        let read = PathBuf::from(steps::resolve_path(&project_dir, &q.source.path()));
+        same_place(&read, &file) || same_place(&read, &dir)
+    });
+    if used {
+        return Ok(false);
+    }
+    std::fs::remove_file(&file).map_err(|e| {
+        CoreError::Invalid(format!(
+            "couldn't remove data/{} from the project: {e}",
+            dropped.name
+        ))
+    })?;
+    Ok(true)
+}
+
 /// Takes one part of a file dropped on the window (`DataRequest::PutFile`). The parts
 /// gather in the project's `.cache`; the last one moves the file to the project's `data`
 /// folder, under its own name or, when that is taken, "name (2).csv", and returns its
-/// project-relative path.
+/// project-relative path. The copy is remembered under its upload id, so `discard_file`
+/// can take it away again if nothing is loaded from it.
 ///
 /// Only a plain file name with one of `DROP_EXTENSIONS` is accepted, parts must follow
 /// one another, and the whole may not pass `DROP_MAX`.
@@ -80,11 +161,21 @@ pub fn put_file(
         n += 1;
     }
     std::fs::rename(&part, dir.join(&kept)).map_err(io)?;
+    let size = std::fs::metadata(dir.join(&kept))
+        .map(|m| m.len())
+        .unwrap_or(0);
+    DROPPED.lock().unwrap_or_else(|p| p.into_inner()).insert(
+        (project.to_path_buf(), upload.to_string()),
+        Dropped {
+            name: kept.clone(),
+            size,
+        },
+    );
     Ok(Some(format!("data/{kept}")))
 }
 
 /// Where a dropped `.pbix` or `.pbit` waits for its import, a folder for each.
-const DROPPED: &str = "dropped";
+const DROPPED_DIR: &str = "dropped";
 
 /// The same for a `.pbix` or `.pbit` (the caller checked the name's extension), which is
 /// kept in charted's `state_dir` until it is imported (`forget_dropped`). The last part
@@ -97,7 +188,7 @@ pub fn put_report(
     data: &str,
     last: bool,
 ) -> Result<Option<String>, CoreError> {
-    let dropped = state_dir.join(DROPPED);
+    let dropped = state_dir.join(DROPPED_DIR);
     if offset == 0 {
         // Copies whose import never came (the app was closed in between).
         let day = std::time::Duration::from_secs(24 * 60 * 60);
@@ -127,7 +218,7 @@ pub fn put_report(
 /// Deletes the copy `put_report` made, if `path` is one, and says whether it was.
 pub fn forget_dropped(state_dir: &Path, path: &Path) -> bool {
     if let Some(dir) = path.parent()
-        && dir.parent() == Some(&state_dir.join(DROPPED))
+        && dir.parent() == Some(&state_dir.join(DROPPED_DIR))
     {
         let _ = std::fs::remove_file(path);
         let _ = std::fs::remove_dir(dir);
@@ -157,12 +248,7 @@ fn put_part(
     {
         return Err(invalid(format!("\"{name}\" can't be a file name here")));
     }
-    if upload.is_empty()
-        || upload.len() > 64
-        || !upload
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
+    if !upload_id_ok(upload) {
         return Err(invalid("the dropped file has no usable id".into()));
     }
     let bytes = base64::engine::general_purpose::STANDARD
@@ -958,6 +1044,101 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    fn csv_query(path: &str) -> super::Query {
+        serde_json::from_value(serde_json::json!({
+            "id": "q1",
+            "name": "orders",
+            "table": "orders",
+            "source": { "kind": "csv", "path": path, "header": true },
+            "steps": [],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_cancelled_drop_takes_its_copy_away_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        // A file the project had before the drop, with the dropped file's name.
+        std::fs::write(data.join("orders.csv"), "old\n").unwrap();
+        let put = |upload: &str, bytes: &[u8]| {
+            super::put_file(dir.path(), "orders.csv", upload, 0, &b64(bytes), true)
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(put("u1", b"a\n1\n"), "data/orders (2).csv");
+        // An id that made nothing removes nothing; neither does one that is no id.
+        assert!(!super::discard_file(dir.path(), "u9", &[]).unwrap());
+        assert!(super::discard_file(dir.path(), "../u1", &[]).is_err());
+        assert!(super::discard_file(dir.path(), "", &[]).is_err());
+        // Another project's upload of the same id is not this one's.
+        let other = tempfile::tempdir().unwrap();
+        assert!(!super::discard_file(other.path(), "u1", &[]).unwrap());
+        assert!(data.join("orders (2).csv").exists());
+        // Cancelled: the copy goes, the file that was there before stays.
+        assert!(super::discard_file(dir.path(), "u1", &[]).unwrap());
+        assert!(!data.join("orders (2).csv").exists());
+        assert_eq!(
+            std::fs::read_to_string(data.join("orders.csv")).unwrap(),
+            "old\n"
+        );
+        // Once only: a file put there under the same name later is not the upload's.
+        std::fs::write(data.join("orders (2).csv"), "a\n1\n").unwrap();
+        assert!(!super::discard_file(dir.path(), "u1", &[]).unwrap());
+        assert!(data.join("orders (2).csv").exists());
+        std::fs::remove_file(data.join("orders (2).csv")).unwrap();
+
+        // A copy a query reads is kept, by a relative path or an absolute one.
+        assert_eq!(put("u2", b"b\n"), "data/orders (2).csv");
+        let reads = [csv_query("data/orders (2).csv")];
+        assert!(!super::discard_file(dir.path(), "u2", &reads).unwrap());
+        assert!(data.join("orders (2).csv").exists());
+        assert_eq!(put("u3", b"c\n"), "data/orders (3).csv");
+        let absolute = data.join("orders (3).csv");
+        let reads = [csv_query(&absolute.to_string_lossy())];
+        assert!(!super::discard_file(dir.path(), "u3", &reads).unwrap());
+        assert!(absolute.exists());
+        // So is one in a folder a query combines.
+        assert_eq!(put("u4", b"d\n"), "data/orders (4).csv");
+        let folder: super::Query = serde_json::from_value(serde_json::json!({
+            "id": "q2",
+            "name": "all",
+            "table": "all",
+            "source": { "kind": "folder", "path": "data", "pattern": "*.csv" },
+            "steps": [],
+        }))
+        .unwrap();
+        assert!(!super::discard_file(dir.path(), "u4", &[folder]).unwrap());
+        assert!(data.join("orders (4).csv").exists());
+        // A query that reads another file doesn't keep it.
+        assert_eq!(put("u5", b"e\n"), "data/orders (5).csv");
+        assert!(super::discard_file(dir.path(), "u5", &[csv_query("data/orders.csv")]).unwrap());
+        assert!(!data.join("orders (5).csv").exists());
+        // A copy that was changed since (another size) is no longer the upload's.
+        assert_eq!(put("u6", b"f\n"), "data/orders (5).csv");
+        std::fs::write(data.join("orders (5).csv"), "edited by hand\n").unwrap();
+        assert!(!super::discard_file(dir.path(), "u6", &[]).unwrap());
+        assert!(data.join("orders (5).csv").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_discard_never_follows_a_link_out_of_the_data_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("keep.csv");
+        std::fs::write(&target, "x\n").unwrap();
+        super::put_file(dir.path(), "orders.csv", "s1", 0, &b64(b"x\n"), true).unwrap();
+        // The copy is swapped for a link to a file of the same size elsewhere.
+        let copy = dir.path().join("data/orders.csv");
+        std::fs::remove_file(&copy).unwrap();
+        std::os::unix::fs::symlink(&target, &copy).unwrap();
+        assert!(!super::discard_file(dir.path(), "s1", &[]).unwrap());
+        assert!(target.exists());
+        assert!(std::fs::symlink_metadata(&copy).is_ok());
     }
 
     #[test]

@@ -44,6 +44,14 @@ export interface Transport {
    * that was chosen. Absent where the menus are in the window. */
   setMenu?(bar: MenuBar): Promise<void>;
   onMenu?(callback: (id: string) => void): () => void;
+  /** Calls back with whether the window is in full screen: once at the start, then at
+   * every change (the menu's Enter full screen / Exit full screen). */
+  onFullscreen?(callback: (fullscreen: boolean) => void): () => void;
+  /** macOS asked the app to quit (the Dock menu, logging out) and the shell refused, to
+   * ask about unsaved changes: `heard` tells the shell the request arrived, which it
+   * waits a few seconds for before it quits anyway; not `heard`, that the answer was
+   * Cancel, so that the next such request asks again. */
+  quitQuestion?(heard: boolean): Promise<void>;
   /** The window's title (the browser tab's, outside the app). */
   setTitle(title: string): void;
   /** Opens one of the few pages the app may open in the browser: charted's own GitHub

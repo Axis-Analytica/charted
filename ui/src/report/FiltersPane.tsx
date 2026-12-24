@@ -18,7 +18,7 @@ import type { ReportFilter } from "../bridge/generated/ReportFilter";
 import { formatValue } from "../format";
 import { useLanguage, useT } from "../i18n";
 import { Button } from "../kit/Button";
-import { Spinner } from "../kit/misc";
+import { SearchInput, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { useViewedRoles } from "./data";
 import { dataJson } from "../state/dataview";
@@ -306,7 +306,7 @@ function BasicFilter({ model, field, current, onChange }: { model: Model; field:
     <div className="basic-filter">
       <label className="pane-search">
         <Search size={12} />
-        <input value={search} placeholder={t("Search")} aria-label={t("Search values")} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput value={search} placeholder={t("Search")} aria-label={t("Search values")} onChange={(e) => setSearch(e.target.value)} />
         {!list && !error && <Spinner size={11} />}
       </label>
       {error ? (

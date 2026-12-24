@@ -100,3 +100,29 @@ export function projectNameFor(file: string): string {
   const clean = stem.replace(/[\\/:*?"<>|]/g, " ").replace(/[\u0000-\u001f]/g, "").replace(/^[.\s]+/, "").replace(/\s+/g, " ").trim();
   return clean;
 }
+
+/** The dropped file's copy that nothing has been loaded from yet, as the dialog holds
+ * it. A copy is the project's once Load or Transform first took it (`keep`); until then
+ * it is taken away again when something else is readied (`hold` with another, or with
+ * nothing) and when the dialog closes (`release`), so cancelled drops don't pile up in
+ * the project's `data` folder as "orders (2).csv", "orders (3).csv". */
+export function copyHolder(discard: (upload: string) => void) {
+  let held: string | null = null;
+  let closed = false;
+  const hold = (upload: string | null) => {
+    if (held && held !== upload) discard(held);
+    held = upload;
+    // A copy that arrives after the dialog closed has nobody to load it.
+    if (closed && held) hold(null);
+  };
+  return {
+    /** The dialog is open (again: a development double-mount closes it once first). */
+    open: () => void (closed = false),
+    hold,
+    keep: () => void (held = null),
+    release: () => {
+      closed = true;
+      hold(null);
+    },
+  };
+}

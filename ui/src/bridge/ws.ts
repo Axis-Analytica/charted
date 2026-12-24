@@ -108,6 +108,12 @@ export function wsTransport(): Transport {
       window.addEventListener("charted:menu-command", on);
       return () => window.removeEventListener("charted:menu-command", on);
     },
+    // `charted:fullscreen` stands in for the window entering or leaving full screen.
+    onFullscreen(cb) {
+      const on = (e: Event) => cb(!!(e as CustomEvent).detail);
+      window.addEventListener("charted:fullscreen", on);
+      return () => window.removeEventListener("charted:fullscreen", on);
+    },
     setTitle: (title) => void (document.title = title),
     openIssue: async (url) => void window.open(url, "_blank", "noopener"),
   };

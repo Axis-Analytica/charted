@@ -73,6 +73,36 @@ export function tn(text: string, n: number, one?: string, ...args: (string | num
   return fill(english, args, n, locale);
 }
 
+/** The language the app's words are in: the system's when charted has a catalog for it
+ * (or for its base language), English otherwise. Not the locale numbers and dates are
+ * written in, which follows the region and can be another language's. */
+export function textLanguage(): string {
+  const { code } = useLanguage.getState();
+  return chain(code).length ? code : "en";
+}
+
+/** "4 minutes ago", "yesterday": words in the app's language (`textLanguage`), digits
+ * as the app writes numbers elsewhere. `at` and `now` are seconds. */
+export function relativeTime(at: number, now = Date.now() / 1000): string {
+  const { locale } = useLanguage.getState();
+  const options: Intl.RelativeTimeFormatOptions = { numeric: "auto" };
+  let rtf: Intl.RelativeTimeFormat;
+  try {
+    // (TypeScript's own list of these options leaves the numbering system out.)
+    const digits = { numberingSystem: new Intl.NumberFormat(locale).resolvedOptions().numberingSystem };
+    rtf = new Intl.RelativeTimeFormat(textLanguage(), { ...options, ...digits });
+  } catch {
+    // A language or a locale the web view doesn't know: its own default.
+    rtf = new Intl.RelativeTimeFormat(undefined, options);
+  }
+  const diff = at - now;
+  const abs = Math.abs(diff);
+  if (abs < 60) return rtf.format(Math.round(diff), "second");
+  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
+  return rtf.format(Math.round(diff / 86400), "day");
+}
+
 /** Marks a string for translation where it is defined; it is translated with `t` where
  * it is shown. (The string extractor finds `msg("…")` as well as `t("…")`.) */
 export const msg = (text: string) => text;

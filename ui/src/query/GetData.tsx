@@ -8,20 +8,20 @@
 // has, clears the project's undo history.
 import { Clock, Database, FileSpreadsheet, FileText, FolderOpen, Keyboard, Search, Upload, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { copyIntoProject, dropKind, useFileDrop } from "../app/dropFiles";
+import { copyIntoProject, discardCopy, dropKind, useFileDrop } from "../app/dropFiles";
 import { errorMessage, transport } from "../bridge";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import type { Query } from "../bridge/generated/Query";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
-import { Spinner } from "../kit/misc";
+import { SearchInput, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { toast } from "../state/toasts";
 import { usePreview, useQueryInfo } from "./data";
 import { EnterDataDialog } from "./EnterData";
-import { forgetFile, projectNameFor, recentFiles, rememberFile, searchSources, type SourceChoice, useGetData } from "./getDataState";
+import { copyHolder, forgetFile, projectNameFor, recentFiles, rememberFile, searchSources, type SourceChoice, useGetData } from "./getDataState";
 import { ANY_FILE, ConsentDialog, fileFilters, kindOfFile, newQuery, PasswordDialog, projectDir, SourceDialog, type SourceDialogState, type SourceKind, sourceAt } from "./NewSource";
 import { PreviewTable } from "./PreviewTable";
 import { isDirty, uniqueQueryName, useQueryDraft } from "./state";
@@ -86,6 +86,10 @@ function GetData() {
   const [recent, setRecent] = useState(recentFiles);
   /** The project this dialog made, to say so. */
   const [made, setMade] = useState<string | null>(null);
+  const copy = useRef(copyHolder(discardCopy)).current;
+  // Closed by Cancel, Escape or the X, or replaced with nothing loaded: the copy goes.
+  // (Not on a development double-mount's first unmount: nothing is held by then.)
+  useEffect(() => (copy.open(), copy.release), [copy]);
 
   // The query editor may hold changes that aren't applied yet. Loading from here would
   // apply the project's queries without them, and the next Close & Apply would then drop
@@ -147,7 +151,10 @@ function GetData() {
     if (!kind) return setError(t("charted doesn't read %1 as data.", fileName(path)));
     return attempt(t("Reading %1…", fileName(path)), async () => {
       const p = await ensureProject(projectNameFor(path));
-      if (p) await stage(kind, path, p, false);
+      if (!p) return;
+      await stage(kind, path, p, false);
+      // Readied in place of a dropped file's copy, which is then not wanted.
+      copy.hold(null);
     });
   };
 
@@ -156,8 +163,15 @@ function GetData() {
     return attempt(t("Copying %1 into the project…", file.name), async () => {
       const p = await ensureProject(projectNameFor(file.name));
       if (!p) return;
-      const path = await copyIntoProject(file);
-      await stage(kindOfFile(path) as Exclude<SourceKind, "postgres">, path, p, true);
+      const { path, upload } = await copyIntoProject(file);
+      copy.hold(upload);
+      try {
+        await stage(kindOfFile(path) as Exclude<SourceKind, "postgres">, path, p, true);
+      } catch (e) {
+        // A copy nothing can be read from (a workbook without sheets) is not kept.
+        copy.hold(null);
+        throw e;
+      }
     });
   };
 
@@ -206,8 +220,11 @@ function GetData() {
     setTimeout(() => setStaged(s), 0);
   };
 
+  /** Load or Transform first took what was readied: its file is remembered among the
+   * recent ones (a file only previewed is not), and a dropped file's copy stays. */
   const done = (s: Staged) => {
     if (s.origin) rememberFile(s.origin);
+    copy.keep();
     close();
   };
 
@@ -280,7 +297,7 @@ function GetData() {
             </button>
             <label className="pane-search gd-search">
               <Search size={13} />
-              <input value={search} placeholder={t("Search sources")} aria-label={t("Search sources")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+              <SearchInput value={search} placeholder={t("Search sources")} aria-label={t("Search sources")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
             </label>
             <div className="gd-lists">
               {files.length > 0 && (
@@ -426,6 +443,7 @@ function GetData() {
             if (!qs?.length) return;
             const where = f.kind === "postgres" ? (qs[0]!.source.kind === "postgres" ? `${qs[0]!.source.host}/${qs[0]!.source.database}` : "") : f.path;
             setError(null);
+            copy.hold(null);
             setStaged({ title: qs[0]!.name, where, queries: qs, shown: qs[0]!, origin: f.kind === "sqlite" && project ? absolute(project.path, f.path) : undefined });
           }}
         />
@@ -439,6 +457,7 @@ function GetData() {
             if (!r) return;
             const q = newQuery(r.name, r.source, existing());
             setError(null);
+            copy.hold(null);
             setStaged({ title: q.name, where: t("Typed in"), queries: [q], shown: q });
           }}
         />

@@ -8,7 +8,8 @@
 //
 // - A data file (CSV, Excel, JSON, Parquet) is read in the page and sent to the core in
 //   parts, which keeps a copy in the project's `data` folder (`sources::put_file`), and
-//   Get data opens on that copy.
+//   Get data opens on that copy. If nothing is loaded from it (Cancel, or another file
+//   instead), Get data has the core take the copy away again (`discardCopy`).
 // - A Power BI Desktop file (.pbix, .pbit) is sent the same way, to charted's own folder,
 //   and imported from there. The import deletes the copy.
 // - A Power BI project, a charted project or a bundle is opened from where it is, and a
@@ -54,10 +55,18 @@ function base64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** A dropped file's copy in the project. */
+export interface Copied {
+  /** Project-relative, e.g. "data/orders.csv". */
+  path: string;
+  /** What the core knows the copy by (`discardCopy`). */
+  upload: string;
+}
+
 /** Copies a dropped file into the open project's `data` folder and returns the copy's
  * project-relative path; a Power BI Desktop file goes to charted's own folder, and its
  * whole path comes back. Throws what the core answers (a file too large, a full disk). */
-export async function copyIntoProject(file: File, onProgress?: (done: number) => void): Promise<string> {
+export async function copyIntoProject(file: File, onProgress?: (done: number) => void): Promise<Copied> {
   if (file.size > DROP_MAX) throw { code: "invalid", message: t("%1 is larger than %2 MB. Choose it with Browse instead, and charted reads it where it is.", file.name, DROP_MAX / (1024 * 1024)) };
   const upload = crypto.randomUUID();
   let offset = 0;
@@ -67,9 +76,14 @@ export async function copyIntoProject(file: File, onProgress?: (done: number) =>
     const answer = await transport.data({ type: "putFile", name: file.name, upload, offset, data: base64(part), last });
     offset += part.length;
     onProgress?.(file.size ? offset / file.size : 1);
-    if (last) return (JSON.parse(new TextDecoder().decode(answer)) as { path: string }).path;
+    if (last) return { path: (JSON.parse(new TextDecoder().decode(answer)) as { path: string }).path, upload };
   }
 }
+
+/** Takes a copy away that nothing was loaded from. Only the upload is named: the core
+ * removes the file that upload made, and keeps it if a query reads it after all. A
+ * copy that can't be removed is left where it is; there is nothing the user could do. */
+export const discardCopy = (upload: string) => void transport.data({ type: "discardFile", upload }).catch(() => {});
 
 const others = (left: number) => {
   if (left > 0) toast({ kind: "info", title: t("Drop files one at a time"), detail: t("charted took the first file it can open.") });
@@ -84,7 +98,7 @@ const importDropped = (file: File) =>
     let path: string;
     useApp.setState({ busy: t("Opening…") });
     try {
-      path = await copyIntoProject(file);
+      path = (await copyIntoProject(file)).path;
     } catch (e) {
       return void toast({ kind: "error", title: errorMessage(e) });
     } finally {

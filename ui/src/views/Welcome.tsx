@@ -7,27 +7,15 @@ import { openDocs } from "../app/FileMenu";
 import { useFileDrop } from "../app/dropFiles";
 import { importPowerBi, newProject, openFile, openPath, openProject, openSample } from "../app/projects";
 import type { AppState } from "../bridge/generated/AppState";
-import { useT } from "../i18n";
+import { relativeTime, useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Kbd } from "../kit/Kbd";
 import { useGetData } from "../query/getDataState";
 import { useAgent } from "../state/agent";
-import { useApp } from "../state/app";
 import { SamplePreview } from "./SamplePreview";
-
-function relativeTime(unixSeconds: number, locale: string): string {
-  const diff = unixSeconds - Date.now() / 1000;
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  const abs = Math.abs(diff);
-  if (abs < 60) return rtf.format(Math.round(diff), "second");
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
-  return rtf.format(Math.round(diff / 86400), "day");
-}
 
 export function Welcome({ state }: { state: AppState }) {
   const { t } = useT();
-  const locale = useApp((s) => s.env?.language.formatLocale ?? "en-US");
   // Offered until an agent is ready, then not again.
   const aiSetup = useAgent((s) => setupNeeded(s.status));
   const check = useAgent((s) => s.check);
@@ -117,7 +105,7 @@ export function Welcome({ state }: { state: AppState }) {
                         </>
                       )}
                     </span>
-                    <span className="recent-time">{relativeTime(r.openedAt, locale)}</span>
+                    <span className="recent-time">{relativeTime(r.openedAt)}</span>
                   </button>
                 </li>
               ))}

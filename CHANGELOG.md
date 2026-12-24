@@ -112,6 +112,19 @@ afterwards from the Git history and the docs.
   table imports.
 - A matrix without column fields showed no values.
 - A calculated column that subtracts dates was blank when its type was a number.
+- A file dropped on the window and then cancelled in Get data no longer leaves its copy
+  in the project's `data` folder (repeated tries piled up `orders (2).csv`,
+  `orders (3).csv`). The copy stays only when something is loaded from it.
+- A message that repeats one already on screen replaces it; the same refusal twice no
+  longer stacks two identical messages.
+- macOS: View > *Enter full screen* reads *Exit full screen* while the window is in full
+  screen, however it got there.
+- macOS: Quit from the Dock menu, logging out and restarting ask about unsaved changes
+  before charted goes, as ⌘Q does.
+- macOS: in a text field, Edit > *Redo* is enabled only when there is typing to redo.
+- The times in the Recent list ("4 minutes ago") follow the app's language; in Arabic
+  they stayed English.
+- macOS: search boxes no longer get the system's typing-suggestion bubble under them.
 - A visual's query that was cancelled or replaced just as it started could run to its end
   in the background. It now always stops.
 

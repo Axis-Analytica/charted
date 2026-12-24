@@ -1621,5 +1621,6 @@
   "Nothing to do for Power BI: an export has it unchanged. To load newer data here, get the same data from a file or a database in Transform data.": "لا حاجة إلى أي إجراء بالنسبة إلى Power BI: يحتويها التصدير دون تغيير. لتحميل بيانات أحدث هنا، أحضر البيانات نفسها من ملف أو قاعدة بيانات في تحويل البيانات.",
   "Nothing to do for Power BI: an export has them unchanged. To load newer data here, add a table with the same data in Transform data.": "لا حاجة إلى أي إجراء بالنسبة إلى Power BI: يحتويها التصدير دون تغيير. لتحميل بيانات أحدث هنا، أضف جدولًا بالبيانات نفسها في تحويل البيانات.",
   "The rest of the table is there. If you need the column, load the table from its source in Transform data.": "بقية الجدول موجودة. إذا كنت تحتاج إلى العمود، فحمّل الجدول من مصدره في تحويل البيانات.",
-  "Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it.": "لا حاجة إلى أي إجراء ما دامت قيم Power BI صحيحة بالنسبة إليك. حرّر الصيغة لكي يحسبها charted."
+  "Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it.": "لا حاجة إلى أي إجراء ما دامت قيم Power BI صحيحة بالنسبة إليك. حرّر الصيغة لكي يحسبها charted.",
+  "Exit full screen": "الخروج من ملء الشاشة"
 }

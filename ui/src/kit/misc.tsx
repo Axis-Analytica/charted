@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ComponentPropsWithoutRef, forwardRef, type ReactNode } from "react";
 
 export function EmptyState({ icon, title, children, actions }: { icon?: ReactNode; title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
@@ -27,3 +27,11 @@ export function Banner({ tone, children, actions }: { tone: "info" | "warning" |
     </div>
   );
 }
+
+/** The text box of a search: a plain input that asks the system to keep its typing help
+ * out (completion, correction, capitals, spelling). What is typed is matched against
+ * names, and on macOS the inline suggestion bubble otherwise sits under the box, over
+ * the list being searched. Every search box uses this, so they all behave alike. */
+export const SearchInput = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<"input">>(function SearchInput(props, ref) {
+  return <input ref={ref} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} {...props} />;
+});

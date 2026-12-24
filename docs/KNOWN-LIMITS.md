@@ -227,8 +227,10 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - Mac and Windows builds are unsigned previews. PDF export there goes through the
   system print dialog. The Mac and Windows basics still missing are listed in
   LAUNCH-PLAN.md (section 1 and phase B).
-- macOS: Quit from the Dock menu, and logging out, end charted without the question
-  about unsaved changes (the changes are offered for recovery at the next start). Quit
+- macOS: Quit from the Dock menu, and logging out, are meant to ask about unsaved
+  changes like ⌘Q does, but that part has not run on a Mac yet **(unverified)**; until
+  it has, expect them to end charted without the question (the changes are offered for
+  recovery at the next start). Asked a second time in a row, they always quit. Quit
   from the menu bar, ⌘Q and the close button do ask. The window keeps its native title
   bar; there is no overlay title bar yet. The native menu bar is untried on a Mac
   **(unverified)**; [demos/native-menu.md](demos/native-menu.md) is its test script.

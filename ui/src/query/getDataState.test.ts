@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectNameFor, RECENT_FILES_MAX, searchSources, SOURCES, withRecent } from "./getDataState";
+import { copyHolder, projectNameFor, RECENT_FILES_MAX, searchSources, SOURCES, withRecent } from "./getDataState";
 
 const same = (s: string) => s;
 
@@ -9,6 +9,51 @@ describe("Get data", () => {
     expect(searchSources("excel", same).map((s) => s.kind)).toEqual(["excel"]);
     expect(searchSources("database", same).map((s) => s.kind)).toEqual(["sqlite", "postgres"]);
     expect(searchSources("no such thing", same)).toEqual([]);
+    // "data" is in two names' "database" and is a word of "Enter data".
+    expect(searchSources("data", same).map((s) => s.kind)).toEqual(["sqlite", "postgres", "enter"]);
+  });
+
+  it("takes a dropped file's copy away unless something was loaded from it", () => {
+    const gone: string[] = [];
+    const dialog = () => {
+      const copy = copyHolder((upload) => gone.push(upload));
+      copy.open();
+      return copy;
+    };
+    // Cancelled: the copy goes.
+    let copy = dialog();
+    copy.hold("a");
+    copy.release();
+    expect(gone).toEqual(["a"]);
+    // Loaded: it stays, also when the dialog then closes.
+    copy = dialog();
+    copy.hold("b");
+    copy.keep();
+    copy.release();
+    expect(gone).toEqual(["a"]);
+    // Another file dropped, or another source readied, in its place: the first goes.
+    copy = dialog();
+    copy.hold("c");
+    copy.hold("c");
+    copy.hold("d");
+    expect(gone).toEqual(["a", "c"]);
+    copy.hold(null);
+    expect(gone).toEqual(["a", "c", "d"]);
+    copy.release();
+    expect(gone).toEqual(["a", "c", "d"]);
+    // A copy that only arrives once the dialog has closed goes too.
+    copy = dialog();
+    copy.release();
+    copy.hold("e");
+    expect(gone).toEqual(["a", "c", "d", "e"]);
+    // A development double-mount closes the dialog once before it is used.
+    copy = dialog();
+    copy.release();
+    copy.open();
+    copy.hold("f");
+    expect(gone).toEqual(["a", "c", "d", "e"]);
+    copy.release();
+    expect(gone).toEqual(["a", "c", "d", "e", "f"]);
   });
 
   it("finds a source by its translated name too", () => {

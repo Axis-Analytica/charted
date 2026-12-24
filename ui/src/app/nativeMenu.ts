@@ -33,6 +33,12 @@ export interface MenuInput {
   panes: ReadonlySet<string>;
   /** The keyboard is in a text field or the editor. */
   typing: boolean;
+  /** While typing: whether the field has typing to redo. Null when the web view can't
+   * say; Redo then stays enabled, as a Redo that is wrongly off would also turn off
+   * its key in the field (the item's accelerator is what redoes there). */
+  textRedo: boolean | null;
+  /** The window is in full screen. */
+  fullscreen: boolean;
 }
 
 /** Ids of items that are not a registered command's id. */
@@ -98,11 +104,14 @@ export function buildMenuBar(input: MenuInput): MenuBar {
   const boundTo = (keys: string) => [...shortcuts.values()].find((s) => [s.keys, s.also].includes(keys) && enabledNow(s));
 
   // Undo and Redo: in a text field they undo the typing; in the query editor its draft;
-  // otherwise the project's last change, which the label names.
+  // otherwise the project's last change, which the label names. In a text field Undo is
+  // always on (it costs nothing when there is nothing to undo, and its key must work);
+  // Redo is on when the field has something to redo, or can't say.
   const history = (id: string, keys: string, plain: string, named: string, last: string | null | undefined): MenuBarItem => {
     const s = boundTo(keys);
     const label = typing || !last || !s || s.id.startsWith("query-") ? t(plain) : t(named, t(last));
-    return { kind: "command", id, label, accelerator: accelerator(keys), enabled: typing || !!s, checked: null };
+    const enabled = typing ? id !== REDO || input.textRedo !== false : !!s;
+    return { kind: "command", id, label, accelerator: accelerator(keys), enabled, checked: null };
   };
 
   const recent = input.recent.slice(0, RECENT_MAX);
@@ -204,7 +213,10 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         alias(command("themes", msg("Themes…")), VIEW_THEMES),
         command("palette", msg("Command palette")),
         SEPARATOR,
-        system("fullscreen", msg("Enter full screen")),
+        // The system's item (it works with the green button and the system's own
+        // shortcut), but the wording is charted's to keep right: the menu toolkit turns
+        // off the validation by which macOS would reword it.
+        system("fullscreen", input.fullscreen ? msg("Exit full screen") : msg("Enter full screen")),
       ]),
       menu(
         "menu:window",

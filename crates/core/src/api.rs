@@ -441,6 +441,14 @@ pub enum DataRequest {
         data: String,
         last: bool,
     },
+    /// Get data was cancelled, or moved on to another source, before anything was
+    /// loaded from a dropped file: removes the copy that upload left in the `data`
+    /// folder. Answers JSON `{ removed }`. Only the upload's id is given, never a file
+    /// name; see `sources::discard_file` for what is kept.
+    DiscardFile {
+        /// The id the file was sent under (`PutFile`).
+        upload: String,
+    },
 }
 
 fn json<T: Serialize>(value: Result<T, CoreError>) -> Result<Vec<u8>, ApiError> {
@@ -1242,6 +1250,13 @@ impl App {
                     crate::sources::put_file(&s.project.dir, name, upload, *offset, data, *last);
                 return Ok(DataJob::Ready(json(
                     path.map(|path| serde_json::json!({ "path": path })),
+                )?));
+            }
+            DataRequest::DiscardFile { upload } => {
+                let removed =
+                    crate::sources::discard_file(&s.project.dir, upload, &s.project.queries);
+                return Ok(DataJob::Ready(json(
+                    removed.map(|removed| serde_json::json!({ "removed": removed })),
                 )?));
             }
             DataRequest::SourceStatus => {

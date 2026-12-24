@@ -17,6 +17,7 @@ import { useApp } from "../state/app";
 import { newId, newVisual, withField } from "../state/report";
 import { uniqueTableName } from "./FormulaBar";
 import { fieldParameterTable, type ParameterField, type ParameterSpec, parameterProblem, parameterTable } from "./parameters";
+import { SearchInput } from "../kit/misc";
 
 /** The changes that add a parameter's table and, given a page, a slicer of its first column. */
 function parameterChanges(model: Model, table: Table, page: Page | null): Change[] {
@@ -127,7 +128,7 @@ export function ParameterDialog({ model, page, onClose }: { model: Model; page: 
         ) : (
           <div className="field">
             <span className="field-label">{t("Fields, in the order picked")}</span>
-            <input className="input" aria-label={t("Search fields")} placeholder={t("Search")} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <SearchInput className="input" aria-label={t("Search fields")} placeholder={t("Search")} value={search} onChange={(e) => setSearch(e.target.value)} />
             <ul className="group-values" aria-label={t("Fields to offer")}>
               {groups.map((g) =>
                 g.fields

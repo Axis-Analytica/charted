@@ -20,6 +20,7 @@ import { commonObjects, MIXED, shownValue, withProp } from "./formatting";
 import { withSync } from "./sync";
 import { type ObjectDef, type PropDef, type RoleDef, VISUAL_KEYWORDS, VISUALS, visualDef } from "./registry";
 import { palette } from "./visuals/common";
+import { SearchInput } from "../kit/misc";
 
 const CHIP_MIME = "application/x-charted-chip";
 const AGGREGATIONS: Aggregation[] = ["sum", "average", "min", "max", "count", "distinctCount"];
@@ -69,7 +70,7 @@ export function VisualizationsPane({ model, page }: { model: Model; page: Page }
       </div>
       <label className="pane-search">
         <Search size={13} />
-        <input
+        <SearchInput
           value={search}
           placeholder={t("Search visuals")}
           aria-label={t("Search visuals")}

@@ -1581,5 +1581,6 @@
   "Nothing to do for Power BI: an export has it unchanged. To load newer data here, get the same data from a file or a database in Transform data.": "Der er intet at gøre for Power BI: en eksport har den uændret. Hvis du vil indlæse nyere data her, så hent de samme data fra en fil eller en database i Transformér data.",
   "Nothing to do for Power BI: an export has them unchanged. To load newer data here, add a table with the same data in Transform data.": "Der er intet at gøre for Power BI: en eksport har dem uændret. Hvis du vil indlæse nyere data her, så tilføj en tabel med de samme data i Transformér data.",
   "The rest of the table is there. If you need the column, load the table from its source in Transform data.": "Resten af tabellen er der. Hvis du har brug for kolonnen, så indlæs tabellen fra dens kilde i Transformér data.",
-  "Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it.": "Der er intet at gøre, så længe Power BI's værdier er rigtige for dig. Redigér formlen, hvis charted skal beregne den."
+  "Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it.": "Der er intet at gøre, så længe Power BI's værdier er rigtige for dig. Redigér formlen, hvis charted skal beregne den.",
+  "Exit full screen": "Slå fuld skærm fra"
 }

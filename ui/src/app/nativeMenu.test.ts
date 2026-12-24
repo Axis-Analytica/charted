@@ -52,6 +52,8 @@ const base: MenuInput = {
   activeProfile: "p1",
   panes: new Set(["fields", "filters"]),
   typing: false,
+  textRedo: null,
+  fullscreen: false,
 };
 const bar = (patch: Partial<MenuInput> = {}) => buildMenuBar({ ...base, ...patch });
 
@@ -137,10 +139,23 @@ describe("the menu bar", () => {
     const typing = bar({ typing: true });
     expect(item(UNDO, typing)).toMatchObject({ label: L("Undo"), enabled: true });
     expect(item(REDO, typing)).toMatchObject({ label: L("Redo"), enabled: true });
+    // Redo follows the field when it can say: off with nothing to redo, on after an
+    // undo. Undo stays on either way, and so does its key.
+    const nothing = bar({ typing: true, textRedo: false });
+    expect(item(REDO, nothing)).toMatchObject({ label: L("Redo"), enabled: false, accelerator: "CmdOrCtrl+Shift+Z" });
+    expect(item(UNDO, nothing)).toMatchObject({ enabled: true });
+    expect(item(REDO, bar({ typing: true, textRedo: true }))).toMatchObject({ enabled: true });
+    // Outside a text field the field's answer means nothing.
+    expect(item(REDO, bar({ textRedo: true }))).toMatchObject({ enabled: false });
     canUndo = true;
     // The query editor's own undo is not the project's last change.
     const query = bar({ view: "query", shortcuts: registry([...PROJECT.filter((s) => s.id !== "undo"), reg("query-undo", "Ctrl+Z")]) });
     expect(item(UNDO, query)).toMatchObject({ label: L("Undo"), enabled: true });
+  });
+  it("says Exit full screen while the window is in full screen", () => {
+    const system = (b: ReturnType<typeof bar>) => flat(b.menus).find((i) => i.kind === "system" && i.role === "fullscreen");
+    expect(system(bar())).toEqual({ kind: "system", role: "fullscreen", label: L("Enter full screen") });
+    expect(system(bar({ fullscreen: true }))).toEqual({ kind: "system", role: "fullscreen", label: L("Exit full screen") });
   });
   it("enables Delete and Duplicate with a selection, and Delete while typing", () => {
     selected = false;

@@ -16,6 +16,13 @@ is in [ARCHITECTURE.md](../ARCHITECTURE.md), "Keys, menus and leaving".
   mouse until it ends.
 - Build this branch and run the bundled app (`bin/build`, then open the `.app`), not only
   `bin/dev`. Where a step behaves differently in the two, say so.
+- **Start the app with its own state and documents folders,** so the run never touches
+  the real Recent list, settings or `Documents/charted`:
+  `XDG_STATE_HOME=<folder>/state XDG_DOCUMENTS_DIR=<folder>/documents <path to>/charted.app/Contents/MacOS/charted open`.
+  Only an app started that way has them. Reopening charted from the Dock, Finder or
+  Spotlight starts it without them, on the real folders. Several steps here quit the
+  app: start it again from the terminal each time, and ask the person at the Mac not
+  to reopen it themselves.
 - Never sign out of Claude Code on the Mac (the session runs on that sign-in). The
   signed-out check in part 9 uses a throwaway `CLAUDE_CONFIG_DIR`.
 - Write the results to a file the person can attach: one line per numbered step with
@@ -50,7 +57,7 @@ macOS adds some of its own, which are fine: *Start Dictation…*, *Emoji & Symbo
 | charted | About charted — AI setup… · Themes… — Services — Hide charted (⌘H) · Hide others (⌥⌘H) · Show all — Quit charted (⌘Q) |
 | File | New project… (⌘N) · Open project… (⌘O) · Open a bundle or Power BI project… · Open recent ▸ · Open the sample project — Save (⌘S) · Save as bundle… — Import Power BI project… · Import Apache Ossie model… — Export Power BI project… · Export Apache Ossie model… · Export to PDF… — Close window (⌘W) |
 | Edit | Undo (⌘Z) · Redo (⇧⌘Z) — Cut (⌘X) · Copy (⌘C) · Paste (⌘V) · Select all (⌘A) — Delete · Duplicate — Find in table |
-| View | Report view · Data view · Model view · Transform data — Panes ▸ · Layout ▸ — Zoom in · Zoom out · Fit diagram — Themes… · Command palette (⌘K) — Enter full screen (⌃⌘F) |
+| View | Report view · Data view · Model view · Transform data — Panes ▸ · Layout ▸ — Zoom in · Zoom out · Fit diagram — Themes… · Command palette (⌘K) — Enter full screen (⌃⌘F, which macOS draws as 🌐F on a keyboard with a globe key) |
 | Window | Minimize (no key) · Zoom — Bring all to front |
 | Help | Keyboard shortcuts — Report a problem… · Ideas and questions… |
 
@@ -157,10 +164,30 @@ quitting?**; *Cancel* keeps everything.
 
 5.2 With nothing unsaved, the red button closes the window and the app quits.
 
-5.3 Known gap, expected to "fail": right-click the Dock icon > *Quit* with unsaved
-changes quits without asking (macOS ends the app directly and Tauri gives no hook).
-Reopen the sample: a *Restore* banner offers the changes. Record what happens; then
-*Discard*.
+5.3 **Needs a real hand, and has never run on a Mac** (it was a known gap until the
+shell learned to answer macOS's own "should the app terminate?"; that code could only
+be type-checked from Linux). Each of these with unsaved changes, started from the
+terminal as above:
+
+- a. Right-click the Dock icon > *Quit*. Expected: charted stays open, its window comes
+  forward, and **Save changes before quitting?** appears. *Cancel* keeps everything.
+- b. The same, then *Save and quit*: charted quits and the change is on disk. Again with
+  *Quit without saving*: it quits and the change is not there on reopening.
+- c. Dock > *Quit*, *Cancel*, then Dock > *Quit* again: the question appears again.
+- d. Dock > *Quit*, leave the question on screen, Dock > *Quit* a second time: charted
+  quits (it never refuses twice in a row; a *Restore* banner offers the changes on
+  reopening, then *Discard*).
+- e. With nothing unsaved, Dock > *Quit* quits at once.
+- f. With the window minimized and unsaved changes, Dock > *Quit*: the window comes back
+  with the question.
+- g. With unsaved changes, Apple menu > *Log Out…* and confirm: the log-out is
+  cancelled ("charted cancelled logout" or similar) and the question is showing. (Save
+  everything else on the Mac first. Skip if the person would rather not.)
+- h. ⌘Q, the menu's Quit and the red button behave as in parts 3 and 5.1 (unchanged).
+
+If charted still quits without asking in (a), say so and say what the terminal printed
+(it prints "couldn't hook the system's quit" when the method could not be added). If it
+crashes at start, that is this change too: send the crash report.
 
 ## 6. Asking before another project replaces this one
 
@@ -205,9 +232,13 @@ icon to bring it back.
 
 ## 8. The Edit menu: text and canvas
 
-8.1 Fields search box: type `abc`. Edit > Undo reads plain **Undo** and is enabled. Press
-⌘Z: a character (or the word) goes from the box; the report is untouched. Choose Edit >
-Undo from the menu: the same. ⇧⌘Z puts it back.
+8.1 Fields search box: type `abc`. Edit > Undo reads plain **Undo** and is enabled, and
+Edit > **Redo** is disabled (nothing has been undone yet). Press ⌘Z: a character (or the
+word) goes from the box; the report is untouched, and Redo is now enabled. ⇧⌘Z puts it
+back. Choose Edit > Undo from the menu: the same; Edit > Redo from the menu puts it back.
+Then, holding ⌘ down throughout: Z, then ⇧Z. The text must come back (Redo's key works
+only while its item is enabled, so the item has to follow quickly). If ⇧⌘Z ever does
+nothing right after an undo, record it: that is a fail.
 
 8.2 In the same box: select the text, ⌘C, click at the end, ⌘V: the text is doubled. ⌘A
 selects it, ⌘X cuts it. The same four through the Edit menu's items.
@@ -239,8 +270,11 @@ reads **Claude Code isn't signed in, so it can't answer requests.** with *Set up
 *Use Codex*; the request box is still there. *Use Codex*: the notice goes and the picker
 reads Codex.
 
-9.3 Without another agent ready, the pane instead shows *Claude Code isn't signed in*
-with *Check again* and *Set up AI…* (as before this stage).
+9.3 Without another agent ready, the pane instead shows that the chosen agent isn't
+signed in, with *Check again* and *Set up AI…* (as before this stage). It names the
+agent the picker shows: *Codex isn't signed in* if 9.2's *Use Codex* was pressed, or
+on a fresh state folder where the picker chose Codex by itself; *Claude Code isn't
+signed in* with Claude Code chosen.
 
 ## 10. One title area
 
@@ -253,7 +287,12 @@ or close (X) button. Screenshot.
 
 10.3 View > Enter full screen (and ⌃⌘F): the window goes full screen, the top bar and all
 panes stay usable, the menu bar appears when the pointer is at the top. The same again
-leaves full screen. Record what the item reads while in full screen.
+leaves full screen. In full screen the item reads **Exit full screen**, and **Enter full
+screen** again after leaving, whichever way the window got there: the menu item, ⌃⌘F,
+or the green button (try all three, both directions). macOS shows the item's key as 🌐F
+on a keyboard with a globe key; ⌃⌘F works all the same. For scripts: the window's
+`AXFullScreen` attribute read false in full screen on macOS 26, so judge by the window's
+size and the missing title bar.
 
 10.4 Quit in full screen with unsaved changes (⌘Q): the dialog appears.
 

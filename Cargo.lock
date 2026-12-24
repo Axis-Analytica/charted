@@ -911,6 +911,7 @@ dependencies = [
  "duckdb",
  "glib",
  "gtk",
+ "objc2",
  "serde",
  "serde_json",
  "tauri",
