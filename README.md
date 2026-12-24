@@ -1,59 +1,62 @@
 # charted
 
-**Open and edit Power BI reports on a Mac.** charted is a free, open-source report editor for
-Mac, Windows and Linux. It opens Power BI files, tells you what didn't come across, and
-runs on your own computer: no account, no telemetry, no server.
+**The AI-native BI tool that runs on your computer.** Shape your data, model it, and design
+interactive reports, yourself or with the AI agent you already have. Then hand them over as a
+Power BI project. Free, open source, and no account.
 
-<!-- RETAKE ON MAC: shots 1 and 2 in docs/demos/launch-video.md -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/public/img/report-dark.webp">
-  <img src="site/public/img/report-light.webp" alt="A sales report open in charted: four headline numbers, a line chart of sales by month against the year before, bars by category and region, and a table of the best-selling products">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/report-dark.png">
+  <img src="docs/screenshots/report-light.png" alt="A sales report open in charted: four headline numbers with their change on the year before, a line chart of sales by month, bars by category, a donut by region, and a table of the best-selling products">
 </picture>
 
-<sub>The sample project, with made-up data. Taken on Linux.</sub>
+<sub>The sample project that comes with charted. Its data is made up.</sub>
 
-> **Where it stands.** The latest release, 1.7.0, is for Linux. The Mac and Windows apps
-> are built and tested in CI but **not released yet**. Everything marked *(next)* below is in the
-> source code and comes with that release. See the [changelog](CHANGELOG.md).
+> **Where it stands.** Work is under way towards the first release for Mac and Windows. The
+> latest release, 1.7.0, is for Linux only and is well behind this page: to try what you see
+> here, [build from source](#install). What comes next is in the
+> [launch plan](docs/LAUNCH-PLAN.md).
 
 ## What it does
 
-- **Opens Power BI work:** `.pbip` projects, and `.pbix` files with the data they hold
-  *(next)*.
-- **Shapes data** from CSV, Excel, JSON, Parquet, SQLite and PostgreSQL in applied steps,
-  each with its SQL and Power Query.
-- **Models it:** relationships, roles, calculation groups, date tables, and measures in DAX.
-- **Builds reports:** charts, tables, matrices, slicers, cross-filtering, drill-through,
-  bookmarks and themes.
-- **Works with an AI agent you already have,** such as Claude Code or Codex. You install it
-  and sign in with its own program; charted never sees a password, key or token.
-- **Gives it back:** exports a Power BI project, as text files that diff in git.
+**Your agent builds the report.** Ask Claude Code or Codex, inside charted, for a page, a
+measure or a new look. Each change appears as you watch, and one Undo takes a whole request
+back. You install the agent and sign in with its own program; charted never sees a password,
+key or token.
+
+**It opens Power BI files, on a Mac too.** `.pbix` files come in with the data they hold, and
+`.pbip` projects with their model and report. Every import ends with a list of what didn't come
+across and what to do next. Work goes back out as a Power BI project, in text files that diff
+in git.
+
+**It is a full report builder without an agent as well.**
+
+- **Data:** CSV, Excel, JSON, Parquet, SQLite and PostgreSQL, cleaned in applied steps, each
+  with its SQL and Power Query.
+- **Model:** relationships, roles, calculation groups, date tables, and measures in DAX.
+- **Reports:** charts, tables, matrices, slicers, cross-filtering, drill-through, bookmarks and
+  themes.
+
+**Next: the report before the data.** Give charted your table names and relationships, design on
+made-up rows, and hand over a file that connects to the real source in Power BI. This is being
+built, and isn't in charted yet.
+
+| | |
+|---|---|
+| ![The model view: the sample's tables and the relationships between them](docs/screenshots/model.png) | ![The import report over a Power BI project that was just opened, listing a visual that didn't come across](docs/screenshots/import.png) |
+| The model | What an import tells you |
+
+## What your AI sees
+
+charted has no server and no telemetry. Without an agent, your data stays where you keep it.
+
+When you ask an agent for something, its maker receives your request, the names in your model,
+and the totals that visuals show. It gets rows only if you allow that. If even names or totals
+may not leave your company, don't use an agent on that project.
+[docs/PRIVACY.md](docs/PRIVACY.md) has the full list.
 
 ## Install
 
-**Mac** and **Windows**: there is no download yet. The first `.dmg` (Apple silicon and Intel)
-and `.msi` are planned for the next release. Until then, build from source (below).
-They won't be signed at first, so each system will ask before it starts charted:
-
-- **Mac:** choose *Done* on the first message, then *Open Anyway* next to charted in
-  System Settings, Privacy & Security. If macOS says the app is damaged, delete it and
-  download it again.
-- **Windows:** choose *More info*, then *Run anyway*. If there is no *Run anyway*, leave the
-  protection on and wait for the signed installer.
-
-**Linux** (x86_64 and aarch64), on Arch, Omarchy and other systems with `pacman`:
-
-```sh
-mkdir -p ~/src/charted-bin && cd ~/src/charted-bin
-curl -L -o PKGBUILD https://raw.githubusercontent.com/Axis-Analytica/charted/v1.7.0/pkgbuild/PKGBUILD-bin
-makepkg -si
-```
-
-Version 1.7.0 has security problems that are fixed for the next release
-([changelog](CHANGELOG.md#unreleased)): until then, open only projects from people you trust.
-
-Other systems: tarballs and checksums are on the
-[releases page](https://github.com/Axis-Analytica/charted/releases).
+**Mac and Windows:** there is no download yet. Signed installers are planned for the launch.
 
 **From source**, on a Mac or Linux, with Rust, Node.js and pnpm:
 
@@ -63,49 +66,49 @@ bin/setup    # says what is missing, then fetches the rest
 bin/dev      # builds charted and starts it
 ```
 
-## What opens, and what doesn't
+**Linux, release 1.7.0**, on Arch, Omarchy and other systems with `pacman`:
 
-| Comes across | Comes in part | Doesn't |
-|---|---|---|
-| Tables, relationships, roles, measures | Power Query: charted runs the steps that read files and keeps the rest unchanged *(next)* | Saving a `.pbix`: it is read, never written |
-| Pages, visuals, filters, slicers | Bookmarks, without showing and hiding | Custom visuals, maps, R and Python |
-| Themes, and much of the formatting *(next)* | Conditional formatting, in tables and matrices only *(next)* | DirectQuery and live connections |
-| The rows inside a `.pbix` *(next)* | Fonts you don't have, replaced by similar ones | Publishing and scheduled refresh |
+```sh
+mkdir -p ~/src/charted-bin && cd ~/src/charted-bin
+curl -L -o PKGBUILD https://raw.githubusercontent.com/Axis-Analytica/charted/v1.7.0/pkgbuild/PKGBUILD-bin
+makepkg -si
+```
 
-Every import ends with a list of what was left out and what to do next.
-[docs/powerbi.md](docs/powerbi.md) has the full tables.
+Version 1.7.0 has security problems that are fixed in the source code
+([changelog](CHANGELOG.md#unreleased)): with it, open only projects from people you trust.
+Tarballs for other systems are on the
+[releases page](https://github.com/Axis-Analytica/charted/releases).
 
-**How it has been checked.** 3,547 of 3,550 DAX queries on a test model give the same
-answer in charted and in the Power BI Service (Power BI's answers as of 3 November 2026;
-[how](conformance/README.md)). charted evaluates [217 DAX functions](docs/dax-support.md),
-not all of which were in those queries. No imported report has been put side by side with
-Power BI yet, and nobody has opened an export in Power BI Desktop. Compare a few totals,
-and keep your original.
+## How far to trust it
 
-## Known limits
+- **DAX:** 3,547 of 3,550 test queries gave the same answer as the Power BI Service
+  ([how](conformance/README.md)). charted evaluates [217 DAX functions](docs/dax-support.md);
+  some newer ones, `FORMAT` among them, still wait for that check.
+- **Importing:** three Microsoft samples and one real report were compared with the Power BI
+  service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
+  were traced and fixed. The look comes close, with known differences.
+- **Exporting:** one export has been opened in Power BI Desktop. It opened without errors, but no
+  data was loaded, so its numbers and formatting haven't been checked there.
+- **Windows:** it passes the automated tests, and nobody has tried it by hand yet.
 
-- A `.pbix` that is encrypted, connected to a published model, or from before 2018 doesn't
-  open.
-- A table from a source charted can't read (SQL Server, SharePoint and most others) arrives
-  with its columns, and with rows only when a `.pbix` held them.
-- Many-to-many relationships don't filter, so numbers that cross one differ from Power BI's.
-- Window functions, visual calculations, `DATATABLE` and `CROSSJOIN` are not there yet.
-- Claude Code is the only agent used for real work in charted so far.
+Compare a few totals before you rely on them, and keep your original file.
 
-More, in plain words: [the ones to know first](docs/KNOWN-LIMITS.md#the-ones-to-know-first).
+**Not there yet:** saving a `.pbix`, custom visuals, maps, R and Python visuals, DirectQuery and
+live connections, publishing, and many-to-many relationships, which are kept but don't filter. A
+table from a source charted can't read, such as SQL Server, has rows only if the `.pbix` held
+them. More in [what comes across](docs/powerbi.md) and [known limits](docs/KNOWN-LIMITS.md).
 
 ## Contributing
 
-Power BI files that don't import well are the most useful thing you can send:
+A Power BI file that doesn't import well is the most useful thing you can send:
 [open an import issue](https://github.com/Axis-Analytica/charted/issues/new?template=import.yml).
 Bugs go in [issues](https://github.com/Axis-Analytica/charted/issues/new/choose), ideas and
 questions in [Discussions](https://github.com/Axis-Analytica/charted/discussions), and
 vulnerabilities [in private](SECURITY.md).
 
-For code, start with [CONTRIBUTING.md](CONTRIBUTING.md), or [AGENTS.md](AGENTS.md) for a
-coding agent. charted is a Tauri app with a Rust core on DuckDB and a React UI;
-[docs/HANDOFF.md](docs/HANDOFF.md) has the state and a map of the docs, and
-[docs/PRIVACY.md](docs/PRIVACY.md) what leaves your computer, and when.
+For code, start with [CONTRIBUTING.md](CONTRIBUTING.md), or [AGENTS.md](AGENTS.md) if you work
+with a coding agent. charted is a Tauri app with a Rust core on DuckDB and a React UI.
+[docs/HANDOFF.md](docs/HANDOFF.md) has the current state and a map of the docs.
 
 ## Licence
 
@@ -113,4 +116,5 @@ Apache-2.0: see [LICENSE](LICENSE). The sample data is made up, and released und
 
 ---
 
-charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.
+charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft.
+Power BI is a trademark of Microsoft.

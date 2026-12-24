@@ -11,21 +11,19 @@ know about import and export see [powerbi.md](powerbi.md).
 
 ## The ones to know first
 
-The website's *Known limits* page is made from this part (`site/build.mjs`): keep it short,
-and written for someone who uses Power BI and has never seen this file. The rest of the
-file is the full list.
+Keep this part short, and written for someone who uses Power BI and has never seen this
+file. The rest of the file is the full list.
 
-<!-- site:limits -->
 ### Files
 
 - A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
 - An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
-- Nobody has opened a charted export in Power BI Desktop yet. The model part has been published to the Power BI Service and queried there; the report part has only been checked against Microsoft's published schemas.
+- One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.
 - Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
 
 ### How it looks
 
-- No imported report has been compared with Power BI on screen. Expect differences in fonts, spacing and default colours.
+- Three Microsoft samples and one real report were compared with the Power BI Service in December 2026. The look comes close; expect differences in fonts, spacing and default colours.
 - Shadows, padding, analytics lines, chart colours that follow a rule and icons in table cells don't come across.
 - Fonts your computer doesn't have are replaced by similar ones.
 
@@ -48,7 +46,6 @@ file is the full list.
 - On a Mac and on Windows, PDF export goes through the system's print dialog.
 - charted doesn't check for updates.
 - Of the AI agents, only Claude Code has been used for real work in charted. Codex and the ones that open in a terminal have not been run from start to finish.
-<!-- /site:limits -->
 
 ## Data view
 

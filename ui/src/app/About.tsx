@@ -1,5 +1,5 @@
-// About charted: the version, and what charted is to Power BI. The README and the website
-// carry the same notice (site/build.mjs checks that the three agree).
+// About charted: the version, and what charted is to Power BI. The README
+// carries the same notice: change both together.
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";

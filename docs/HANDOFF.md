@@ -1,6 +1,6 @@
 # Handoff: where charted stands
 
-Read this first when picking up development. Last updated 2026-12-21. It holds the
+Read this first when picking up development. Last updated 2026-12-25. It holds the
 current state only. Reference material lives in the files listed under "Map of the
 docs".
 
@@ -39,14 +39,10 @@ writes Power BI projects (PBIP, TMDL, PBIR).
 
 ## What is next
 
-The forward plan is [LAUNCH-PLAN.md](LAUNCH-PLAN.md): a staged plan to a public launch
-on Mac, Windows and Linux. Stages 1 and 2 (one trunk, conformance fixes) are done.
-Stage 3 (these docs and the Mac developer scripts) is this change. The next stages are
-platform basics and native chrome (4 and 5), signed releases (6) and a designed default
-look (8). Stage 5 (the macOS menu bar, quit and close owned in one place) is built and
-waits for its try on a Mac ([demos/native-menu.md](demos/native-menu.md)). The AI setup
-screen (12) is built and waits for a try with real agents on a
-Mac and on Windows ([demos/agent-setup.md](demos/agent-setup.md)).
+The forward plan is [LAUNCH-PLAN.md](LAUNCH-PLAN.md): a staged plan to a public launch on
+Mac, Windows and Linux. Its table *Where each stage stands* is the current state; section 4
+has the order. In short: catch up (#40, the README, the last DAX differences), one session
+in Power BI for everything that waits for it, then the new stages 23 to 28.
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
@@ -96,7 +92,8 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 
 | File | What it is |
 |---|---|
-| [LAUNCH-PLAN.md](LAUNCH-PLAN.md) | The forward plan: where things stand, the research, the stages to launch. |
+| [LAUNCH-PLAN.md](LAUNCH-PLAN.md) | The one forward plan: where each stage stands, the research, the stages to launch and their order. |
+| [LAUNCH-IDEAS.md](LAUNCH-IDEAS.md) | The owner's ideas of 2026-12-25 (report before data, docking, brand themes, sample gallery, Fabric), what existed of each, and what was decided. The work is in the launch plan. |
 | [SIGNING-SETUP.md](SIGNING-SETUP.md) | The owner's checklist for Apple and Windows signing. |
 | [PLAN.md](PLAN.md) | The old plan. Superseded, but it keeps the detailed specs for M11.7 to M11.10 and M12. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, UI folders, the request flow, settled decisions, what each milestone added. |
@@ -109,8 +106,7 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 | [PRIVACY.md](PRIVACY.md) | For users: what leaves the machine, and when. |
 | [dax-support.md](dax-support.md) | Generated: every DAX function charted evaluates or recognises. Do not edit. |
 | [perf.md](perf.md) | Performance measurements. |
-| [demos/](demos/) | A demo script per milestone, and the [launch video](demos/launch-video.md). |
-| [../site/README.md](../site/README.md) | The website: how it is built and checked, and what changes at the next release. Not published. |
+| [demos/](demos/) | A demo script per milestone. |
 | [../conformance/README.md](../conformance/README.md) | How Power BI's answers are recorded and compared. |
 
 ## Open items only the owner can do

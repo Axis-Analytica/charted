@@ -3,13 +3,16 @@
 A review of where charted stands and a staged plan to a public launch. Written after
 seven weeks away from the project, from five research passes: an engineering audit, a
 UI audit, AI sign-in research, distribution and competitor research, and Power BI
-community pain points. This is the design and planning phase; nothing here is built yet.
+community pain points.
 
-*Updated later on 2026-12-21:* stages 1 and 2 are done and stage 3 is in progress.
-Section 1 and the stage list say what changed.
+**This is the one plan.** On 2026-12-25 the owner's new direction was merged into it: stages
+23 to 28 are new, some old stages changed, and the rest carry on. The reasons and the
+owner's decisions are in [LAUNCH-IDEAS.md](LAUNCH-IDEAS.md). Start with
+[where each stage stands](#where-each-stage-stands). Sections 1 and 2 are the review of
+2026-12-21, kept as it was apart from its notes on what has changed.
 
-The launch headline: **edit Power BI projects on a Mac, natively, locally, with the AI
-subscription you already have.**
+The launch headline: **the AI-native BI tool that runs on your computer.** Editing Power BI
+work on a Mac, which was the headline before, is now one of the features under it.
 
 ## 1. Where things stand
 
@@ -149,7 +152,44 @@ owed (stage 0).
 
 ## 3. The plan
 
-Twenty-two stages in seven phases, plus two added since (18a and 19a). Each stage ends
+### Where each stage stands
+
+As of 2026-12-25. *Checked on a Mac* means the owner's Mac runs of 22 to 24 December. **No stage
+has had a run by hand on Windows** (stage 28).
+
+| Stage | State | Left before launch |
+|---|---|---|
+| 0 Accounts and checks | Started | Signing applications (owner). A look at r/PowerBI if wanted |
+| 1 One trunk, 2 Conformance fixes | **Done** | |
+| 3 Docs | Mostly done | HANDOFF.md is behind the code |
+| 4 Platform basics, 5 Native chrome | Built, checked on a Mac | Windows |
+| 6 Signed releases and updates | **To do** | All of it. Waits on stage 0 for the certificates; the updater, the NSIS installer and the package lists don't |
+| 7 Loose platform ends | After launch, unless there is room | |
+| 8 A designed look | Themes built and checked on a Mac; toolbar in #40 | The owner's yes to the toolbar |
+| 9 First five minutes | Built, checked on a Mac | Windows |
+| 10 Pickers, 11 Canvas | Launch parts built, in #40 | Merge, and a check on a Mac. The rest is after launch |
+| 12 AI setup | Built, checked on a Mac | Windows |
+| 13 Agent with an API key | If there is room, else first after launch | |
+| 14 Local models | After launch | |
+| 15 DAX | FORMAT and IFERROR built | One conformance run: the newer queries have no answers from Power BI yet |
+| 16 Formatting on import | Built, compared with Power BI | The faults listed in stage 16 |
+| 17 `.pbix` | Built, checked on a Mac against Power BI | `.pbix` as a file type on macOS |
+| 18 Data sources | After launch | |
+| 18a JSON columns | Built | One export with the JSON steps opened in Power BI Desktop. The rest is after launch |
+| 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
+| 19a Large slicers | **Done** | |
+| 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
+| 21 The front door | **Changed**: website built, on a branch of its own | README now; the site rewritten for the new headline; new pictures and videos |
+| 22 Beta | **Changed** | Testers come from a public call |
+| 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
+| 24 Start from a schema | **New** | All of it |
+| 25 Export that survives | **New** | All of it |
+| 26 Draggable panes | **New** | All of it, after #40 |
+| 27 Sample gallery | **New** | All of it, after 25 |
+| 28 Deep testing | **New** | All of it |
+
+Twenty-two stages in seven phases, two added since (18a and 19a), and six from
+2026-12-25 (23 to 28, phase H). Each stage ends
 green on `bin/test` on all three systems and is committed. **Launch** marks what must
 be done before the public post; the rest can follow it.
 
@@ -185,7 +225,7 @@ docs and mechanical changes. Size: S is a day or less, M a few days, L a week or
 - Rebase each after the last; regenerate the golden snapshot and `docs/dax-support.md`.
 - Target: 3,547 of 3,550.
 
-**Stage 3. Docs an agent can start from.** *In progress. Launch. S. Light.*
+**Stage 3. Docs an agent can start from.** *Mostly done. Launch. S. Light.*
 - Replace `docs/HANDOFF.md` (944 lines, opens with "v1.0 candidate") with a short
   current-state page plus an architecture and gotchas reference.
 - Refresh `docs/powerbi.md`, `GAPS.md` and `ROADMAP.md` to match `m11`.
@@ -207,7 +247,7 @@ docs and mechanical changes. Size: S is a day or less, M a few days, L a week or
   registry; check ⌘Z, C, V, W and Q end to end.
 - One title bar: an overlay title bar on Mac, and no second close button on Windows.
 
-*Built 2026-12-22, waiting for its try on a Mac
+*Built 2026-12-22, checked on a Mac 2026-12-23 and 24
 ([demos/native-menu.md](demos/native-menu.md)).* What is in:
 - The menu bar: charted, File, Edit, View, Window, Help, built as data in the UI from
   the command registry and drawn by the shell; labels, states and ticks follow the app
@@ -273,8 +313,8 @@ build. Owner signs off the direction.*
   line style (the mock-up's dashed "last year" line); a look at the real Mac and
   Windows web views. The colour and font pickers are stage 10.
 
-**Stage 9. First five minutes.** *Built 2026-12-23 on Linux and in the browser tests;
-waiting for its try on a Mac and on Windows
+**Stage 9. First five minutes.** *Built 2026-12-23, checked on a Mac; waiting for
+its try on Windows
 ([demos/first-five-minutes.md](demos/first-five-minutes.md)).*
 - Welcome: "Open a Power BI project" as the main action, sample thumbnails, an agent
   callout, a docs link.
@@ -323,8 +363,8 @@ menus; the rest should. M to L. Standard.*
 
 ### Phase D: AI for everyone
 
-**Stage 12. AI setup screen.** *Built 2026-12-22, on stand-ins and Linux; real agents
-on Mac and Windows still to be tried. Launch. M. Standard.*
+**Stage 12. AI setup screen.** *Built 2026-12-22, tried on a Mac with Claude Code
+and Codex; Windows still to be tried. Launch. M. Standard.*
 - [x] A provider layer in `crates/agent` (`provider.rs`) replacing the hard-wired
   Claude and Codex branches, with a seam for stage 13.
 - [x] Cards for each provider: not installed, installed but not signed in, signed in,
@@ -373,6 +413,9 @@ Conformance runs need the owner's Power BI sign-in.*
 - Both wait for one conformance run: 200 new queries (20 measures) are in
   `conformance/queries.json` without answers. The points most likely to differ are
   listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
+- The three known differences are the order of tied items in CONCATENATEX. The cause is
+  found: Power BI's order comes from one sorting algorithm (a quicksort that gathers equal
+  items), and it reproduces all 42 recorded answers for the test measure. Being built.
 - Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
   filtering, or a clear warning where it is ignored.
 
@@ -394,7 +437,12 @@ L. Strong for the mapping, standard for settings.*
   report. The three newest files, closest to what users bring, have 28%, 52% and 66%.
   Nothing has been compared with Power BI itself: [demos/pbix.md](demos/pbix.md), part 5,
   does that on a Mac against the Power BI service.
-- Left: effects (shadows, padding), analytics lines, settings of one series, colours by
+- **To fix before launch**, from the comparison with the Power BI service on 2026-12-24:
+  which levels of a hierarchy are open isn't read, so a scatter chart shows more points and
+  matrices open collapsed; an area chart sorted by value runs backwards; a table variable
+  inside CALCULATE or an iterator isn't evaluated, the commonest failure in real reports;
+  pictures made by a measure don't draw; text boxes keep only one of their colours and sizes.
+- Left after that: effects (shadows, padding), analytics lines, settings of one series, colours by
   rule in charts, titles from a measure, the rest of the new card (layout, small
   multiples), and a matrix's outline and subtotal levels. Then the search box.
 
@@ -459,41 +507,89 @@ Standard. First three built 2026-12-24, not merged; test script in
   query draft can read arbitrary paths or URLs; check token file permissions on Windows;
   audit path handling in the PBIP readers.
 
-**Stage 21. The front door.** *Launch. M. Light for docs; owner for recordings.*
-- README rewritten Mac-first; repo description and topics updated.
-- Screenshots and a 60 to 90 second demo recorded on a Mac, in the new look.
-- A small site: install per system, "coming from Power BI", the compatibility and DAX
-  tables with the conformance number, agent setup per provider, known limits.
-- The trademark footer: works with Power BI project files; not affiliated with
-  Microsoft.
-- **Progress (2026-12-24, branch `front-door`).** Built: the README; the site
-  ([site/README.md](../site/README.md)), with its tables made from the repo's sources and a
-  check in CI that they are current; the notice in the README, the site and a new *About
-  charted* dialog; the shot list and script for the video
-  ([demos/launch-video.md](demos/launch-video.md)). Left for the owner: where the site is
-  published and under which address, the Mac pictures and the video, and the repo's
-  description and topics.
+**Stage 21. The front door.** *Launch. M. Light for docs; owner for approval. Changed
+2026-12-25.*
+- The README first, without waiting for the site: the new headline, what works today, and
+  current pictures. The videos of the old look go.
+- The website (built, then taken out of #40) is rewritten for the new headline. Its first page
+  shows the lead demo, then the rest: Power BI files on a Mac, your own data, your own agent.
+- New videos, once the toolbar is approved. `bin/demo` records the agent at work in a hidden
+  browser; the launch video is separate.
+- Repo description and topics updated.
+- Say plainly what a cloud AI sees: names, and the totals visuals show, by default.
+- The trademark footer: works with Power BI project files; not affiliated with Microsoft.
 
-**Stage 22. Beta, then the post.** *Launch. Owner.*
-- Five to ten Power BI analysts on Macs use a signed build for a week on their own
-  projects. Fix what they hit.
-- The LinkedIn post and a follow-up series: the Mac story, the conformance number, the
-  agent on your own subscription, how it was built.
+**Stage 22. Beta, then the post.** *Launch. Owner. Changed 2026-12-25.*
+- A public call finds five to ten people who build Power BI reports, use Claude Code or
+  Codex, can't show company data to an AI, and have Power BI Desktop. A week on a signed
+  build, with their own schemas. Fix what they hit.
+- The LinkedIn post and a follow-up series: the report before the data, the conformance
+  number, the agent on your own subscription, how it was built.
+
+### Phase H: the report before the data (added 2026-12-25)
+
+The lead demo: an agent gets table names and relationships, builds a polished report on
+made-up data, and it opens in Power BI Desktop. The decisions behind each stage are in
+[LAUNCH-IDEAS.md](LAUNCH-IDEAS.md#decisions).
+
+**Stage 23. Export a `.pbit` template.** *Launch. M. Strong. Trial started.*
+- One file with the report and the model. On opening, Power BI asks for sample data or the
+  real source, with its server and database.
+- The trial decides: if Power BI Desktop refuses such a file, the handover is the PBIP
+  export, and the choice of sample or real is looked at again.
+- PBIP stays, for teams using git.
+
+**Stage 24. Start from a schema.** *Launch. M. Standard.*
+- Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add
+  relationships. One screen for people and agents.
+- Made-up rows that fit the types and relationships, always marked as made up.
+
+**Stage 25. An export that survives.** *Launch. L. Strong.*
+- The bar: every visual and setting charted offers looks the same in Power BI, small
+  rendering differences aside, or a warning names it before the export.
+- A test report with all of them. Agents compare its pages through the Power BI service; the
+  owner judges in Power BI Desktop twice, at the trial and before launch.
+- Known already: a heading in a text box loses its size.
+
+**Stage 26. Draggable panes.** *Launch. M. Standard. After #40's app part.*
+- Drag a pane to the left, the right or the bottom, with a preview of where it lands. A
+  calmer default layout, with fewer panes open.
+
+**Stage 27. A sample gallery.** *Launch. M. Strong for design. After stage 25.*
+- Four to six designed reports that also serve as templates, using only what an export keeps.
+
+**Stage 28. Deep testing.** *Launch. M. Owner and agents.*
+- Agents: Claude Code and Codex each build 5 reports from 5 schemas they haven't seen; the
+  owner would show at least 4 of each 5 to a client after small edits.
+- Windows: one full session by hand, with no crash, no lost work and no blocked step.
+- 10 real `.pbix` files: every total matches Power BI, or the import report says why not.
+
+**After launch, from the same ideas:** a theme from a logo or a style guide; published Power
+BI models, cloud files and more databases (with stage 18); schemas from diagrams, dbt and
+data dictionaries.
 
 ## 4. Order and what can run side by side
 
-- **Start today:** stage 0 (lead times). Stages 1 and 2 are done; stage 3 is in
-  progress.
-- **Now, in parallel:** stage 15 (DAX), stages 4 to 7 (platform), stage 8 (design
-  direction), stage 12 (agent setup), stage 20 (hygiene).
-- **After stage 8:** stages 9, 10, 11 and 21 depend on the new look.
-- **After stage 6:** stage 22 needs signed builds.
-- Stages 15 and 16 edit the same two large compiler files, so they should not run at
-  the same time as each other. Stage 19a's core part touches the same area.
+An agent's reading of the owner's decisions. The target is late February 2027. The bar
+decides, not the date.
 
-**The smallest launch that keeps the headline honest:** stages 0 to 6, 8, 9, 12, the
-launch-marked parts of 10, 11, 15, 16, 17, 18a and 19, stage 19a, then 20 to 22.
-Stage 13 is the first thing to add if there is room.
+1. **Catch up first.** #40 points at `main`; the owner says yes or no to its toolbar; its app part
+   merges after a check on a Mac. The README is refreshed. The three DAX tie orders are
+   built. The owner starts the signing applications.
+2. **One session in Power BI** settles several things: the `.pbit` trial (23), an export with the
+   JSON steps (18a), and, with the same sign-in, the conformance run (15).
+3. **Side by side, one agent per area:**
+   - *Power BI files:* the import faults (16), then the export (25) and the `.pbit` writer (23).
+     They share `crates/tmdl/src/pbir/`, so one after the other.
+   - *Schema and sample rows* (24).
+   - *App screens:* draggable panes (26).
+   - *Release:* the updater, the Windows installer and the package lists (6).
+4. **The sample gallery** (27), once the export check runs. Then the website and videos (21).
+5. **End of January: scope review.** What is behind is cut; the bar stays.
+6. **Deep testing** (28), then the beta on signed builds (22), then the launch.
+
+**What launch needs:** stages 0 to 6, 8, 9, 12, 17, 19a, 20 to 28, and the launch-marked parts of
+10, 11, 15, 16, 18a and 19. Stage 13 is the first thing to add if there is room.
 
 ## 5. What is not verified
 
