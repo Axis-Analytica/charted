@@ -177,7 +177,7 @@ jobs:
       - name: Checksums
         # An artifact with several files keeps their folders.
         run: cd dist && find . -mindepth 2 -type f \( -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec mv -n {} . \; && sha256sum charted-*.tar.gz *.dmg *.exe *.msi > SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: |
