@@ -42,7 +42,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `crates/vertipaq` | Decodes the column store inside a `.pbix`: dictionaries and segments to batches of values, checked against the file's own statistics. Reads slices, opens nothing. |
 | `crates/core` | Everything with state. The project folder format (`project.rs`, `reportfile.rs`, `atomic.rs`), `Session` (history, recovery, lock, apply and refresh), the `App` and its request API (`api.rs`), and the feature modules listed below. |
 | `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), the agents themselves as providers (`provider.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
-| `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
+| `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `start-from-schema`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
+| `crates/schema` | *Start from a schema*: reads `CREATE TABLE` statements (`token.rs`, `sql.rs`, `sqltypes.rs`) or a plain list of tables and columns (`list.rs`) into a `Schema` with messages naming their lines, marks what it took from names (`guess.rs`), and makes up rows that fit (`rows.rs`, ChaCha8). Runs nothing and opens nothing. |
 | `crates/samplegen` | The deterministic "Harbor & Pine" sample (ChaCha8, seed 42), CC0. |
 | `crates/wasm` | A wasm-bindgen wrapper around `crates/dax` for the editor. Built by `bin/wasm` into `ui/src/dax/pkg` (not tracked). |
 | `src-tauri` | The `charted` desktop binary: commands, file pickers (`pick.rs`: the portal on Linux, Tauri's dialog plugin elsewhere), PDF and screenshots on Linux (`pdf.rs`, `screenshot.rs`), the close guard, and per-system bundle settings (`tauri.macos.conf.json`, `tauri.windows.conf.json`). |
@@ -57,6 +58,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `visualq.rs` | A report visual to a query: roles to groups and values, filters from the report, page, visual and slicers, highlight, matrix levels, drill. |
 | `queryedit.rs` | Query editor previews, step info (SQL and M), profiles, and analyses (first row, split parts, types, JSON structure). |
 | `sources.rs` | Excel to cached CSV, CSV detection, extension consent, PostgreSQL passwords in the system keyring, source stamps. |
+| `madeup.rs` | A schema to tables with made-up rows: writes them as Parquet, says which tables have such rows now and where each table is in its database. |
 | `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
 | `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project or a `.pbix` (both read into one `Content`, then one path makes the project); `.chartedz` bundles. |
 | `calcgraph.rs`, `calcgroups.rs`, `fieldparams.rs`, `roles.rs` | The calculated-item dependency graph; calculation groups; field parameters; roles and *View as*. |
@@ -79,6 +81,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `report/` | The report view: canvas (Moveable and Selecto), `VisualContainer`, the visual registry (`registry.ts`, `moreVisuals.ts`), the Fields, Visualizations, Filters, Bookmarks, Selection and Sync slicers panes, `PaneHost`, the formula bar, quick measures, themes and the theme editor, conditional formatting, parameters, calculation groups, roles, and `visuals/`. |
 | `report/visuals/` | Card, multi-row card, Cartesian charts (ECharts), pie, scatter, waterfall, funnel, treemap, gauge, KPI, table, matrix, slicer, buttons, and text box, image and shape (`Decor.tsx`). |
 | `model/` | The model view: pan and zoom canvas, elkjs layout in a worker, relationship and date table dialogs. |
+| `schema/` | *Start from a schema*: the dialog, corrections kept apart from what was read (`edits.ts`), and the reader's messages for translation (`messages.ts`). |
 | `query/` | The query editor: `QueryEditor`, `transforms.ts` (every transform's fields and step), `StepDialog`, `PreviewTable`, Get Data (`NewSource.tsx`), *Enter data*, CSV options, JSON columns (`json.ts`), the source banner. |
 | `dax/` | The Monaco DAX editor and the wasm language service in a worker. Loaded lazily. |
 | `agent/` | The Agent pane, consent, AI setup, and the off-screen page snapshot. |
@@ -134,6 +137,11 @@ A project is a plain folder:
 - `queries/`: one load query per table (source and steps).
 - `report/`: `report.json`, then `pages/<id>/page.json` and `visuals/<id>.json`, so
   changes diff well in git. A save writes only the files whose contents changed.
+- `data/made-up/`: rows charted made up from a schema. A table counts as made up for as
+  long as its query reads a file there, itself or through another query
+  (`madeup::tables`, `ProjectSnapshot.madeUp`), so replacing the source takes the mark
+  off and nothing else has to. Where the table is in its own database is on the table,
+  as `charted.origin` in its extras (`madeup::origin`), and stays when the source changes.
 - `fonts/`: the user's fonts the report uses.
 - `agent.md`: the project's instructions for the agent.
 - The agent does not run in the project: its working folders are under

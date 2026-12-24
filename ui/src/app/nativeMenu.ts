@@ -147,6 +147,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
       ]),
       menu("menu:file", t("File"), [
         command("new-project", { hide: "file-new" }),
+        command("start-from-schema", { hide: "file-start-from-schema" }),
         command("open"),
         command("open-file"),
         {

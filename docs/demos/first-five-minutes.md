@@ -26,10 +26,12 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 
 ## 1. Welcome
 
-1. Start charted with no project. The Welcome screen shows one filled button, *Open a
-   Power BI project…*, then *Open project…* and *New project…*. Screenshot in Pine and
-   in Evergreen (Themes is in the command palette, ⌘K or Ctrl+K).
-2. The sample card shows a small drawn report page (cards, a line chart, bars, a donut, a
+1. Start charted with no project. The Welcome screen shows three cards that look
+   equally important: *Start from a schema…*, *Get data…* and *Open a Power BI project…*.
+   Under them are the sample, then the recent projects with *New project…* and *Open
+   project…* beside the heading. Screenshot in Pine and in Evergreen (Themes is in the
+   command palette, ⌘K or Ctrl+K).
+2. The sample's row shows a small drawn report page (cards, a line chart, bars, a donut, a
    table) in the theme's colours, not a blank or broken picture.
 3. *Open a Power BI project…* opens the system file dialog, filtered to Power BI
    projects. Choose `Contoso.pbip`: the import report opens. Every line under *Not

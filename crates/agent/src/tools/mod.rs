@@ -7,6 +7,7 @@ mod model;
 mod query;
 mod read;
 mod report;
+mod schema;
 mod workspace;
 
 use charted_core::api::{App, AppState};
@@ -137,6 +138,7 @@ pub fn list() -> Vec<ToolDef> {
     v.extend(report::defs());
     v.extend(model::defs());
     v.extend(query::defs());
+    v.push(schema::def());
     v.extend(workspace::defs());
     v.push(ToolDef {
         name: "screenshot_page",
@@ -173,6 +175,7 @@ pub fn call(app: &Mutex<App>, turn: &dyn Turn, name: &str, args: &Value) -> Outc
         .or_else(|| report::call(&cx, name, args))
         .or_else(|| model::call(&cx, name, args))
         .or_else(|| query::call(&cx, name, args))
+        .or_else(|| schema::call(&cx, name, args))
         .or_else(|| workspace::call(&cx, name, args))
         .unwrap_or_else(|| fail(format!("there's no tool {name}")));
     match result {
@@ -284,6 +287,16 @@ impl Cx<'_> {
             .session()
             .ok_or_else(|| Fail("no project is open".into()))?;
         f(&s.project.model, s)
+    }
+
+    /// Adds a schema's tables with made-up rows to the open project.
+    pub fn add_schema(&self, schema: &charted_core::madeup::Schema) -> Res<AppState> {
+        let state = self
+            .lock()
+            .add_schema(schema)
+            .map_err(|e| Fail(e.message))?;
+        self.turn.changed(&state);
+        Ok(state)
     }
 
     /// Builds changes from the current model and commits them in the request's group.

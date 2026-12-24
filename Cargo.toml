@@ -47,6 +47,7 @@ charted-xpress9 = { path = "crates/xpress9" }
 charted-core = { path = "crates/core" }
 charted-agent = { path = "crates/agent" }
 charted-samplegen = { path = "crates/samplegen" }
+charted-schema = { path = "crates/schema" }
 
 [profile.dev]
 # Line tables keep backtraces useful while cutting link-time memory.

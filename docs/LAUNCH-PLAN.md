@@ -183,7 +183,7 @@ has had a run by hand on Windows** (stage 28).
 | 21 The front door | README done; the site is rewritten for the new headline, not published | The owner's eye on the site; videos; where it is published; the repository's description and topics |
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
-| 24 Start from a schema | **New** | All of it |
+| 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
 | 25 Export that survives | **New** | All of it |
 | 26 Draggable panes | Built (branch `panes`), tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | **New** | All of it, after 25 |
@@ -564,6 +564,11 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add
   relationships. One screen for people and agents.
 - Made-up rows that fit the types and relationships, always marked as made up.
+- The Welcome screen gives it the same weight as a file and a Power BI project.
+- Built 2026-12-25: the screen, the agent's tool `start_from_schema` and the command
+  `charted start-from-schema`. For the exports: `charted_core::madeup::tables` says which
+  tables have made-up rows, `madeup::origin` where each is in its database, and the rows are
+  in `data/made-up` (at most about 300,000 values in all).
 
 **Stage 25. An export that survives.** *Launch. L. Strong.*
 - The bar: every visual and setting charted offers looks the same in Power BI, small

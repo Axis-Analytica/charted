@@ -1018,3 +1018,59 @@ fn power_query_kept_from_power_bi_is_shown_and_takes_no_steps() {
     );
     assert!(e.contains("Targets"), "{e}");
 }
+
+#[test]
+fn an_agent_starts_from_a_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::new(dir.path().join("state"));
+    app.handle(Request::NewProject {
+        name: "P".into(),
+        dir: Some(dir.path().display().to_string()),
+    })
+    .unwrap();
+    let app = Mutex::new(app);
+    let turn = Fake::new("g");
+    let text = "CREATE TABLE product (product_id int PRIMARY KEY, category varchar(20));\n\
+                CREATE TABLE sales (sale_id int PRIMARY KEY, product_id int, sold_on date, amount decimal(9,2));\n\
+                nonsense;";
+    let args = |action: &str| json!({ "action": action, "text": text });
+
+    // Checking says what was read, what was guessed and what wasn't read, and where.
+    let o = ok(&app, &turn, "start_from_schema", args("check"));
+    assert!(o.step.is_none());
+    for part in [
+        "table product: product_id Int64 key, category String",
+        "relationship sales.product_id -> product.product_id (suggested by the names)",
+        "problem, line 3: charted can't read \"nonsense\"",
+    ] {
+        assert!(o.text.contains(part), "{}", o.text);
+    }
+    assert!(model(&app).tables.is_empty());
+
+    let o = ok(&app, &turn, "start_from_schema", args("create"));
+    assert_eq!(
+        o.step.unwrap().text,
+        "Made tables with made-up rows: product, sales"
+    );
+    assert_eq!(turn.changes.load(Ordering::Relaxed), 1);
+    // Names and counts, never a row: data access is off.
+    assert!(!o.text.contains("Outerwear"), "{}", o.text);
+    assert!(
+        err(&app, &turn, "sample_rows", json!({ "table": "sales" })).contains("needs data access")
+    );
+    let described = ok(&app, &turn, "describe_model", json!({})).text;
+    assert!(described.contains("made-up rows"), "{described}");
+
+    // The rows draw: totals by category, as for any table.
+    let o = ok(
+        &app,
+        &turn,
+        "query_fields",
+        json!({ "group_by": ["'product'[category]"], "values": ["SUM('sales'[amount])"] }),
+    );
+    assert!(o.text.contains("Outerwear"), "{}", o.text);
+
+    // Only into an empty project: loading clears the undo history.
+    let e = err(&app, &turn, "start_from_schema", args("create"));
+    assert!(e.contains("already has tables"), "{e}");
+}

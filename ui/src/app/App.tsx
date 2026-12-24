@@ -9,7 +9,7 @@ import { answer, cancelLeave, closeProject, closeRequested, quit, useLeave } fro
 import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
 import { nativeMenu } from "./platform";
-import { importPowerBi, newProject, openFile, openPath, openProject, openSample } from "./projects";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample, startFromSchema } from "./projects";
 import { transport } from "../bridge";
 import { appTokens, resolveAppTheme } from "../design/appThemes";
 import { applyTokens, deriveTokens, followsSystem } from "../design/theme";
@@ -23,6 +23,7 @@ import { ExportDialog } from "../report/ExportDialog";
 import { SqlDialog } from "../report/SqlDialog";
 import { AgentSetup } from "../agent/AgentSetup";
 import { useGetData } from "../query/getDataState";
+import { useSchemaStart } from "../schema/state";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";
@@ -36,6 +37,9 @@ import { Welcome } from "../views/Welcome";
 // Get data previews rows, so it brings the query editor's table and Arrow with it: it
 // loads when it is first opened.
 const GetDataDialog = lazy(() => import("../query/GetData").then((m) => ({ default: m.GetDataDialog })));
+
+// Kept out of the start as Get data is.
+const SchemaStartDialog = lazy(() => import("../schema/SchemaStart").then((m) => ({ default: m.SchemaStartDialog })));
 
 type Env = Awaited<ReturnType<typeof transport.env>>;
 
@@ -100,6 +104,7 @@ export function App() {
   const asking = useLeave((s) => s.asking?.intent ?? null);
   const onOmarchy = useApp((s) => s.look.onOmarchy);
   const getData = useGetData((s) => s.open);
+  const schemaStart = useSchemaStart((s) => s.open);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
   const kitOpen = useRef(false);
@@ -162,6 +167,7 @@ export function App() {
     cmd("about", { run: () => setAbout(true) }),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
+    cmd("start-from-schema", { run: startFromSchema }),
     cmd("themes", { run: () => useThemeGallery.getState().set(true) }),
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
     { id: "kit", keys: "Ctrl+Alt+K", label: "Component kit", group: "View", run: () => setKit((k) => !k), global: true },
@@ -186,6 +192,11 @@ export function App() {
       {getData && (
         <Suspense fallback={null}>
           <GetDataDialog />
+        </Suspense>
+      )}
+      {schemaStart && (
+        <Suspense fallback={null}>
+          <SchemaStartDialog />
         </Suspense>
       )}
       <FileDrop />
