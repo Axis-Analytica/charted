@@ -442,3 +442,119 @@ fn a_measure_can_leave_out_its_own_table() {
     m.tables[0].columns[1].name = "Total".into();
     assert!(matches!(of(&m, "[Total]").0, Some(Bound::Measure { .. })));
 }
+
+/// The model with an automatic date table behind 'Sales Lines'[Sold].
+fn with_auto_dates() -> Model {
+    let mut m = model();
+    m.tables[0]
+        .columns
+        .push(col("c-sold", "Sold", DataType::Date));
+    let mut t = m.tables[2].clone();
+    t.id = "t-auto".into();
+    t.name = "LocalDateTable_1".into();
+    t.is_date_table = false;
+    t.hidden = true;
+    t.columns = vec![
+        col("c-ad", "Date", DataType::Date),
+        col("c-am", "Month", DataType::String),
+    ];
+    t.calculated = Some(CalculatedTable {
+        expression: "CALENDAR ( MIN ( 'Sales Lines'[Sold] ), MAX ( 'Sales Lines'[Sold] ) )".into(),
+        language: ExpressionLanguage::Dax,
+    });
+    t.extras = [(
+        "powerbi".to_string(),
+        serde_json::json!({ (AUTO_DATE): true }),
+    )]
+    .into();
+    m.tables.push(t);
+    m.relationships.push(Relationship {
+        id: "r".into(),
+        from_table: "t-s".into(),
+        from_column: "c-sold".into(),
+        to_table: "t-auto".into(),
+        to_column: "c-ad".into(),
+        from_cardinality: Cardinality::Many,
+        to_cardinality: Cardinality::One,
+        cross_filter: CrossFilter::Single,
+        active: true,
+        extras: Default::default(),
+    });
+    m
+}
+
+#[test]
+fn a_date_columns_parts_are_its_automatic_date_tables_columns() {
+    let m = with_auto_dates();
+    let ok = |src: &str, row: Option<&str>| {
+        let (b, d) = charted_dax::check_in(&m, src, row);
+        assert!(d.is_empty(), "{src}: {d:?}");
+        b.unwrap()
+    };
+    let err = |src: &str| charted_dax::check(&m, src).1[0].message.clone();
+    let Bound::Calculate { filters, .. } = ok(
+        "CALCULATE ( [Total], ALL ( 'Sales Lines'[Sold].[Month] ) )",
+        None,
+    ) else {
+        panic!("not a CALCULATE")
+    };
+    assert!(
+        matches!(&filters[0], FilterArg::RemoveFilters { table, columns, .. } if table == "t-auto" && columns == &["c-am"]),
+        "{filters:?}"
+    );
+    ok("TOTALYTD ( [Total], 'Sales Lines'[Sold] . [Date] )", None);
+    // In a row of the table, with or without its name, it is that row's.
+    for src in ["'Sales Lines'[Sold].[Month]", "[sold].[month]"] {
+        assert!(
+            matches!(ok(src, Some("t-s")), Bound::Related { ref table, ref column } if table == "t-auto" && column == "c-am"),
+            "{src}"
+        );
+    }
+    ok(
+        "COUNTROWS ( FILTER ( 'Sales Lines', 'Sales Lines'[Sold].[Month] = \"May\" ) )",
+        None,
+    );
+    assert_eq!(
+        err("'Sales Lines'[Sold].[Month]"),
+        "a single value for column 'Sales Lines'[Sold].[Month] can't be determined here; wrap it in an aggregation such as SUM"
+    );
+    assert_eq!(
+        err("VALUES ( 'Sales Lines'[Sold].[Week] )"),
+        "the date hierarchy of 'Sales Lines'[Sold] has no [Week]; it has [Date], [Month]"
+    );
+    assert_eq!(
+        err("VALUES ( 'Date'[Ship Date].[Month] )"),
+        "'Date'[Ship Date] has no date hierarchy; use a column of the date table instead of .[Month]"
+    );
+    assert_eq!(
+        err("VALUES ( [Sold].[Month] )"),
+        "name the table of [Sold], as in Sales[Sold].[Month]"
+    );
+    assert!(!charted_dax::check(&m, "[Total] . 1").1.is_empty());
+}
+
+#[test]
+fn a_date_columns_parts_complete_after_its_dot() {
+    let m = with_auto_dates();
+    let labels = |src: &str, home: Option<&str>| -> Vec<String> {
+        charted_dax::ide::complete(&m, src, src.len(), home)
+            .into_iter()
+            .map(|c| c.label)
+            .collect()
+    };
+    assert_eq!(
+        labels("ALL ( 'Sales Lines'[Sold].", None),
+        ["[Date]", "[Month]"]
+    );
+    assert_eq!(labels("ALL ( 'Sales Lines'[Sold].[mo", None), ["[Month]"]);
+    assert_eq!(labels("[Sold].[", Some("t-s")), ["[Date]", "[Month]"]);
+    // The hidden table itself isn't offered.
+    assert!(labels("Loc", None).is_empty());
+    let src = "ALL ( 'Sales Lines'[Sold].[Month] )";
+    let h = charted_dax::ide::hover(&m, src, src.len() - 5, None).unwrap();
+    assert!(
+        h.contents.contains("Sales Lines[Sold].[Month]"),
+        "{}",
+        h.contents
+    );
+}

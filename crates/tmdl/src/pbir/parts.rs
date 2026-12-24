@@ -40,7 +40,7 @@ fn condition(def: &Value) -> Option<FilterKind> {
         let [e] = i.get("Expressions")?.as_array()?.as_slice() else {
             return None;
         };
-        e.get("Column")?;
+        is_column(e).then_some(())?;
         let rows = i.get("Values")?.as_array()?;
         let values = rows.iter().map(|row| literal_text(row.get(0)?));
         return Some(FilterKind::Basic {
@@ -82,7 +82,7 @@ fn term(c: &Value) -> Option<Condition> {
         .into_iter()
         .find(|k| c.get(k).is_some())?;
     let c = c.get(kind)?;
-    c.get("Left")?.get("Column")?;
+    is_column(c.get("Left")?).then_some(())?;
     let value = literal_text(c.get("Right")?)?;
     let op = match (kind, c.get("ComparisonKind").and_then(Value::as_u64), not) {
         ("Comparison", None | Some(0), false) if value.is_none() => FilterOp::IsBlank,
@@ -110,9 +110,19 @@ fn term(c: &Value) -> Option<Condition> {
 fn property(v: &Value) -> Option<&str> {
     match v {
         Value::Object(o) => o
-            .get("Property")
+            .get("Level")
+            .or(o.get("Property"))
             .and_then(Value::as_str)
             .or_else(|| o.values().find_map(property)),
+        _ => None,
+    }
+}
+
+/// The same in a list of conditions.
+fn property_in(v: &Value) -> Option<&str> {
+    match v {
+        Value::Array(a) => a.iter().find_map(property_in),
+        Value::Object(o) => property(v).or_else(|| o.values().find_map(property_in)),
         _ => None,
     }
 }
@@ -216,8 +226,21 @@ pub(super) fn page_filters(
 }
 
 /// What a slicer's saved state chooses: None when nothing, Err when charted can't say.
-pub(super) fn slicer_choice(objects: Option<&Value>) -> Result<Option<FilterKind>, ()> {
+/// `of` is the column it slices by: with several, a choice can be on another of them.
+pub(super) fn slicer_choice(
+    objects: Option<&Value>,
+    of: Option<&Column>,
+) -> Result<Option<FilterKind>, ()> {
     match objects.and_then(|o| o.pointer("/general/0/properties/filter/filter")) {
+        Some(def)
+            if def.get("Where").is_some()
+                && of.is_some_and(|c| {
+                    let on = def.get("Where").and_then(|w| property_in(w));
+                    on.is_some_and(|n| !n.eq_ignore_ascii_case(&c.name))
+                }) =>
+        {
+            Err(())
+        }
         Some(def) if def.get("Where").is_some() => condition(def).map(Some).ok_or(()),
         _ => Ok(None),
     }
@@ -555,9 +578,11 @@ pub(super) fn bookmarks(
                     v.id.clone(),
                     VisualState {
                         filters,
-                        selection: slicer_choice(objects).unwrap_or(None),
+                        selection: slicer_choice(objects, first_column(model, v)).unwrap_or(None),
                         sort: sort.or_else(|| v.sort.clone()),
-                        drill: v.drill.clone(),
+                        drill: single
+                            .and_then(|s| drill_of(model, v, s.get("activeProjections")?))
+                            .unwrap_or_else(|| v.drill.clone()),
                     },
                 );
             }
@@ -598,6 +623,31 @@ pub(super) fn bookmarks(
         });
     }
     report.bookmarks = out;
+}
+
+/// The column a slicer slices by.
+fn first_column<'a>(model: &'a Model, v: &Visual) -> Option<&'a Column> {
+    match &v.roles.values().flatten().next()?.field {
+        FieldRef::Column { table, column } => model.table(table)?.column(column),
+        FieldRef::Measure { .. } => None,
+    }
+}
+
+/// How far a bookmark has a visual drilled down: the levels it lists as active, by role.
+fn drill_of(model: &Model, v: &Visual, active: &Value) -> Option<Vec<DrillStep>> {
+    let levels = v.roles.get(drill_role(&v.visual_type)?)?;
+    let on: Vec<Projection> = active
+        .as_object()?
+        .values()
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(|f| projection(model, f, &BTreeMap::new()))
+        .collect();
+    let shown: Vec<bool> = levels
+        .iter()
+        .map(|l| on.iter().any(|p| p.field == l.field))
+        .collect();
+    shown.contains(&true).then(|| drill_to(&shown))
 }
 
 /// Puts a bookmark's filters into the report's: one on the same field takes its place,

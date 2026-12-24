@@ -5,7 +5,7 @@ import type { SkipCode } from "../bridge/generated/SkipCode";
 import { msg } from "../i18n";
 
 export const NEXT_STEP: Record<SkipCode, string> = {
-  autoDateTable: msg("Nothing to do. If time intelligence needs a date table, make one in the Model view."),
+  autoDateTable: msg("Make a date table in the Model view, and use its year, quarter and month instead."),
   queryKept: msg("Nothing to do for Power BI: an export has it unchanged. To load newer data here, get the same data from a file or a database in Transform data."),
   partitionsKept: msg("Nothing to do for Power BI: an export has them unchanged. To load newer data here, add a table with the same data in Transform data."),
   dynamicFormat: msg("The measure shows its static format here. Change that format if it reads wrong."),

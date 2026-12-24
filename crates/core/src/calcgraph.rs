@@ -272,7 +272,7 @@ impl Refs {
     /// `whole_tables`: a table named on its own brings its calculated columns along
     /// (a calculated table's rows carry every column of the table they come from).
     fn expression(&mut self, model: &Model, src: &str, row: Option<&Table>, whole_tables: bool) {
-        let parsed = charted_dax::parse(src);
+        let parsed = charted_dax::parse_for(model, src, row.map(|t| t.id.as_str()));
         self.walk(model, &parsed.expr, row, whole_tables);
     }
 
@@ -361,7 +361,7 @@ impl Refs {
             return;
         }
         self.measure_text.push(expression.to_string());
-        let parsed = charted_dax::parse(expression);
+        let parsed = charted_dax::parse_for(model, expression, charted_dax::home_of(model, id));
         self.walk(model, &parsed.expr, None, false);
     }
 }

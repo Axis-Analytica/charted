@@ -46,6 +46,13 @@ pub enum ExprKind {
         table: Option<String>,
         name: String,
     },
+    /// `Table[Date].[Month]`: a column of the date column's automatic date table.
+    /// [`crate::parse_for`] turns it into a [`ExprKind::Ref`].
+    Variation {
+        table: Option<String>,
+        column: String,
+        part: String,
+    },
     /// A table name on its own, as in `COUNTROWS ( Sales )`.
     Table(String),
     Call {
@@ -137,6 +144,7 @@ fn describe(t: &Tok) -> String {
         Tok::LParen => "\"(\"".into(),
         Tok::RParen => "\")\"".into(),
         Tok::Comma => "\",\"".into(),
+        Tok::Dot => "\".\"".into(),
         _ => "operator".into(),
     }
 }
@@ -388,7 +396,7 @@ impl Parser {
                     kind: ExprKind::Tuple(items),
                 };
             }
-            Tok::Bracket(name) => ExprKind::Ref { table: None, name },
+            Tok::Bracket(name) => return self.after_column(None, name, span),
             Tok::LBrace => {
                 let mut items = Vec::new();
                 if !matches!(self.peek(), Tok::RBrace) {
@@ -530,16 +538,32 @@ impl Parser {
     fn after_table(&mut self, table: String, span: Span) -> Expr {
         if let Tok::Bracket(name) = self.peek().clone() {
             let end = self.bump().span;
+            return self.after_column(Some(table), name, span.to(end));
+        }
+        Expr {
+            kind: ExprKind::Table(table),
+            span,
+        }
+    }
+
+    /// A column, optionally followed by `.[Part]` of its date hierarchy.
+    fn after_column(&mut self, table: Option<String>, name: String, span: Span) -> Expr {
+        if matches!(self.peek(), Tok::Dot)
+            && let Some(Tok::Bracket(part)) = self.toks.get(self.pos + 1).map(|t| t.tok.clone())
+        {
+            self.bump();
+            let end = self.bump().span;
             return Expr {
-                kind: ExprKind::Ref {
-                    table: Some(table),
-                    name,
+                kind: ExprKind::Variation {
+                    table,
+                    column: name,
+                    part,
                 },
                 span: span.to(end),
             };
         }
         Expr {
-            kind: ExprKind::Table(table),
+            kind: ExprKind::Ref { table, name },
             span,
         }
     }
@@ -625,6 +649,7 @@ mod tests {
             ),
             ExprKind::Error => "!".into(),
             ExprKind::Omitted => "_".into(),
+            ExprKind::Variation { column, part, .. } => format!("[{column}].[{part}]"),
         }
     }
 

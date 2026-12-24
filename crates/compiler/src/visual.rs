@@ -278,6 +278,8 @@ struct RowBinding {
     identity: Vec<Id>,
     /// Every column the row has: context transition replaces the filters on them.
     covers: Vec<Id>,
+    /// KEEPFILTERS: it narrows those filters instead.
+    keep: bool,
     /// Types of columns added to the rows (ADDCOLUMNS…), by key.
     ext_types: Vec<(Id, ValueType)>,
     /// RELATED lookups: (table, column) → frame column.
@@ -2107,6 +2109,27 @@ impl<'a> Compiler<'a> {
         Ok((sql, ValueType::of(c.data_type)))
     }
 
+    /// A relationship's column as it is compared with the one in `other`. An automatic
+    /// date table has whole days, so a date and time matches on its day (Power BI's
+    /// `joinOnDateBehavior: datePartOnly`, which only those tables have).
+    fn join_key(&self, table_id: &str, column: &str, other: &str) -> Result<String> {
+        let (sql, _) = self.column_sql(table_id, column)?;
+        Ok(if self.timed_key(table_id, column, other) {
+            format!("CAST({sql} AS DATE)")
+        } else {
+            sql
+        })
+    }
+
+    /// Whether a column with times relates to an automatic date table.
+    fn timed_key(&self, table_id: &str, column: &str, other: &str) -> bool {
+        self.model.is_auto_date(other)
+            && matches!(
+                self.column_type(table_id, column),
+                DataType::DateTime | DataType::DateTimeTz
+            )
+    }
+
     /// `column_sql` over `as_alias` instead of the table's usual alias.
     fn column_as(&self, table_id: &str, column: &str, as_alias: &str) -> Result<String> {
         let (sql, _) = self.column_sql(table_id, column)?;
@@ -2230,13 +2253,12 @@ impl<'a> Compiler<'a> {
                 if joined.contains(&hop.to) {
                     continue;
                 }
-                let col =
-                    |tid: &str, cid: &str| -> Result<String> { Ok(self.column_sql(tid, cid)?.0) };
+                let col = |tid: &str, cid: &str, other: &str| self.join_key(tid, cid, other);
                 sql.push_str(&format!(
                     " LEFT JOIN {} ON {} = {}",
                     src(&hop.to)?,
-                    col(&hop.from, &hop.from_column)?,
-                    col(&hop.to, &hop.to_column)?
+                    col(&hop.from, &hop.from_column, &hop.to)?,
+                    col(&hop.to, &hop.to_column, &hop.from)?
                 ));
                 joined.push(hop.to.clone());
                 expands |= hop.expands;
@@ -2263,7 +2285,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         for (from_table, from_column, to_column) in rels {
-            let (fk, _) = self.column_sql(&from_table, &from_column)?;
+            let fk = self.join_key(&from_table, &from_column, t)?;
             let (pk, _) = self.column_sql(t, &to_column)?;
             let inner = format!(
                 "SELECT 1 FROM {} AS {} WHERE {pk} = {fk}",
@@ -3322,6 +3344,9 @@ impl<'a> Compiler<'a> {
                 let (t, c) = unselect(self.model, t, outer).expect("ALLSELECTED");
                 self.table_filter(&t, keep, &c, frame, rows, added)?
             }
+            TableExpr::Keep { source } => {
+                self.table_filter(source, true, outer, frame, rows, added)?
+            }
             TableExpr::Table(table) => {
                 // VALUES ( Table ): its rows, by the key column when it has one.
                 let tab = self
@@ -3373,13 +3398,15 @@ impl<'a> Compiler<'a> {
                 .is_some_and(|t| t.columns.iter().all(|col| r.covers.contains(&col.id)));
             // A row of a date table (its date column) replaces every filter on the
             // table, as a CALCULATE filter on the date column does.
-            if crate::replaces_date_table(self.model, &r.table, &r.covers) {
+            if !r.keep && crate::replaces_date_table(self.model, &r.table, &r.covers) {
                 c.keys.retain(|k| k.table != r.table);
                 c.filters.retain(|f| f.table != r.table);
             }
-            c.keys.retain(|k| !r.covers.contains(&k.column));
+            c.keys.retain(|k| r.keep || !r.covers.contains(&k.column));
             c.filters.retain(|f| {
-                if f.columns.is_empty() {
+                if r.keep {
+                    true
+                } else if f.columns.is_empty() {
                     // A condition on the whole table (FILTER ( Table, … )).
                     !(all && f.table == r.table)
                 } else {
@@ -3419,6 +3446,11 @@ impl<'a> Compiler<'a> {
                 c.filters.retain(|f| {
                     &f.table != one && !f.columns.iter().any(|col| cols.contains(&col))
                 });
+                // A day can't be told from a key with a time; the row's own columns
+                // filter its table all the same.
+                if self.timed_key(&rel.from_table, &rel.from_column, one) {
+                    continue;
+                }
                 c.keys.push(Key {
                     name: name.clone(),
                     table: one.clone(),
@@ -4049,6 +4081,18 @@ impl<'a> Compiler<'a> {
             Some((t, c)) => (t, c),
             None => (cur, ctx),
         };
+        // KEEPFILTERS: its source's rows, which narrow the filters they meet.
+        if let TableExpr::Keep { source } = cur {
+            let mut rf = self.row_frame(source, exprs, rows_ctx, frame, rows)?;
+            if let Some(r) = rf.rows.last_mut() {
+                r.keep = true;
+            }
+            for c in conds {
+                let s = self.scalar(c, ctx, &rf.frame, &rf.rows)?;
+                rf.conds.push(bool_of(&(s.sql, s.ty)));
+            }
+            return Ok(rf);
+        }
         // CALCULATETABLE: its source's rows read in the context its filters make (the
         // current rows transitioned); FILTERs around it test them in this one.
         if let TableExpr::CalculateTable { source, filters } = cur {
@@ -4106,6 +4150,7 @@ impl<'a> Compiler<'a> {
                     keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
                 let mut binding = RowBinding {
                     table: base,
+                    keep: false,
                     columns: Vec::new(),
                     identity: group.iter().map(|(_, c)| c.clone()).collect(),
                     covers: group.iter().map(|(_, c)| c.clone()).collect(),
@@ -4170,6 +4215,7 @@ impl<'a> Compiler<'a> {
                 let mut from = format!("{outer_rel} AS o");
                 let mut binding = RowBinding {
                     table: tables[0].clone(),
+                    keep: false,
                     columns: Vec::new(),
                     identity: group.iter().map(|(_, c)| c.clone()).collect(),
                     covers: group.iter().map(|(_, c)| c.clone()).collect(),
@@ -4330,6 +4376,7 @@ impl<'a> Compiler<'a> {
                 });
                 let binding = RowBinding {
                     table: String::new(),
+                    keep: false,
                     columns: names
                         .iter()
                         .zip(&outs)
@@ -4413,6 +4460,7 @@ impl<'a> Compiler<'a> {
                 let key = charted_dax::bind::ext_key(name);
                 let binding = RowBinding {
                     table: String::new(),
+                    keep: false,
                     columns: vec![(key.clone(), n)],
                     identity: Vec::new(),
                     covers: Vec::new(),
@@ -4454,6 +4502,7 @@ impl<'a> Compiler<'a> {
             });
             let binding = RowBinding {
                 table: table.clone(),
+                keep: false,
                 columns: vec![(column.clone(), n)],
                 identity: vec![column.clone()],
                 covers: vec![column.clone()],
@@ -4517,6 +4566,7 @@ impl<'a> Compiler<'a> {
             .collect();
         let mut binding = RowBinding {
             table: t.clone(),
+            keep: false,
             columns: Vec::new(),
             identity,
             covers: cols.clone(),
@@ -5472,6 +5522,7 @@ pub fn calculated_column(
     let tab = table(model, table_id)?;
     let mut binding = RowBinding {
         table: table_id.to_string(),
+        keep: false,
         columns: Vec::new(),
         identity: Vec::new(),
         covers: tab.columns.iter().map(|x| x.id.clone()).collect(),

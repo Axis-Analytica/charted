@@ -72,10 +72,11 @@ know about import and export see [powerbi.md](powerbi.md).
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
-- CROSSFILTER, FIRSTNONBLANK, LASTNONBLANK and GENERATE are recognised but not
-  evaluated. DATATABLE, CROSSJOIN, ROW, UNION, CONVERT,
-  HASONEFILTER and CALENDARAUTO are not recognised. NETWORKDAYS takes no holidays
-  table.
+- CROSSFILTER and GENERATE are recognised but not evaluated. DATATABLE,
+  CROSSJOIN, ROW, UNION, CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
+  NETWORKDAYS takes no holidays table.
+- FIRSTNONBLANK and LASTNONBLANK of a column with blanks, or whose table has the blank
+  row, count the blank as its first value. **(unverified)**
 - Calculation items apply to the measures a visual shows, not to measures those
   measures use (Power BI applies them to every measure reference). An item's format
   string applies only when it is the one item picked for the visual.
@@ -211,8 +212,15 @@ Where the documentation is silent charted made these choices. **(all unverified)
   that turns a time into milliseconds can differ in the third decimal. A formula charted
   can't compute keeps its stored values only until then. The comparison stops after a
   minute, and a formula it didn't reach isn't listed.
-- Visuals that use Power BI's automatic date tables lose that field on import; a line
-  chart by such a date has one point, and no line. Put the date column on the axis.
+- Automatic date tables come only from a Power BI file: a date column made in charted
+  has no `.[Month]`. Use *New date table*.
+- Rows with no date have no (Blank) on a date hierarchy, as with any relationship whose key
+  is blank. Power BI may show one. **(unverified)**
+- A slicer on a date hierarchy shows only its first level. A visual drilled into one value
+  opens at that level with every value; the file doesn't always say which it was.
+  **(unverified)**
+- Projects imported before automatic date tables were read don't get them; import the file
+  again.
 - Importing a `.pbix` shows no progress and can't be cancelled. The largest sample (1.3
   million rows) takes about two seconds. An import stops with a message at a thousand
   million rows or 32 GB on disk.

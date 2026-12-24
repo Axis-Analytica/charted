@@ -246,6 +246,9 @@ pub enum TableExpr {
         source: Box<TableExpr>,
         order: Vec<(Bound, bool)>,
     },
+    /// KEEPFILTERS around an iterated table: its rows narrow the filters that are there
+    /// when they become filters (context transition), rather than replace them.
+    Keep { source: Box<TableExpr> },
 }
 
 impl TableExpr {
@@ -258,6 +261,7 @@ impl TableExpr {
             | TableExpr::AllSelected { table: t, .. }
             | TableExpr::Dates { table: t, .. } => Some(t),
             TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. }
@@ -286,6 +290,7 @@ impl TableExpr {
             }
             TableExpr::Dates { column, .. } => Some(std::slice::from_ref(column)),
             TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. } => source.columns(),
@@ -304,7 +309,9 @@ impl TableExpr {
         let mut cur = self;
         loop {
             match cur {
-                TableExpr::Filter { source, .. } | TableExpr::CalculateTable { source, .. } => {
+                TableExpr::Filter { source, .. }
+                | TableExpr::Keep { source }
+                | TableExpr::CalculateTable { source, .. } => {
                     cur = source.as_ref();
                 }
                 TableExpr::Values { table, columns }
@@ -387,6 +394,7 @@ impl TableExpr {
             }
             TableExpr::Dates { column, .. } => model_cols(std::slice::from_ref(column)),
             TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. } => source.shape(model),
             TableExpr::AddColumns { source, cols } => {
@@ -416,6 +424,7 @@ impl TableExpr {
     pub fn ext_names(&self) -> Vec<String> {
         match self {
             TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. } => source.ext_names(),
             TableExpr::AddColumns { source, cols } => {
@@ -437,6 +446,7 @@ impl TableExpr {
     pub fn carried(&self) -> Vec<Id> {
         match self {
             TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. } => source.carried(),
@@ -581,7 +591,7 @@ pub enum Bound {
 }
 
 /// DAX functions charted knows of but cannot evaluate yet, so their message can say so.
-pub const KNOWN: &[&str] = &["CROSSFILTER", "FIRSTNONBLANK", "GENERATE", "LASTNONBLANK"];
+pub const KNOWN: &[&str] = &["CROSSFILTER", "GENERATE"];
 
 /// Whether charted evaluates the function `name` (in capitals).
 pub fn supported(name: &str) -> bool {
@@ -654,6 +664,7 @@ pub const SUPPORTED: &[&str] = &[
     "FALSE",
     "FILTER",
     "FIRSTDATE",
+    "FIRSTNONBLANK",
     "FORMAT",
     "GENERATESERIES",
     "HASONEVALUE",
@@ -666,6 +677,7 @@ pub const SUPPORTED: &[&str] = &[
     "ISSELECTEDMEASURE",
     "KEEPFILTERS",
     "LASTDATE",
+    "LASTNONBLANK",
     "LOOKUPVALUE",
     "MAX",
     "MAXX",
@@ -1023,6 +1035,9 @@ impl<'a> Binder<'a> {
                 "a row of values ( a, b ) can only be used in a table { … }",
             ),
             ExprKind::Ref { table, name } => self.reference(table.as_deref(), name, e.span, rows),
+            ExprKind::Variation { column, part, .. } => {
+                self.err(e.span, format!("[{column}].[{part}] can't be used here"))
+            }
             ExprKind::Var {
                 name, value, body, ..
             } => {
@@ -1154,20 +1169,33 @@ impl<'a> Binder<'a> {
                 column: c.id.clone(),
             });
         }
+        // `Sales[Date].[Month]` in a row of Sales is that row's month.
+        let owner = self.model.auto_date_owner(&t.id);
+        if let Some((o, _)) = owner
+            && rows.iter().any(|r| r.id == o.id)
+        {
+            return Some(Bound::Related {
+                table: t.id.clone(),
+                column: c.id.clone(),
+            });
+        }
+        let shown = match owner {
+            Some((o, d)) => format!("'{}'[{}].[{}]", o.name, d.name, c.name),
+            None => format!("'{}'[{}]", t.name, c.name),
+        };
         if let Some(r) = rows.last() {
             return self.err(
                 span,
                 format!(
-                    "'{}'[{}] isn't a column of '{}'; use RELATED ( '{}'[{}] ) to look it up",
-                    t.name, c.name, r.name, t.name, c.name
+                    "{shown} isn't a column of '{}'; use RELATED ( {shown} ) to look it up",
+                    r.name
                 ),
             );
         }
         self.err(
             span,
             format!(
-                "a single value for column '{}'[{}] can't be determined here; wrap it in an aggregation such as SUM",
-                t.name, c.name
+                "a single value for column {shown} can't be determined here; wrap it in an aggregation such as SUM"
             ),
         )
     }
@@ -1219,6 +1247,48 @@ impl<'a> Binder<'a> {
     }
 
     /// A `Table[Column]` argument, by name, without row-context checks.
+    /// FIRSTNONBLANK ( column, expression ): the first of the column's visible values for
+    /// which the expression isn't blank, as TOPN over the FILTER it is short for.
+    fn nonblank(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        span: Span,
+        rows: &[&'a Table],
+    ) -> Option<TableExpr> {
+        if !self.arity(name, args, span, 2, 2) {
+            return None;
+        }
+        let (t, c) = self.column_arg(&args[0])?;
+        let values = TableExpr::Values {
+            table: t.id.clone(),
+            columns: vec![c.id.clone()],
+        };
+        let inner = self.inner_rows(&values, rows, args[0].span, name)?;
+        let value = self.with_row(&values, |b| b.expr(&args[1], &inner))?;
+        let blank = Bound::Call {
+            func: ScalarFunc::IsBlank,
+            args: vec![value],
+        };
+        Some(TableExpr::TopN {
+            n: Box::new(Bound::Number(1.0)),
+            source: Box::new(TableExpr::Filter {
+                source: Box::new(values),
+                condition: Box::new(Bound::Call {
+                    func: ScalarFunc::Not,
+                    args: vec![blank],
+                }),
+            }),
+            order: vec![(
+                Bound::Column {
+                    table: t.id.clone(),
+                    column: c.id.clone(),
+                },
+                name == "FIRSTNONBLANK",
+            )],
+        })
+    }
+
     fn column_arg(&mut self, e: &Expr) -> Option<(&'a Table, &'a charted_model::Column)> {
         let ExprKind::Ref { table, name } = &e.kind else {
             return self
@@ -1722,6 +1792,15 @@ impl<'a> Binder<'a> {
                             order,
                         })
                     }
+                    "KEEPFILTERS" => {
+                        if !self.arity(&upper, args, e.span, 1, 1) {
+                            return None;
+                        }
+                        Some(TableExpr::Keep {
+                            source: Box::new(self.table_expr(&args[0], rows)?),
+                        })
+                    }
+                    "FIRSTNONBLANK" | "LASTNONBLANK" => self.nonblank(&upper, args, e.span, rows),
                     "FILTER" => {
                         if !self.arity(&upper, args, e.span, 2, 2) {
                             return None;
@@ -1859,10 +1938,10 @@ impl<'a> Binder<'a> {
                 }
                 "TREATAS" => return self.treatas(args, e.span, rows),
                 "FILTER" | "VALUES" | "DISTINCT" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE"
-                | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD"
-                | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY"
-                | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY"
-                | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
+                | "FIRSTNONBLANK" | "LASTNONBLANK" | "SAMEPERIODLASTYEAR" | "DATEADD"
+                | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD"
+                | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER"
+                | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
                     return Some(FilterArg::Table(self.table_expr(e, rows)?));
                 }
                 _ => {}
@@ -2574,6 +2653,20 @@ impl<'a> Binder<'a> {
                     param: None,
                 })
             }
+            // The one value of the one row, as Power BI reads a table of one cell.
+            "FIRSTNONBLANK" | "LASTNONBLANK" => {
+                let source = self.nonblank(&upper, args, span, rows)?;
+                let (t, c) = self.column_arg(&args[0])?;
+                Some(Bound::Aggregate {
+                    func: AggFunc::Max,
+                    source,
+                    arg: Some(Box::new(Bound::Column {
+                        table: t.id.clone(),
+                        column: c.id.clone(),
+                    })),
+                    param: None,
+                })
+            }
             "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
             | "USERELATIONSHIP" | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => self.err(
                 span,
@@ -2812,7 +2905,7 @@ fn walk_table(t: &TableExpr, f: &mut dyn FnMut(&Bound)) {
             walk_table(source, f);
             cols.iter().for_each(|(_, x)| walk(x, f));
         }
-        TableExpr::Summarize { source, .. } => walk_table(source, f),
+        TableExpr::Summarize { source, .. } | TableExpr::Keep { source } => walk_table(source, f),
         TableExpr::SummarizeColumns { filters, cols, .. } => {
             filters.iter().for_each(|fa| walk_filter(fa, f));
             cols.iter().for_each(|(_, x)| walk(x, f));

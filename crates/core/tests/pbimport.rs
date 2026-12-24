@@ -50,7 +50,6 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         .map(|s| format!("{} {}", s.kind, s.name))
         .collect();
     for expected in [
-        "table LocalDateTable_2b7e1d3c-62a1-4c55-9f0e-71b8c3a5f2a4",
         "query Targets",
         "role Regional managers: Orders",
         "measure Orders[Avg Order]",
@@ -66,6 +65,11 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         !skipped.iter().any(|s| {
             s == "table Date" || s == "table Metric Choice" || s == "table Time Calculations"
         }),
+        "{skipped:#?}"
+    );
+    // So does the hidden date table behind Product[LaunchDate], which isn't one to count.
+    assert!(
+        !skipped.iter().any(|s| s.contains("Launch")),
         "{skipped:#?}"
     );
     // RANKX is evaluated now.
@@ -113,6 +117,12 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         date.column_by_name("Date").unwrap().data_type,
         DataType::Date
     );
+    let launch = m.table_by_name("Product").unwrap();
+    let launch = &launch.column_by_name("LaunchDate").unwrap().id;
+    let (launches, _) = m.auto_date_table(launch).unwrap();
+    assert!(launches.hidden && launches.columns.iter().all(|c| c.hidden));
+    let days = snap.tables.iter().find(|t| t.id == launches.id).unwrap();
+    assert_eq!(days.rows, 730, "2022 and 2023");
     // The calculation group has its two items.
     let group = m.table_by_name("Time Calculations").unwrap();
     let items: Vec<&str> = group

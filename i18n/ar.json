@@ -1530,7 +1530,6 @@
   "charted took the first file it can open.": "أخذ charted أول ملف يستطيع فتحه.",
   "charted can't open %1": "لا يستطيع charted فتح %1",
   "charted can't open that": "لا يستطيع charted فتح ذلك",
-  "Nothing to do. If time intelligence needs a date table, make one in the Model view.": "لا شيء مطلوب. إذا احتاجت حسابات الزمن إلى جدول تواريخ، فأنشئه في عرض النموذج.",
   "The measure shows its static format here. Change that format if it reads wrong.": "يظهر المقياس هنا بتنسيقه الثابت. غيّر ذلك التنسيق إذا بدا خاطئًا.",
   "Once the column has data, add the level again in the Fields pane.": "عندما تتوفر بيانات العمود، أضف المستوى مجددًا في جزء الحقول.",
   "Once both columns are in the model, draw the relationship again in the Model view.": "عندما يكون العمودان في النموذج، ارسم العلاقة مجددًا في عرض النموذج.",
@@ -1716,5 +1715,6 @@
   "Subtitle color": "لون العنوان الفرعي",
   "Subtitle font": "خط العنوان الفرعي",
   "Subtitle size": "حجم العنوان الفرعي",
-  "Tiles": "مربعات"
+  "Tiles": "مربعات",
+  "Make a date table in the Model view, and use its year, quarter and month instead.": "أنشئ جدول تاريخ في عرض النموذج، واستخدم السنة والربع والشهر منه بدلًا من ذلك."
 }

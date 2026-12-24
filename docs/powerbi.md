@@ -55,6 +55,7 @@ Some files can't be opened, and charted says which kind it is and what to do:
 | Calculated columns and tables | |
 | Relationships (cardinality, cross-filter direction, active or inactive) | |
 | Hierarchies | |
+| Automatic date tables: `Sales[Date].[Month]` in formulas, and date hierarchies in visuals, filters, slicers and bookmarks | The hidden tables aren't listed; a date column has its hierarchy under it in the Fields pane. One that is missing or isn't what Power BI makes is left out, and the report lists the date column. |
 | Roles with DAX row filters | |
 | Calculation groups, field parameters and what-if parameters | |
 | Power Query that loads files: CSV, Excel, Parquet and JSON, on disk or on the web | Covers promoted headers, type changes, removed, selected and renamed columns, skipped and kept rows, sorted rows, distinct rows and grouped rows (`Table.Group` with sum, average, minimum, maximum and count). A file that has moved is reported; locate it in *Transform data*. Web files load when you *Refresh*, after asking. |
@@ -155,6 +156,8 @@ Power BI Desktop opens:
 - **The model as TMDL:** tables, columns, measures, relationships, hierarchies, roles and
   calculation groups, with an M partition per table generated from its load
   steps, or [the original M](#power-query-charted-cant-run) where charted only keeps it.
+- **Automatic date tables** go back as they came, with a new template beside them and
+  *Auto date/time* on. A project without any has it off, as before.
 - **The report as PBIR:** written to Microsoft's published schemas, which the tests
   check.
 
@@ -213,7 +216,7 @@ compared with Power BI's own answers: 3,547 of 3,550 queries agree, and the thre
 differ (the order of tied items in CONCATENATEX) are listed in
 `conformance/known.json`.
 
-[dax-support.md](dax-support.md) lists the 215 functions that are evaluated and the few
+[dax-support.md](dax-support.md) lists the 217 functions that are evaluated and the few
 that are recognised but not yet evaluated. The commonest gaps today are DATATABLE,
 CROSSJOIN and dynamic format strings. FORMAT and IFERROR are not yet checked against
 Power BI.

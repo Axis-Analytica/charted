@@ -112,6 +112,35 @@ fn table_before(text: &str, i: usize) -> Option<String> {
     }
 }
 
+/// The automatic date table that the last of `tokens`, a dot, reaches: the one behind
+/// `Sales[Date]` in `Sales[Date].`.
+fn date_parts<'a>(
+    model: &'a Model,
+    tokens: &[Token],
+    home: Option<&'a Table>,
+) -> Option<&'a Table> {
+    let [
+        before @ ..,
+        Token {
+            tok: Tok::Bracket(column),
+            span,
+        },
+        Token { tok: Tok::Dot, .. },
+    ] = tokens
+    else {
+        return None;
+    };
+    let t = match before.last() {
+        Some(Token {
+            tok: Tok::Ident(n) | Tok::Quoted(n),
+            span: at,
+        }) if at.end == span.start => find_table(model, n)?,
+        _ => home?,
+    };
+    let c = t.column_by_name(column)?;
+    model.auto_date_table(&c.id).map(|(t, _)| t)
+}
+
 /// VAR names declared before `offset`.
 fn variables(tokens: &[Token], offset: usize) -> Vec<String> {
     let mut out = Vec::new();
@@ -209,6 +238,32 @@ pub fn complete(model: &Model, text: &str, offset: usize, home: Option<&str>) ->
     let before = &text[..offset];
     // Inside `[…`: columns and measures.
     let open_bracket = before.rfind('[').filter(|&i| !before[i..].contains(']'));
+    // After `Sales[Date].`: the parts of its date hierarchy.
+    let dot = open_bracket.unwrap_or(offset);
+    let mut parts = lex(&before[..dot]);
+    parts.pop();
+    if let Some(t) = date_parts(model, &parts, home) {
+        let prefix = before[dot..].trim_start_matches('[').to_lowercase();
+        let closed = open_bracket.is_some() && text[offset..].starts_with(']');
+        let replace = Span {
+            start: dot,
+            end: offset + usize::from(closed),
+        };
+        for (i, c) in t.columns.iter().enumerate() {
+            if c.name.to_lowercase().contains(&prefix) {
+                out.push(Completion {
+                    label: bracket(&c.name),
+                    kind: CompletionKind::Column,
+                    detail: format!("{} of the date hierarchy", type_name(c)),
+                    documentation: None,
+                    insert_text: bracket(&c.name),
+                    replace,
+                    sort: format!("{i:02}"),
+                });
+            }
+        }
+        return out;
+    }
     if let Some(i) = open_bracket {
         let end = if text[offset..].starts_with(']') {
             offset + 1
@@ -433,7 +488,11 @@ pub fn hover(model: &Model, text: &str, offset: usize, home: Option<&str>) -> Op
             )
         }
         Tok::Bracket(name) => {
-            let table = if i > 0 && tokens[i - 1].span.end == t.span.start {
+            let table = if let Some(t) =
+                date_parts(model, &tokens[..i], home.and_then(|h| model.table(h)))
+            {
+                Some(t)
+            } else if i > 0 && tokens[i - 1].span.end == t.span.start {
                 table_of(&tokens[i - 1].tok)
             } else {
                 None
@@ -468,9 +527,8 @@ pub fn hover(model: &Model, text: &str, offset: usize, home: Option<&str>) -> Op
                     ColumnKind::Data { .. } => String::new(),
                 };
                 format!(
-                    "**{}[{}]** · {} column{}{}",
-                    tb.name,
-                    c.name,
+                    "**{}** · {} column{}{}",
+                    model.column_label(&tb.id, &c.id).unwrap_or_default(),
                     type_name(c),
                     c.description
                         .as_ref()
@@ -601,6 +659,17 @@ fn has_var(ns: &[Node]) -> bool {
     })
 }
 
+/// `Table[Column]` and `[Date].[Month]` have no spaces in them.
+fn joined(a: &Node, b: &Node) -> bool {
+    let (Node::Atom { tok: a, .. }, Node::Atom { tok: b, .. }) = (a, b) else {
+        return false;
+    };
+    matches!(
+        (a, b),
+        (Tok::Ident(_) | Tok::Quoted(_) | Tok::Dot, Tok::Bracket(_)) | (Tok::Bracket(_), Tok::Dot)
+    )
+}
+
 /// One line, spaced the DAX Formatter way: `SUM ( Sales[Amount] )`.
 fn flat(ns: &[Node]) -> String {
     let mut out = String::new();
@@ -622,17 +691,7 @@ fn flat(ns: &[Node]) -> String {
         };
         let glue = match (prev, n) {
             (None, _) => "",
-            // Table[Column]: no space.
-            (
-                Some(Node::Atom {
-                    tok: Tok::Ident(_) | Tok::Quoted(_),
-                    ..
-                }),
-                Node::Atom {
-                    tok: Tok::Bracket(_),
-                    ..
-                },
-            ) => "",
+            (Some(p), n) if joined(p, n) => "",
             // A unary sign right after an operator or at the start of an argument.
             (Some(Node::Atom { tok: p, .. }), _)
                 if matches!(p, Tok::Minus | Tok::Plus)
@@ -714,19 +773,7 @@ fn render(ns: &[Node], indent: usize, out: &mut String) {
     let mut prev: Option<&Node> = None;
     for n in ns {
         if let Some(p) = prev {
-            let tight = matches!(
-                (p, n),
-                (
-                    Node::Atom {
-                        tok: Tok::Ident(_) | Tok::Quoted(_),
-                        ..
-                    },
-                    Node::Atom {
-                        tok: Tok::Bracket(_),
-                        ..
-                    }
-                )
-            );
+            let tight = joined(p, n);
             if matches!(p, Node::Comment(_)) {
                 out.push('\n');
                 out.push_str(&pad(indent));
@@ -804,6 +851,10 @@ mod tests {
         assert_eq!(format("-1 * -[x]"), "-1 * -[x]");
         assert_eq!(format("blank()"), "BLANK ()");
         assert_eq!(format("x in {1,2}"), "x IN { 1, 2 }");
+        assert_eq!(
+            format("all('Sales'[Date] . [Month])"),
+            "ALL ( 'Sales'[Date].[Month] )"
+        );
         assert_eq!(
             format("var r = sum(Sales[Amount]) var c = sum(Sales[Cost]) return divide(r-c,r)"),
             "VAR r = SUM ( Sales[Amount] )\nVAR c = SUM ( Sales[Cost] )\nRETURN\n    DIVIDE ( r - c, r )"

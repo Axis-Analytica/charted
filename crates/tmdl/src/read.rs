@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
 
-use crate::{kept, mquery};
+use crate::{autodates, kept, mquery};
 
 /// Something in the Power BI model that charted didn't import, or imported partly.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -37,7 +37,7 @@ pub struct Skipped {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum SkipCode {
-    /// One of Power BI's hidden automatic date tables.
+    /// A date column whose automatic date table is missing or isn't what Power BI makes.
     AutoDateTable,
     /// A table's or a shared query's Power Query (M), which charted can't run: kept, and
     /// exported unchanged.
@@ -135,6 +135,8 @@ struct ImColumn {
     description: Option<String>,
     annotations: BTreeMap<String, String>,
     row_number: bool,
+    /// The hidden table its date hierarchy is in (its `variation`).
+    dates: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -182,6 +184,8 @@ struct ImTable {
     hierarchies: Vec<ImHierarchy>,
     calculation_group: Option<CalculationGroup>,
     annotations: BTreeMap<String, String>,
+    /// One of Desktop's automatic date tables, or the template of them.
+    auto_date: bool,
     /// Its `refreshPolicy`, as TMDL.
     refresh_policy: Option<String>,
 }
@@ -225,6 +229,8 @@ struct ImRole {
 struct Sm {
     name: String,
     description: Option<String>,
+    /// The language Desktop writes names and formats values in.
+    culture: Option<String>,
     tables: Vec<ImTable>,
     relationships: Vec<ImRelationship>,
     expressions: Vec<ImExpression>,
@@ -574,6 +580,7 @@ fn tmdl_table(n: &Node, name: String) -> ImTable {
         hidden: p.contains_key("isHidden"),
         date_table: p.get("dataCategory").is_some_and(|c| c == "Time"),
         annotations: annotations(n),
+        auto_date: p.contains_key("showAsVariationsOnly"),
         refresh_policy: Some(render_all(&n.children, |c| c.text == "refreshPolicy"))
             .filter(|p| !p.is_empty()),
         ..Default::default()
@@ -606,6 +613,10 @@ fn tmdl_table(n: &Node, name: String) -> ImTable {
                 description: doc(c),
                 annotations: annotations(c),
                 row_number: cp.get("type").is_some_and(|t| t == "rowNumber"),
+                dates: c.children.iter().find_map(|v| {
+                    (object(&v.text)?.0 == "variation").then_some(())?;
+                    Some(take_name(props(v).get("defaultHierarchy")?).0)
+                }),
                 name,
             }),
             "measure" => t.measures.push(ImMeasure {
@@ -836,6 +847,7 @@ fn read_tmdl(files: &BTreeMap<String, String>) -> Sm {
                 "model" => {
                     sm.description = doc(&n);
                     let p = props(&n);
+                    sm.culture = p.get("culture").cloned();
                     for key in kept::MODEL_PROPERTIES {
                         if let Some(v) = p.get(*key) {
                             sm.powerbi.insert(key.to_string(), v.clone().into());
@@ -943,6 +955,7 @@ fn read_bim(text: &str) -> Result<Sm, String> {
     let mut sm = Sm {
         name: s(&v, "name").unwrap_or_default(),
         description: s(m, "description"),
+        culture: s(m, "culture"),
         ..Default::default()
     };
     if let Some(l) = v.get("compatibilityLevel").and_then(|l| l.as_u64()) {
@@ -984,6 +997,7 @@ fn read_bim(text: &str) -> Result<Sm, String> {
             hidden: b(&t, "isHidden"),
             date_table: s(&t, "dataCategory").is_some_and(|c| c == "Time"),
             annotations: bim_annotations(&t),
+            auto_date: b(&t, "showAsVariationsOnly"),
             calculation_group: t.get("calculationGroup").map(bim_calculation_group),
             refresh_policy: t.get("refreshPolicy").map(|p| {
                 let mut keys = Vec::new();
@@ -1034,6 +1048,9 @@ fn read_bim(text: &str) -> Result<Sm, String> {
                 description: s(&c, "description"),
                 annotations: bim_annotations(&c),
                 row_number: kind == "rowNumber",
+                dates: arr(&c, "variations")
+                    .iter()
+                    .find_map(|v| s(v.get("defaultHierarchy")?, "table")),
             });
         }
         for me in arr(&t, "measures") {
@@ -1251,7 +1268,125 @@ fn keep_m(m: &str) -> Source {
     }
 }
 
-fn into_charted(sm: Sm, project_name: &str) -> Imported {
+/// Whether a table is, by its name or its marks, one Desktop made for a date column.
+fn is_local_dates(t: &ImTable) -> bool {
+    t.auto_date
+        || t.name.starts_with(autodates::LOCAL)
+        || t.annotations.contains_key(autodates::IS_LOCAL)
+}
+
+/// Sorts out Power BI's automatic date tables: those that are what Desktop makes stay,
+/// last and hidden, with their relationship as it must be; the template goes. Returns
+/// what is wrong with the others, which go too: (column or table, reason).
+fn auto_dates(sm: &mut Sm, tables: &mut Vec<ImTable>) -> Vec<(String, String)> {
+    let mut wrong: Vec<(String, String)> = Vec::new();
+    tables.retain(|t| {
+        !(t.name.starts_with(autodates::TEMPLATE)
+            || t.annotations.contains_key(autodates::IS_TEMPLATE))
+    });
+    let local: Vec<String> = tables
+        .iter()
+        .filter(|t| is_local_dates(t))
+        .map(|t| t.name.clone())
+        .collect();
+    let named = |(t, c): &(String, String)| format!("{t}[{c}]");
+    // The date columns that have one, whose table may be missing.
+    let mut owners: Vec<((String, String), String)> = Vec::new();
+    for t in tables.iter().filter(|t| !is_local_dates(t)) {
+        for c in &t.columns {
+            if let Some(d) = &c.dates {
+                owners.push(((t.name.clone(), c.name.clone()), d.clone()));
+            }
+        }
+    }
+    for r in &sm.relationships {
+        if (r.to.0.starts_with(autodates::LOCAL) || local.contains(&r.to.0))
+            && !owners.iter().any(|(_, d)| *d == r.to.0)
+        {
+            owners.push((r.from.clone(), r.to.0.clone()));
+        }
+    }
+    let mut kept: Vec<String> = Vec::new();
+    let mut behind: Vec<(String, String)> = Vec::new();
+    for t in tables.iter().filter(|t| is_local_dates(t)) {
+        let relationship = sm.relationships.iter().find(|r| r.to.0 == t.name);
+        let holds = |table: &str, column: &str| {
+            tables.iter().any(|t| {
+                t.name == table
+                    && !is_local_dates(t)
+                    && (t.columns.iter()).any(|c| c.name == column && !c.row_number)
+            })
+        };
+        let calendar = match t.partitions.as_slice() {
+            [p] => {
+                p.part.kind.eq_ignore_ascii_case("calculated") && autodates::is_calendar(&p.source)
+            }
+            _ => false,
+        };
+        let reason = match relationship {
+            _ if !calendar => "its hidden date table isn't the calendar Power BI makes",
+            None => "no relationship leads to its hidden date table",
+            Some(r)
+                if !holds(&r.from.0, &r.from.1) || !t.columns.iter().any(|c| c.name == r.to.1) =>
+            {
+                "the relationship to its hidden date table names a column that isn't there"
+            }
+            Some(r) if behind.contains(&r.from) => "it has another hidden date table already",
+            Some(_) if kept.len() >= autodates::MOST => {
+                "charted reads the hidden date tables of the first 300 date columns"
+            }
+            Some(r) => {
+                behind.push(r.from.clone());
+                kept.push(t.name.clone());
+                continue;
+            }
+        };
+        let owner = owners.iter().find(|(_, d)| *d == t.name);
+        let name = owner.map_or_else(|| t.name.clone(), |(c, _)| named(c));
+        wrong.push((name, reason.into()));
+    }
+    for (c, d) in &owners {
+        if !tables.iter().any(|t| t.name == *d) {
+            wrong.push((named(c), "its hidden date table isn't in the file".into()));
+        }
+    }
+    let culture = sm.culture.as_deref();
+    tables.retain(|t| !is_local_dates(t) || kept.contains(&t.name));
+    for t in tables.iter_mut().filter(|t| is_local_dates(t)) {
+        t.auto_date = true;
+        t.hidden = true;
+        t.date_table = false;
+        t.measures.clear();
+        for c in &mut t.columns {
+            c.hidden = true;
+            if let Some(e) = c
+                .expression
+                .as_deref()
+                .and_then(|e| autodates::in_language(e, culture))
+            {
+                c.expression = Some(e);
+            }
+        }
+    }
+    tables.sort_by_key(|t| t.auto_date);
+    // Relationships of tables that went go with them.
+    let gone = |t: &String| {
+        !kept.contains(t)
+            && (local.contains(t)
+                || t.starts_with(autodates::LOCAL)
+                || t.starts_with(autodates::TEMPLATE))
+    };
+    sm.relationships
+        .retain(|r| !gone(&r.to.0) && !gone(&r.from.0));
+    for r in &mut sm.relationships {
+        if kept.contains(&r.to.0) {
+            (r.from_many, r.to_many, r.both, r.active) = (true, false, false, true);
+        }
+    }
+    wrong
+}
+
+fn into_charted(mut sm: Sm, project_name: &str) -> Imported {
     // Objects without a lineage tag get ids made from their names, so importing the
     // same files twice gives the same ids.
     let counter = std::cell::Cell::new(0u64);
@@ -1301,17 +1436,15 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                 .unwrap_or(usize::MAX)
         });
     }
+    for (name, reason) in auto_dates(&mut sm, &mut tables) {
+        skip(
+            SkipCode::AutoDateTable,
+            "date hierarchy",
+            name,
+            &format!("{reason}, so .[Month] and the like of it can't be read"),
+        );
+    }
     for t in &tables {
-        // Power BI's automatic date tables are hidden helpers: charted has its own.
-        if t.name.starts_with("LocalDateTable_") || t.name.starts_with("DateTableTemplate_") {
-            skip(
-                SkipCode::AutoDateTable,
-                "table",
-                t.name.clone(),
-                "an automatic date table (charted uses the model's date table instead)",
-            );
-            continue;
-        }
         let id = t.lineage.clone().unwrap_or_else(&new_id);
         // The query: charted's own (annotation), or one understood from M.
         let partition = t.partitions.first();
@@ -1583,16 +1716,14 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
             is_date_table: t.date_table,
             calculation_group: t.calculation_group.clone(),
             calculated,
-            extras: t
-                .refresh_policy
-                .iter()
-                .map(|p| {
-                    (
-                        "powerbi".to_string(),
-                        serde_json::json!({ kept::REFRESH_POLICY: p }),
-                    )
-                })
-                .collect(),
+            extras: match (t.auto_date, &t.refresh_policy) {
+                (true, _) => Some(serde_json::json!({ (AUTO_DATE): true })),
+                (_, Some(p)) => Some(serde_json::json!({ kept::REFRESH_POLICY: p })),
+                _ => None,
+            }
+            .map(|p| ("powerbi".to_string(), p))
+            .into_iter()
+            .collect(),
         });
     }
     // Queries that load no table: those that feed others, functions and parameters.
@@ -1767,19 +1898,12 @@ fn into_charted(sm: Sm, project_name: &str) -> Imported {
                 active: r.active,
                 extras: Default::default(),
             }),
-            _ => {
-                // Relationships to automatic date tables go with them.
-                if !(r.to.0.starts_with("LocalDateTable_")
-                    || r.to.0.starts_with("DateTableTemplate_"))
-                {
-                    skip(
-                        SkipCode::RelationshipColumn,
-                        "relationship",
-                        format!("{}[{}] → {}[{}]", r.from.0, r.from.1, r.to.0, r.to.1),
-                        "one of its columns wasn't imported",
-                    );
-                }
-            }
+            _ => skip(
+                SkipCode::RelationshipColumn,
+                "relationship",
+                format!("{}[{}] → {}[{}]", r.from.0, r.from.1, r.to.0, r.to.1),
+                "one of its columns wasn't imported",
+            ),
         }
     }
     let mut roles = sm.roles.clone();

@@ -1490,7 +1490,6 @@
   "charted took the first file it can open.": "charted tog den første fil, det kan åbne.",
   "charted can't open %1": "charted kan ikke åbne %1",
   "charted can't open that": "charted kan ikke åbne det",
-  "Nothing to do. If time intelligence needs a date table, make one in the Model view.": "Intet at gøre. Hvis tidsberegninger kræver en datotabel, så opret en i modelvisningen.",
   "The measure shows its static format here. Change that format if it reads wrong.": "Målingen vises med sit faste format her. Ret formatet, hvis det ser forkert ud.",
   "Once the column has data, add the level again in the Fields pane.": "Når kolonnen har data, kan du tilføje niveauet igen i ruden Felter.",
   "Once both columns are in the model, draw the relationship again in the Model view.": "Når begge kolonner er i modellen, kan du tegne relationen igen i modelvisningen.",
@@ -1676,5 +1675,6 @@
   "Subtitle color": "Undertitlens farve",
   "Subtitle font": "Undertitlens skrifttype",
   "Subtitle size": "Undertitlens størrelse",
-  "Tiles": "Felter"
+  "Tiles": "Felter",
+  "Make a date table in the Model view, and use its year, quarter and month instead.": "Opret en datotabel i modelvisningen, og brug dens år, kvartal og måned i stedet."
 }

@@ -218,6 +218,42 @@ pub(crate) fn create_empty(db: &Database, table: &charted_model::Table) -> Resul
     ))?)
 }
 
+/// The days an automatic date table can have, and the years between its first and last
+/// day within which it has every day.
+const MOST_DAYS: u64 = 200_000;
+const MOST_YEARS: i64 = 400;
+
+/// Power BI's automatic date table has every day from the column's first year to its
+/// last. One stray 9999-12-31 makes that three million, so over a very long time only
+/// the years that the column has dates in are there, each of them whole.
+fn whole_years(
+    model: &Model,
+    select: &str,
+    dates: &charted_model::Table,
+    owner: &charted_model::Table,
+    column: &charted_model::Column,
+) -> String {
+    let day = (model.relationships.iter())
+        .find(|r| r.from_column == column.id && r.to_table == dates.id)
+        .and_then(|r| dates.column(&r.to_column));
+    let Some(ColumnKind::Data { source_column }) = day.map(|d| &d.kind) else {
+        return select.to_string();
+    };
+    let d = sql::ident(source_column);
+    let of = match &column.kind {
+        ColumnKind::Data { source_column } => sql::ident(source_column),
+        ColumnKind::Calculated { .. } => {
+            sql::ident(&charted_compiler::calc_column_name(&column.id))
+        }
+    };
+    format!(
+        "WITH days AS MATERIALIZED ({select}) SELECT * FROM days WHERE \
+         (SELECT year(max({d})) - year(min({d})) FROM days) <= {MOST_YEARS} \
+         OR year({d}) IN (SELECT year({of}) FROM {} WHERE {of} IS NOT NULL)",
+        sql::ident(&owner.source)
+    )
+}
+
 /// The SQL of a calculated table: exactly its model columns and types.
 pub(crate) fn table_select(
     model: &Model,
@@ -1550,13 +1586,25 @@ impl Session {
 
     /// Materialises a calculated table with exactly its model columns and types.
     fn compute_table(&self, model: &Model, t: &charted_model::Table) -> Result<(), String> {
-        let body = table_select(model, &self.schema, t)?;
+        let mut body = table_select(model, &self.schema, t)?;
+        let owner = model.auto_date_owner(&t.id);
+        if let Some((o, c)) = owner {
+            body = whole_years(model, &body, t, o, c);
+        }
+        let name = sql::ident(&t.source);
         self.db
-            .execute(&format!(
-                "CREATE OR REPLACE TABLE {} AS {body}",
-                sql::ident(&t.source)
-            ))
-            .map_err(|e| e.to_string())
+            .execute(&format!("CREATE OR REPLACE TABLE {name} AS {body}"))
+            .map_err(|e| e.to_string())?;
+        if owner.is_some() {
+            let rows = self
+                .db
+                .query_u64(&format!("SELECT count(*) FROM {name}"))
+                .map_err(|e| e.to_string())?;
+            if rows > MOST_DAYS {
+                return Err("the dates are in too many different years for a date table".into());
+            }
+        }
+        Ok(())
     }
 
     /// An empty calculated table with its model columns.
@@ -1828,9 +1876,13 @@ fn whole_model_changes(from: &Model, to: &Model) -> Vec<Change> {
                 relationship: r.id.clone(),
             }),
     );
-    changes.extend(from.tables.iter().map(|t| Change::RemoveTable {
-        table: t.id.clone(),
-    }));
+    // Automatic date tables have gone with their relationship.
+    let gone = |t: &&charted_model::Table| from.auto_date_owner(&t.id).is_some();
+    changes.extend(
+        (from.tables.iter().filter(|t| !gone(t))).map(|t| Change::RemoveTable {
+            table: t.id.clone(),
+        }),
+    );
     changes.extend(to.tables.iter().map(|t| Change::AddTable {
         table: t.clone(),
         index: None,

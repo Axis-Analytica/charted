@@ -189,16 +189,68 @@ fn table_name(model: &Model, id: &str) -> String {
     model.table(id).map(|t| t.name.clone()).unwrap_or_default()
 }
 
+/// A column of an automatic date table, as a part of the date column it is behind: a
+/// level of its hierarchy, which is how Desktop has it in a visual, or the column by
+/// itself.
+fn date_part(model: &Model, table: &str, c: &Column, level: bool) -> Option<DatePart> {
+    let (owner, date) = model.auto_date_owner(table)?;
+    let source = json!({ "PropertyVariationSource": {
+        "Expression": { "SourceRef": { "Entity": owner.name } },
+        "Name": VARIATION,
+        "Property": date.name,
+    } });
+    let h = model.table(table)?.hierarchies.first();
+    let at = h.and_then(|h| Some((h, h.levels.iter().find(|l| l.column == c.id)?)));
+    Some(match at.filter(|_| level) {
+        Some((h, l)) => DatePart {
+            expr: json!({ "HierarchyLevel": {
+                "Expression": { "Hierarchy": { "Expression": source, "Hierarchy": h.name } },
+                "Level": l.name,
+            } }),
+            query_ref: format!(
+                "{}.{}.{VARIATION}.{}.{}",
+                owner.name, date.name, h.name, l.name
+            ),
+            native: format!("{} {}", date.name, l.name),
+        },
+        None => DatePart {
+            expr: json!({ "Column": { "Expression": source, "Property": c.name } }),
+            query_ref: format!("{}.{}.{VARIATION}.{}", owner.name, date.name, c.name),
+            native: format!("{} {}", date.name, c.name),
+        },
+    })
+}
+
+struct DatePart {
+    expr: Value,
+    query_ref: String,
+    native: String,
+}
+
+/// The name Desktop gives a date column's link to its automatic date table.
+pub(crate) const VARIATION: &str = "Variation";
+
 /// A field as a Power BI query expression, with its query reference.
 fn field_expr(model: &Model, p: &Projection) -> Option<(Value, String, String)> {
     let source = |t: &str| json!({ "SourceRef": { "Entity": table_name(model, t) } });
     match &p.field {
         FieldRef::Column { table, column } => {
             let c = model.table(table)?.column(column)?;
-            let col = json!({ "Column": { "Expression": source(table), "Property": c.name } });
-            let tn = table_name(model, table);
+            let plain = || {
+                let tn = table_name(model, table);
+                DatePart {
+                    expr: json!({ "Column": { "Expression": source(table), "Property": c.name } }),
+                    query_ref: format!("{tn}.{}", c.name),
+                    native: c.name.clone(),
+                }
+            };
+            let DatePart {
+                expr: col,
+                query_ref,
+                native,
+            } = date_part(model, table, c, p.aggregation.is_none()).unwrap_or_else(plain);
             match p.aggregation {
-                None => Some((col, format!("{tn}.{}", c.name), c.name.clone())),
+                None => Some((col, query_ref, native)),
                 Some(a) => {
                     let (f, label) = match a {
                         Aggregation::Sum => (0, "Sum"),
@@ -210,13 +262,13 @@ fn field_expr(model: &Model, p: &Projection) -> Option<(Value, String, String)> 
                     };
                     Some((
                         json!({ "Aggregation": { "Expression": col, "Function": f } }),
-                        format!("{label}({tn}.{})", c.name),
+                        format!("{label}({query_ref})"),
                         format!(
                             "{} of {}",
                             label
                                 .replace("CountNonNull", "Count")
                                 .replace("Avg", "Average"),
-                            c.name
+                            native
                         ),
                     ))
                 }
@@ -280,16 +332,17 @@ fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>) -> Optio
             ..f.field.clone()
         },
     )?;
-    let mut out = json!({ "name": short(&f.id), "field": field.clone() });
+    let mut out = json!({ "name": short(&f.id), "field": field });
     if let Some(h) = how {
         out["howCreated"] = json!(h);
     }
     if let FilterKind::Basic { values, exclude } = &f.filter {
-        let FieldRef::Column { table, .. } = &f.field.field else {
+        let FieldRef::Column { table, column } = &f.field.field else {
             return Some(out);
         };
         let alias = "t";
-        let col = json!({ "Column": { "Expression": { "SourceRef": { "Source": alias } }, "Property": field["Column"]["Property"].clone() } });
+        let name = &model.table(table)?.column(column)?.name;
+        let col = json!({ "Column": { "Expression": { "SourceRef": { "Source": alias } }, "Property": name } });
         let mut cond = json!({ "In": { "Expressions": [col], "Values": values.iter().map(|v| json!([literal_for(model, &f.field, v)])).collect::<Vec<_>>() } });
         if *exclude {
             cond = json!({ "Not": { "Expression": cond } });
@@ -676,6 +729,23 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
 
 // --- Import -------------------------------------------------------------------------
 
+/// Whether an expression is a column: by itself, or as a level of a hierarchy.
+fn is_column(e: &Value) -> bool {
+    e.get("Column").is_some() || e.get("HierarchyLevel").is_some()
+}
+
+/// The drill steps that show the levels Power BI marks as active: from the first of
+/// them to the last. Which member it was drilled into isn't in the file.
+fn drill_to(active: &[bool]) -> Vec<DrillStep> {
+    let Some(first) = active.iter().position(|a| *a) else {
+        return Vec::new();
+    };
+    let last = active.iter().rposition(|a| *a).unwrap_or(first);
+    let mut steps = vec![DrillStep::Next; first];
+    steps.resize(last, DrillStep::Expand);
+    steps
+}
+
 /// A Power BI field expression as a charted projection.
 fn projection(
     model: &Model,
@@ -693,13 +763,33 @@ fn projection(
                     .and_then(|a| aliases.get(a).cloned())
             })
     };
-    let column = |c: &Value| -> Option<(Id, Id)> {
-        let t = model.table_by_name(&entity(c.get("Expression")?)?)?;
+    // The table of an expression: a model table, or the automatic date table behind one
+    // of its columns.
+    let table = |e: &Value| -> Option<&Table> {
+        let Some(v) = e.get("PropertyVariationSource") else {
+            return model.table_by_name(&entity(e)?);
+        };
+        let t = model.table_by_name(&entity(v.get("Expression")?)?)?;
+        let c = t.column_by_name(v.get("Property")?.as_str()?)?;
+        model.auto_date_table(&c.id).map(|(t, _)| t)
+    };
+    let column = |f: &Value| -> Option<(Id, Id)> {
+        if let Some(l) = f.get("HierarchyLevel") {
+            let of = l.get("Expression")?.get("Hierarchy")?;
+            let t = table(of.get("Expression")?)?;
+            let name = of.get("Hierarchy")?.as_str()?;
+            let level = l.get("Level")?.as_str()?;
+            let h = t.hierarchies.iter().find(|h| h.name == name)?;
+            let l = h.levels.iter().find(|l| l.name == level)?;
+            return Some((t.id.clone(), l.column.clone()));
+        }
+        let c = f.get("Column")?;
+        let t = table(c.get("Expression")?)?;
         let col = t.column_by_name(c.get("Property")?.as_str()?)?;
         Some((t.id.clone(), col.id.clone()))
     };
-    if let Some(c) = field.get("Column") {
-        let (table, column) = column(c)?;
+    if is_column(field) {
+        let (table, column) = column(field)?;
         return Some(Projection {
             field: FieldRef::Column { table, column },
             aggregation: None,
@@ -720,7 +810,7 @@ fn projection(
         });
     }
     if let Some(a) = field.get("Aggregation") {
-        let (table, column) = column(a.get("Expression")?.get("Column")?)?;
+        let (table, column) = column(a.get("Expression")?)?;
         let aggregation = match a.get("Function")?.as_u64()? {
             0 => Aggregation::Sum,
             1 => Aggregation::Average,
@@ -948,6 +1038,7 @@ fn import_visual(
     }
     let mut roles: BTreeMap<String, Vec<Projection>> = BTreeMap::new();
     let mut lost = 0;
+    let mut active: Vec<bool> = Vec::new();
     if let Some(state) = vis
         .get("query")
         .and_then(|q| q.get("queryState"))
@@ -980,6 +1071,9 @@ fn import_visual(
                             .get("displayName")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        if drill_role(ours) == Some(r) {
+                            active.push(p.get("active").and_then(Value::as_bool) == Some(true));
+                        }
                         roles.entry(r.into()).or_default().push(proj);
                     }
                     _ => lost += 1,
@@ -1055,7 +1149,27 @@ fn import_visual(
     );
     let mut selection = None;
     if ours == "slicer" {
-        match parts::slicer_choice(vis.get("objects")) {
+        let field = roles.values().flatten().next().map(|p| &p.field);
+        let of = match field {
+            Some(FieldRef::Column { table, column }) => {
+                model.table(table).and_then(|t| t.column(column))
+            }
+            _ => None,
+        };
+        if roles.values().flatten().count() > 1
+            && let Some(first) = of
+        {
+            skipped.push(Skipped {
+                kind: "visual".into(),
+                name: at.clone(),
+                reason: format!(
+                    "charted's slicer shows one field, so this one has only [{}]",
+                    first.name
+                ),
+                code: SkipCode::VisualShownAs,
+            });
+        }
+        match parts::slicer_choice(vis.get("objects"), of) {
             Ok(choice) => selection = choice,
             Err(()) => skipped.push(Skipped {
                 kind: "filter".into(),
@@ -1090,7 +1204,7 @@ fn import_visual(
         sort,
         objects,
         selection,
-        drill: Vec::new(),
+        drill: drill_to(&active),
         hidden: v.get("isHidden").and_then(Value::as_bool).unwrap_or(false),
     })
 }
@@ -1382,7 +1496,7 @@ fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
                 let shown = single
                     .get("columnProperties")
                     .and_then(|c| c.get(q)?.get("displayName"));
-                Some(json!({ "field": field, "queryRef": q, "displayName": shown }))
+                Some(json!({ "field": field, "queryRef": q, "displayName": shown, "active": p.get("active") }))
             })
             .collect();
         query_state.insert(role.clone(), json!({ "projections": projections }));

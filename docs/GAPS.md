@@ -59,9 +59,9 @@ counts per Microsoft category were not redone.
 | Statistical | 11 | RANK.EQ, NORM/T/CHISQ/BETA/POISSON/EXPON distributions, LINEST(X), SAMPLE, COMBIN, PERMUT, CONFIDENCE |
 | Table | 9 | GENERATE (recognised), DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
 | Text | 23 | None of note |
-| Time intelligence | 21 | FIRSTNONBLANK and LASTNONBLANK (recognised), STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
+| Time intelligence | 23 | STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
 
-By how much each function is used, coverage is far better than 215 of 341 suggests.
+By how much each function is used, coverage is far better than 217 of 341 suggests.
 Of the ~44 functions practitioners use most, charted lacks only CALENDARAUTO and
 USERPRINCIPALNAME (TREATAS works as a CALCULATE filter). The corpus's misses on
 2026-11-01 were DATATABLE (10 uses), PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3),
@@ -81,7 +81,7 @@ since.
   not caught (KNOWN-LIMITS.md).
 - **Many-to-many relationships** are stored but don't filter (`compiler/src/graph.rs`).
 - **Time intelligence edges:** the year-end argument of PREVIOUSYEAR (DATESYTD and
-  TOTALYTD take one), FIRSTNONBLANK/LASTNONBLANK. DateTime values and date arithmetic
+  TOTALYTD take one). DateTime values and date arithmetic
   came with M11.4.
 - **Window functions** (GA 2023): OFFSET, INDEX, WINDOW, RANK, ROWNUMBER. They map well
   onto DuckDB window functions.
@@ -221,7 +221,7 @@ PBIR import and export at the same time (a row in `crates/tmdl/src/pbir/format.r
   - Fuzzy merge.
   - Locale for types.
 - **Model:**
-  - Auto date/time.
+  - Auto date/time for new date columns (those of a Power BI file work).
   - Object-level security.
   - Perspectives.
   - Translations.
@@ -257,7 +257,7 @@ be. Difficulty out of 10 in brackets.
    live there), query groups, error cells.
 4. **M14: DAX semantics (8).** TREATAS beyond a CALCULATE filter, CROSSFILTER,
    many-to-many filtering, HASONEFILTER, ISCROSSFILTERED, CONTAINS(ROW), UNION /
-   INTERSECT / EXCEPT, FIRSTNONBLANK / LASTNONBLANK, the rest of time intelligence
+   INTERSECT / EXCEPT, the rest of time intelligence
    (STARTOF / ENDOF, balances), window functions, USERPRINCIPALNAME. The conformance
    run it depended on exists now. (TREATAS as a CALCULATE filter, ISEMPTY and DateTime
    came with M11.)

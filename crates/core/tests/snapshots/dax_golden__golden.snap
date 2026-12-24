@@ -1952,6 +1952,66 @@ error: Cannot convert value 'a' of type Text to type Number.
 "Camping" | "24|37|21"
 "Footwear" | "17|23|33"
 
+## First Category Sold — card
+∅
+
+## First Category Sold — by category
+"Apparel" | "Apparel"
+"Camping" | "Camping"
+"Footwear" | "Footwear"
+
+## Last Product Over Ten — card
+"Tent"
+
+## Last Product Over Ten — by category
+"Apparel" | "Scarf"
+"Camping" | "Tent"
+"Footwear" | "Sandals"
+
+## Is First Color Red — card
+0
+
+## Is First Color Red — by category
+∅ | 0
+"Apparel" | 0
+"Camping" | 0
+"Footwear" | 0
+
+## First Product Sales — card
+81
+
+## First Product Sales — by category
+∅ | 81
+"Apparel" | 900
+"Camping" | 1000
+"Footwear" | 4635
+
+## Average Per Category Kept — card
+5853.25
+
+## Average Per Category Kept — by category
+∅ | 81
+"Apparel" | 6675
+"Camping" | 10138
+"Footwear" | 6519
+
+## All Categories Kept — card
+23413
+
+## All Categories Kept — by category
+∅ | 81
+"Apparel" | 6675
+"Camping" | 10138
+"Footwear" | 6519
+
+## Big Categories Kept — card
+3
+
+## Big Categories Kept — by category
+"Apparel" | 1
+"Camping" | 1
+"Footwear" | 1
+
 ## Red Sales Rows — card
 25
 

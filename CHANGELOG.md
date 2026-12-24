@@ -67,6 +67,11 @@ afterwards from the Git history and the docs.
   is one way (charted doesn't write `.pbix` files) and has not been checked against Power
   BI itself. A file that can't be opened (encrypted, connected to a model elsewhere, or of
   an unsupported kind) says why and what to do.
+- Power BI's automatic date tables work: `Sales[Date].[Month]` in measures and calculated
+  columns, and date hierarchies on axes, in matrices, slicers, filters and bookmarks,
+  with drilling, in the file's language. The hidden tables stay out of sight, a date
+  column shows its hierarchy in the Fields pane, and all of it goes back on export.
+- FIRSTNONBLANK and LASTNONBLANK, and KEEPFILTERS around an iterated table.
 - A measure can name a column of its own table without the table, as in
   `SUM ( [Amount] )`.
 - Power BI imports bring bookmarks (page, filters, slicer choices, sorting), slicer

@@ -188,6 +188,8 @@ struct Ctx {
 struct Row {
     table: Id,
     values: HashMap<Id, Value>,
+    /// KEEPFILTERS: as a filter it narrows those that are there.
+    keep: bool,
 }
 
 struct Interp<'a> {
@@ -549,6 +551,7 @@ impl<'a> Interp<'a> {
             }
         }
         Ok(Row {
+            keep: false,
             table: table.to_string(),
             values: map,
         })
@@ -645,6 +648,11 @@ impl<'a> Interp<'a> {
                 };
                 self.eval_table(&t, &c, rows)
             }
+            TableExpr::Keep { source } => {
+                let mut kept = self.eval_table(source, ctx, rows)?;
+                kept.iter_mut().for_each(|r| r.keep = true);
+                Ok(kept)
+            }
             TableExpr::Filter { source, condition } => {
                 let src = self.eval_table(source, ctx, rows)?;
                 // Rows read to test the condition (other colours' sales in FILTER ( VALUES
@@ -672,6 +680,7 @@ impl<'a> Interp<'a> {
                     out.push(Row {
                         table: String::new(),
                         values,
+                        keep: false,
                     });
                 }
                 Ok(out)
@@ -702,6 +711,7 @@ impl<'a> Interp<'a> {
                     out.push(Row {
                         table: r.table.clone(),
                         values,
+                        keep: r.keep,
                     });
                 }
                 Ok(out)
@@ -728,6 +738,7 @@ impl<'a> Interp<'a> {
                     out.push(Row {
                         table: r.table.clone(),
                         values,
+                        keep: false,
                     });
                 }
                 Ok(self.distinct(out))
@@ -773,6 +784,7 @@ impl<'a> Interp<'a> {
                 let mut out = Vec::new();
                 for values in combos {
                     let mut row = Row {
+                        keep: false,
                         table: tables[0].clone(),
                         values,
                     };
@@ -806,6 +818,7 @@ impl<'a> Interp<'a> {
                 };
                 Ok((a..=b)
                     .map(|d| Row {
+                        keep: false,
                         table: String::new(),
                         values: HashMap::from([(
                             charted_dax::bind::ext_key("Date"),
@@ -828,6 +841,7 @@ impl<'a> Interp<'a> {
                 Ok((0..=(n.max(-1.0) as i64))
                     .filter(|_| n >= 0.0)
                     .map(|i| Row {
+                        keep: false,
                         table: String::new(),
                         values: HashMap::from([(
                             charted_dax::bind::ext_key("Value"),
@@ -1006,6 +1020,7 @@ impl<'a> Interp<'a> {
                 Ok(picked
                     .into_iter()
                     .map(|d| Row {
+                        keep: false,
                         table: table.clone(),
                         values: HashMap::from([(column.clone(), Value::Text(cal::format(d)))]),
                     })
@@ -1026,7 +1041,7 @@ impl<'a> Interp<'a> {
                 .filter(|c| !c.starts_with('\u{0}'))
                 .cloned()
                 .collect();
-            if crate::replaces_date_table(self.model, &r.table, &cols) {
+            if !r.keep && crate::replaces_date_table(self.model, &r.table, &cols) {
                 c.filters.retain(|f| f.table != r.table);
             }
             for (col, v) in &r.values {
@@ -1041,7 +1056,7 @@ impl<'a> Interp<'a> {
                     .find(|t| t.column(col).is_some())
                     .map(|t| t.id.clone())
                     .unwrap_or_else(|| r.table.clone());
-                c.filters.retain(|f| !f.columns.contains(col));
+                c.filters.retain(|f| r.keep || !f.columns.contains(col));
                 c.filters.push(Filter {
                     table,
                     columns: vec![col.clone()],

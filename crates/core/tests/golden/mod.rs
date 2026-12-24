@@ -945,6 +945,36 @@ pub const MEASURES: &[(&str, &str)] = &[
         "Region Quantities",
         "CONCATENATEX ( VALUES ( Store[Region] ), [Quantity], \"|\" )",
     ),
+    // FIRSTNONBLANK and LASTNONBLANK, whose expression has no context transition of its own
+    (
+        "First Category Sold",
+        "FIRSTNONBLANK ( Product[Category], [Quantity] )",
+    ),
+    (
+        "Last Product Over Ten",
+        "LASTNONBLANK ( Product[Product], IF ( [Quantity] > 10, 1 ) )",
+    ),
+    (
+        "Is First Color Red",
+        "IF ( FIRSTNONBLANK ( Product[Color], 0 ) = \"Red\", 1, 0 )",
+    ),
+    (
+        "First Product Sales",
+        "CALCULATE ( [Sales Amount], FIRSTNONBLANK ( Product[Product], [Quantity] ) )",
+    ),
+    // KEEPFILTERS around an iterated table
+    (
+        "Average Per Category Kept",
+        "AVERAGEX ( KEEPFILTERS ( VALUES ( Product[Category] ) ), CALCULATE ( [Sales Amount] ) )",
+    ),
+    (
+        "All Categories Kept",
+        "SUMX ( KEEPFILTERS ( ALL ( Product[Category] ) ), [Sales Amount] )",
+    ),
+    (
+        "Big Categories Kept",
+        "COUNTROWS ( FILTER ( KEEPFILTERS ( ALL ( Product[Category] ) ), [Quantity] > 10 ) )",
+    ),
     // CALCULATETABLE, RELATEDTABLE, LOOKUPVALUE
     (
         "Red Sales Rows",

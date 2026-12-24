@@ -191,7 +191,7 @@ goes down the same path as a project's. A `.pbit` needs no conversion at all: it
 | store2026 | 7, 76, 32, 5 | 7, 32, 5 |
 
 Every measure comes across. The tables and relationships that drop out are Power BI's
-automatic date tables, which charted leaves out on purpose.
+automatic date tables, which charted left out at the time.
 
 Not exercised, because no sample has them: roles, calculation groups, perspectives,
 translations, incremental refresh policies, DirectQuery and composite partitions. The

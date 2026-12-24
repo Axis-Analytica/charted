@@ -674,7 +674,7 @@ fn make_project(
             continue;
         }
         let holds = |c: &charted_model::Column| matches!(c.kind, ColumnKind::Data { .. });
-        empty += t.columns.iter().any(holds) as usize;
+        empty += (!t.is_auto_date() && t.columns.iter().any(holds)) as usize;
         crate::session::create_empty(&db, t)?;
     }
     if !written.tables.is_empty() {
@@ -692,7 +692,12 @@ fn make_project(
                 name: content.name.clone(),
                 reason: format!(
                     "{empty} of its {} tables have no rows in the file",
-                    project.model.tables.len()
+                    project
+                        .model
+                        .tables
+                        .iter()
+                        .filter(|t| !t.is_auto_date())
+                        .count()
                 ),
                 code: SkipCode::EmbeddedData,
             },
@@ -700,7 +705,7 @@ fn make_project(
     } else if empty > 0 && content.template {
         notes.push(format!(
             "A template holds no data: {empty} of its {} tables are empty until their queries load.",
-            project.model.tables.len()
+            project.model.tables.iter().filter(|t| !t.is_auto_date()).count()
         ));
     }
     if !written.tables.is_empty() {
@@ -709,7 +714,12 @@ fn make_project(
         }
         notes.insert(0, as_of(written.refreshed));
     }
-    let loaded = have.len();
+    // Power BI's automatic date tables are part of their column, not of the count.
+    let shown = |t: &&charted_model::Table| !t.is_auto_date();
+    let tables = project.model.tables.iter().filter(shown).count();
+    let loaded = (project.model.tables.iter().filter(shown))
+        .filter(|t| have.contains(&t.source))
+        .count();
     // DAX charted can't evaluate yet.
     check_dax(&project.model, &written.tables, &mut skipped);
     project.manifest.stored = written.tables;
@@ -717,9 +727,11 @@ fn make_project(
     let m = &project.model;
     let report = ImportReport {
         source: input.display().to_string(),
-        tables: m.tables.len(),
+        tables,
         measures: m.tables.iter().map(|t| t.measures.len()).sum(),
-        relationships: m.relationships.len(),
+        relationships: (m.relationships.iter())
+            .filter(|r| !m.is_auto_date(&r.to_table))
+            .count(),
         pages: m.report.pages.len(),
         visuals: m.report.pages.iter().map(|p| p.visuals.len()).sum(),
         loaded,

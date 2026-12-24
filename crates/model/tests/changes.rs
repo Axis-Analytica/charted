@@ -803,3 +803,83 @@ fn joining_a_saved_entry_makes_the_model_unsaved() {
     assert_eq!(history.group_status("g"), GroupStatus::Buried);
     assert_eq!(history.group_status("h"), GroupStatus::Latest(1));
 }
+
+/// The fixture with an automatic date table for a date column of Sales.
+fn with_auto_dates() -> Model {
+    let mut m = fixture();
+    let sales = m.table_mut("t-sales").unwrap();
+    sales.columns.push(col("c-s-day", "Sold", DataType::Date));
+    let mut dates = m.table("t-prod").unwrap().clone();
+    dates.id = "t-auto".into();
+    dates.name = "LocalDateTable_1".into();
+    dates.source = calculated_table_source("t-auto");
+    dates.hidden = true;
+    dates.columns = vec![
+        col("c-a-date", "Date", DataType::Date),
+        col("c-a-year", "Year", DataType::Int64),
+    ];
+    dates.hierarchies.clear();
+    dates.measures.clear();
+    dates.calculated = Some(CalculatedTable {
+        expression: "CALENDAR ( MIN ( Sales[Sold] ), MAX ( Sales[Sold] ) )".into(),
+        language: ExpressionLanguage::Dax,
+    });
+    dates.extras = [(
+        "powerbi".to_string(),
+        serde_json::json!({ (AUTO_DATE): true }),
+    )]
+    .into();
+    m.tables.push(dates);
+    m.relationships.push(Relationship {
+        id: "r-auto".into(),
+        from_table: "t-sales".into(),
+        from_column: "c-s-day".into(),
+        to_table: "t-auto".into(),
+        to_column: "c-a-date".into(),
+        from_cardinality: Cardinality::Many,
+        to_cardinality: Cardinality::One,
+        cross_filter: CrossFilter::Single,
+        active: true,
+        extras: Default::default(),
+    });
+    m
+}
+
+#[test]
+fn an_automatic_date_table_is_reached_through_its_column() {
+    let m = with_auto_dates();
+    let (t, c) = m.auto_date_table("c-s-day").unwrap();
+    assert_eq!((t.id.as_str(), c.id.as_str()), ("t-auto", "c-a-date"));
+    let (t, c) = m.auto_date_owner("t-auto").unwrap();
+    assert_eq!((t.id.as_str(), c.id.as_str()), ("t-sales", "c-s-day"));
+    assert!(m.auto_date_table("c-s-date").is_none());
+    assert!(m.auto_date_owner("t-prod").is_none());
+    assert_eq!(
+        m.column_label("t-auto", "c-a-year").unwrap(),
+        "Sales[Sold].[Year]"
+    );
+}
+
+#[test]
+fn an_automatic_date_table_goes_with_what_it_is_for() {
+    let start = with_auto_dates();
+    for change in [
+        Change::RemoveColumn {
+            table: "t-sales".into(),
+            column: "c-s-day".into(),
+        },
+        Change::RemoveTable {
+            table: "t-sales".into(),
+        },
+        Change::RemoveRelationship {
+            relationship: "r-auto".into(),
+        },
+    ] {
+        let mut m = start.clone();
+        let undo = apply(&mut m, change.clone()).unwrap();
+        assert!(m.table("t-auto").is_none(), "{change:?}");
+        assert!(m.relationship("r-auto").is_none(), "{change:?}");
+        apply_all(&mut m, &undo).unwrap();
+        assert_eq!(m, start, "{change:?}");
+    }
+}

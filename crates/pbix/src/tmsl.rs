@@ -235,6 +235,7 @@ pub(crate) fn from_metadata(db: &Metadata, limits: &Limits) -> Result<Value, Err
         );
         flag(&mut o, t, "IsHidden", "isHidden");
         flag(&mut o, t, "IsPrivate", "isPrivate");
+        flag(&mut o, t, "ShowAsVariationsOnly", "showAsVariationsOnly");
         let all = |rows: &[&Row], one: &dyn Fn(&Row) -> Value| -> Vec<Value> {
             rows.iter().map(|r| one(r)).collect()
         };
