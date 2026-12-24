@@ -1071,10 +1071,19 @@ impl Writer<'_> {
     }
 
     fn files(&self, p: &vq::PartitionRow) -> Result<(Vec<u8>, Vec<u8>), Unread> {
-        let (Some(idf), Some(meta)) = (&p.idf_file, &p.idfmeta_file) else {
+        let Some(idf) = &p.idf_file else {
             return Err(Unread::Column("the file holds no data for it".into()));
         };
-        Ok((self.files.read(idf)?, self.files.read(meta)?))
+        let mut ids = self.files.read(idf)?;
+        let meta = match &p.idfmeta_file {
+            Some(meta) => self.files.read(meta)?,
+            // Newer files have both in one (`.idfx`).
+            None => {
+                let at = vq::split_idfx(&ids)?.0.len();
+                ids.split_off(at)
+            }
+        };
+        Ok((ids, meta))
     }
 
     /// Stages the rows of one partition, the columns side by side. A column that fails on

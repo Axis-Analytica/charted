@@ -3333,6 +3333,28 @@ fn hostile_values_are_left_out_or_kept_within_bounds() {
     assert!(o["text"]["content"].as_str().unwrap().len() <= 100_000);
 }
 
+/// Runs that differ in color alone were `**a****b**`, whose marks showed in the text.
+#[test]
+fn neighbouring_runs_of_one_emphasis_are_joined() {
+    let run = |text: &str, style: Value| json!({ "value": text, "textStyle": style });
+    let bold = |color: &str| json!({ "fontWeight": "bold", "color": color });
+    let o = read_one(
+        "textbox",
+        json!({ "general": props(json!({ "paragraphs": [{ "textRuns": [
+            run("Sales ", bold("#ffffff")),
+            run("fell", bold("#ff0000")),
+            run(", then rose.", bold("#ffffff")),
+            run(" See ", json!({})),
+            run("why", json!({ "fontStyle": "italic" })),
+        ] }] })) }),
+        json!({}),
+    );
+    assert_eq!(
+        o["text"]["content"],
+        json!("**Sales fell, then rose.** See *why*")
+    );
+}
+
 #[test]
 fn sizes_mixed_on_a_line_keep_its_length() {
     let run = |text: &str, size: Value| json!({ "value": text, "textStyle": size });

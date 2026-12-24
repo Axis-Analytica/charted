@@ -7,7 +7,8 @@
 //! Each column of a table is stored on its own: one number (an id) per row in `.idf`
 //! files, one per partition; a `.idfmeta` file that says how to read each `.idf`; and for
 //! most columns a `.dictionary` file with the value of every id. [`COLUMNS_SQL`] and
-//! [`PARTITIONS_SQL`] find those files.
+//! [`PARTITIONS_SQL`] find those files. Newer files have an `.idfx` in place of the first
+//! two, and no `.idfmeta` name; [`split_idfx`] gives its two parts.
 //!
 //! ```
 //! use charted_vertipaq::*;
@@ -58,6 +59,7 @@ mod value;
 pub use column::{Batch, ColumnDecoder, Limits, MAX_BATCH, PartitionReader, Tally, Values};
 pub use dictionary::TextDictionary;
 pub use error::{Error, Result};
+pub use idfmeta::split_idfx;
 pub use metadata::{
     COLUMNS_SQL, ColumnKind, ColumnRow, ColumnSpec, DataType, Encoding, PARTITIONS_SQL,
     PartitionRow,

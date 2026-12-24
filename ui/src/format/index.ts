@@ -139,6 +139,14 @@ function nf(locale: string, minInt: number, minFrac: number, maxFrac: number, gr
   return f;
 }
 
+/** Whether a number shows as zero in a section: rounded as it is shown, so after a
+ * percentage's times 100 and the thousands left out. */
+function showsZero(v: number, p: NumberSection): boolean {
+  if (p.exponent) return v === 0;
+  const shown = (Math.abs(v) * (p.percent ? 100 : 1)) / 1000 ** p.scale;
+  return Number(shown.toFixed(p.maxFrac)) === 0;
+}
+
 function formatSection(v: number, p: NumberSection, locale: string): string {
   // A section of only text ("zero") shows just the text.
   if (p.maxFrac === 0 && p.minInt === 0 && !p.optionalInt && !p.exponent) return `${p.prefix}${p.suffix}`;
@@ -187,12 +195,12 @@ export function formatNumberWith(value: number, format: string, locale: string):
   if (value < 0 && secs.length > 1 && secs[1]) {
     const p = parseNumberSection(secs[1]);
     // A negative value that rounds to zero shows as zero, without a sign.
-    if (Number(Math.abs(value).toFixed(p.maxFrac)) === 0 && !p.exponent) return formatSection(0, secs.length > 2 && secs[2] ? parseNumberSection(secs[2]) : positive, locale);
+    if (showsZero(value, p)) return formatSection(0, secs.length > 2 && secs[2] ? parseNumberSection(secs[2]) : positive, locale);
     return formatSection(Math.abs(value), p, locale);
   }
   if (value === 0 && secs.length > 2 && secs[2]) return formatSection(0, parseNumberSection(secs[2]), locale);
   if (value < 0) {
-    if (Number(Math.abs(value).toFixed(positive.maxFrac)) === 0 && !positive.exponent && !positive.scale) return formatSection(0, positive, locale);
+    if (showsZero(value, positive)) return formatSection(0, positive, locale);
     return `-${formatSection(Math.abs(value), positive, locale)}`;
   }
   return formatSection(value, positive, locale);

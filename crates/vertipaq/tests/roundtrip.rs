@@ -163,6 +163,35 @@ fn segments_and_partitions_follow_each_other() {
     assert_eq!(tally.distinct(), distinct.len() as u64);
 }
 
+/// Newer files put the segment list behind the ids, in one `.idfx` file.
+#[test]
+fn a_combined_file_splits_into_its_parts() {
+    let mut random = Random(7);
+    let a = random_ids(&mut random, 700, 90, true);
+    let b = random_ids(&mut random, 300, 90, false);
+    let style = SegmentStyle::default();
+    for p in [
+        partition(&[&a], &style),
+        partition(&[&a, &b], &style),
+        partition(&[], &style),
+    ] {
+        let mut file = p.idf.clone();
+        file.extend(&p.meta);
+        file.extend([0u8; 92]);
+        let (idf, meta) = split_idfx(&file).unwrap();
+        assert_eq!(idf, p.idf);
+        assert!(meta.starts_with(&p.meta));
+        let d = decoder(&value(DataType::Int64, 10, 1.0), None);
+        d.partition(idf, meta, None).unwrap();
+        // Without the list, or cut inside the ids, it is an error and not a loop.
+        assert!(split_idfx(&p.idf).is_err());
+        assert!(split_idfx(&file[..p.idf.len() / 2]).is_err());
+    }
+    let mut endless = u64::MAX.to_le_bytes().to_vec();
+    endless.extend([0u8; 64]);
+    assert!(split_idfx(&endless).is_err());
+}
+
 #[test]
 fn row_numbers_count_across_segments() {
     let d = decoder(&value(DataType::Int64, -3, 1.0), None);

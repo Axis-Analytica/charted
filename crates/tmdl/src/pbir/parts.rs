@@ -219,7 +219,13 @@ pub(super) fn page_filters(
     for (f, drill) in filters(model, list, page, &at, skipped) {
         match (drill, s.tooltip) {
             (true, true) => s.tooltip_fields.push(f.field),
-            (true, false) => s.drillthrough.push(f.field),
+            // The field can have a value: what the page shows until it is drilled to.
+            (true, false) => {
+                s.drillthrough.push(f.field.clone());
+                if f.is_active() {
+                    s.filters.push(f);
+                }
+            }
             (false, _) => s.filters.push(f),
         }
     }
@@ -283,9 +289,14 @@ pub(super) fn ungroup(visuals: Vec<Value>) -> Vec<Value> {
     if groups.is_empty() {
         return visuals;
     }
-    let mut out: Vec<(Vec<f64>, Value)> = Vec::new();
+    // Per level, from the outermost: the layer, then what decides between equal ones.
+    let mut out: Vec<(Vec<[f64; 3]>, Value)> = Vec::new();
     for mut v in visuals.into_iter().filter(|v| !is_group(v)) {
-        let mut layers = vec![layer(&v)];
+        let mut layers = vec![[
+            layer(&v),
+            num(&v, "y").unwrap_or(0.0),
+            num(&v, "x").unwrap_or(0.0),
+        ]];
         let (mut x, mut y) = (0.0, 0.0);
         let mut hide = hidden(&v);
         let mut up = parent(&v);
@@ -293,7 +304,7 @@ pub(super) fn ungroup(visuals: Vec<Value>) -> Vec<Value> {
             if layers.len() > DEEPEST {
                 break;
             }
-            layers.push(g.z);
+            layers.push([g.z, g.y, g.x]);
             x += g.x;
             y += g.y;
             hide |= g.hidden;
@@ -312,7 +323,8 @@ pub(super) fn ungroup(visuals: Vec<Value>) -> Vec<Value> {
         out.push((layers, v));
     }
     out.sort_by(|(a, _), (b, _)| {
-        let first = a.iter().zip(b).map(|(a, b)| a.total_cmp(b));
+        let first = a.iter().flatten().zip(b.iter().flatten());
+        let first = first.map(|(a, b)| a.total_cmp(b));
         first
             .into_iter()
             .find(|o| o.is_ne())
@@ -383,7 +395,24 @@ pub(super) fn page_visuals(
             Some(own)
         })
         .collect();
-    out.sort_by_key(|v| v.position.z);
+    // Power BI draws visuals of the same layer from the top of the page down, then from
+    // left to right, so a panel lies under the text on it. Here each gets a layer of its
+    // own: a saved project keeps no other order.
+    out.sort_by(|a, b| {
+        let (a, b) = (&a.position, &b.position);
+        (a.z.cmp(&b.z))
+            .then(a.y.total_cmp(&b.y))
+            .then(a.x.total_cmp(&b.x))
+    });
+    let mut below: Option<i32> = None;
+    for v in &mut out {
+        if let Some(b) = below
+            && v.position.z <= b
+        {
+            v.position.z = b.saturating_add(1);
+        }
+        below = Some(v.position.z);
+    }
     out
 }
 
