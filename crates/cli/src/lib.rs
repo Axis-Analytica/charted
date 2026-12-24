@@ -54,6 +54,24 @@ pub enum Command {
         #[arg(long, default_value_t = 100)]
         limit: u64,
     },
+    /// Start a project from a schema, with made-up rows in its tables: CREATE TABLE
+    /// statements or a plain list of tables and columns. The text is read, never run.
+    /// Prints what was read and what wasn't.
+    StartFromSchema {
+        /// A text file, or - for standard input.
+        schema: PathBuf,
+        /// The project's name (needed unless --check).
+        #[arg(long, required_unless_present = "check")]
+        name: Option<String>,
+        /// The folder to create the project in (default: Documents/charted).
+        #[arg(long)]
+        into: Option<PathBuf>,
+        /// Only read the schema; create nothing.
+        #[arg(long)]
+        check: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Create the Harbor & Pine sample project.
     Sample {
         #[command(subcommand)]
@@ -173,6 +191,49 @@ fn open(project: &Path) -> Result<charted_core::Session, charted_core::session::
     charted_core::Session::open_with(project, consent)
 }
 
+/// Reads a schema and, given a name, creates the project.
+fn start_from_schema(file: &Path, name: Option<String>, into: Option<PathBuf>, json: bool) -> i32 {
+    use std::io::Read;
+    // A little more than is read, so that a text too long is said to be.
+    let limit = charted_core::madeup::MAX_TEXT as u64 + 1;
+    let mut bytes = Vec::new();
+    let read = if file == Path::new("-") {
+        std::io::stdin().take(limit).read_to_end(&mut bytes)
+    } else {
+        std::fs::File::open(file).and_then(|f| f.take(limit).read_to_end(&mut bytes))
+    };
+    if let Err(e) = read {
+        return fail(format!("can't read {}: {e}", file.display()));
+    }
+    let found = charted_core::madeup::read(&String::from_utf8_lossy(&bytes));
+    let made = match &name {
+        None => None,
+        Some(_) if found.schema.tables.is_empty() => None,
+        Some(name) => {
+            let parent = into.unwrap_or_else(charted_core::api::projects_dir);
+            match charted_core::madeup::create(&parent, name, &found.schema) {
+                Ok(dir) => Some(dir),
+                Err(e) => return fail(e),
+            }
+        }
+    };
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "project": made, "schema": found.schema, "messages": found.messages
+            }))
+            .unwrap()
+        );
+    } else {
+        print!("{}", charted_core::madeup::describe(&found));
+        if let Some(dir) = &made {
+            println!("Created {} (its rows are made up)", dir.display());
+        }
+    }
+    i32::from(found.schema.tables.is_empty())
+}
+
 fn import_pbip(input: &Path, into: Option<PathBuf>, json: bool) -> i32 {
     let parent = into.unwrap_or_else(charted_core::api::projects_dir);
     let (dir, report) = match charted_core::pbimport::import_for(
@@ -277,6 +338,13 @@ pub fn run(command: Command) -> i32 {
                 limit,
             ),
         },
+        Command::StartFromSchema {
+            schema,
+            name,
+            into,
+            check,
+            json,
+        } => start_from_schema(&schema, name.filter(|_| !check), into, json),
         Command::Sample {
             action: SampleAction::Create { dir, scale, json },
         } => {

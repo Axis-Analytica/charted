@@ -125,6 +125,9 @@ pub struct ProjectSnapshot {
     /// Why calculated tables and columns could not be computed, by table or column id.
     #[serde(default)]
     pub calc_errors: std::collections::BTreeMap<String, String>,
+    /// The tables whose rows are made up (see [`crate::madeup`]).
+    #[serde(default)]
+    pub made_up: Vec<crate::madeup::MadeUpTable>,
     /// The roles of visuals that use field parameters, with the fields picked in them
     /// (see [`crate::fieldparams`]), by visual id.
     #[serde(default)]
@@ -579,6 +582,7 @@ impl Session {
             recovery: self.recovery.clone(),
             import_report: self.import_report.clone(),
             calc_errors: self.calc_errors.clone(),
+            made_up: crate::madeup::tables(&self.project.model, &self.project.queries),
             expanded_roles: crate::fieldparams::expanded(&self.project.model),
         })
     }
@@ -1187,6 +1191,46 @@ impl Session {
             related.push(t);
         }
         self.commit("New date table", changes)?;
+        self.history.forget();
+        self.write_recovery();
+        Ok(())
+    }
+
+    /// Adds a schema's tables with made-up rows, and its relationships (see
+    /// [`crate::madeup`]). Clears undo, as Apply does.
+    pub fn add_schema(&mut self, schema: &charted_schema::Schema) -> Result<(), CoreError> {
+        let found = crate::madeup::check(schema.clone());
+        if let Some(e) = found.error {
+            return Err(CoreError::Invalid(e));
+        }
+        let schema = found.schema;
+        let model = &self.project.model;
+        for t in &schema.tables {
+            if model.table_by_name(&t.name).is_some()
+                || (self.project.queries.iter()).any(|q| q.name.eq_ignore_ascii_case(&t.name))
+            {
+                return Err(CoreError::Invalid(format!(
+                    "there's already a table called \"{}\"",
+                    t.name
+                )));
+            }
+        }
+        let made = crate::madeup::write(&schema, &self.project.dir, &|name| {
+            self.project.queries.iter().any(|q| q.table == name)
+                || model.tables.iter().any(|t| t.source == name)
+        })?;
+        const LABEL: &str = "Start from a schema";
+        let mut queries = self.project.queries.clone();
+        queries.extend(made.iter().cloned());
+        let ids: Vec<String> = made.iter().map(|q| q.id.clone()).collect();
+        self.load_into_model(&queries, &ids, &[], LABEL)?;
+        let model = &self.project.model;
+        let tables: Vec<String> = (made.iter())
+            .filter_map(|q| model.tables.iter().find(|t| t.source == q.table))
+            .map(|t| t.id.clone())
+            .collect();
+        let changes = crate::madeup::changes(&schema, model, &tables);
+        self.commit(LABEL, changes)?;
         self.history.forget();
         self.write_recovery();
         Ok(())

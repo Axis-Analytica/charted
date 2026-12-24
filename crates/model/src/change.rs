@@ -33,6 +33,13 @@ pub enum Change {
         table: Id,
         is_date_table: bool,
     },
+    /// What charted keeps on the table without interpreting it, such as where it is in the
+    /// database its schema came from.
+    SetTableExtras {
+        table: Id,
+        #[ts(type = "Record<string, unknown>")]
+        extras: Extras,
+    },
     /// A calculated table's DAX expression (the session re-syncs its columns).
     SetTableExpression {
         table: Id,
@@ -544,6 +551,11 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
                 table,
                 is_date_table: old,
             }])
+        }
+        Change::SetTableExtras { table, extras } => {
+            let t = table_mut(model, &table)?;
+            let old = std::mem::replace(&mut t.extras, extras);
+            Ok(vec![Change::SetTableExtras { table, extras: old }])
         }
         Change::SetTableExpression { table, expression } => {
             let t = table_mut(model, &table)?;
