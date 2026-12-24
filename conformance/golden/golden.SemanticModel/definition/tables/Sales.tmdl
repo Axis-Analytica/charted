@@ -1159,6 +1159,69 @@ table Sales
 	measure 'Error Uncaught In Alternate' = IFERROR ( VALUE ( "x" ), ERROR ( "alternate failed" ) )
 		lineageTag: m:Error Uncaught In Alternate
 
+	measure 'Var Filter' = VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN CALCULATE ( [Quantity], big )
+		lineageTag: m:Var Filter
+
+	measure 'Var Filter Per Region' = VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 30 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], big ) )
+		lineageTag: m:Var Filter Per Region
+
+	measure 'Var Filter Replaces' = VAR here = VALUES ( Product[Category] ) RETURN CALCULATE ( CALCULATE ( [Quantity], here ), Product[Category] = "Camping" )
+		lineageTag: m:Var Filter Replaces
+
+	measure 'Var Filter Narrows' = VAR here = VALUES ( Product[Category] ) RETURN CALCULATE ( CALCULATE ( [Quantity], KEEPFILTERS ( here ) ), Product[Category] = "Camping" )
+		lineageTag: m:Var Filter Narrows
+
+	measure 'Var Top' = VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( top, [Quantity] )
+		lineageTag: m:Var Top
+
+	measure 'Var Top Per Region' = VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], top ) )
+		lineageTag: m:Var Top Per Region
+
+	measure 'Var Kept Rows' = VAR here = VALUES ( Product[Product] ) RETURN CALCULATE ( COUNTROWS ( here ), ALL ( Product ), 'Date'[Year] = 2025 )
+		lineageTag: m:Var Kept Rows
+
+	measure 'Var In Calculatetable' = VAR here = VALUES ( Product[Product] ) RETURN COUNTROWS ( CALCULATETABLE ( here, ALL ( Product ) ) )
+		lineageTag: m:Var In Calculatetable
+
+	measure 'Var Filtered Later' = VAR here = VALUES ( Product[Product] ) RETURN CALCULATE ( COUNTROWS ( FILTER ( here, [Quantity] > 10 ) ), 'Date'[Year] = 2025 )
+		lineageTag: m:Var Filtered Later
+
+	measure 'Var Added Column' = VAR q = ADDCOLUMNS ( VALUES ( Product[Product] ), "q", [Quantity] ) RETURN SUMX ( q, VAR own = [q] RETURN COUNTROWS ( FILTER ( q, [q] >= own ) ) )
+		lineageTag: m:Var Added Column
+
+	measure 'Var Of A Var' = VAR q = ADDCOLUMNS ( VALUES ( Product[Product] ), "q", [Quantity] ) VAR big = FILTER ( q, [q] > 20 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], big ) )
+		lineageTag: m:Var Of A Var
+
+	measure 'Var Of Sales Rows' = VAR big = FILTER ( Sales, Sales[Qty] > 3 ) RETURN SUMX ( VALUES ( Product[Category] ), COUNTROWS ( FILTER ( big, RELATED ( Product[Category] ) = Product[Category] ) ) )
+		lineageTag: m:Var Of Sales Rows
+
+	measure 'Var Alike Rows' = VAR here = Targets RETURN SUMX ( here, COUNTROWS ( FILTER ( here, Targets[Target] > 1200 ) ) )
+		lineageTag: m:Var Alike Rows
+
+	measure 'Var Dates' = VAR period = DATESINPERIOD ( 'Date'[Date], MAX ( 'Date'[Date] ), -3, MONTH ) RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], period ) )
+		lineageTag: m:Var Dates
+
+	measure 'Var In' = VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN CALCULATE ( [Quantity], Product[Category] IN big )
+		lineageTag: m:Var In
+
+	measure 'Var Treatas' = VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN CALCULATE ( [Quantity], TREATAS ( big, Product[Category] ) )
+		lineageTag: m:Var Treatas
+
+	measure 'Generate Top' = SUMX ( GENERATE ( VALUES ( Product[Category] ), TOPN ( 1, VALUES ( Store[Region] ), [Quantity] ) ), [Quantity] )
+		lineageTag: m:Generate Top
+
+	measure 'Generate Rows' = COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), CALCULATETABLE ( VALUES ( Product[Product] ) ) ) )
+		lineageTag: m:Generate Rows
+
+	measure 'Row Then All' = SUMX ( VALUES ( Product[Category] ), DIVIDE ( [Quantity], CALCULATE ( [Quantity], ALL ( Product[Category] ) ) ) )
+		lineageTag: m:Row Then All
+
+	measure 'Row Then Values' = SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], FILTER ( VALUES ( Product[Category] ), [Quantity] > 80 ) ) )
+		lineageTag: m:Row Then Values
+
+	measure 'Row Then Sales Rows' = SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], FILTER ( Sales, Sales[Qty] > 3 ) ) )
+		lineageTag: m:Row Then Sales Rows
+
 	column OrderId
 		dataType: int64
 		lineageTag: Sales.OrderId

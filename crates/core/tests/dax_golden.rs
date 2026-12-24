@@ -901,8 +901,67 @@ impl Rng {
     }
 }
 
+/// Tables for a random table variable, and whether they can filter in any context (they
+/// have columns of one table, and aren't whole rows of one on the many side).
+const VAR_TABLES: &[(&str, bool)] = &[
+    ("VALUES ( Product[Category] )", true),
+    ("VALUES ( Date[Year] )", true),
+    ("ALLSELECTED ( Store[Region] )", true),
+    ("ALL ( Product[Category], Product[Color] )", true),
+    (
+        "FILTER ( ALL ( Product[Category] ), [Quantity] > 60 )",
+        true,
+    ),
+    (
+        "FILTER ( ALL ( Product[ListPrice] ), Product[ListPrice] >= 100 )",
+        true,
+    ),
+    ("FILTER ( VALUES ( Product[Product] ), [Orders] > 4 )", true),
+    ("FILTER ( Product, Product[ListPrice] > 50 )", true),
+    ("TOPN ( 2, VALUES ( Product[Product] ), [Quantity] )", true),
+    ("TOPN ( 1, ALL ( Store[Region] ), [Sales Amount] )", true),
+    (
+        "ADDCOLUMNS ( VALUES ( Product[Color] ), \"q\", [Quantity] )",
+        true,
+    ),
+    ("SUMMARIZE ( Sales, Store[Region] )", true),
+    (
+        "CALCULATETABLE ( VALUES ( Product[Category] ), Store[Region] = \"North\" )",
+        true,
+    ),
+    ("DATESYTD ( Date[Date] )", true),
+    (
+        "DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -3, MONTH )",
+        true,
+    ),
+    ("FILTER ( Sales, Sales[Qty] > 3 )", false),
+    ("Targets", false),
+    (
+        "SUMMARIZE ( Sales, Product[Category], Store[Region] )",
+        false,
+    ),
+    (
+        "SELECTCOLUMNS ( VALUES ( Product[Product] ), \"q\", [Quantity] )",
+        false,
+    ),
+    (
+        "GENERATE ( VALUES ( Product[Category] ), TOPN ( 1, VALUES ( Store[Region] ), [Quantity] ) )",
+        false,
+    ),
+    (
+        "GENERATE ( VALUES ( Date[Year] ), CALCULATETABLE ( VALUES ( Product[Color] ) ) )",
+        false,
+    ),
+];
+
 /// A random measure expression built from the constructs the compiler supports.
 fn random_expr(r: &mut Rng, depth: usize) -> String {
+    random_in(r, depth, &mut Vec::new())
+}
+
+/// `random_expr` where the table variables in `vars` can be used: each one's name, and
+/// whether it can filter.
+fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> String {
     const AGGS: &[&str] = &[
         "SUM ( Sales[Amount] )",
         "SUM ( Sales[Qty] )",
@@ -985,38 +1044,84 @@ fn random_expr(r: &mut Rng, depth: usize) -> String {
         "MAXX ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), {} )",
         "SUMX ( CALCULATETABLE ( VALUES ( Store[Region] ), Product[Category] = \"Camping\" ), {} )",
     ];
+    const VAR_LEAVES: &[&str] = &[
+        "COUNTROWS ( {t} )",
+        "COUNTROWS ( FILTER ( {t}, [Quantity] > 20 ) )",
+        "SUMX ( {t}, [Quantity] )",
+        "IF ( ISEMPTY ( {t} ), 1, 2 )",
+    ];
+    const VAR_FILTERS: &[&str] = &[
+        "{t}",
+        "{t}",
+        "KEEPFILTERS ( {t} )",
+        "FILTER ( {t}, [Orders] > 5 )",
+        "TOPN ( 1, {t}, [Orders] + 0 )",
+    ];
+    const VAR_ITERS: &[&str] = &[
+        "SUMX ( {t}, {} )",
+        "MAXX ( FILTER ( {t}, [Orders] > 5 ), {} )",
+        "AVERAGEX ( TOPN ( 2, {t}, [Quantity] + 0 ), {} )",
+        "SUMX ( CALCULATETABLE ( {t}, Product[Category] = \"Camping\" ), {} )",
+    ];
+    // Any variable in scope, and any that can filter.
+    let any = (!vars.is_empty()).then(|| r.below(vars.len()));
+    let filter = vars.iter().rposition(|(_, can)| *can);
     if depth == 0 {
-        return r.pick(AGGS).to_string();
+        return match any {
+            Some(i) if r.below(3) == 0 => r.pick(VAR_LEAVES).replace("{t}", &vars[i].0),
+            _ => r.pick(AGGS).to_string(),
+        };
     }
-    match r.below(7) {
-        0 | 1 => r.pick(AGGS).to_string(),
+    match r.below(9) {
+        0 => r.pick(AGGS).to_string(),
+        1 => match any {
+            Some(i) => r.pick(VAR_LEAVES).replace("{t}", &vars[i].0),
+            None => r.pick(AGGS).to_string(),
+        },
         2 => {
-            let mut args = vec![random_expr(r, depth - 1)];
+            let mut args = vec![random_in(r, depth - 1, vars)];
             for _ in 0..=r.below(2) {
-                args.push(r.pick(FILTERS).to_string());
+                args.push(match filter {
+                    Some(i) if r.below(2) == 0 => r.pick(VAR_FILTERS).replace("{t}", &vars[i].0),
+                    _ => r.pick(FILTERS).to_string(),
+                });
             }
             format!("CALCULATE ( {} )", args.join(", "))
         }
-        3 => r.pick(ITERS).replace("{}", &random_expr(r, depth - 1)),
+        3 => match any {
+            Some(i) if r.below(2) == 0 => {
+                let iter = r.pick(VAR_ITERS).replace("{t}", &vars[i].0);
+                iter.replace("{}", &random_in(r, depth - 1, vars))
+            }
+            _ => r.pick(ITERS).replace("{}", &random_in(r, depth - 1, vars)),
+        },
+        6 | 7 => {
+            let (table, can) = VAR_TABLES[r.below(VAR_TABLES.len())];
+            let name = format!("tab{}", vars.len());
+            vars.push((name.clone(), can));
+            let body = random_in(r, depth - 1, vars);
+            vars.pop();
+            format!("( VAR {name} = {table} RETURN {body} )")
+        }
         4 => {
             let op = r.pick(&["+", "-", "*"]);
             format!(
                 "( {} {op} {} )",
-                random_expr(r, depth - 1),
-                random_expr(r, depth - 1)
+                random_in(r, depth - 1, vars),
+                random_in(r, depth - 1, vars)
             )
         }
         5 => format!(
             "DIVIDE ( {}, {} )",
-            random_expr(r, depth - 1),
-            random_expr(r, depth - 1)
+            random_in(r, depth - 1, vars),
+            random_in(r, depth - 1, vars)
         ),
         _ => format!(
             "IF ( {} > {}, {}, {} )",
-            random_expr(r, depth - 1),
+            random_in(r, depth - 1, vars),
             r.below(500),
-            random_expr(r, depth - 1),
-            random_expr(r, depth - 1)
+            random_in(r, depth - 1, vars),
+            random_in(r, depth - 1, vars)
         ),
     }
 }
@@ -1582,6 +1687,14 @@ fn security_filters_agree_with_the_reference_interpreter() {
 
 /// Calculated columns that aggregate (v1.5): fixed cases on every kind of table.
 const COLUMNS: &[(&str, &str)] = &[
+    (
+        "Sales",
+        "VAR own = Sales[ProductKey] VAR alike = FILTER ( Sales, Sales[ProductKey] = own ) RETURN SUMX ( VALUES ( Store[StoreKey] ), COUNTROWS ( FILTER ( alike, Sales[StoreKey] = Store[StoreKey] ) ) * Store[StoreKey] )",
+    ),
+    (
+        "Product",
+        "VAR top = TOPN ( 2, ALL ( Product[Product] ), [Quantity] ) RETURN CALCULATE ( [Quantity], TOPN ( 1, top, [Quantity] + 0 ) )",
+    ),
     // Date/time arithmetic in a row.
     ("Sales", "Sales[OrderedAt] + 3"),
     ("Sales", "RELATED ( 'Date'[Date] ) - 0.25"),
@@ -1864,6 +1977,9 @@ const TABLES: &[&str] = &[
     "{ 10, 20, 30 }",
     "{ ( \"Quantity\", NAMEOF ( [Quantity] ), 0 ), ( \"Category\", NAMEOF ( Product[Category] ), 1 ) }",
     "TOPN ( 2, ADDCOLUMNS ( VALUES ( Product[Category] ), \"Q\", [Quantity] ), [Q] )",
+    "GENERATE ( VALUES ( Product[Category] ), TOPN ( 1, VALUES ( Store[Region] ), [Quantity] ) )",
+    "GENERATE ( VALUES ( Date[Year] ), SUMMARIZECOLUMNS ( Product[Color], \"Q\", [Quantity] ) )",
+    "GENERATE ( GENERATESERIES ( 1, 3 ), FILTER ( VALUES ( Product[ProductKey] ), Product[ProductKey] <= [Value] ) )",
 ];
 
 #[test]
@@ -1985,6 +2101,37 @@ fn both(f: &Fixture, model: &Model, measure: &str, query: VisualQuery) -> Vec<Ve
     let got = canonical(arrow_values(f.db.arrow(&compiled.sql).unwrap()));
     assert_eq!(show(&got), show(&expected), "{measure}\n{}", compiled.sql);
     got
+}
+
+/// Rows alike in every column are still separate rows of an iterated table, and of one a
+/// variable holds: each is counted once, not once for every row like it.
+#[test]
+fn rows_alike_are_separate_rows() {
+    let mut f = fixture();
+    f.db.execute("INSERT INTO targets VALUES (202502, 1, 1210)")
+        .unwrap();
+    f.data
+        .tables
+        .get_mut("Targets")
+        .unwrap()
+        .rows
+        .push(vec![n(202502.0), n(1.0), n(1210.0)]);
+    for (i, expression) in [
+        "SUMX ( Targets, SUMX ( VALUES ( Store[Region] ), Targets[Target] ) )",
+        "VAR here = Targets RETURN SUMX ( here, COUNTROWS ( FILTER ( here, Targets[Target] = 1210 ) ) )",
+        "VAR here = SELECTCOLUMNS ( Targets, \"T\", Targets[Target] ) RETURN SUMX ( here, VAR own = [T] RETURN COUNTROWS ( FILTER ( here, [T] > own ) ) )",
+        "SUMX ( { 1, 1, 2 }, COUNTROWS ( FILTER ( Targets, Targets[StoreKey] > [Value] ) ) )",
+        "SUMX ( GENERATE ( { 1, 1 }, VALUES ( Store[Region] ) ), COUNTROWS ( FILTER ( Targets, Targets[StoreKey] > [Value] ) ) )",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let name = format!("Alike {i}");
+        let model = with_measure(&f.model, &name, expression);
+        for (_, shape) in shapes(&model) {
+            both(&f, &model, &name, shape);
+        }
+    }
 }
 
 /// `ALLSELECTED` of a date table's date column ignores a filter on another column of

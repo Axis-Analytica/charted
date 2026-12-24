@@ -531,7 +531,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
   shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
   `bin/pbi` signs in.
-- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 270 newer
+- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 480 newer
   queries have no answer yet.
 - `crates/dax/src/ties.rs`: the order Power BI's sort leaves tied CONCATENATEX rows in,
   shared by the interpreter and the SQL (`dax_concat_sorted` in `crates/engine/src/db.rs`).
@@ -546,7 +546,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
 - x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
   the blank row match Power BI. 64-bit integer arithmetic keeps its text.
-- 217 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
+- 218 functions are evaluated and 1 more is recognised ([dax-support.md](dax-support.md)).
 - M11.8: FORMAT is one engine, `charted_dax::format`. The interpreter calls it; SQL
   calls it through four scalars registered in `Database::open` (`dax_format_number`,
   `dax_format_datetime`, `dax_format_bool`, `dax_format_blank`), one per kind of value.

@@ -209,6 +209,18 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
+  had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
+  [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
+  `IN` takes a table too, and GENERATE is evaluated. These follow DAX's documentation; they
+  haven't been compared with Power BI yet.
+- In an iterator, the filters of a CALCULATE replace the current row for a measure inside it:
+  `SUMX ( VALUES ( T[c] ), DIVIDE ( [Sales], CALCULATE ( [Sales], ALL ( T[c] ) ) ) )` gave each
+  row's own value instead of the total.
+- Iterating rows that are alike in every column no longer counts them twice in a nested
+  iterator; a column `[x]` is not mistaken for a variable called x; SELECTEDVALUE and
+  HASONEVALUE see filters the measure adds; and a rolling period with no dates in view is
+  empty.
 - Power BI's matrices come in with the rows open that were open there, one by one too, and
   with as many column levels; they opened collapsed. Scatter charts show the level that was
   chosen, not a point for each member of every field. Both go back on export.
@@ -218,7 +230,7 @@ afterwards from the Git history and the docs.
   shape or picture less than 20 pixels high keeps its height: thin lines were bands.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
 - CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (270 newer ones have none yet).
+  DAX queries with a recorded Power BI answer now agree (480 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same
