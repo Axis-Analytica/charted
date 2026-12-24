@@ -559,6 +559,7 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add
   relationships. One screen for people and agents.
 - Made-up rows that fit the types and relationships, always marked as made up.
+- The Welcome screen gives it the same weight as a file and a Power BI project.
 - Built 2026-12-25: the screen, the agent's tool `start_from_schema` and the command
   `charted start-from-schema`. For the exports: `charted_core::madeup::tables` says which
   tables have made-up rows, `madeup::origin` where each is in its database, and the rows are

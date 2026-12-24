@@ -1536,11 +1536,8 @@
   "A table of a SQLite file": "En tabel i en SQLite-fil",
   "A table on a PostgreSQL server": "En tabel på en PostgreSQL-server",
   "A small table you type or paste": "En lille tabel, du skriver eller indsætter",
-  "Open a Power BI project and keep working on it here.": "Åbn et Power BI-projekt, og arbejd videre med det her.",
-  "Reports, the model and DAX, running on your own computer.": "Rapporter, modellen og DAX, der kører på din egen computer.",
   "Open a Power BI project…": "Åbn et Power BI-projekt…",
   "Start from a file": "Start fra en fil",
-  "Drop a CSV, Excel, JSON or Parquet file anywhere on this window. You see its first rows before anything loads.": "Slip en CSV-, Excel-, JSON- eller Parquet-fil hvor som helst i dette vindue. Du ser dens første rækker, før noget indlæses.",
   "A finished report to take apart: six tables, measures and a designed sales page.": "En færdig rapport, du kan skille ad: seks tabeller, målinger og en designet salgsside.",
   "Open it in Power BI Desktop, choose File > Save as, and pick “Power BI project files (*.pbip)” as the type. Then open the .pbip in charted.": "Åbn den i Power BI Desktop, vælg Filer > Gem som, og vælg typen “Power BI-projektfiler (*.pbip)”. Åbn derefter .pbip-filen i charted.",
   "This Power BI file is protected by a sensitivity label": "Denne Power BI-fil er beskyttet af en følsomhedsmærkat",
@@ -1854,7 +1851,6 @@
   },
   "many to one": "mange til en",
   "Messages not shown: %1.": "Beskeder, der ikke vises: %1.",
-  "No data yet, or none you may show? Paste your tables and columns, and design the report on made-up rows.": "Ingen data endnu, eller ingen, du må vise? Indsæt dine tabeller og kolonner, og design rapporten på opdigtede rækker.",
   "None were found. Without them a filter on one table doesn't reach another.": "Ingen blev fundet. Uden dem når et filter på en tabel ikke en anden.",
   "Notes": "Noter",
   "Paste CREATE TABLE statements, or a list like the one above. The text is only read, on this computer, and never run.": "Indsæt CREATE TABLE-sætninger eller en liste som den ovenfor. Teksten læses kun, på denne computer, og køres aldrig.",
@@ -1885,5 +1881,12 @@
   "true or false": "sand eller falsk",
   "Try an example": "Prøv et eksempel",
   "What charted read": "Det, charted læste",
-  "This project has made-up data, which Power BI shows like any other. Say so to whoever gets the export.": "Dette projekt har opdigtede data, som Power BI viser som alle andre. Sig det til den, der får eksporten."
+  "This project has made-up data, which Power BI shows like any other. Say so to whoever gets the export.": "Dette projekt har opdigtede data, som Power BI viser som alle andre. Sig det til den, der får eksporten.",
+  "AI-native BI that runs on your computer": "AI-native BI, der kører på din computer",
+  "Start with what you have. Build by hand, or ask an agent to.": "Start med det, du har. Byg selv, eller bed en agent om det.",
+  "Start without data": "Start uden data",
+  "Paste your tables and columns, and design the report on made-up rows.": "Indsæt dine tabeller og kolonner, og design rapporten på opdigtede rækker.",
+  "Drop a CSV, Excel, JSON or Parquet file on this window, or choose a source.": "Slip en CSV-, Excel-, JSON- eller Parquet-fil på dette vindue, eller vælg en kilde.",
+  "Start from Power BI": "Start fra Power BI",
+  "Open a .pbix, .pbit or .pbip, and see what came across and what didn't.": "Åbn en .pbix, .pbit eller .pbip, og se, hvad der kom med, og hvad der ikke gjorde."
 }

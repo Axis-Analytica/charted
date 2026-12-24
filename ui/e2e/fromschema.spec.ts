@@ -1,7 +1,7 @@
 // Start from a schema: paste tables, check and correct what was read, create the project
 // on made-up rows, and see a chart draw.
 import { expect, type Page, test } from "@playwright/test";
-import { coreRpc } from "./sample";
+import { coreRpc, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 // The projects this spec makes are named with this.
@@ -99,6 +99,7 @@ test("a pasted star schema becomes a project whose chart draws on made-up rows",
 
   // A chart of sales by category, from ticked fields.
   for (const table of ["sales", "product"]) await page.locator(".fields-pane").getByText(table, { exact: true }).click();
+  await showPane(page, "Visualizations pane");
   await page.locator(".viz-gallery").getByRole("button", { name: "Clustered column chart", exact: true }).click();
   const visual = page.getByTestId("visual");
   await expect(visual).toHaveCount(1);
@@ -184,7 +185,7 @@ test("in Arabic the screen is mirrored and the SQL isn't", async ({ browser }) =
   const page = await (await browser.newContext({ locale: "ar", userAgent: UA, viewport: { width: 1600, height: 1000 } })).newPage();
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await page.locator(".welcome-schema").click();
+  await page.locator(".welcome-schema .btn").click();
   const area = page.locator(".ss-paste textarea");
   await area.fill(STAR);
   await expect(page.locator(".ss-table-head")).toHaveCount(3);

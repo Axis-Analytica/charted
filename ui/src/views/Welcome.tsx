@@ -1,6 +1,6 @@
-// The first screen: open a Power BI project (the main action), start from a file, look
-// at the sample, and pick up a recent project.
-import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, Database, FileInput, FilePlus2, FolderOpen, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
+// The first screen: three ways in that weigh the same (a schema and no data, a file, a
+// Power BI project), the sample to look at, and recent projects.
+import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
 import { useEffect } from "react";
 import { setupNeeded } from "../agent/setup";
 import { openDocs } from "../app/FileMenu";
@@ -30,59 +30,44 @@ export function Welcome({ state }: { state: AppState }) {
             <ChartColumnBig size={30} strokeWidth={1.75} className="welcome-mark" />
             <h1>charted</h1>
           </div>
-          <p className="welcome-lead">{t("Open a Power BI project and keep working on it here.")}</p>
-          <p className="welcome-sub">{t("Reports, the model and DAX, running on your own computer.")}</p>
-          <div className="welcome-actions">
-            <Button variant="primary" size="lg" icon={<FileInput size={17} />} onPress={importPowerBi}>
-              {t("Open a Power BI project…")}
-            </Button>
-            <Button size="lg" icon={<FolderOpen size={17} />} onPress={openProject}>
-              {t("Open project…")}
-            </Button>
-            <Button size="lg" icon={<FilePlus2 size={17} />} onPress={newProject}>
-              {t("New project…")}
-            </Button>
-          </div>
-          <button type="button" className="welcome-link welcome-more" onClick={openFile}>
-            {t("Open a bundle or Power BI project…")}
-          </button>
+          <p className="welcome-lead">{t("AI-native BI that runs on your computer")}</p>
+          <p className="welcome-sub">{t("Start with what you have. Build by hand, or ask an agent to.")}</p>
         </header>
 
+        {/* The three ways in weigh the same: none of them is the main one. */}
         <div className="welcome-starts">
-          <section className={`welcome-card welcome-file ${over ? "is-over" : ""}`} aria-labelledby="welcome-file-title">
-            <div className="welcome-file-zone">
-              <Upload size={22} />
-              <h2 id="welcome-file-title">{t("Start from a file")}</h2>
-              <p>{t("Drop a CSV, Excel, JSON or Parquet file anywhere on this window. You see its first rows before anything loads.")}</p>
-              <Button icon={<Database size={15} />} onPress={() => useGetData.getState().show()}>
-                {t("Get data…")}
-              </Button>
-            </div>
+          <section className="welcome-card welcome-schema" aria-labelledby="welcome-schema-title">
+            <TableProperties size={22} />
+            <h2 id="welcome-schema-title">{t("Start without data")}</h2>
+            <p>{t("Paste your tables and columns, and design the report on made-up rows.")}</p>
+            <Button onPress={startFromSchema}>{t("Start from a schema…")}</Button>
           </section>
-          <section className="welcome-card welcome-sample" aria-labelledby="welcome-sample-title">
-            <div className="welcome-sample-shot">
-              <SamplePreview />
-            </div>
-            <div className="welcome-sample-text">
-              <div>
-                <h2 id="welcome-sample-title">Harbor &amp; Pine</h2>
-                <p>{t("A finished report to take apart: six tables, measures and a designed sales page.")}</p>
-              </div>
-              <Button icon={<Sparkles size={15} />} onPress={openSample}>
-                {t("Explore the sample")}
-              </Button>
-            </div>
+          <section className={`welcome-card welcome-file ${over ? "is-over" : ""}`} aria-labelledby="welcome-file-title">
+            <Upload size={22} />
+            <h2 id="welcome-file-title">{t("Start from a file")}</h2>
+            <p>{t("Drop a CSV, Excel, JSON or Parquet file on this window, or choose a source.")}</p>
+            <Button onPress={() => useGetData.getState().show()}>{t("Get data…")}</Button>
+          </section>
+          <section className="welcome-card welcome-powerbi" aria-labelledby="welcome-powerbi-title">
+            <FileInput size={22} />
+            <h2 id="welcome-powerbi-title">{t("Start from Power BI")}</h2>
+            <p>{t("Open a .pbix, .pbit or .pbip, and see what came across and what didn't.")}</p>
+            <Button onPress={importPowerBi}>{t("Open a Power BI project…")}</Button>
           </section>
         </div>
 
-        <button type="button" className="welcome-ai welcome-schema" onClick={startFromSchema}>
-          <TableProperties size={16} />
-          <span>
-            <strong>{t("Start from a schema…")}</strong>
-            {t("No data yet, or none you may show? Paste your tables and columns, and design the report on made-up rows.")}
-          </span>
-          <ChevronRight size={15} className="welcome-ai-go" />
-        </button>
+        <section className="welcome-sample" aria-labelledby="welcome-sample-title">
+          <div className="welcome-sample-shot">
+            <SamplePreview />
+          </div>
+          <div className="welcome-sample-text">
+            <h2 id="welcome-sample-title">Harbor &amp; Pine</h2>
+            <p>{t("A finished report to take apart: six tables, measures and a designed sales page.")}</p>
+          </div>
+          <Button icon={<Sparkles size={15} />} onPress={openSample}>
+            {t("Explore the sample")}
+          </Button>
+        </section>
 
         {aiSetup && (
           <button type="button" className="welcome-ai" onClick={() => useAgent.getState().set({ setup: true })}>
@@ -96,9 +81,20 @@ export function Welcome({ state }: { state: AppState }) {
         )}
 
         <section className="welcome-recent" aria-labelledby="recent-title">
-          <h2 id="recent-title">
-            <Clock size={14} /> {t("Recent")}
-          </h2>
+          <div className="welcome-recent-head">
+            <h2 id="recent-title">
+              <Clock size={14} /> {t("Recent")}
+            </h2>
+            <Button size="sm" variant="ghost" icon={<FilePlus2 size={14} />} onPress={newProject}>
+              {t("New project…")}
+            </Button>
+            <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onPress={openProject}>
+              {t("Open project…")}
+            </Button>
+            <Button size="sm" variant="ghost" icon={<FileArchive size={14} />} onPress={openFile}>
+              {t("Open a bundle or Power BI project…")}
+            </Button>
+          </div>
           {state.recent.length === 0 ? (
             <p className="welcome-none">{t("Projects you open will appear here.")}</p>
           ) : (
