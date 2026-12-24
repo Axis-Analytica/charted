@@ -4,8 +4,6 @@
 .dataview > * { flex: none; }
 .dataview > .dv-body { flex: 1; }
 .dataview .preview-sub { display: flex; align-items: center; gap: 4px; }
-.dv-tools { display: flex; align-items: center; gap: 2px; }
-.dv-tools .sql-toggle { margin-inline-start: 6px; }
 .dv-body { display: flex; min-height: 0; border-top: 1px solid var(--border); }
 .dv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dv-main > .preview-grid { flex: 1; border-top: 0; }

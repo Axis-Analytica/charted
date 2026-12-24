@@ -6,7 +6,7 @@
 // visual's menu.
 import { columnPaths, opener, pathOf, type SavedExpansion, type View } from "./calc";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useMemo } from "react";
+import { type CSSProperties, useMemo } from "react";
 import { create } from "zustand";
 import type { Model } from "../../bridge/generated/Model";
 import type { Visual } from "../../bridge/generated/Visual";
@@ -18,8 +18,9 @@ import { CfContent, lookStyle } from "./CfCell";
 import { fmt, numberAt, projectionFormat } from "./common";
 import { CF_KINDS, type CfKind, type CellLook, cellLook, cfColumn, cfKey, columnFormatting, stats } from "./conditional";
 import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
-import { additive, type Interact } from "./interact";
 import { CellPicture, isPicture, pictureSource } from "./pictures";
+import { ColumnEdge, type Resizable, type Resizing } from "./columnWidths";
+import { additive, cellIndex, type Interact } from "./interact";
 
 /** Per matrix visual (view state, not saved). */
 interface Expansion {
@@ -129,7 +130,7 @@ export function shapeMatrix(visual: Visual, model: Model, data: VisualData, blan
   return { root, columns };
 }
 
-export function Matrix({ visual, model, data, interact }: { visual: Visual; model: Model; data: VisualData; interact: Interact }) {
+export function Matrix({ visual, model, data, interact, resizing }: { visual: Visual; model: Model; data: VisualData; interact: Interact; resizing?: Resizing }) {
   const { t } = useT();
   const locale = useLanguage((s) => s.locale);
   const def = visualDef("matrix");
@@ -156,7 +157,9 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
   const buttonColor = prop<string>(visual.objects, def, "rowHeaders", "buttonColor") || undefined;
   const buttonSize = prop<number>(visual.objects, def, "rowHeaders", "buttonSize");
   const style = own.map(columnStyle);
-  const whole = style.map((s, v) => (misreads(vfmt[v]!) ? wholeStyle(s) : s));
+  // A number is never cut; a picture is drawn smaller.
+  const uncut = (v: number) => misreads(vfmt[v]!) && !pictures[v];
+  const whole = style.map((s, v) => (uncut(v) ? wholeStyle(s) : s));
   // The row headers are one column, as wide as their first field's.
   const headWidth = rows[0] ? columnFormat(visual, rows[0]).width : undefined;
   const head = columnStyle({ width: headWidth });
@@ -208,6 +211,16 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
     const src = field && isPicture(model, field) ? pictureSource(n.keys.at(-1)) : null;
     return src ? <CellPicture src={src} alt={projectionName(model, field!, t)} height={imageHeight} /> : n.labels.at(-1);
   };
+  // Every member's column of a value has one width; the row headers come last.
+  const columns: Resizable[] = [
+    ...values.map((p, v) => ({ field: p, name: valueHeads[v]!, nth: `${values.length}n + ${v + 2}`, whole: uncut(v), sized: own[v]!.width !== undefined })),
+    ...rows.slice(0, 1).map((p) => ({ field: p, name: rows.map((r) => projectionName(model, r, t)).join(" / "), nth: "1", whole: rows.some((r) => misreads(projectionFormat(model, r))), sized: headWidth !== undefined })),
+  ];
+  const edge = (i: number, first = true) => resizing && columns[i] && <ColumnEdge visual={visual} columns={columns} index={i} resizing={resizing} first={first} />;
+  // With one value, the members' own headers are the columns' headers, and take the
+  // width; a number or a date among them is not cut either.
+  const single = cols.length > 0 && values.length === 1;
+  const memberStyle = (level: number) => (!single || level < cols.length - 1 ? {} : misreads(projectionFormat(model, cols[level]!)) ? wholeStyle(sizeOnly(style[0]!)) : sizeOnly(style[0]!));
   const headerDepth = Math.max(1, cols.length) + (values.length > 1 || !cols.length ? 1 : 0);
 
   return (
@@ -217,26 +230,29 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
           {cols.length > 0 &&
             cols.map((_, level) => (
               <tr key={level}>
-                {level === 0 && <th rowSpan={headerDepth} className="matrix-corner" style={{ ...head, ...parts.header }}>{rows.map((p) => projectionName(model, p, t)).join(" / ")}</th>}
+                {level === 0 && <th rowSpan={headerDepth} className="matrix-corner" data-col={values.length} style={{ ...head, ...parts.header }}>{rows.map((p) => projectionName(model, p, t)).join(" / ")}{edge(values.length)}</th>}
                 {groupHeads(shaped.columns, level).map((g, i) => (
-                  <th key={i} colSpan={g.span * Math.max(1, values.length)} className="is-num matrix-col-head" style={parts.header}>
+                  <th key={i} colSpan={g.span * Math.max(1, values.length)} className="is-num matrix-col-head" data-col={single && level === cols.length - 1 ? 0 : undefined} title={single && own[0]!.width !== undefined ? g.label : undefined} style={{ ...memberStyle(level), ...parts.header }}>
                     {g.label}
+                    {single && level === cols.length - 1 && edge(0, i === 0)}
                   </th>
                 ))}
                 {colTotals && level === 0 && (
-                  <th rowSpan={cols.length} colSpan={Math.max(1, values.length)} className="is-num matrix-col-head" style={{ ...parts.header, ...parts.columnTotal }}>
+                  <th rowSpan={cols.length} colSpan={Math.max(1, values.length)} className="is-num matrix-col-head" data-col={single ? 0 : undefined} style={{ ...(single ? sizeOnly(style[0]!) : {}), ...parts.header, ...parts.columnTotal }}>
                     {t("Total")}
+                    {single && edge(0, false)}
                   </th>
                 )}
               </tr>
             ))}
           {(values.length > 1 || !cols.length) && (
             <tr>
-              {!cols.length && <th className="matrix-corner" style={{ ...head, ...parts.header }}>{rows.map((p) => projectionName(model, p, t)).join(" / ")}</th>}
-              {colPaths.flatMap((cp) =>
+              {!cols.length && <th className="matrix-corner" data-col={values.length} style={{ ...head, ...parts.header }}>{rows.map((p) => projectionName(model, p, t)).join(" / ")}{edge(values.length)}</th>}
+              {colPaths.flatMap((cp, c) =>
                 valueHeads.map((h, v) => (
-                  <th key={`${cp}${v}`} className="is-num" style={{ ...style[v], color: undefined, background: undefined, ...parts.header }}>
+                  <th key={`${cp}${v}`} data-col={v} className="is-num" style={{ ...style[v], color: undefined, background: undefined, ...parts.header }}>
                     {h}
+                    {edge(v, c === 0)}
                   </th>
                 )),
               )}
@@ -249,7 +265,17 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
             const expanded = n.children.length > 0 && isOpen(n.path, n.depth);
             const chosen = interact.chosen(n.keys);
             return (
-              <tr key={n.path} className={`${expanded && showSub ? "is-subtotal" : ""} ${chosen === false ? "is-dim" : ""} ${chosen ? "is-chosen" : ""}`}>
+              <tr
+                key={n.path}
+                onContextMenu={(e) => {
+                  // A cell: its row's member and its column's. (The row's own header is below.)
+                  const at = cellIndex(e) - 1;
+                  if (!interact.menu || at < 0 || !values.length) return;
+                  const cp = colPaths[Math.floor(at / values.length)];
+                  const keys = cp ? (JSON.parse(cp) as (string | null)[]) : [];
+                  interact.menu([...rows.slice(0, n.depth), ...cols.slice(0, keys.length)], [...n.keys, ...keys], { x: e.clientX, y: e.clientY }, values[at % values.length]);
+                }}
+                className={`${expanded && showSub ? "is-subtotal" : ""} ${chosen === false ? "is-dim" : ""} ${chosen ? "is-chosen" : ""}`}>
                 <th
                   scope="row"
                   className="matrix-row-head"
@@ -313,6 +339,11 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
       </table>
     </div>
   );
+}
+
+/** Only what of a column's style is its width. */
+function sizeOnly({ width, minWidth, maxWidth, overflow, textOverflow, boxSizing }: CSSProperties): CSSProperties {
+  return width === undefined ? {} : { width, minWidth, maxWidth, overflow, textOverflow, boxSizing };
 }
 
 /** Column header cells at one level of the column hierarchy: runs of members that

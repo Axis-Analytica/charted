@@ -1,5 +1,6 @@
 // v1.4, row-level security: a role made in Manage roles, the report viewed as it
 // (cards and slicers see only its rows), and back.
+import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { workPage } from "./sample";
 
@@ -60,8 +61,15 @@ async function cardMillions(card: Locator): Promise<number> {
   return Number(m[1]) * scale;
 }
 
+/** The Security menu: on the toolbar, or in More while visuals are selected. */
+async function openSecurity(page: Page) {
+  const menu = page.getByRole("button", { name: "Security", exact: true });
+  if (await menu.count()) await menu.click();
+  else await page.getByRole("button", { name: "More", exact: true }).click();
+}
+
 async function security(page: Page, item: string) {
-  await page.getByRole("button", { name: "Security" }).click();
+  await openSecurity(page);
   await page.getByRole("menuitem", { name: item }).click();
 }
 
@@ -100,7 +108,7 @@ test("roles: create one, view the report as it, stop viewing", async ({ page }) 
   await expect(dialog).toBeHidden();
 
   // View as the role: the card and the slicer see only its rows.
-  await security(page, "View as…");
+  await security(page, "View as roles…");
   const viewAs = page.getByRole("dialog", { name: "View as roles" });
   await viewAs.getByRole("checkbox", { name: "Asia only" }).check();
   await viewAs.getByRole("button", { name: "OK" }).click();
@@ -112,6 +120,23 @@ test("roles: create one, view the report as it, stop viewing", async ({ page }) 
   expect(north).toBeGreaterThan(0);
   if (shots) await page.screenshot({ path: `${shots}/v14-02-view-as.png` });
 
+  // So do Show SQL, which says whose view it is, and the exported data.
+  await card.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Show SQL…" }).click();
+  const sql = page.getByRole("dialog", { name: /^SQL behind/ });
+  await expect(sql).toContainText("As seen by Asia only");
+  const value = sql.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Total Sales" }) }).getByRole("cell").first();
+  await expect.poll(async () => Number(await value.innerText()) / 1e6).toBeCloseTo(north, 1);
+  await sql.getByRole("button", { name: "Close" }).click();
+  const file = `${process.env.CHARTED_E2E_TMP}/role.csv`;
+  await page.evaluate((f) => ((window as unknown as { __chartedPick?: () => string }).__chartedPick = () => f), file);
+  await card.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Export data…" }).click();
+  await page.getByRole("button", { name: "Choose where to save…" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Exported 1 row" })).toBeVisible();
+  await page.evaluate(() => delete (window as unknown as { __chartedPick?: unknown }).__chartedPick);
+  expect(Number(readFileSync(file, "utf8").trim().split("\n")[1]) / 1e6).toBeCloseTo(north, 1);
+
   // Stop viewing: everything is back.
   await page.locator(".view-as-bar").getByRole("button", { name: "Stop viewing" }).click();
   await expect(page.locator(".view-as-bar")).toHaveCount(0);
@@ -120,7 +145,7 @@ test("roles: create one, view the report as it, stop viewing", async ({ page }) 
 
   // The role is part of the model: undo removes it.
   await page.keyboard.press("ControlOrMeta+z");
-  await page.getByRole("button", { name: "Security" }).click();
-  await expect(page.getByRole("menuitem", { name: "View as…" })).toBeDisabled();
+  await openSecurity(page);
+  await expect(page.getByRole("menuitem", { name: "View as roles…" })).toBeDisabled();
   await page.keyboard.press("Escape");
 });

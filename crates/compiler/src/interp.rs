@@ -1613,7 +1613,8 @@ impl<'a> Interp<'a> {
                 order,
             } => {
                 // One text column: storage order, not the text, orders the rows when
-                // there is no order expression and breaks the ties of one when there is.
+                // there is no order expression, and is what an order expression's sort
+                // starts from (`charted_dax::ties`).
                 let dict = source.text_column_dictionary(self.model);
                 let mut parts = Vec::new();
                 for r in self.eval_table(source, ctx, rows)? {
@@ -1640,19 +1641,25 @@ impl<'a> Interp<'a> {
                         .cloned()
                         .unwrap_or(Value::Num(0.0));
                     let asc = order.as_ref().is_none_or(|(_, a)| *a);
-                    // The storage rank is not reversed by a descending order expression.
-                    parts.sort_by(|(oa, ta, ra), (ob, tb, rb)| {
+                    let by_order = |oa: &Value, ob: &Value| {
                         let o = cmp(&coerced(oa, &like), &coerced(ob, &like));
-                        (if asc { o } else { o.reverse() }).then_with(|| {
-                            if storage {
-                                ra.cmp(rb)
-                            } else {
-                                ta.to_lowercase()
-                                    .cmp(&tb.to_lowercase())
-                                    .then_with(|| ta.cmp(tb))
-                            }
-                        })
-                    });
+                        if asc { o } else { o.reverse() }
+                    };
+                    if storage {
+                        // The storage rank is not reversed by a descending order.
+                        parts.sort_by_key(|(_, _, rank)| *rank);
+                        if order.is_some() {
+                            charted_dax::ties::sort_as_power_bi(&mut parts, |a, b| {
+                                by_order(&a.0, &b.0)
+                            });
+                        }
+                    } else {
+                        parts.sort_by(|(oa, ta, _), (ob, tb, _)| {
+                            by_order(oa, ob)
+                                .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
+                                .then_with(|| ta.cmp(tb))
+                        });
+                    }
                     Value::Text(
                         parts
                             .into_iter()

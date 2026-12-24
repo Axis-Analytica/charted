@@ -328,8 +328,8 @@ fn format_and_iferror_in_a_calculated_column() {
 
 /// CONCATENATEX with no order expression follows the column dictionary: a blank
 /// stored in the column is first, then first appearance, and the relationship's
-/// blank row is last when the column itself has no blank. An order expression
-/// still breaks ties by the text.
+/// blank row is last when the column itself has no blank. Ordered lists: see
+/// `concatenatex_ties_follow_column_storage_order`.
 #[test]
 fn concatenatex_without_order_follows_column_dictionary() {
     let mut f = fixture();
@@ -403,6 +403,14 @@ fn concatenatex_without_order_follows_column_dictionary() {
         (
             "Tag Column",
             "CONCATENATEX ( VALUES ( Tag[Tag] ), Tag[Tag], \", \" )",
+        ),
+        (
+            "Products Ascending",
+            "CONCATENATEX ( VALUES ( Product[Product] ), Product[Product], \", \", [Quantity], ASC )",
+        ),
+        (
+            "Products By Text",
+            "CONCATENATEX ( ALL ( Product[Product] ), Product[Product], \", \", LEFT ( Product[Product], 1 ), DESC )",
         ),
     ] {
         f.model.table_mut("Sales").unwrap().measures.push(Measure {
@@ -576,11 +584,19 @@ fn concatenatex_without_order_follows_column_dictionary() {
     }
     let rows = both("Tag Column", "card");
     assert_eq!(text(&rows, ""), "zeta, alpha, mu");
+
+    // Orders Power BI hasn't been asked about: the SQL and the interpreter still agree.
+    for measure in ["Products Ascending", "Products By Text"] {
+        for shape in ["card", "by year and month", "by region in 2025"] {
+            both(measure, shape);
+        }
+    }
 }
 
-/// Power BI breaks an ordered CONCATENATEX tie on one text column by that column's
-/// storage order (first appearance; the relationship blank row last), not by the text.
-/// Stove and Jacket both sell 30 on the card; storage order lists Stove first.
+/// Power BI sorts an ordered CONCATENATEX of one text column from that column's storage
+/// order (first appearance; the relationship blank row last), not by the text. Up to
+/// seven rows keep it where they tie; more go through `charted_dax::ties`.
+/// Stove and Jacket both sell 30 on the card; Stove is listed first.
 #[test]
 fn concatenatex_ties_follow_column_storage_order() {
     let f = fixture();
@@ -658,7 +674,35 @@ fn concatenatex_ties_follow_column_storage_order() {
     ] {
         check("by month in 2025, camping", &[Value::Num(month)], want);
     }
-    // These already agreed with Power BI. Storage order must leave them there.
+    // Nine rows with ties that Power BI moves out of storage order.
+    for (year, month, want) in [
+        (
+            2024.0,
+            1.0,
+            "Tent, Boots, Sandals, Lamp, Stove, Jacket, Cap, Scarf, ",
+        ),
+        (
+            2024.0,
+            2.0,
+            "Cap, Tent, Lamp, Boots, Jacket, Scarf, , Sandals, Stove",
+        ),
+        (
+            2025.0,
+            6.0,
+            "Stove, Lamp, , Sandals, Tent, Jacket, Cap, Scarf, Boots",
+        ),
+        (
+            2025.0,
+            12.0,
+            "Sandals, Stove, Lamp, Boots, Tent, Jacket, Cap, Scarf, ",
+        ),
+    ] {
+        check(
+            "by year and month",
+            &[Value::Num(year), Value::Num(month)],
+            want,
+        );
+    }
     check(
         "by year",
         &[Value::Num(2024.0)],

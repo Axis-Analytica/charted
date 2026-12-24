@@ -133,6 +133,18 @@ export function useVisualData(visual: Visual, page: Page, model: Model, signatur
   return state;
 }
 
+/** What a visual on `page` is filtered and highlighted by from outside itself, and the
+ * roles viewed as, right now: for a query beside the one that draws it (a file, Show
+ * SQL), which must see exactly the same. */
+export function visualContext(visual: Visual, page: Page): { filters: QueryFilter[]; highlight: QueryFilter[]; roles: string[] } {
+  const own = selectionEffect(useSelection.getState().selection, page, visual);
+  return {
+    filters: [...drillFilters(useDrillThrough.getState().current, page.id), ...own.filters],
+    highlight: own.highlight,
+    roles: viewedRoles(useViewAs.getState(), useApp.getState().state?.project?.path),
+  };
+}
+
 /** Ids of the roles the open project's report is viewed as (empty when not viewing). */
 export function useViewedRoles(): string[] {
   const project = useApp((s) => s.state?.project?.path);

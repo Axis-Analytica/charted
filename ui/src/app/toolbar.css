@@ -1,0 +1,29 @@
+/* The toolbar every view has, and the buttons it shares with the top bar and the rail. */
+.toolbar { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; height: 40px; padding-inline: 8px; border-bottom: 1px solid var(--border); background: var(--bg-raised); }
+.toolbar > * { flex: none; }
+.toolbar > .toolbar-space, .topbar-in > .toolbar-space { flex: 1 1 0; min-width: 0; }
+.toolbar-group { display: flex; align-items: center; gap: 1px; }
+/* A hairline between groups that follow each other. */
+.toolbar-group + .toolbar-group { margin-inline-start: 4px; padding-inline-start: 9px; position: relative; }
+.toolbar-group + .toolbar-group::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; height: 18px; margin-top: -9px; border-inline-start: 1px solid var(--border); }
+.toolbar-caption { padding-inline: 5px 4px; color: var(--fg-faint); font-size: var(--text-sm); white-space: nowrap; }
+.toolbar-lead { padding-inline: 7px; color: var(--accent-text); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--fg); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; cursor: default; transition: background var(--motion), color var(--motion); }
+.tool svg { flex: none; color: var(--fg-muted); }
+.tool.has-text { padding-inline: 7px 8px; }
+.tool .tool-chevron { margin-inline-start: -2px; color: var(--fg-faint); }
+.tool[data-hovered], .tool[aria-expanded="true"] { background: var(--bg-hover); }
+.tool[data-pressed] { background: var(--bg-active); }
+.tool[data-disabled] { opacity: 0.4; }
+.tool[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.tool[aria-pressed="true"] svg { color: var(--accent-text); }
+.tool.is-outlined { border-color: var(--border-strong); }
+
+/* Panes: toggles in one tray, so on and off are seen side by side. */
+.toolbar-group.is-tray { gap: 2px; padding: 1px; border: 1px solid var(--border); border-radius: calc(var(--radius-sm) + 1px); background: var(--bg-sunken); }
+.toolbar-group + .toolbar-group.is-tray { margin-inline-start: 2px; padding-inline-start: 1px; }
+.toolbar-group.is-tray::before { content: none !important; }
+.is-tray .tool { height: 26px; color: var(--fg-muted); }
+.is-tray .tool[aria-pressed="true"] { border-color: var(--border-strong); background: var(--bg-raised); color: var(--accent-text); }

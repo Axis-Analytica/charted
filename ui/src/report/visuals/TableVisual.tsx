@@ -9,10 +9,11 @@ import { CfContent, lookStyle } from "./CfCell";
 import { numberAt, projectionFormat } from "./common";
 import { CF_KINDS, type CfKind, cellLook, cfColumn, cfKey, columnFormatting, stats } from "./conditional";
 import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
-import { additive, type Interact, noInteract } from "./interact";
 import { CellPicture, isPicture, pictureSource } from "./pictures";
+import { ColumnEdge, type Resizable, type Resizing } from "./columnWidths";
+import { additive, cellIndex, type Interact, noInteract } from "./interact";
 
-export function TableVisual({ visual, model, data, onSort, interact = noInteract }: { visual: Visual; model: Model; data: VisualData; onSort(index: number): void; interact?: Interact }) {
+export function TableVisual({ visual, model, data, onSort, interact = noInteract, resizing }: { visual: Visual; model: Model; data: VisualData; onSort(index: number): void; interact?: Interact; resizing?: Resizing }) {
   const { t } = useT();
   const locale = useLanguage((s) => s.locale);
   const def = visualDef("table");
@@ -29,9 +30,12 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
   const look = tableLook(visual.objects, def);
   const own = cols.map((p) => columnFormat(visual, p));
   const style = own.map(columnStyle);
-  const cells = style.map((s, i) => (misreads(formats[i]!) ? wholeStyle(s) : s));
+  // A number is never cut; a picture is drawn smaller.
+  const uncut = (i: number) => misreads(formats[i]!) && !pictures[i];
+  const cells = style.map((s, i) => (uncut(i) ? wholeStyle(s) : s));
   // A column with a width of its own keeps it: the table is as wide as its columns.
   const sized = own.some((c) => c.width !== undefined);
+  const columns: Resizable[] = cols.map((p, i) => ({ field: p, name: projectionName(model, p, t), nth: String(i + 1), whole: uncut(i), sized: own[i]!.width !== undefined }));
   const banded = prop<boolean>(visual.objects, def, "grid", "banded");
   const totals = prop<boolean>(visual.objects, def, "totals", "show") && data.totals && cols.some((p) => !isGrouping(p));
   const rows = Math.min(data.rows, 5000);
@@ -56,11 +60,12 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
             {cols.map((p, i) => {
               const sorted = visual.sort?.role === "columns" && visual.sort.index === i ? visual.sort : null;
               return (
-                <th key={i} className={numeric[i] ? "is-num" : ""} style={{ ...style[i], color: undefined, background: undefined, ...look.header }} aria-sort={sorted ? (sorted.descending ? "descending" : "ascending") : "none"}>
+                <th key={i} data-col={i} className={numeric[i] ? "is-num" : ""} style={{ ...style[i], color: undefined, background: undefined, ...look.header }} aria-sort={sorted ? (sorted.descending ? "descending" : "ascending") : "none"}>
                   <button type="button" style={{ justifyContent: { left: "flex-start", center: "center", right: "flex-end" }[String(look.header.textAlign ?? own[i]!.align)] }} onClick={() => onSort(i)}>
                     {projectionName(model, p, t)}
                     {sorted && (sorted.descending ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
                   </button>
+                  {resizing && <ColumnEdge visual={visual} columns={columns} index={i} resizing={resizing} />}
                 </th>
               );
             })}
@@ -88,6 +93,7 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
                     groups.map((g) => g.p),
                     tupleAt(r),
                     { x: e.clientX, y: e.clientY },
+                    cols.filter((p) => !isGrouping(p)).find((p) => p === cols[cellIndex(e)]),
                   );
                 }}
               >

@@ -4,8 +4,9 @@
 
 use arrow_ipc::reader::StreamReader;
 use charted_compiler::visual::{QueryFilter, VisualQuery};
-use charted_core::api::Running;
-use charted_core::{App, DataRequest, Request};
+use charted_core::api::{ExportFormat, ExportedFile, Running};
+use charted_core::explain::{ExplainPoint, ExplainRequest, Explained, MeasureDraft, VariableKind};
+use charted_core::{ApiError, App, DataRequest, Request};
 use charted_model::*;
 use std::collections::HashMap;
 
@@ -178,6 +179,46 @@ impl Sample {
                 })
                 .unwrap_or_else(|e| panic!("{}", e.message)),
         )
+    }
+
+    /// Exports to CSV, Excel or Parquet by the file's ending, as the roles viewed.
+    fn export(
+        &self,
+        id: &str,
+        path: &std::path::Path,
+        filters: Vec<QueryFilter>,
+    ) -> Result<ExportedFile, ApiError> {
+        self.export_highlighted(id, path, filters, vec![])
+    }
+
+    fn export_highlighted(
+        &self,
+        id: &str,
+        path: &std::path::Path,
+        filters: Vec<QueryFilter>,
+        highlight: Vec<QueryFilter>,
+    ) -> Result<ExportedFile, ApiError> {
+        let out = self.app.data(DataRequest::ExportVisual {
+            visual: id.into(),
+            path: path.display().to_string(),
+            format: match path.extension().and_then(|e| e.to_str()) {
+                Some("csv") => ExportFormat::Csv,
+                Some("xlsx") => ExportFormat::Excel,
+                _ => ExportFormat::Parquet,
+            },
+            guard: true,
+            filters,
+            highlight,
+            roles: self.viewing.clone(),
+            // Tags count for the whole process, and tests run side by side.
+            tag: format!("export {}", self._dir.path().display()),
+        })?;
+        Ok(serde_json::from_slice(&out).unwrap())
+    }
+
+    /// Any SQL on the project's database, as rows.
+    fn sql(&self, q: &str) -> Vec<Row> {
+        rows(self.app.session().unwrap().database().arrow(q).unwrap())
     }
 
     /// A table's total row.
@@ -579,13 +620,7 @@ fn themes_import_and_visual_data_exports_as_csv() {
         ],
     );
     let csv = dir.path().join("out.csv");
-    s.app
-        .handle(Request::ExportVisualCsv {
-            visual: "chart".into(),
-            path: csv.display().to_string(),
-            filters: vec![equals(category, "Camping")],
-            roles: vec![],
-        })
+    s.export("chart", &csv, vec![equals(category, "Camping")])
         .unwrap();
     let text = std::fs::read_to_string(&csv).unwrap();
     let lines: Vec<&str> = text.lines().collect();
@@ -749,14 +784,8 @@ fn viewing_as_roles_restricts_every_report_query() {
 
     // Exports too.
     let csv = s._dir.path().join("roles.csv");
-    s.app
-        .handle(Request::ExportVisualCsv {
-            visual: "table".into(),
-            path: csv.display().to_string(),
-            filters: vec![],
-            roles: vec!["camping".into()],
-        })
-        .unwrap();
+    s.viewing = vec!["camping".into()];
+    s.export("table", &csv, vec![]).unwrap();
     let text = std::fs::read_to_string(&csv).unwrap();
     assert_eq!(text.lines().count(), 2, "{text}");
     assert!(text.contains("Camping"));
@@ -1034,4 +1063,452 @@ fn calculation_groups_apply_the_items_picked_to_a_visuals_measures() {
     }
     assert!(rows.len() >= base.len() * 4, "{}", rows.len());
     assert_eq!(num(&s.totals("grid"), "values:2"), total);
+}
+
+/// An export holds every row of the visual's query, not only the ones drawn, in each
+/// format, and leaves nothing beside the file.
+#[test]
+fn exports_hold_every_row_past_the_limit_for_drawing() {
+    let mut s = Sample::new();
+    let order = s.col("Sales", "OrderNumber");
+    s.add(
+        "orders",
+        "table",
+        vec![(
+            "values",
+            vec![
+                order,
+                s.col("Date", "Date"),
+                s.measure("Units"),
+                s.measure("Total Sales"),
+            ],
+        )],
+    );
+    let drawn = s.data("orders", vec![], vec![]).len();
+    let source = s.model().table_by_name("Sales").unwrap().source.clone();
+    let truth = &s.sql(&format!(
+        "SELECT count(DISTINCT \"OrderNumber\") AS n, sum(\"Quantity\") AS units, round(sum(\"Amount\"), 2) AS sales FROM \"{source}\""
+    ))[0];
+    let all = num(truth, "n") as u64;
+    assert!(drawn as u64 <= 5_000 && all > 50_000, "{drawn} of {all}");
+
+    let dir = tempfile::tempdir().unwrap();
+    for (name, read) in [("o.csv", "read_csv"), ("o.parquet", "read_parquet")] {
+        let path = dir.path().join(name);
+        let out = s.export("orders", &path, vec![]).unwrap();
+        assert_eq!(out.rows, all);
+        let r = &s.sql(&format!(
+            "SELECT count(DISTINCT \"OrderNumber\") AS n, sum(\"Units\") AS units, round(sum(\"Total Sales\"), 2) AS sales, any_value(typeof(\"Date\")) AS t, any_value(typeof(\"Units\")) AS u FROM {read}('{}')",
+            path.display()
+        ))[0];
+        assert_eq!(r["n"], truth["n"], "{name}");
+        assert_eq!(num(r, "units"), num(truth, "units"), "{name}");
+        assert!(
+            (num(r, "sales") - num(truth, "sales")).abs() < 0.05,
+            "{name}"
+        );
+        assert_eq!(r["t"], "DATE", "{name}");
+    }
+    let path = dir.path().join("o.xlsx");
+    let out = s.export("orders", &path, vec![]).unwrap();
+    assert_eq!((out.rows, out.sheets), (all, 1));
+    use calamine::{DataType as _, Reader};
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+    let sheet = book.worksheet_range("Data").unwrap();
+    assert_eq!(sheet.height() as u64, all + 1);
+    let units: f64 = sheet.rows().skip(1).filter_map(|r| r[2].as_f64()).sum();
+    assert_eq!(units, num(truth, "units"));
+    assert!(sheet[(1, 1)].is_datetime(), "{:?}", sheet[(1, 1)]);
+    let mut names: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["o.csv", "o.parquet", "o.xlsx"]);
+}
+
+/// What restricts the visual restricts the file: filters, a slicer, the drill and a
+/// highlight, which gets columns of its own.
+#[test]
+fn exports_follow_filters_slicers_drill_and_highlight() {
+    let mut s = Sample::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("x.csv");
+    let (year, quarter) = (s.col("Date", "Year"), s.col("Date", "Quarter"));
+    let (category, region) = (s.col("Product", "Category"), s.col("Store", "Region"));
+    s.add(
+        "chart",
+        "columnChart",
+        vec![
+            ("category", vec![year.clone(), quarter]),
+            ("values", vec![s.measure("Total Sales")]),
+        ],
+    );
+    s.add("slicer", "slicer", vec![("field", vec![region])]);
+    s.update("slicer", |v| {
+        v.selection = Some(FilterKind::Basic {
+            values: vec![Some("Europe".into())],
+            exclude: false,
+        })
+    });
+    s.update("chart", |v| {
+        v.drill = vec![DrillStep::Into {
+            keys: vec![Some("2024".into())],
+        }]
+    });
+    let filters = vec![equals(category.clone(), "Camping")];
+    let highlight = vec![equals(s.col("Store", "Channel"), "Online")];
+    let drawn = s.data("chart", filters.clone(), highlight.clone());
+    assert_eq!(drawn.len(), 4);
+    s.export_highlighted("chart", &path, filters, highlight)
+        .unwrap();
+    let file = s.sql(&format!("SELECT * FROM read_csv('{}')", path.display()));
+    assert_eq!(file.len(), 4);
+    for (a, b) in drawn.iter().zip(&file) {
+        assert_eq!(a["category:1"], b["Quarter"]);
+        assert!((num(a, "values:0") - num(b, "Total Sales")).abs() < 0.01);
+        assert_eq!(
+            a["hl:values:0"].is_empty(),
+            b["Total Sales (highlighted)"].is_empty()
+        );
+        if !a["hl:values:0"].is_empty() {
+            assert!((num(a, "hl:values:0") - num(b, "Total Sales (highlighted)")).abs() < 0.01);
+        }
+    }
+}
+
+/// A matrix is written as one flat table, rows before columns, down to the last level
+/// and without subtotals. Two fields of one name are told apart.
+#[test]
+fn a_matrix_exports_flat_without_subtotals() {
+    let mut s = Sample::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("m.csv");
+    s.add(
+        "matrix",
+        "matrix",
+        vec![
+            (
+                "rows",
+                vec![s.col("Product", "Category"), s.col("Store", "City")],
+            ),
+            (
+                "columns",
+                vec![s.col("Customer", "City"), s.col("Date", "Year")],
+            ),
+            ("values", vec![s.measure("Units")]),
+        ],
+    );
+    s.export("matrix", &path, vec![]).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        text.lines().next().unwrap(),
+        "Category,City (Store),City (Customer),Year,Units"
+    );
+    let sum = &s.sql(&format!(
+        "SELECT sum(\"Units\") AS u, count(*) AS n, count(DISTINCT (\"Category\", \"City (Store)\", \"City (Customer)\", \"Year\")) AS d FROM read_csv('{}')",
+        path.display()
+    ))[0];
+    s.add("card", "card", vec![("values", vec![s.measure("Units")])]);
+    let total = num(&s.data("card", vec![], vec![])[0], "values:0");
+    assert_eq!(num(sum, "u"), total);
+    assert_eq!(sum["n"], sum["d"]);
+}
+
+/// A role that is gone is refused, never ignored: the file would hold more than asked.
+#[test]
+fn exports_refuse_a_role_that_does_not_exist() {
+    let mut s = Sample::new();
+    s.add(
+        "t",
+        "table",
+        vec![("values", vec![s.col("Product", "Category")])],
+    );
+    s.viewing = vec!["gone".into()];
+    let path = s._dir.path().join("x.csv");
+    let e = s.export("t", &path, vec![]).unwrap_err();
+    assert!(e.message.contains("role"), "{}", e.message);
+    assert!(!path.exists());
+}
+
+/// Cancelling, and closing the project, stop an export that is running, leave no file
+/// and answer "cancelled".
+#[test]
+fn exports_can_be_cancelled_and_end_with_the_project() {
+    let mut s = Sample::new();
+    s.add(
+        "slow",
+        "table",
+        vec![(
+            "values",
+            vec![
+                s.col("Sales", "OrderNumber"),
+                s.col("Sales", "LineNumber"),
+                s.col("Product", "Product"),
+                s.col("Customer", "Customer"),
+                s.col("Date", "Date"),
+                s.measure("Orders"),
+            ],
+        )],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    for closing in [false, true] {
+        let path = dir.path().join("slow.xlsx");
+        let job = s
+            .app
+            .data_job(DataRequest::ExportVisual {
+                visual: "slow".into(),
+                path: path.display().to_string(),
+                format: ExportFormat::Excel,
+                guard: true,
+                filters: vec![],
+                highlight: vec![],
+                roles: vec![],
+                tag: "export slow".into(),
+            })
+            .unwrap();
+        let running = std::thread::spawn(move || job.run());
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        if closing {
+            s.app.handle(Request::CloseProject).unwrap();
+        } else {
+            s.app
+                .data(DataRequest::Cancel {
+                    tags: vec!["export slow".into()],
+                })
+                .unwrap();
+        }
+        let e = running.join().unwrap().unwrap_err();
+        assert_eq!(e.code, "cancelled", "{}", e.message);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
+
+fn explain(s: &Sample, what: ExplainRequest) -> Result<Explained, ApiError> {
+    let out = s.app.data(DataRequest::Explain {
+        what: ExplainRequest {
+            roles: s.viewing.clone(),
+            ..what
+        },
+        tag: format!("explain {}", s._dir.path().display()),
+    })?;
+    Ok(serde_json::from_slice(&out).unwrap())
+}
+
+fn value(e: &Explained, name: &str) -> Option<String> {
+    let v = e.variables.iter().find(|v| v.name == name).unwrap();
+    assert!(
+        matches!(v.kind, VariableKind::Value | VariableKind::Table),
+        "{v:?}"
+    );
+    v.value.clone()
+}
+
+const SHARE: &str = "VAR Mine = [Total Sales]
+VAR Selected = CALCULATE ( [Total Sales], ALLSELECTED ( Product[Category] ) )
+VAR Members = VALUES ( Product[Category] )
+VAR Label = \"about \" & ROUND ( Mine / 1000, 0 )
+VAR Rows = SUMX ( Members, VAR One = [Total Sales] RETURN One )
+RETURN DIVIDE ( Mine, Selected )";
+
+fn share(s: &mut Sample) -> Projection {
+    let table = s.model().table_by_name("Sales").unwrap().id.clone();
+    s.commit(vec![Change::AddMeasure {
+        table: table.clone(),
+        measure: Measure {
+            id: "share".into(),
+            name: "Share".into(),
+            expression: SHARE.into(),
+            language: ExpressionLanguage::Dax,
+            description: None,
+            format_string: None,
+            display_folder: None,
+            hidden: true,
+            extras: Default::default(),
+        },
+        index: None,
+    }]);
+    s.measure("Share")
+}
+
+/// The variables have the values of the point chosen, from the visual's own query: the
+/// other points still count for ALLSELECTED.
+#[test]
+fn explain_gives_each_variable_in_a_points_context() {
+    let mut s = Sample::new();
+    let share = share(&mut s);
+    let (category, region) = (s.col("Product", "Category"), s.col("Store", "Region"));
+    s.add(
+        "m",
+        "matrix",
+        vec![
+            ("rows", vec![category.clone(), region.clone()]),
+            ("values", vec![share.clone(), s.measure("Total Sales")]),
+        ],
+    );
+    let before = serde_json::to_string(s.model()).unwrap();
+    // (The grand total's row has no category.)
+    let mut names: Vec<String> = s
+        .data("m", vec![], vec![])
+        .iter()
+        .map(|r| r["rows:0"].clone())
+        .filter(|c| !c.is_empty())
+        .collect();
+    names.dedup();
+    let name = names[0].clone();
+    let other = names.iter().find(|c| **c != name).unwrap().clone();
+    let filters = vec![QueryFilter {
+        field: category.clone(),
+        filter: FilterKind::Basic {
+            values: vec![Some(name.clone()), Some(other.clone())],
+            exclude: false,
+        },
+    }];
+    let ask = |s: &Sample, point: Option<ExplainPoint>| {
+        explain(
+            s,
+            ExplainRequest {
+                visual: Some("m".into()),
+                point,
+                filters: filters.clone(),
+                ..Default::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("{}", e.message))
+    };
+    let n = |v: Option<String>| -> f64 { v.unwrap().parse().unwrap() };
+    let one = s.total(vec![equals(category.clone(), &name)]);
+    let two = one + s.total(vec![equals(category.clone(), &other)]);
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{a} is not {b}");
+
+    // A subtotal: the category alone.
+    let e = ask(
+        &s,
+        Some(ExplainPoint {
+            fields: vec![category.clone()],
+            keys: vec![Some(name.clone())],
+        }),
+    );
+    near(n(value(&e, "Mine")), one);
+    near(n(value(&e, "Selected")), two);
+    near(n(value(&e, "Rows")), one);
+    assert_eq!(value(&e, "Members").as_deref(), Some("1"));
+    assert_eq!(
+        value(&e, "Label").unwrap(),
+        format!("about {}", (one / 1000.0).round())
+    );
+    near(n(e.result.clone()), one / two);
+    let inner = e.variables.iter().find(|v| v.name == "One").unwrap();
+    assert_eq!(inner.kind, VariableKind::Inside);
+    assert_eq!(inner.detail.as_deref(), Some("SUMX"));
+
+    // A cell on the last level.
+    let cell = ask(
+        &s,
+        Some(ExplainPoint {
+            fields: vec![category.clone(), region.clone()],
+            keys: vec![Some(name.clone()), Some("Europe".into())],
+        }),
+    );
+    near(
+        n(value(&cell, "Mine")),
+        s.total(vec![
+            equals(category.clone(), &name),
+            equals(region.clone(), "Europe"),
+        ]),
+    );
+
+    // The whole visual.
+    let all = ask(&s, None);
+    near(n(value(&all, "Mine")), two);
+    assert_eq!(value(&all, "Members").as_deref(), Some("2"));
+    near(n(all.result.clone()), 1.0);
+
+    // The measures behind it, a hidden one marked; the points to choose from; the SQL.
+    let listed: Vec<(&str, u32, bool)> = all
+        .values
+        .iter()
+        .map(|v| (v.name.as_str(), v.depth, v.hidden))
+        .collect();
+    assert_eq!(listed, [("Share", 0, true), ("Total Sales", 1, false)]);
+    assert!(all.points.len() > 2 && !all.more_points);
+    assert!(all.visual_sql.unwrap().contains("SELECT"));
+    assert!(all.value_sql.unwrap().contains("SELECT"));
+    // A point with nothing in it is blank, not an error.
+    let none = ask(
+        &s,
+        Some(ExplainPoint {
+            fields: vec![category],
+            keys: vec![Some("no such".into())],
+        }),
+    );
+    assert_eq!(none.result, None);
+    assert_eq!(none.error, None);
+    assert_eq!(before, serde_json::to_string(s.model()).unwrap());
+}
+
+/// Viewed as a role, the values are the role's, and a role that is gone is refused.
+#[test]
+fn explain_is_restricted_by_roles() {
+    let mut s = Sample::new();
+    let share = share(&mut s);
+    let region = s.col("Store", "Region");
+    let store = s.model().table_by_name("Store").unwrap().id.clone();
+    s.commit(vec![Change::AddRole {
+        role: role("north", vec![(&store, "Store[Region] = \"North America\"")]),
+        index: None,
+    }]);
+    s.add("t", "table", vec![("values", vec![region.clone(), share])]);
+    let ask = |s: &Sample| {
+        explain(
+            s,
+            ExplainRequest {
+                visual: Some("t".into()),
+                ..Default::default()
+            },
+        )
+    };
+    s.viewing = vec!["north".into()];
+    let e = ask(&s).unwrap();
+    let mine: f64 = value(&e, "Mine").unwrap().parse().unwrap();
+    s.viewing = vec![];
+    let na = s.total(vec![equals(region, "North America")]);
+    assert!((mine - na).abs() < 0.01);
+    assert_eq!(e.points, [[Some("North America".to_string())]]);
+    s.viewing = vec!["gone".into()];
+    assert!(ask(&s).is_err());
+}
+
+/// A measure being typed is explained as it stands, on a page when there's no visual;
+/// one that fails says why without hiding the others.
+#[test]
+fn explain_takes_a_draft_and_names_the_variable_that_fails() {
+    let s = Sample::new();
+    let table = s.model().table_by_name("Sales").unwrap().id.clone();
+    let ask = |expression: &str| {
+        explain(
+            &s,
+            ExplainRequest {
+                page: Some(s.page.clone()),
+                draft: Some(MeasureDraft {
+                    table: table.clone(),
+                    measure: None,
+                    expression: expression.into(),
+                }),
+                ..Default::default()
+            },
+        )
+    };
+    let e = ask("VAR a = 2 VAR bad = ERROR ( \"boom\" ) VAR c = a + 1 VAR yes = c > 2 VAR d = DATE ( 2024, 2, 29 ) VAR nothing = BLANK () RETURN c").unwrap();
+    assert_eq!(e.result.as_deref(), Some("3"));
+    assert_eq!(value(&e, "a").as_deref(), Some("2"));
+    assert_eq!(value(&e, "c").as_deref(), Some("3"));
+    assert_eq!(value(&e, "yes").as_deref(), Some("TRUE"));
+    assert!(value(&e, "d").unwrap().starts_with("2024-02-29"));
+    assert_eq!(value(&e, "nothing"), None);
+    let bad = e.variables.iter().find(|v| v.name == "bad").unwrap();
+    assert_eq!(bad.kind, VariableKind::Error);
+    assert!(bad.detail.as_ref().unwrap().contains("boom"), "{bad:?}");
+    assert!(e.visual_sql.is_none() && e.value_sql.is_some());
+    assert!(ask("VAR a = [No such] RETURN a").is_err());
 }

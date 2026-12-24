@@ -135,6 +135,21 @@ test("an imported report opens as Power BI has it", async ({ page }) => {
   await expect(visual(page, 5).locator("tbody img")).toHaveCount(4);
   await expect(page.locator(".table-visual svg rect")).toHaveCount(0);
 
+  // Its columns can be dragged as any: a picture gets smaller with its column, and what is
+  // open stays so.
+  await matrix.click({ position: { x: 5, y: 280 } });
+  const edge = matrix.getByRole("separator", { name: "Width of Bar" });
+  const grip = (await edge.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 200, grip.y + grip.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute("aria-valuenow", "24");
+  await expect(heads).toHaveCount(6);
+  const cut = await matrix.locator("tbody td:nth-child(3)").first().evaluate((td) => [td.clientWidth, td.querySelector("img")!.offsetWidth]);
+  expect(cut[0]).toBeLessThanOrEqual(24);
+  expect(cut[1]).toBeLessThanOrEqual(cut[0]!);
+
   // A point for each region, not for each store; the next level down has the stores.
   const scatter = visual(page, 1);
   const points = async () => (await option(page, 1)).series.flatMap((s) => s.data).length;

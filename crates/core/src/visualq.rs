@@ -3,6 +3,7 @@
 use charted_compiler::visual::{
     self, Catalog, Compiled, OrderBy, OrderTarget, QueryFilter, RowFilter, VisualQuery,
 };
+use charted_engine::export::FileColumn;
 use charted_engine::{Database, sql};
 use charted_model::{DataType, FieldRef, FilterKind, InteractionKind, Model, Page, Projection};
 use serde::{Deserialize, Serialize};
@@ -502,6 +503,124 @@ pub fn report_visual_sql(
     q.keys = true;
     let out = visual_rows_sql(model, schema, &q, &names, o.highlight)?;
     combo_lines(model, schema, v, &q, &names, out)
+}
+
+/// A visual's data for a file: every row its query gives, with no row limit, and the
+/// columns to name and format them by. The filters, the slicers, the drill, the
+/// highlight and the roles are the same as for drawing it.
+///
+/// One row per combination of the visual's groups: no totals or subtotals, which would be
+/// counted twice by whatever reads the file. A matrix gives its rows' and then its
+/// columns' fields down to the last level, whatever is expanded, as one flat table. A
+/// highlight adds a column per value. Fields that only colour cells are left out.
+pub fn export_query(
+    model: &Model,
+    schema: &Schema,
+    visual: &str,
+    filters: &[QueryFilter],
+    highlight: &[QueryFilter],
+    security: &[RowFilter],
+) -> Result<(String, Vec<FileColumn>), CoreError> {
+    let (mut q, mut names) = report_visual_query(model, visual, false, filters)?;
+    let (page, v) = model.report.visual(visual).expect("found above");
+    if names.is_empty() {
+        return Err(CoreError::Invalid(
+            "the visual has no fields to export".into(),
+        ));
+    }
+    q.limit = None;
+    q.security = security.to_vec();
+    if v.visual_type == "matrix" {
+        // The roles are ordered by name, columns before rows. As in the visual, a sort on
+        // a value stays, and otherwise the fields ascend, the rows' first.
+        let n = q.groups.len();
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by_key(|&i| !names[i].starts_with("rows:"));
+        q.groups = order.iter().map(|&i| q.groups[i].clone()).collect();
+        let sorted: Vec<String> = order.iter().map(|&i| names[i].clone()).collect();
+        names[..n].clone_from_slice(&sorted);
+        q.order
+            .retain(|o| matches!(o.target, OrderTarget::Value(_)));
+    }
+    let shown: Vec<Projection> = q.groups.iter().chain(&q.values).cloned().collect();
+    let expanded = crate::fieldparams::expand(model, page, v);
+    let v = &charted_model::Visual {
+        roles: expanded.unwrap_or_else(|| v.roles.clone()),
+        ..v.clone()
+    };
+    let applied = crate::calcgroups::apply(model, &mut q);
+    let with_items = applied.as_ref().unwrap_or(model);
+    q.keys = true;
+    let rows = visual_rows_sql(with_items, schema, &q, &names, highlight)?;
+    let rows = combo_lines(with_items, schema, v, &q, &names, rows)?;
+
+    let mut columns: Vec<FileColumn> = shown.iter().map(|p| file_column(model, p)).collect();
+    // Two fields of one name are told apart by their tables.
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let twice: Vec<bool> = (0..columns.len())
+        .map(|i| (0..columns.len()).any(|j| i != j && same(&columns[i].name, &columns[j].name)))
+        .collect();
+    for (i, p) in shown.iter().enumerate().filter(|(i, _)| twice[*i]) {
+        let (FieldRef::Column { table, .. } | FieldRef::Measure { table, .. }) = &p.field;
+        if let Some(t) = model.table(table) {
+            columns[i].name = format!("{} ({})", columns[i].name, t.name);
+        }
+    }
+    if !highlight.is_empty() {
+        for i in q.groups.len()..shown.len() {
+            let c = &columns[i];
+            let c = FileColumn {
+                name: format!("{} (highlighted)", c.name),
+                ..c.clone()
+            };
+            names.push(format!("hl:{}", names[i]));
+            columns.push(c);
+        }
+    }
+    for i in 1..columns.len() {
+        let base = columns[i].name.clone();
+        let mut n = 2;
+        while columns[..i].iter().any(|c| same(&c.name, &columns[i].name)) {
+            columns[i].name = format!("{base} {n}");
+            n += 1;
+        }
+    }
+    let picks: Vec<String> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| format!("{} AS c{i}", sql::ident(n)))
+        .collect();
+    Ok((
+        format!("SELECT {} FROM ({rows}) AS x", picks.join(", ")),
+        columns,
+    ))
+}
+
+fn file_column(model: &Model, p: &Projection) -> FileColumn {
+    use charted_model::Aggregation as A;
+    let (whole, number_format) = match &p.field {
+        FieldRef::Column { table, column } => {
+            let c = model.table(table).and_then(|t| t.column(column));
+            let counts = matches!(p.aggregation, Some(A::Count | A::DistinctCount));
+            let int = c.is_some_and(|c| c.data_type == DataType::Int64);
+            (
+                counts || (int && p.aggregation != Some(A::Average)),
+                c.filter(|_| !counts).and_then(|c| c.format_string.clone()),
+            )
+        }
+        FieldRef::Measure { table, measure } => (
+            false,
+            model
+                .table(table)
+                .and_then(|t| t.measures.iter().find(|m| &m.id == measure))
+                .and_then(|m| m.format_string.clone()),
+        ),
+    };
+    FileColumn {
+        name: projection_name(model, p),
+        whole,
+        number_format,
+    }
 }
 
 /// The values that conditional formatting on a table or matrix reads from fields of

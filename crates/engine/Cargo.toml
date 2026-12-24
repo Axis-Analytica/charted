@@ -12,6 +12,12 @@ duckdb.workspace = true
 arrow-ipc.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+# Excel files. "constant_memory" keeps a sheet's rows in a temporary file, not in memory.
+rust_xlsxwriter = { version = "0.101", default-features = false, features = ["constant_memory"] }
+
+[dev-dependencies]
+calamine = "0.40"
+tempfile = "3"
 
 [features]
 default = ["duckdb-download"]

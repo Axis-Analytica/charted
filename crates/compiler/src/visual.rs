@@ -3842,8 +3842,9 @@ impl<'a> Compiler<'a> {
         let t = text_sql(&(v, value.ty));
         // One text column: dictionary order (blank data id 0, then first appearance in
         // the whole table, role filters included) orders the rows when there is no order
-        // expression, and breaks the ties of one when there is. The rank is not reversed
-        // by a descending order expression. Numbers and whole tables stay on text order.
+        // expression, and is what the sort by one starts from (`charted_dax::ties`). It is
+        // not reversed by a descending order expression. Numbers and whole tables stay on
+        // text order.
         let storage = match source.text_column_dictionary(self.model) {
             Some((table_id, column)) => {
                 let row = rf.rows.last().ok_or_else(|| {
@@ -3853,8 +3854,7 @@ impl<'a> Compiler<'a> {
             }
             None => None,
         };
-        let mut by = Vec::new();
-        if let Some((o, asc)) = &ord {
+        let order = ord.as_ref().map(|(o, asc)| {
             let (x, _) = self.render(o, &rel);
             let x = blank_as(&(x, o.ty), o.ty);
             let x = if o.ty == ValueType::Text {
@@ -3862,14 +3862,8 @@ impl<'a> Compiler<'a> {
             } else {
                 x
             };
-            by.push(format!("{x} {}", if *asc { "ASC" } else { "DESC" }));
-        }
-        if let Some(storage) = storage {
-            by.push(storage);
-        } else {
-            by.push(format!("lower({t})"));
-            by.push(t.clone());
-        }
+            (x, if *asc { "ASC" } else { "DESC" })
+        });
         let conds: Vec<String> = rf
             .conds
             .iter()
@@ -3886,23 +3880,55 @@ impl<'a> Compiler<'a> {
             .collect();
         let keys: Vec<String> = frame.keys.iter().map(|k| k.name.clone()).collect();
         let mut select: Vec<String> = keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
-        select.push(format!(
-            "string_agg({t}, {} ORDER BY {}) AS v",
-            string(delimiter),
-            by.join(", ")
-        ));
-        let mut sql = format!("SELECT {} FROM {from}", select.join(", "));
-        if !conds.is_empty() {
-            sql.push_str(&format!(" WHERE {}", conds.join(" AND ")));
-        }
-        if !keys.is_empty() {
-            sql.push_str(&format!(
-                " GROUP BY {}",
-                keys.iter()
-                    .map(|k| format!("f.{k}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+        let by_key: Vec<String> = keys.iter().map(|k| format!("f.{k}")).collect();
+        let filter = if conds.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {}", conds.join(" AND "))
+        };
+        let mut sql;
+        if let (Some((order, direction)), Some(storage)) = (&order, &storage) {
+            // The sort needs only which rows tie and which come first, so it gets each
+            // row's place in the order, and the texts, both in storage order. The order's
+            // value is a column first: a window can't be ordered by an expression that
+            // DuckDB counts as volatile, as it does ours and `error`.
+            let partition = if by_key.is_empty() {
+                String::new()
+            } else {
+                format!("PARTITION BY {} ", keys.join(", "))
+            };
+            select.push(format!("{order} AS concat_order"));
+            select.push(format!("{storage} AS concat_stored"));
+            select.push(format!("{t} AS concat_text"));
+            let stored = "ORDER BY concat_stored, lower(concat_text), concat_text";
+            let mut outer = keys.clone();
+            outer.push(format!(
+                "dax_concat_sorted(list(concat_place {stored}), list(concat_text {stored}), {}) AS v",
+                string(delimiter)
             ));
+            sql = format!(
+                "SELECT {} FROM (SELECT *, dense_rank() OVER ({partition}ORDER BY concat_order {direction}) AS concat_place FROM (SELECT {} FROM {from}{filter}) AS r) AS c",
+                outer.join(", "),
+                select.join(", ")
+            );
+            if !keys.is_empty() {
+                sql.push_str(&format!(" GROUP BY {}", keys.join(", ")));
+            }
+        } else {
+            let mut by: Vec<String> = order.iter().map(|(x, d)| format!("{x} {d}")).collect();
+            match storage {
+                Some(storage) => by.push(storage),
+                None => by.extend([format!("lower({t})"), t.clone()]),
+            }
+            select.push(format!(
+                "string_agg({t}, {} ORDER BY {}) AS v",
+                string(delimiter),
+                by.join(", ")
+            ));
+            sql = format!("SELECT {} FROM {from}{filter}", select.join(", "));
+            if !keys.is_empty() {
+                sql.push_str(&format!(" GROUP BY {}", by_key.join(", ")));
+            }
         }
         let i = self.add_cte(sql, keys);
         Ok(Scalar {

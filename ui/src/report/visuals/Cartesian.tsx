@@ -20,7 +20,7 @@ import { continuousAxis, hierarchy } from "../../state/drill";
 import { projectionName } from "../../state/report";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
-import { CanvasScale, ThemeKey } from "../scale";
+import { canvasRatio, CanvasScale, chartMotion, ThemeKey } from "../scale";
 import { axisParts, barLabel, gapFor, titleRoom, labelParts, legendParts, onColor } from "./chartParts";
 import { pointColor } from "./points";
 import { axisLabel, type FieldFormat, fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
@@ -206,7 +206,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
   useEffect(() => {
     if (!el.current) return;
     // Under a scaled canvas, draw at enough pixels for the zoom.
-    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: (window.devicePixelRatio || 1) * Math.max(1, scale) });
+    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: canvasRatio(el.current, scale) });
     chart.current = c;
     // Tests find points through the chart (`convertToPixel`).
     (el.current as unknown as { chart: echarts.ECharts }).chart = c;
@@ -591,7 +591,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
       : [];
     c.setOption(
       {
-        animation: document.documentElement.dataset.motion !== "off",
+        animation: chartMotion(),
         animationDuration: 250,
         color: legendNames.map((_, i) => seriesColor(i)),
         textStyle: { fontFamily: font },

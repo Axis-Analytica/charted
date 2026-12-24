@@ -11,8 +11,9 @@ export interface Interact {
   chosen(tuple: (string | null)[]): boolean | null;
   /** In drill mode: drills into a member, given its values at the levels shown. */
   drill?(keys: (string | null)[]): void;
-  /** A point's context menu (drill through, drill down), at a pointer position. */
-  menu?(fields: Projection[], tuple: (string | null)[], at: { x: number; y: number }): void;
+  /** A point's context menu (drill through, drill down), at a pointer position; `value`
+   * is the value that was under the pointer, where a point has several. */
+  menu?(fields: Projection[], tuple: (string | null)[], at: { x: number; y: number }, value?: Projection): void;
   /** Set when the visual shows a report page as its tooltip: the point under the
    * pointer (null when it leaves), at a pointer position. */
   hover?(fields: Projection[] | null, tuple: (string | null)[], at: { x: number; y: number }): void;
@@ -22,3 +23,6 @@ export const noInteract: Interact = { choose() {}, clear() {}, chosen: () => nul
 
 /** Whether a pointer event asks to add to the selection. */
 export const additive = (e: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } | undefined) => !!(e && (e.ctrlKey || e.metaKey));
+
+/** The place in its row of the table cell an event is in, or -1. */
+export const cellIndex = (e: { target: EventTarget }) => (e.target as Element).closest<HTMLTableCellElement>("td, th")?.cellIndex ?? -1;

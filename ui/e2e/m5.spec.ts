@@ -23,7 +23,7 @@ const pick = (page: Page, path: string) => page.evaluate((p) => ((window as unkn
 
 /** Opens a toolbar group and chooses a transform. */
 async function transform(page: Page, group: string, item: string) {
-  await page.locator(".qe-ribbon").getByRole("button", { name: group, exact: true }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: group, exact: true }).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 
@@ -80,7 +80,7 @@ test("clean stores_raw.csv, split and add a conditional column, merge into Store
   // Get the messy store list: charted promotes the first row and detects types, which
   // is wrong for this file (it has title rows), so those steps go.
   await pick(page, `${project}/data/stores_raw.csv`);
-  await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: "New source" }).click();
   await page.getByRole("menuitem", { name: "Text/CSV" }).click();
   await expect(page.locator(".qe-query.is-on")).toContainText("stores_raw");
   await expect(steps(page)).toHaveText(["Source", "Promoted Headers"]);
@@ -185,7 +185,7 @@ test("Get Data from Excel, see a source change and refresh", async ({ page }) =>
   await openSample(page);
   await page.keyboard.press("ControlOrMeta+4");
   await pick(page, `${project}/data/targets.xlsx`);
-  await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: "New source" }).click();
   await page.getByRole("menuitem", { name: "Excel workbook" }).click();
   const nav = page.getByRole("dialog", { name: "Navigator" });
   await expect(nav.getByText("Targets 2025")).toBeVisible();

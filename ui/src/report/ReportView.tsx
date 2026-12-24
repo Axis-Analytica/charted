@@ -1,43 +1,17 @@
-import {
-  ArrowLeft,
-  Sparkles,
-  BookOpen,
-  Bookmark as BookmarkIcon,
-  MousePointerClick,
-  Paintbrush,
-  Palette,
-  Pencil,
-  Sheet,
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalDistributeCenter,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalDistributeCenter,
-  BringToFront,
-  Filter,
-  Layers,
-  ListTree,
-  MessageSquare,
-  Plus,
-  RefreshCw,
-  SendToBack,
-  Shapes,
-} from "lucide-react";
-import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Sheet } from "lucide-react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Change } from "../bridge/generated/Change";
 import type { Model } from "../bridge/generated/Model";
 import type { Page } from "../bridge/generated/Page";
 import type { Visual } from "../bridge/generated/Visual";
+import { cmd } from "../app/catalog";
 import { type Shortcut, useShortcut } from "../app/shortcuts";
 import { msg, useT } from "../i18n";
 import { IconButton } from "../kit/Button";
 import { useApp } from "../state/app";
 import { canvasPointer, currentPage, newId, newVisual, pageSettings, updateVisual, useReport } from "../state/report";
 import { Canvas, usePageTheme } from "./Canvas";
-import { modelSignature, useVisualData } from "./data";
+import { modelSignature, useViewedRoles, useVisualData } from "./data";
 import { CanvasScale, ThemeKey } from "./scale";
 import { copyPayload, pasteVisuals, readClipboard, writeClipboard } from "./clipboard";
 import { paint, usePainter } from "./painter";
@@ -52,21 +26,24 @@ import { FieldsPane } from "./FieldsPane";
 import { FiltersPane } from "./FiltersPane";
 import { FormulaBar } from "./FormulaBar";
 import { QuickMeasureDialog } from "./QuickMeasure";
+import { PageTabs, useRenaming } from "./PageTabs";
 import { PrintLayout } from "./PrintLayout";
-import { ManageRolesDialog, RolesMenu, useRolesDialog, ViewAsBanner, ViewAsDialog } from "./Roles";
+import { askExport } from "./ExportDialog";
+import { askSql } from "./SqlDialog";
+import { focusVisual as showAlone, openMenuByKey, ReportMenu, showsData, useReportMenu } from "./ReportMenu";
+import { ManageRolesDialog, useRolesDialog, ViewAsBanner, ViewAsDialog } from "./Roles";
 import { ThemeEditor } from "./ThemeEditor";
-import { useThemeGallery } from "../state/themedraft";
 import { SelectionPane } from "./SelectionPane";
 import { SyncSlicersPane } from "./SyncSlicersPane";
 import { VISUALS } from "./registry";
 import { VisualizationsPane } from "./VisualizationsPane";
 import "./report.css";
 import { AgentPane } from "../agent/AgentPane";
-import { PANE_IDS, type PaneId, paneOf, setLayout, togglePane as togglePaneIn, useLayout, withHidden } from "../app/layout";
-import { ContextMenu, type ContextMenuState } from "../kit/ContextMenu";
+import { PANE_IDS, type PaneId, paneOf, setLayout, togglePane as togglePaneIn, useLayout } from "../app/layout";
 import { PaneHost } from "./PaneHost";
 import { ReportSlot } from "./slot";
-import { TOOLBAR_COMMANDS } from "./toolbar";
+import { useViewAs } from "../state/viewas";
+import { MAX_ZOOM, MIN_ZOOM, useZoom, zoomStep, zoomTo } from "../state/zoom";
 
 type Align = "left" | "center" | "right" | "top" | "middle" | "bottom";
 
@@ -102,76 +79,6 @@ function arrange(visuals: Visual[], how: Align | "distributeH" | "distributeV"):
   });
 }
 
-function PageTabs({ model, page, reading }: { model: Model; page: Page; reading: boolean }) {
-  const { t } = useT();
-  const commit = useApp((s) => s.commit);
-  const slot = useContext(ReportSlot);
-  const setReport = useReport((s) => s.set);
-  const set = ({ page: id, selected }: { page: string; selected: string[] }) => setReport(slot ? { page2: id, selected, slot } : { page: id, selected, slot });
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const settings = pageSettings;
-  const addPage = async () => {
-    const names = new Set(model.report.pages.map((p) => p.name.toLowerCase()));
-    let n = model.report.pages.length + 1;
-    while (names.has(t("Page %1", n).toLowerCase())) n++;
-    const id = newId();
-    // A new page takes the current page's size, unless that is a (small) tooltip page.
-    const p: Page = { id, name: t("Page %1", n), width: page.tooltip ? 1280 : page.width, height: page.tooltip ? 720 : page.height, filters: [], interactions: [], visuals: [] };
-    if (await commit("Add page", [{ op: "addPage", page: p, index: null }])) set({ page: id, selected: [] });
-  };
-  return (
-    <nav className="page-tabs" aria-label={t("Pages")}>
-      <div role="tablist" className="page-tab-list">
-        {model.report.pages.map((p, i) => (reading && p.hidden && p.id !== page.id ? null : (
-          <div key={p.id} className={`page-tab ${p.id === page.id ? "is-on" : ""} ${p.hidden ? "is-hidden" : ""} ${p.tooltip ? "is-tooltip" : ""}`} title={p.hidden && !reading ? t("Hidden page") : undefined}>
-            {renaming === p.id ? (
-              <input
-                className="page-tab-input"
-                autoFocus
-                defaultValue={p.name}
-                aria-label={t("Page name")}
-                onFocus={(e) => e.target.select()}
-                onBlur={(e) => {
-                  setRenaming(null);
-                  const name = e.target.value.trim();
-                  if (name && name !== p.name) commit("Rename page", [{ op: "setPage", page: p.id, settings: { ...settings(p), name } }]);
-                }}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                  if (e.key === "Escape") setRenaming(null);
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={p.id === page.id}
-                onClick={() => set({ page: p.id, selected: [] })}
-                onDoubleClick={() => !reading && setRenaming(p.id)}
-                onKeyDown={(e) => {
-                  if (reading) return;
-                  if (e.key === "F2") setRenaming(p.id);
-                  if ((e.key === "Delete" || e.key === "Backspace") && model.report.pages.length > 1) commit("Delete page", [{ op: "removePage", page: p.id }]);
-                  if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-                    e.preventDefault();
-                    const to = i + (e.key === "ArrowLeft" ? -1 : 1);
-                    if (to >= 0 && to < model.report.pages.length) commit("Move page", [{ op: "movePage", page: p.id, index: to }]);
-                  }
-                }}
-              >
-                {p.name}
-                {p.tooltip && <MessageSquare size={11} className="page-tab-tip" aria-hidden />}
-              </button>
-            )}
-          </div>
-        )))}
-      </div>
-      {!reading && <IconButton label={t("New page")} icon={<Plus size={14} />} onPress={addPage} />}
-    </nav>
-  );
-}
-
 /** One visual over the whole canvas area (focus mode), with its data below it when
  * shown as a table. */
 function FocusView({ model, page, visual, table, signature }: { model: Model; page: Page; visual: Visual; table: boolean; signature: string }) {
@@ -201,16 +108,6 @@ function FocusView({ model, page, visual, table, signature }: { model: Model; pa
   );
 }
 
-/** Opens the theme gallery: the app theme, and this report's own. */
-function ThemeButton() {
-  const { t } = useT();
-  return (
-    <Button variant="ghost" size="sm" className="menu-trigger" aria-label={t("Themes")} onPress={() => useThemeGallery.getState().set(true)}>
-      <Palette size={15} />
-    </Button>
-  );
-}
-
 export function ReportView({ model }: { model: Model }) {
   const { t } = useT();
   const commit = useApp((s) => s.commit);
@@ -236,22 +133,6 @@ export function ReportView({ model }: { model: Model }) {
   const body = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
   const [paneTab, setPaneTab] = useState<(typeof PANES)[number]>("visualizations");
-  const [toolMenu, setToolMenu] = useState<ContextMenuState | null>(null);
-  // The toolbar's commands in the command palette (built below; read when one runs).
-  const toolsRef = useRef<Tool[]>([]);
-  useShortcut(
-    ...(slot !== focused ? [] : TOOLBAR_COMMANDS).map(({ id, label }) => ({
-      id: `toolbar-${id}`,
-      keys: "",
-      label,
-      group: "View" as const,
-      run: () => toolsRef.current.find((x) => x.id === id)?.run?.(),
-      enabled: () => {
-        const x = toolsRef.current.find((y) => y.id === id);
-        return !!x?.run && !x.disabled;
-      },
-    })),
-  );
   useEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -289,11 +170,18 @@ export function ReportView({ model }: { model: Model }) {
     );
   };
   // Canvas keys only act when focus is on the canvas, not in a pane or field.
+  // The toolbar counts: after a click on Align, Escape and Delete are still about the visuals.
   const canvasFocused = () => {
     const a = document.activeElement;
-    return !a || a === document.body || !!a.closest(".report-center");
+    return !a || a === document.body || !!a.closest(".report-center, .toolbar");
   };
   const hasSelection = () => useReport.getState().selected.length > 0 && onScreen() && !useReport.getState().reading && canvasFocused();
+  /** Something is selected, wherever the keyboard is (an open menu has it). */
+  const some = () => chosen.length > 0;
+  const one = chosen.length === 1 && showsData(chosen[0]!) ? chosen[0]! : null;
+  const at = model.report.pages.findIndex((p) => p.id === page?.id);
+  // The diagram beside a report has the same keys while the keyboard is in it.
+  const zooms = () => onScreen() && !document.activeElement?.closest(".model-view");
   const zOrder = (front: boolean) => {
     if (!page) return;
     const zs = page.visuals.map((v) => v.position.z);
@@ -342,9 +230,52 @@ export function ReportView({ model }: { model: Model }) {
   };
   const canPaste = () => onScreen() && !useReport.getState().reading && canvasFocused() && !window.getSelection()?.toString();
 
+  const align = (how: Align | "distributeH" | "distributeV") => apply(how.startsWith("distribute") ? "Distribute visuals" : "Align visuals", arrange(chosen, how));
+  const alignment = (id: Parameters<typeof cmd>[0], how: Align | "distributeH" | "distributeV", from = 2) => cmd(id, { run: () => align(how), enabled: () => chosen.length >= from });
+  const paneCommand = (id: Parameters<typeof cmd>[0], k: PaneId) => cmd(id, { run: () => void setLayout((l) => togglePaneIn(l, k)), pressed: () => paneOf(layout, k).place !== "hidden" });
+  const addPage = async () => {
+    const names = new Set(model.report.pages.map((p) => p.name.toLowerCase()));
+    let n = model.report.pages.length + 1;
+    while (names.has(t("Page %1", n).toLowerCase())) n++;
+    const id = newId();
+    // A new page takes the current page's size, unless that is a (small) tooltip page.
+    const small = !page || page.tooltip;
+    const p: Page = { id, name: t("Page %1", n), width: small ? 1280 : page.width, height: small ? 720 : page.height, filters: [], interactions: [], visuals: [] };
+    if (await commit("Add page", [{ op: "addPage", page: p, index: null }])) set(slot ? { page2: id, selected: [], slot } : { page: id, selected: [], slot });
+  };
+  const viewing = useViewedRoles();
+
   useBookmarkShortcuts(model);
-  // The report view last used takes the keyboard (a second one beside it shares it).
+  // The report view last used takes the keyboard (a second one beside it shares it), and
+  // the toolbar's commands, menus and palette act on it.
   useShortcut(...(slot !== focused ? [] : ([
+    alignment("toolbar-align-left", "left"),
+    alignment("toolbar-align-center", "center"),
+    alignment("toolbar-align-right", "right"),
+    alignment("toolbar-align-top", "top"),
+    alignment("toolbar-align-middle", "middle"),
+    alignment("toolbar-align-bottom", "bottom"),
+    alignment("toolbar-distribute-h", "distributeH", 3),
+    alignment("toolbar-distribute-v", "distributeV", 3),
+    cmd("toolbar-bring-front", { run: () => zOrder(true), enabled: () => chosen.length > 0 }),
+    cmd("toolbar-send-back", { run: () => zOrder(false), enabled: () => chosen.length > 0 }),
+    cmd("toolbar-format-painter", { ...(painter.sticky ? { label: msg("Format painter (stays on; Esc turns it off)") } : {}), run: pressPainter, enabled: () => painter.armed || chosen.length === 1, pressed: () => painter.armed }),
+    cmd("toolbar-edit-interactions", { run: () => set({ editInteractions: !editInteractions }), enabled: () => !reading, pressed: () => editInteractions }),
+    cmd("toolbar-reading-view", { run: () => set(reading ? { reading: false } : { reading: true, selected: [], editInteractions: false }), pressed: () => reading }),
+    paneCommand("toolbar-pane-filters", "filters"),
+    paneCommand("toolbar-pane-visualizations", "visualizations"),
+    paneCommand("toolbar-pane-fields", "fields"),
+    paneCommand("toolbar-pane-bookmarks", "bookmarks"),
+    paneCommand("toolbar-pane-selection", "selection"),
+    paneCommand("toolbar-pane-sync", "sync"),
+    paneCommand("toolbar-pane-agent", "agent"),
+    cmd("new-page", { run: () => void addPage(), enabled: () => !reading }),
+    cmd("page-rename", { run: () => page && useRenaming.setState({ page: page.id, slot }), enabled: () => !reading && onScreen() }),
+    cmd("page-hide", { run: () => page && void commit(page.hidden ? msg("Show page") : msg("Hide page"), [{ op: "setPage", page: page.id, settings: { ...pageSettings(page), hidden: !page.hidden } }]), enabled: () => !reading, pressed: () => !!page?.hidden }),
+    cmd("page-earlier", { run: () => page && void commit(msg("Move page"), [{ op: "movePage", page: page.id, index: at - 1 }]), enabled: () => !reading && at > 0 }),
+    cmd("page-later", { run: () => page && void commit(msg("Move page"), [{ op: "movePage", page: page.id, index: at + 1 }]), enabled: () => !reading && at < model.report.pages.length - 1 }),
+    cmd("page-delete", { run: () => page && void commit(msg("Delete page"), [{ op: "removePage", page: page.id }]), enabled: () => !reading && model.report.pages.length > 1 }),
+    cmd("stop-viewing", { run: () => useViewAs.getState().stop(), enabled: () => viewing.length > 0 }),
     {
       id: "agent-pane",
       keys: "Ctrl+I",
@@ -360,20 +291,17 @@ export function ReportView({ model }: { model: Model }) {
       },
       enabled: () => onScreen() && !useReport.getState().reading,
     },
-    { id: "visual-copy", keys: "Ctrl+C", label: "Copy selected visuals", group: "Edit", run: () => void copyVisuals(false), enabled: () => hasSelection() && !window.getSelection()?.toString() },
-    { id: "visual-cut", keys: "Ctrl+X", label: "Cut selected visuals", group: "Edit", run: () => void copyVisuals(true), enabled: () => hasSelection() && !window.getSelection()?.toString() },
-    { id: "visual-paste", keys: "Ctrl+V", label: "Paste visuals", group: "Edit", run: () => void pasteClipboard(), enabled: canPaste },
+    cmd("visual-copy", { run: () => void copyVisuals(false), enabled: () => hasSelection() && !window.getSelection()?.toString(), available: some }),
+    cmd("visual-cut", { run: () => void copyVisuals(true), enabled: () => hasSelection() && !window.getSelection()?.toString(), available: some }),
+    cmd("visual-paste", { run: () => void pasteClipboard(), enabled: canPaste, available: () => !reading }),
     { id: "painter-off", keys: "Escape", label: "Turn off the format painter", group: "Edit", run: () => usePainter.getState().set({ armed: false, sticky: false }), enabled: () => usePainter.getState().armed },
-    { id: "format-copy", keys: "Ctrl+Alt+C", label: "Copy formatting", group: "Edit", run: copyFormat, enabled: () => useReport.getState().selected.length === 1 && hasSelection() },
-    {
-      id: "format-paste",
-      keys: "Ctrl+Alt+V",
-      label: "Paste formatting",
-      group: "Edit",
+    cmd("format-copy", { run: copyFormat, enabled: () => useReport.getState().selected.length === 1 && hasSelection(), available: () => chosen.length === 1 }),
+    cmd("format-paste", {
       run: () => pageRef.current && void paint(pageRef.current.id, useReport.getState().selected),
       enabled: () => !!usePainter.getState().source && hasSelection(),
-    },
-    { id: "visual-delete", keys: "Delete", also: "Backspace", label: "Delete selected visuals", group: "Edit", run: () => page && commit("Remove visuals", useReport.getState().selected.map((id): Change => ({ op: "removeVisual", page: page.id, visual: id }))), enabled: hasSelection },
+      available: () => !!painter.source && some(),
+    }),
+    cmd("visual-delete", { run: () => page && commit("Remove visuals", useReport.getState().selected.map((id): Change => ({ op: "removeVisual", page: page.id, visual: id }))), enabled: hasSelection, available: some }),
     { id: "visual-left", keys: "ArrowLeft", label: "Nudge left", group: "Edit", run: () => nudge(-1, 0), enabled: hasSelection },
     { id: "visual-right", keys: "ArrowRight", label: "Nudge right", group: "Edit", run: () => nudge(1, 0), enabled: hasSelection },
     { id: "visual-up", keys: "ArrowUp", label: "Nudge up", group: "Edit", run: () => nudge(0, -1), enabled: hasSelection },
@@ -382,7 +310,25 @@ export function ReportView({ model }: { model: Model }) {
     { id: "visual-right8", keys: "Shift+ArrowRight", label: "Move right by 8", group: "Edit", run: () => nudge(8, 0), enabled: hasSelection },
     { id: "visual-up8", keys: "Shift+ArrowUp", label: "Move up by 8", group: "Edit", run: () => nudge(0, -8), enabled: hasSelection },
     { id: "visual-down8", keys: "Shift+ArrowDown", label: "Move down by 8", group: "Edit", run: () => nudge(0, 8), enabled: hasSelection },
-    { id: "visual-all", keys: "Ctrl+A", label: "Select all visuals", group: "Edit", run: () => page && select(page.visuals.filter((v) => !v.hidden).map((v) => v.id)), enabled: () => onScreen() && canvasFocused() },
+    cmd("visual-all", { run: () => page && select(page.visuals.filter((v) => !v.hidden).map((v) => v.id)), enabled: () => onScreen() && canvasFocused(), available: () => !reading && !!page?.visuals.length }),
+    cmd("visual-focus", { run: () => one && showAlone(one, false), enabled: () => !!one && onScreen() }),
+    cmd("visual-table", { run: () => one && showAlone(one, true), enabled: () => !!one && onScreen() }),
+    cmd("visual-sql", { run: () => one && page && askSql(page, one), enabled: () => !!one && onScreen() }),
+    cmd("visual-export", { run: () => one && page && askExport(page, one), enabled: () => !!one && onScreen() }),
+    {
+      id: "context-menu",
+      keys: "Shift+F10",
+      also: "ContextMenu",
+      label: "Open the right-click menu",
+      group: "Edit",
+      run: () => openMenuByKey(body.current),
+      // In a pane the key is for what the keyboard is on there.
+      enabled: () => onScreen() && !useReportMenu.getState().target && (document.activeElement === document.body || !!document.activeElement?.closest(".report-center")),
+    },
+    cmd("zoom-in", { run: () => zoomStep(slot, 1), enabled: () => zooms() && useZoom.getState().scale[slot] < MAX_ZOOM, available: () => useZoom.getState().scale[slot] < MAX_ZOOM }),
+    cmd("zoom-out", { run: () => zoomStep(slot, -1), enabled: () => zooms() && useZoom.getState().scale[slot] > MIN_ZOOM, available: () => useZoom.getState().scale[slot] > MIN_ZOOM }),
+    cmd("zoom-actual", { run: () => zoomTo(slot, 1), enabled: zooms, available: () => true }),
+    cmd("zoom-fit", { run: () => zoomTo(slot, "fit"), enabled: zooms, available: () => true }),
     {
       id: "visual-none",
       keys: "Escape",
@@ -395,11 +341,7 @@ export function ReportView({ model }: { model: Model }) {
       },
       enabled: () => onScreen() && canvasFocused() && (useReport.getState().selected.length > 0 || !!useSelection.getState().selection || !!useReport.getState().focus),
     },
-    {
-      id: "visual-duplicate",
-      keys: "Ctrl+D",
-      label: "Duplicate selected visuals",
-      group: "Edit",
+    cmd("visual-duplicate", {
       run: async () => {
         if (!page) return;
         const copies = page.visuals
@@ -408,11 +350,12 @@ export function ReportView({ model }: { model: Model }) {
         if (await commit("Duplicate visuals", copies.map((v): Change => ({ op: "addVisual", page: page.id, visual: v, index: null })))) select(copies.map((v) => v.id));
       },
       enabled: hasSelection,
-    },
-    { id: "manage-roles", keys: "", label: "Manage roles…", group: "Edit", run: () => useRolesDialog.getState().set("manage"), enabled: () => onScreen() },
-    { id: "view-as", keys: "", label: "View as roles…", group: "View", run: () => useRolesDialog.getState().set("viewAs"), enabled: () => onScreen() && !!model.roles?.length },
-    { id: "new-measure", keys: "Ctrl+M", label: "New measure", group: "Edit", run: () => model.tables[0] && set({ formula: `new:${(useReport.getState().field?.table ?? model.tables[0].id)}` }), enabled: () => model.tables.length > 0 },
-    { id: "new-quick-measure", keys: "", label: "New quick measure…", group: "Edit", run: () => model.tables[0] && set({ quick: useReport.getState().field?.table ?? model.tables[0].id }), enabled: () => model.tables.length > 0 },
+      available: () => chosen.length > 0,
+    }),
+    cmd("manage-roles", { run: () => useRolesDialog.getState().set("manage"), enabled: () => onScreen() }),
+    cmd("view-as", { run: () => useRolesDialog.getState().set("viewAs"), enabled: () => onScreen() && !!model.roles?.length }),
+    cmd("new-measure", { run: () => model.tables[0] && set({ formula: `new:${(useReport.getState().field?.table ?? model.tables[0].id)}` }), enabled: () => model.tables.length > 0 }),
+    cmd("new-quick-measure", { run: () => model.tables[0] && set({ quick: useReport.getState().field?.table ?? model.tables[0].id }), enabled: () => model.tables.length > 0 }),
     // Every visual type can be added from the command palette.
     ...VISUALS.map((d) => ({
       id: `add-visual-${d.type}`,
@@ -429,13 +372,9 @@ export function ReportView({ model }: { model: Model }) {
   ] as Shortcut[])));
 
   if (!page) return <div className="main-empty">{t("This report has no pages.")}</div>;
-  const align = (how: Align | "distributeH" | "distributeV") => apply(how.startsWith("distribute") ? "Distribute visuals" : "Align visuals", arrange(chosen, how));
-  const togglePane = (k: PaneId) => void setLayout((l) => togglePaneIn(l, k));
   const placeOf = (k: PaneId) => paneOf(layout, k).place;
   // The Agent pane is a conversation: it stays in view rather than behind a tab.
   const docked = (k: PaneId) => k !== "agent" && (placeOf(k) === "left" || placeOf(k) === "right");
-  const shown = (k: PaneId) => placeOf(k) !== "hidden";
-  const hidden = new Set(layout.hidden);
   const paneLabel = (k: PaneId) =>
     k === "bookmarks" ? t("Bookmarks") : k === "selection" ? t("Selection") : k === "sync" ? t("Sync slicers") : k === "filters" ? t("Filters") : k === "visualizations" ? t("Visualizations") : k === "agent" ? t("Agent") : t("Fields");
   const renderPane = (k: PaneId) => {
@@ -453,43 +392,6 @@ export function ReportView({ model }: { model: Model }) {
       {renderPane(k)}
     </PaneHost>
   );
-  // The toolbar's commands: each can be hidden (layout), and all are in the command palette.
-  const tools: Tool[] = [
-    { id: "align-left", label: "Align left", icon: <AlignStartVertical size={15} />, disabled: chosen.length < 2, run: () => align("left") },
-    { id: "align-center", label: "Align center", icon: <AlignCenterVertical size={15} />, disabled: chosen.length < 2, run: () => align("center") },
-    { id: "align-right", label: "Align right", icon: <AlignEndVertical size={15} />, disabled: chosen.length < 2, run: () => align("right") },
-    { id: "align-top", label: "Align top", icon: <AlignStartHorizontal size={15} />, disabled: chosen.length < 2, run: () => align("top") },
-    { id: "align-middle", label: "Align middle", icon: <AlignCenterHorizontal size={15} />, disabled: chosen.length < 2, run: () => align("middle") },
-    { id: "align-bottom", label: "Align bottom", icon: <AlignEndHorizontal size={15} />, disabled: chosen.length < 2, run: () => align("bottom") },
-    { id: "distribute-h", label: "Distribute horizontally", icon: <AlignHorizontalDistributeCenter size={15} />, disabled: chosen.length < 3, run: () => align("distributeH") },
-    { id: "distribute-v", label: "Distribute vertically", icon: <AlignVerticalDistributeCenter size={15} />, disabled: chosen.length < 3, run: () => align("distributeV"), sep: true },
-    { id: "bring-front", label: "Bring to front", icon: <BringToFront size={15} />, disabled: !chosen.length, run: () => zOrder(true) },
-    { id: "send-back", label: "Send to back", icon: <SendToBack size={15} />, disabled: !chosen.length, run: () => zOrder(false) },
-    {
-      id: "format-painter",
-      label: painter.sticky ? msg("Format painter (stays on; Esc turns it off)") : "Format painter",
-      shortcut: "Ctrl+Alt+C",
-      icon: <Paintbrush size={15} />,
-      pressed: painter.armed,
-      disabled: !painter.armed && chosen.length !== 1,
-      run: pressPainter,
-      sep: true,
-    },
-    { id: "edit-interactions", label: "Edit interactions", icon: <MousePointerClick size={15} />, pressed: editInteractions, run: () => set({ editInteractions: !editInteractions }) },
-    { id: "theme", label: "Theme", node: <ThemeButton /> },
-    { id: "security", label: "Security", node: <RolesMenu model={model} /> },
-    { id: "reading-view", label: "Reading view", icon: <BookOpen size={15} />, run: () => set({ reading: true, selected: [], editInteractions: false }), fill: true },
-    { id: "pane-bookmarks", label: "Bookmarks pane", icon: <BookmarkIcon size={15} />, pressed: shown("bookmarks"), run: () => togglePane("bookmarks") },
-    { id: "pane-selection", label: "Selection pane", icon: <Layers size={15} />, pressed: shown("selection"), run: () => togglePane("selection") },
-    { id: "pane-sync", label: "Sync slicers pane", icon: <RefreshCw size={15} />, pressed: shown("sync"), run: () => togglePane("sync") },
-    { id: "pane-filters", label: "Filters pane", icon: <Filter size={15} />, pressed: shown("filters"), run: () => togglePane("filters") },
-    { id: "pane-visualizations", label: "Visualizations pane", icon: <Shapes size={15} />, pressed: shown("visualizations"), run: () => togglePane("visualizations") },
-    { id: "pane-fields", label: "Fields pane", icon: <ListTree size={15} />, pressed: shown("fields"), run: () => togglePane("fields") },
-    { id: "pane-agent", label: "Agent pane", shortcut: "Ctrl+I", icon: <Sparkles size={15} />, pressed: shown("agent"), run: () => togglePane("agent") },
-  ];
-  toolsRef.current = tools;
-
-
   return (
     <div className={`report-view ${reading ? "is-reading" : ""}`}>
       {formula && <FormulaBar model={model} />}
@@ -498,51 +400,6 @@ export function ReportView({ model }: { model: Model }) {
       <ManageRolesDialog model={model} />
       <ThemeEditor model={model} />
       <ViewAsDialog model={model} />
-      {reading ? (
-        <div className="report-toolbar" role="toolbar" aria-label={t("Reading view")}>
-          <span className="report-toolbar-label">{t("Reading view")}</span>
-          <span className="status-fill" />
-          <Button variant="ghost" size="sm" icon={<Pencil size={14} />} onPress={() => set({ reading: false })}>
-            {t("Edit report")}
-          </Button>
-        </div>
-      ) : (
-      <div
-        className="report-toolbar"
-        role="toolbar"
-        aria-label={t("Arrange")}
-        onContextMenu={(e) => {
-          const el = (e.target as HTMLElement).closest<HTMLElement>("[data-command]");
-          if (!el) return;
-          e.preventDefault();
-          const id = el.dataset.command!;
-          const tool = tools.find((x) => x.id === id);
-          setToolMenu({
-            x: e.clientX,
-            y: e.clientY,
-            label: t("Toolbar"),
-            items: [{ id: "hide", label: t("Hide %1 from the toolbar", t(tool?.label ?? id)), run: () => void setLayout((l) => withHidden(l, [id], true)) }],
-          });
-        }}
-      >
-        <span className="report-toolbar-label">{chosen.length > 1 ? t("%1 visuals selected", chosen.length) : chosen.length === 1 ? t("1 visual selected") : t("Arrange")}</span>
-        {tools.map((x, i) => {
-          const sep = x.sep && tools.slice(i + 1).some((y) => !hidden.has(y.id));
-          // The second report view has no panes of its own.
-          if (hidden.has(x.id) || (!hostsPanes && x.id.startsWith("pane-"))) return x.fill ? <span key={x.id} className="status-fill" /> : null;
-          return (
-            <Fragment key={x.id}>
-              <span className="toolbar-command" data-command={x.id}>
-                {x.node ?? <IconButton label={t(x.label)} shortcut={x.shortcut} icon={x.icon} pressed={x.pressed} isDisabled={x.disabled} onPress={x.run} />}
-              </span>
-              {sep && <span className="topbar-sep" />}
-              {x.fill && <span className="status-fill" />}
-            </Fragment>
-          );
-        })}
-        {toolMenu && <ContextMenu menu={toolMenu} onClose={() => setToolMenu(null)} />}
-      </div>
-      )}
       <div
         className={`report-body ${compact ? "is-compact" : ""}`}
         ref={body}
@@ -553,8 +410,9 @@ export function ReportView({ model }: { model: Model }) {
           <ViewAsBanner model={model} />
           <DrillBar model={model} page={page} />
           <Canvas model={model} page={page} signature={signature} />
+          <ReportMenu model={model} page={page} slot={slot} />
           {focusVisual && <FocusView model={model} page={page} visual={focusVisual} table={!!focus?.table} signature={signature} />}
-          <PageTabs model={model} page={page} reading={reading} />
+          <PageTabs model={model} page={page} reading={reading} addPage={() => void addPage()} />
         </div>
         {reading || !hostsPanes ? null : compact ? (
           <>
@@ -584,22 +442,6 @@ export function ReportView({ model }: { model: Model }) {
 const PANES = PANE_IDS;
 
 
-
-interface Tool {
-  id: string;
-  /** English; translated when shown. */
-  label: string;
-  icon?: ReactNode;
-  shortcut?: string;
-  pressed?: boolean;
-  disabled?: boolean;
-  run?: () => void;
-  /** A control of its own (a menu) instead of a button. */
-  node?: ReactNode;
-  /** A separator after it, and the space that pushes the rest to the end. */
-  sep?: boolean;
-  fill?: boolean;
-}
 
 /** On a page drilled through to: what it shows, and the way back. Leaving the page
  * ends the drill through. */

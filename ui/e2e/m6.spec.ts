@@ -1,16 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { closeExtraPanes, workPage, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
 // Pane layout is kept by the core across tests: close the panes a test opened.
 test.afterEach(async ({ page }) => {
-  for (const name of ["Bookmarks pane", "Selection pane", "Sync slicers pane", "Agent pane"]) {
-    const b = page.getByRole("button", { name, exact: true });
-    if ((await b.count()) && (await b.first().getAttribute("aria-pressed")) === "true") await b.first().click();
-  }
+  await closeExtraPanes(page);
 });
 
 async function openSample(page: Page) {
@@ -229,7 +226,7 @@ test("a Trends page: last year and year to date, drill down and up, drill throug
   await expect(page.getByRole("tab", { name: "Trends" })).toHaveAttribute("aria-selected", "true");
 
   // Bookmarks: the years, then 2024's quarters; step between them with the keyboard.
-  await page.getByRole("button", { name: "Bookmarks pane" }).click();
+  await showPane(page, "Bookmarks pane");
   const pane = page.getByRole("region", { name: "Bookmarks" }).or(page.locator(".bookmarks-pane"));
   await pane.getByRole("button", { name: "Add bookmark" }).click();
   await expect(pane.locator(".bookmark-name")).toHaveText(["Bookmark 1"]);
@@ -391,7 +388,7 @@ test("a new project from scratch: name it, get data, build a visual", async ({ p
   await page.getByRole("button", { name: "Transform data" }).click();
   await expect(page.locator(".qe")).toBeVisible();
   await pick(page, fileURLToPath(new URL("../../crates/core/tests/fixtures/Contoso/data/orders.csv", import.meta.url)));
-  await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: "New source" }).click();
   await page.getByRole("menuitem", { name: "Text/CSV" }).click();
   await expect(page.locator(".qe-query.is-on")).toContainText("orders");
   await page.getByRole("button", { name: "Close & Apply" }).click();

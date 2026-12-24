@@ -106,7 +106,7 @@ Describe a difference in words.
     - axes: titles, units, gridlines; data labels: which ones, units;
     - tables and matrices: lines, headers, totals, column widths. No number may be cut.
 17. *Store Sales*, three pages. Also: the card's bar at the side and the smaller values
-    under it; the gauge's value and ends; the matrix's expand buttons, total row and
+    under it; line charts by month, which have a point for each month; the gauge's value and ends; the matrix's expand buttons, total row and
     widths (charted widens a column whose number doesn't fit).
 18. *Corporate Spend*, two pages and a hidden tooltip page. Also: the slicers drawn as
     buttons; the four cards in a row; the smooth line; the data bars in the matrix.
@@ -124,8 +124,9 @@ The import report has the full list for each file (step 2). In short:
 |---|---|
 | All | Maps, shape maps and decomposition trees are missing. Fonts that the Mac doesn't have are replaced; the browser may have others. Shadows and padding are missing |
 | All | Colours by a rule on bars and columns: charted has the theme's colour. The new card's layout, and cards for each value of a field, differ |
+| All | A slicer on a date hierarchy shows only its first level, and dates that are missing get no (Blank) |
 | All | Tables and matrices: the outline's style, and looks of one level of subtotals |
-| Store Sales | No analytics lines on charts, and no detail in line labels. Line charts by month show one point, because fields of Power BI's automatic date tables get lost; the import report counts them |
+| Store Sales | No analytics lines on charts, and no detail in line labels. |
 | Corporate Spend | Borders, transparency and labels set for one series; gaps between columns; a title taken from a measure; how many slicer buttons stand in a row |
 | Revenue Opportunities | The number in the middle of the donut; the treemap's layout |
 

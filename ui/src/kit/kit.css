@@ -94,7 +94,7 @@
   overflow: auto;
 }
 .modal[data-entering] { animation: rise var(--motion) ease-out; }
-.dialog { outline: none; display: grid; }
+.dialog { outline: none; display: grid; grid-template-columns: minmax(0, 1fr); }
 .dialog-title { margin: 0; padding: 16px 18px 4px; font-size: var(--text-lg); font-weight: 600; color: var(--fg-strong); }
 .dialog-body { padding: 8px 18px 16px; color: var(--fg); }
 .dialog-message { margin: 0; color: var(--fg-muted); line-height: 1.55; }
@@ -128,7 +128,7 @@
 .toast-success { border-inline-start-color: var(--success); }
 .toast-success > svg { color: var(--success); }
 .toast-title { font-weight: 500; }
-.toast-detail { color: var(--fg-muted); font-size: var(--text-sm); margin-top: 2px; }
+.toast-detail { color: var(--fg-muted); font-size: var(--text-sm); margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; }
 .toast-close { border: 0; background: transparent; color: var(--fg-faint); padding: 2px; display: grid; }
 .toast-close:hover { color: var(--fg); }
 
@@ -195,6 +195,7 @@ textarea.input { height: auto; min-height: 56px; padding: 6px 10px; resize: vert
 .menu-trigger { font-weight: 500; }
 .menu-popover {
   min-width: 220px;
+  overflow: auto;
   padding: 4px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -219,6 +220,11 @@ textarea.input { height: auto; min-height: 56px; padding: 6px 10px; resize: vert
 .menu-icon { display: grid; width: 16px; color: var(--fg-muted); }
 .menu-label { flex: 1; }
 .menu-item .kbd { margin-inline-start: 16px; }
+.menu.is-columns { display: block; columns: 2; column-gap: 4px; }
+.menu.is-columns .menu-item { break-inside: avoid; min-width: 180px; }
+.menu-section { display: grid; }
+.menu-heading { padding: 6px 8px 2px; color: var(--fg-faint); font-size: var(--text-xs); font-weight: 600; }
+.menu-tick { width: 12px; color: var(--accent-text); font-weight: 700; }
 .menu-sep { height: 1px; margin: 4px 0; background: var(--border); }
 .check-row { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--fg); }
 .field-hint { font-size: var(--text-sm); color: var(--fg-faint); line-height: 1.5; }
