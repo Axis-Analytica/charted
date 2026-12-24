@@ -14,7 +14,7 @@ import { useApp } from "../state/app";
 import { toast } from "../state/toasts";
 import { cmd } from "./catalog";
 import { HIDEABLE } from "./commands";
-import { setLayout, useLayout, useWorkspace, withHidden } from "./layout";
+import { setLayout, useLayout, useWorkspace, withHidden, withoutPanes } from "./layout";
 import { useShortcut } from "./shortcuts";
 
 const PROFILE_FILES = [{ name: "charted layout profile", extensions: ["charted-workspace"] }];
@@ -64,6 +64,7 @@ export const LayoutMenu = memo(function LayoutMenu({ name = true }: { name?: boo
     null,
     { id: "undo", label: t("Undo layout change"), disabled: !state?.layoutUndo, run: () => void rpc({ type: "undoLayout" }) },
     { id: "redo", label: t("Redo layout change"), disabled: !state?.layoutRedo, run: () => void rpc({ type: "redoLayout" }) },
+    { id: "reset-panes", label: t("Reset pane layout"), run: () => void setLayout(withoutPanes) },
     { id: "hidden", label: layout.hidden.length ? t("Buttons and menus (%1 hidden)…", layout.hidden.length) : t("Buttons and menus…"), run: () => setHiddenOpen(true) },
     null,
     { id: "new", label: t("New profile…"), run: () => setNaming("new") },

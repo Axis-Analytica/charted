@@ -48,7 +48,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
   const turns = status?.turns ?? [];
   const last = turns[turns.length - 1];
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    if (turns.length) end.current?.scrollIntoView({ block: "end" });
   }, [turns.length, last?.items.length, last?.status]);
 
   const agent = status?.agents.find((a) => a.name === status.agent) ?? null;

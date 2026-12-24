@@ -8,7 +8,8 @@ import { focusedEditor } from "../dax/focused";
 import { t, useLanguage } from "../i18n";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
-import { activeLayout, PANE_IDS, paneOf } from "./layoutModel";
+import { paneInView, useColumn } from "./layout";
+import { activeLayout, PANE_IDS } from "./layoutModel";
 import { buildMenuBar, type MenuInput, menuAction } from "./nativeMenu";
 import { openPath } from "./projects";
 import { isTyping, runCommand, runKeys, shortcutFor, useShortcuts } from "./shortcuts";
@@ -42,7 +43,7 @@ export function menuInput(): MenuInput {
     view: useReport.getState().view,
     profiles: state?.workspace?.profiles ?? [],
     activeProfile: state?.workspace?.active ?? null,
-    panes: new Set(PANE_IDS.filter((p) => paneOf(layout, p).place !== "hidden")),
+    panes: new Set(PANE_IDS.filter((p) => paneInView(layout, p))),
     typing,
     textRedo: typing ? textRedo() : null,
     fullscreen,
@@ -115,6 +116,7 @@ export function installNativeMenu(): () => void {
     useShortcuts.subscribe(queue),
     useReport.subscribe(queue),
     useLanguage.subscribe(queue),
+    useColumn.subscribe(queue),
     // An item that was chosen may change what the next one can do without anything
     // else saying so: Undo in a text field gives Redo something to redo, and no keyup
     // follows a key pressed with ⌘ held.

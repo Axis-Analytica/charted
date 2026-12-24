@@ -306,7 +306,7 @@ Do not reopen these without the owner.
 - The agent works only through charted's own tools. It gets no shell and no file
   access. charted never handles an AI provider's credentials.
 - Layouts are per user, as named profiles. There are no per-project layouts. Floating
-  panes stay inside the window.
+  panes stay inside the window. The canvas doesn't move; panes move around it.
 - Linux distribution: GitHub release tarballs, AUR (`charted`, `charted-bin`) and
   omarchy-pkgs. Mac and Windows: a universal `.dmg` and an `.msi` from the release
   workflow.
@@ -478,7 +478,15 @@ checked by `tools/i18n-strings.mjs`), and CI.
 
 - `crates/core/src/workspace.rs`: profiles in `<state dir>/workspace.json`, changed
   through `SetLayout`, `UndoLayout`, `RedoLayout` and the profile requests.
-- `ui/src/report/PaneHost.tsx` docks or floats each pane. The second report view is
+- A pane has a place (left, right, bottom, float, hidden) and a `slot` in it; panes of one
+  place with the same slot are tabs. `move_pane` and `show_pane` do every move, for the UI
+  (`MovePane`, `ShowPane`) and the agent (`set_pane`); the UI only reads slots
+  (`layoutModel.ts`). Which tab is in front is saved, but isn't an undo step. Files from
+  before version 2 are read by `carry`, which spells out what they meant.
+- `ui/src/report/PaneHost.tsx` draws a slot. `paneDrop.ts` is the pure geometry of a drag,
+  `paneDrag.tsx` follows the pointer and draws the preview. In a narrow window the sides
+  become one tabbed column (`columnAt`), which is the window's, not the layout's.
+- The second report view is
   `ReportSlot` 1 (`ui/src/report/slot.ts`) with its own page.
 - Everything hideable is listed in `ui/src/app/commands.ts`. Toolbar buttons and menu
   items carry their id in `data-command`.

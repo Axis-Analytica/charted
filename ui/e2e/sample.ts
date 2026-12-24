@@ -23,7 +23,7 @@ export async function workPage(page: Page) {
   await expect(work).toHaveAttribute("aria-selected", "true");
 }
 
-/** Shows (or closes) a report pane from the toolbar's Panes menu. */
+/** Shows (or closes) a report pane, in front of its tabs, from the toolbar's Panes menu. */
 export async function showPane(page: Page, name: string, show = true) {
   await page.getByRole("button", { name: "Panes", exact: true }).click();
   const item = page.getByRole("menuitemcheckbox", { name, exact: true });
@@ -36,7 +36,19 @@ export async function showPane(page: Page, name: string, show = true) {
 /** Closes the panes a test may have opened: the core keeps the layout across tests. */
 export async function closeExtraPanes(page: Page) {
   if (!(await page.getByRole("button", { name: "Panes", exact: true }).isVisible())) return;
-  for (const name of ["Bookmarks pane", "Selection pane", "Sync slicers pane", "Agent pane"]) await showPane(page, name, false);
+  for (const [id, name] of [["bookmarks", "Bookmarks pane"], ["selection", "Selection pane"], ["sync", "Sync slicers pane"], ["agent", "Agent pane"]] as const) {
+    if (!(await page.locator(`.pane-host[data-panes~="${id}"]`).count())) continue;
+    // One behind another tab comes forward first.
+    await showPane(page, name);
+    await showPane(page, name, false);
+  }
+}
+
+/** Brings a pane forward from the tabs it shares its place with. */
+export async function paneTab(page: Page, name: string) {
+  const tab = page.locator(".pane-switch").getByRole("tab", { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
 /** One of the report's own tools: on the toolbar, or under More while visuals are selected. */

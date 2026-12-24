@@ -225,6 +225,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
           paneItem("selection"),
           paneItem("sync"),
           paneItem("agent"),
+          command("reset-panes"),
         ]),
         menu("menu:layout", t("Layout"), [
           ...input.profiles.map((p): MenuBarItem => ({ kind: "command", id: `${PROFILE}${p.id}`, label: t(p.name), accelerator: null, enabled: true, checked: p.id === input.activeProfile })),
