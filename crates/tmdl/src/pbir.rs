@@ -23,7 +23,12 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+mod fields;
+mod format;
+mod look;
 mod parts;
+
+use look::Look;
 
 /// (charted role, Power BI role) pairs.
 type Roles = &'static [(&'static str, &'static str)];
@@ -36,6 +41,13 @@ const TYPES: &[(&str, &str, Roles)] = &[
     ("stackedColumnChart", "columnChart", CARTESIAN),
     ("stackedBarChart", "barChart", CARTESIAN),
     ("lineChart", "lineChart", CARTESIAN),
+    ("areaChart", "areaChart", CARTESIAN),
+    ("stackedAreaChart", "stackedAreaChart", CARTESIAN),
+    (
+        "hundredPercentStackedAreaChart",
+        "hundredPercentStackedAreaChart",
+        CARTESIAN,
+    ),
     (
         "pieChart",
         "pieChart",
@@ -159,12 +171,19 @@ const ALIASES: &[(&str, &str)] = &[
     ("cardVisual", "multiRowCard"),
     ("table", "table"),
     ("matrix", "matrix"),
-    ("areaChart", "lineChart"),
-    ("stackedAreaChart", "lineChart"),
     ("basicShape", "shape"),
     ("advancedSlicerVisual", "slicer"),
     ("listSlicer", "slicer"),
 ];
+
+/// The fields a visual type takes, or none for text boxes, pictures, shapes and buttons.
+fn roles_of(ours: &str) -> Roles {
+    TYPES
+        .iter()
+        .find(|(t, _, _)| *t == ours)
+        .map(|(_, _, r)| *r)
+        .unwrap_or(&[])
+}
 
 fn table_name(model: &Model, id: &str) -> String {
     model.table(id).map(|t| t.name.clone()).unwrap_or_default()
@@ -304,8 +323,8 @@ const ACTIONS: &[(&str, &str)] = &[
     ("drillthrough", "Drillthrough"),
 ];
 
-/// A button's icon, text and action in Power BI's objects (`icon`, `text`) and its
-/// `visualLink`, which names bookmarks and pages by their PBIR names.
+/// A button's action as its `visualLink`, which names bookmarks and pages by their PBIR
+/// names. Its icon and text are formatting (`format`).
 fn button_json(v: &Visual, visual: &mut Value) {
     let get = |object: &str, name: &str| v.objects.get(object).and_then(|o| o.get(name));
     let text_of =
@@ -313,13 +332,6 @@ fn button_json(v: &Visual, visual: &mut Value) {
     let kind = get("button", "kind")
         .and_then(Value::as_str)
         .unwrap_or("blank");
-    let mut objects =
-        json!({ "icon": [{ "properties": { "shapeType": { "expr": text_literal(kind) } } }] });
-    let text = text_of("button", "text");
-    if !text.is_empty() {
-        objects["text"] = json!([{ "properties": { "show": { "expr": { "Literal": { "Value": "true" } } }, "text": { "expr": text_literal(text) } } }]);
-    }
-    visual["objects"] = objects;
     let show = get("action", "show")
         .and_then(Value::as_bool)
         .unwrap_or(true);
@@ -368,37 +380,14 @@ fn button_json(v: &Visual, visual: &mut Value) {
     visual["visualContainerObjects"]["visualLink"] = json!([{ "properties": link }]);
 }
 
-/// A Power BI button's icon, text and action as charted's objects.
-fn button_objects(vis: &Value, objects: &mut serde_json::Map<String, Value>) {
+/// A Power BI button's action as charted's.
+fn button_action(vis: &Value, objects: &mut serde_json::Map<String, Value>) {
     let lit = |p: &str| {
         vis.pointer(p)
             .and_then(|x| x.get("expr"))
             .and_then(literal_text)
             .flatten()
     };
-    let mut button = serde_json::Map::new();
-    if let Some(kind) = lit("/objects/icon/0/properties/shapeType") {
-        let known = [
-            "blank",
-            "back",
-            "bookmark",
-            "pageNavigation",
-            "drillthrough",
-            "information",
-        ];
-        let kind = known
-            .iter()
-            .find(|k| k.eq_ignore_ascii_case(&kind))
-            .copied()
-            .unwrap_or("blank");
-        button.insert("kind".into(), json!(kind));
-    }
-    if let Some(text) = lit("/objects/text/0/properties/text") {
-        button.insert("text".into(), json!(text));
-    }
-    if !button.is_empty() {
-        objects.insert("button".into(), Value::Object(button));
-    }
     let link = "/visualContainerObjects/visualLink/0/properties";
     let Some(ty) = lit(&format!("{link}/type")) else {
         return;
@@ -435,7 +424,15 @@ fn sync_group(v: &Visual) -> Option<&str> {
         .filter(|g| v.is_slicer() && !g.is_empty())
 }
 
-fn visual_json(model: &Model, page: &Page, v: &Visual) -> Value {
+/// What [`fields`] wrote, in the record of what an export wrote.
+const BY_FIELD: &str = "fields";
+
+fn visual_json(
+    model: &Model,
+    page: &Page,
+    v: &Visual,
+    pictures: &mut BTreeMap<String, String>,
+) -> Value {
     let (pbi_type, roles) = TYPES
         .iter()
         .find(|(t, _, _)| *t == v.visual_type)
@@ -489,103 +486,21 @@ fn visual_json(model: &Model, page: &Page, v: &Visual) -> Value {
         visual["query"] = query;
         visual["drillFilterOtherVisuals"] = json!(true);
     }
-    // The title, and a text box's text, in Power BI's own objects.
-    let title = v.objects.get("title");
-    let mut title_props = serde_json::Map::new();
-    if let Some(show) = title.and_then(|t| t.get("show")).and_then(Value::as_bool) {
-        title_props.insert(
-            "show".into(),
-            json!({ "expr": { "Literal": { "Value": show.to_string() } } }),
-        );
-    }
-    if let Some(text) = title
-        .and_then(|t| t.get("text"))
-        .and_then(Value::as_str)
-        .filter(|t| !t.trim().is_empty())
-    {
-        title_props.insert("text".into(), json!({ "expr": text_literal(text) }));
-    }
-    if let Some(font) = title
-        .and_then(|t| t.get("fontFamily"))
-        .and_then(Value::as_str)
-        .filter(|t| !t.trim().is_empty())
-    {
-        title_props.insert("fontFamily".into(), json!({ "expr": text_literal(font) }));
-    }
-    if !title_props.is_empty() {
-        visual["visualContainerObjects"] = json!({ "title": [{ "properties": title_props }] });
-    }
+    // Formatting in Power BI's own objects, and what was written of it, so that an import
+    // can tell what someone changed in Power BI from what is charted's own.
+    let mut written = format::write(v, &mut visual, pictures);
+    fields::write(model, v, &mut visual);
+    let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
+    written.insert(BY_FIELD.into(), by_field.json());
     if v.visual_type == "actionButton" {
         button_json(v, &mut visual);
-    }
-    // A slicer's header (its name, size and whether it shows), in its visual objects.
-    if v.visual_type == "slicer"
-        && let Some(h) = v.objects.get("header").and_then(Value::as_object)
-    {
-        let mut props = serde_json::Map::new();
-        if let Some(show) = h.get("show").and_then(Value::as_bool) {
-            props.insert(
-                "show".into(),
-                json!({ "expr": { "Literal": { "Value": show.to_string() } } }),
-            );
-        }
-        if let Some(text) = h
-            .get("text")
-            .and_then(Value::as_str)
-            .filter(|t| !t.trim().is_empty())
-        {
-            props.insert("text".into(), json!({ "expr": text_literal(text) }));
-        }
-        if let Some(size) = h.get("fontSize").and_then(Value::as_f64) {
-            props.insert(
-                "fontSize".into(),
-                json!({ "expr": { "Literal": { "Value": format!("{size}D") } } }),
-            );
-        }
-        if let Some(font) = h
-            .get("fontFamily")
-            .and_then(Value::as_str)
-            .filter(|t| !t.trim().is_empty())
-        {
-            props.insert("fontFamily".into(), json!({ "expr": text_literal(font) }));
-        }
-        if !props.is_empty() {
-            visual["objects"] = json!({ "header": [{ "properties": props }] });
-        }
-    }
-    if v.visual_type == "textbox"
-        && let Some(text) = v
-            .objects
-            .get("text")
-            .and_then(|t| t.get("content"))
-            .and_then(Value::as_str)
-    {
-        let font = v
-            .objects
-            .get("text")
-            .and_then(|t| t.get("fontFamily"))
-            .and_then(Value::as_str)
-            .filter(|f| !f.trim().is_empty());
-        let paragraphs: Vec<Value> = text
-            .split('\n')
-            .map(|l| {
-                let mut runs = markdown_runs(l);
-                if let Some(f) = font {
-                    for r in &mut runs {
-                        r["textStyle"]["fontFamily"] = json!(f);
-                    }
-                }
-                json!({ "textRuns": runs })
-            })
-            .collect();
-        visual["objects"] = json!({ "general": [{ "properties": { "paragraphs": paragraphs } }] });
     }
     let mut out = json!({
         "$schema": VISUAL_SCHEMA,
         "name": short(&v.id),
         "position": { "x": v.position.x, "y": v.position.y, "z": v.position.z, "width": v.position.width, "height": v.position.height, "tabOrder": v.position.z },
         "visual": visual,
-        "annotations": [annotation("chartedVisual", v)],
+        "annotations": [annotation("chartedVisual", v), annotation("chartedFormat", &written)],
     });
     if v.hidden {
         out["isHidden"] = json!(true);
@@ -628,16 +543,19 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
     if !filters.is_empty() {
         report["filterConfig"] = json!({ "filters": filters });
     }
+    // The theme, and the pages' pictures.
+    let mut resources = Vec::new();
     if let Some(theme) = &r.theme {
         let file = format!("{}.json", short(&theme.name.replace(' ', "_")));
         report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": "5.61", "type": "RegisteredResources" } });
-        report["resourcePackages"] = json!([{ "name": "RegisteredResources", "type": "RegisteredResources", "items": [{ "name": file, "path": file, "type": "CustomTheme" }] }]);
+        resources.push(json!({ "name": file, "path": file, "type": "CustomTheme" }));
         files.push((
             format!("StaticResources/RegisteredResources/{file}"),
             pretty(&theme.json),
         ));
     }
-    files.push(("definition/report.json".into(), pretty(&report)));
+    // report.json goes here, once the pages' pictures are known.
+    let at = files.len();
     // A report has at least one page.
     let blank = Page {
         id: "Page1".into(),
@@ -653,6 +571,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         "definition/pages/pages.json".into(),
         pretty(&json!({ "$schema": PAGES_SCHEMA, "pageOrder": pages.iter().map(|p| short(&p.id)).collect::<Vec<_>>(), "activePageName": pages.first().map(|p| short(&p.id)).unwrap_or_default() })),
     ));
+    let mut pictures = BTreeMap::new();
     for p in pages {
         let s = &p.settings;
         let mut page = json!({
@@ -664,6 +583,13 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
             "width": s.width,
             "annotations": [annotation("chartedPage", s)],
         });
+        let wrote = format::write_page(s, &mut page, &mut pictures);
+        if !wrote.is_empty() {
+            let wrote = annotation("chartedFormat", &wrote);
+            if let Some(a) = page["annotations"].as_array_mut() {
+                a.push(wrote);
+            }
+        }
         if s.hidden {
             page["visibility"] = json!("HiddenInViewMode");
         }
@@ -721,10 +647,18 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         for v in &p.visuals {
             files.push((
                 format!("{dir}/visuals/{}/visual.json", short(&v.id)),
-                pretty(&visual_json(model, p, v)),
+                pretty(&visual_json(model, p, v, &mut pictures)),
             ));
         }
     }
+    for (name, src) in pictures {
+        resources.push(json!({ "name": name, "path": name, "type": "Image" }));
+        files.push((format!("StaticResources/RegisteredResources/{name}"), src));
+    }
+    if !resources.is_empty() {
+        report["resourcePackages"] = json!([{ "name": "RegisteredResources", "type": "RegisteredResources", "items": resources }]);
+    }
+    files.insert(at, ("definition/report.json".into(), pretty(&report)));
     if !r.bookmarks.is_empty() {
         files.push((
             "definition/bookmarks/bookmarks.json".into(),
@@ -868,14 +802,126 @@ fn visual_sort(
     })
 }
 
+/// What a report's visuals are read with, and what is counted over all of them.
+struct Reading<'a> {
+    look: Look,
+    packages: Option<&'a Value>,
+    files: &'a BTreeMap<String, String>,
+    notes: format::Notes,
+    /// Visuals shown as another type: Power BI's type and charted's → how many.
+    shown_as: BTreeMap<(&'static str, &'static str), usize>,
+    /// How much more picture data the report may take in: one picture can be on many
+    /// visuals, and each keeps its own copy.
+    pictures: usize,
+}
+
+/// Most picture data (as text) in all of a report's visuals.
+const MAX_PICTURES: usize = 96 << 20;
+
+impl<'a> Reading<'a> {
+    fn new(
+        config: &Value,
+        packages: Option<&'a Value>,
+        files: &'a BTreeMap<String, String>,
+    ) -> Reading<'a> {
+        Reading {
+            look: Look::new(config, packages, files),
+            packages,
+            files,
+            notes: Default::default(),
+            shown_as: Default::default(),
+            pictures: MAX_PICTURES,
+        }
+    }
+
+    /// The picture an image visual shows as a data URL, from the file's own resources.
+    /// Err says why there is none.
+    fn picture(&mut self, vis: &Value) -> Result<Option<String>, String> {
+        self.data_url(format::picture(vis))
+    }
+
+    fn data_url(&mut self, at: Option<format::Picture>) -> Result<Option<String>, String> {
+        const NOT_READ: &str = "its picture isn't in the file as one charted draws (PNG, JPEG, GIF, WebP or SVG, up to 5 MB)";
+        let url = match at {
+            None => return Ok(None),
+            Some(format::Picture::Field) => {
+                return Err("its picture comes from the data, which charted's images don't".into());
+            }
+            Some(format::Picture::Resource(name, shared)) => {
+                parts::resource(name, shared, self.packages, self.files)
+                    .and_then(|u| crate::images::checked_data_url(u))
+            }
+            Some(format::Picture::Address(a)) if a.trim_start().starts_with("data:") => {
+                crate::images::checked_data_url(&a)
+            }
+            Some(format::Picture::Address(a)) => {
+                let a: String = a.chars().filter(|c| !c.is_control()).take(200).collect();
+                return Err(format!(
+                    "its picture is at an address, which an import doesn't open: {a}"
+                ));
+            }
+        };
+        let url = url.ok_or(NOT_READ)?;
+        if url.len() > self.pictures {
+            return Err("the report has more picture data than charted takes in".into());
+        }
+        self.pictures -= url.len();
+        Ok(Some(url))
+    }
+
+    /// Reads a page's background and wallpaper into its settings.
+    fn page(&mut self, page: &Value, s: &mut PageSettings) {
+        let look = std::mem::take(&mut self.look);
+        let lost = format::read_page(page, &look, s, |at| self.data_url(at).ok().flatten());
+        self.look = look;
+        self.notes.page(lost);
+    }
+
+    /// Lists what was counted.
+    fn report(self, skipped: &mut Vec<Skipped>) {
+        for ((theirs, ours), n) in self.shown_as {
+            skipped.push(Skipped {
+                kind: "visual".into(),
+                name: theirs.into(),
+                reason: match n {
+                    1 => format!("1 of them comes in as a {ours}"),
+                    n => format!("{n} of them come in as {ours}s"),
+                },
+                code: SkipCode::VisualShownAs,
+            });
+        }
+        self.notes.report(skipped);
+    }
+}
+
+/// Visual types that come in as another one, as the import report names both.
+const SHOWN_AS: &[(&str, &str, &str)] = &[
+    ("cardVisual", "New card", "multi-row card"),
+    ("advancedSlicerVisual", "Button slicer", "slicer"),
+    ("listSlicer", "List slicer", "slicer"),
+];
+
 /// A visual from its PBIR (or older `config`) description.
 fn import_visual(
     model: &Model,
     v: &Value,
     page: &str,
+    reading: &mut Reading,
     skipped: &mut Vec<Skipped>,
 ) -> Option<Visual> {
-    if let Some(own) = annotation_of::<Visual>(v, "chartedVisual") {
+    if let Some(mut own) = annotation_of::<Visual>(v, "chartedVisual") {
+        // An export from before formatting was written natively says nothing of it.
+        if let (Some(Value::Object(wrote)), Some(vis)) =
+            (annotation_of::<Value>(v, "chartedFormat"), v.get("visual"))
+        {
+            let look = std::mem::take(&mut reading.look);
+            format::merge(&mut own, &wrote, vis, &look, |at| {
+                reading.data_url(at).ok().flatten()
+            });
+            let now = fields::read(model, vis, &own.visual_type, &look);
+            fields::merge(&mut own.objects, wrote.get(BY_FIELD), &now);
+            reading.look = look;
+        }
         return Some(own);
     }
     let name = v
@@ -896,11 +942,10 @@ fn import_visual(
         });
         return None;
     };
-    let roles_map = TYPES
-        .iter()
-        .find(|(c, _, _)| *c == ours)
-        .map(|(_, _, r)| *r)
-        .unwrap_or(&[]);
+    let roles_map = roles_of(ours);
+    if let Some((_, theirs, as_)) = SHOWN_AS.iter().find(|(t, _, _)| *t == pbi_type) {
+        *reading.shown_as.entry((theirs, as_)).or_default() += 1;
+    }
     let mut roles: BTreeMap<String, Vec<Projection>> = BTreeMap::new();
     let mut lost = 0;
     if let Some(state) = vis
@@ -953,81 +998,42 @@ fn import_visual(
         });
     }
     let mut objects = serde_json::Map::new();
-    let lit = |x: &Value| x.get("expr").and_then(literal_text).flatten();
-    if let Some(t) = vis
-        .get("visualContainerObjects")
-        .and_then(|o| o.get("title"))
-        .and_then(|t| t.get(0))
-        .and_then(|t| t.get("properties"))
-    {
-        let mut title = serde_json::Map::new();
-        if let Some(show) = t.get("show").and_then(lit) {
-            title.insert("show".into(), json!(show == "true"));
-        }
-        if let Some(text) = t.get("text").and_then(lit) {
-            title.insert("text".into(), json!(text));
-        }
-        if let Some(font) = t.get("fontFamily").and_then(lit) {
-            title.insert("fontFamily".into(), json!(font));
-        }
-        if !title.is_empty() {
-            objects.insert("title".into(), Value::Object(title));
+    format::read(vis, ours, &reading.look, &mut objects);
+    let look = std::mem::take(&mut reading.look);
+    let lost = format::read_fills(vis, ours, &look, &mut objects, |at| {
+        reading.data_url(at).ok().flatten()
+    });
+    reading.look = look;
+    reading.notes.fills(lost);
+    format::defaults(vis, pbi_type, ours, &reading.look, &mut objects);
+    let mut by_field = fields::read(model, vis, ours, &reading.look);
+    if pbi_type == "cardVisual" {
+        let labels = fields::reference_labels(model, vis, &reading.look, &mut by_field);
+        if !labels.is_empty() {
+            roles.insert("reference".into(), labels);
         }
     }
-    if ours == "textbox"
-        && let Some(ps) = vis
-            .pointer("/objects/general/0/properties/paragraphs")
-            .and_then(Value::as_array)
-    {
-        let text: Vec<String> = ps
-            .iter()
-            .map(|p| {
-                p.get("textRuns")
-                    .and_then(Value::as_array)
-                    .map(|r| r.iter().map(run_markdown).collect::<String>())
-                    .unwrap_or_default()
-            })
-            .collect();
-        let mut t = json!({ "content": text.join("\n") });
-        if let Some(f) = ps
-            .iter()
-            .flat_map(|p| {
-                p.get("textRuns")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-            })
-            .find_map(|r| r.pointer("/textStyle/fontFamily").and_then(Value::as_str))
-        {
-            t["fontFamily"] = json!(f);
-        }
-        objects.insert("text".into(), t);
-    }
+    fields::put(&mut objects, &by_field);
+    reading
+        .notes
+        .visual(vis, pbi_type, ours, &by_field, &reading.look);
     if ours == "actionButton" {
-        button_objects(vis, &mut objects);
+        button_action(vis, &mut objects);
     }
-    if ours == "slicer"
-        && let Some(h) = vis.pointer("/objects/header/0/properties")
-    {
-        let mut header = serde_json::Map::new();
-        if let Some(show) = h.get("show").and_then(lit) {
-            header.insert("show".into(), json!(show == "true"));
-        }
-        if let Some(text) = h.get("text").and_then(lit) {
-            header.insert("text".into(), json!(text));
-        }
-        if let Some(font) = h.get("fontFamily").and_then(lit) {
-            header.insert("fontFamily".into(), json!(font));
-        }
-        if let Some(size) = h
-            .get("fontSize")
-            .and_then(lit)
-            .and_then(|n| n.trim_end_matches(['D', 'L']).parse::<f64>().ok())
-        {
-            header.insert("fontSize".into(), json!(size));
-        }
-        if !header.is_empty() {
-            objects.insert("header".into(), Value::Object(header));
+    if ours == "textbox" {
+        // Laid out for a font this computer may not have.
+        format::set(&mut objects, ("text", "fit"), json!(true));
+    }
+    if ours == "image" {
+        match reading.picture(vis) {
+            Ok(None) => {}
+            Ok(Some(src)) => format::set(&mut objects, ("image", "src"), json!(src)),
+            Err(reason) => skipped.push(Skipped {
+                kind: "visual".into(),
+                name: format!("{page}: image"),
+                reason,
+                code: SkipCode::ImageNotRead,
+            }),
         }
     }
     if ours == "slicer"
@@ -1089,7 +1095,8 @@ fn import_visual(
     })
 }
 
-/// Reads a PBIR report (files relative to the `<Name>.Report` folder).
+/// Reads a PBIR report (files relative to the `<Name>.Report` folder; pictures among them
+/// as data URLs, `images::data_url`).
 pub fn read_pbir(
     model: &Model,
     files: &BTreeMap<String, String>,
@@ -1101,6 +1108,7 @@ pub fn read_pbir(
     let report =
         json("definition/report.json").ok_or("the report has no definition/report.json")?;
     let own: Option<Value> = annotation_of(&report, "chartedReport");
+    let mut reading = Reading::new(&report, report.get("resourcePackages"), files);
     let mut out = Report::default();
     match &own {
         Some(o) => {
@@ -1116,11 +1124,7 @@ pub fn read_pbir(
                 "All pages",
                 skipped,
             );
-            out.theme = parts::custom_theme(
-                report.get("themeCollection"),
-                report.get("resourcePackages"),
-                files,
-            );
+            out.theme = Some(reading.look.report_theme());
         }
     }
     let mut ids = parts::Ids::default();
@@ -1144,7 +1148,16 @@ pub fn read_pbir(
             continue;
         };
         let settings = match annotation_of::<PageSettings>(&p, "chartedPage") {
-            Some(s) => s,
+            Some(mut s) => {
+                if let Some(Value::Object(wrote)) = annotation_of::<Value>(&p, "chartedFormat") {
+                    let look = std::mem::take(&mut reading.look);
+                    format::merge_page(&mut s, &wrote, &p, &look, |at| {
+                        reading.data_url(at).ok().flatten()
+                    });
+                    reading.look = look;
+                }
+                s
+            }
             None => {
                 let mut s = PageSettings::named(
                     p.get("displayName")
@@ -1170,6 +1183,7 @@ pub fn read_pbir(
                     s.keep_all_filters = false;
                 }
                 s.hidden = p.get("visibility").and_then(Value::as_str) == Some("HiddenInViewMode");
+                reading.page(&p, &mut s);
                 s
             }
         };
@@ -1180,7 +1194,15 @@ pub fn read_pbir(
             .filter(|(k, _)| k.ends_with("/visual.json"))
             .filter_map(|(_, t)| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
             .collect();
-        let visuals = parts::page_visuals(model, &name, &settings.name, visuals, &mut ids, skipped);
+        let visuals = parts::page_visuals(
+            model,
+            &name,
+            &settings.name,
+            visuals,
+            &mut ids,
+            &mut reading,
+            skipped,
+        );
         out.pages.push(Page {
             id: name,
             settings,
@@ -1197,12 +1219,13 @@ pub fn read_pbir(
             .collect();
         parts::bookmarks(model, &list, &ids, &mut out, skipped);
     }
+    reading.report(skipped);
     Ok(out)
 }
 
 /// Reads an older report (`report.json`, or a `.pbix` file's `Layout`: sections and
 /// visual containers whose `config` is JSON in a string). `files` are the report
-/// folder's resources by their path in it, for the theme.
+/// folder's resources by their path in it: themes, and pictures as data URLs.
 pub fn read_legacy(
     model: &Model,
     text: &str,
@@ -1216,7 +1239,12 @@ pub fn read_legacy(
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default()
     };
-    let config = parse(r.get("config"));
+    let mut config = parse(r.get("config"));
+    // Before theme collections the report itself named its theme.
+    if let (Some(c), Some(theme)) = (config.as_object_mut(), r.get("theme")) {
+        c.entry("theme").or_insert_with(|| theme.clone());
+    }
+    let mut reading = Reading::new(&config, r.get("resourcePackages"), files);
     let mut out = Report {
         filters: parts::plain_filters(
             model,
@@ -1225,11 +1253,7 @@ pub fn read_legacy(
             "All pages",
             skipped,
         ),
-        theme: parts::custom_theme(
-            config.get("themeCollection"),
-            r.get("resourcePackages"),
-            files,
-        ),
+        theme: Some(reading.look.report_theme()),
         ..Default::default()
     };
     let mut ids = parts::Ids::default();
@@ -1263,6 +1287,7 @@ pub fn read_legacy(
         settings.hidden =
             number(s, "visibility") == Some(1) || number(&config, "visibility") == Some(1);
         settings.tooltip = number(&config, "type") == Some(1);
+        reading.page(&config, &mut settings);
         parts::page_filters(
             model,
             Some(&parse(s.get("filters"))),
@@ -1278,7 +1303,15 @@ pub fn read_legacy(
             .enumerate()
             .map(|(i, c)| legacy_visual(i, c, &parse(c.get("config")), parse(c.get("filters"))))
             .collect();
-        let visuals = parts::page_visuals(model, &name, &settings.name, visuals, &mut ids, skipped);
+        let visuals = parts::page_visuals(
+            model,
+            &name,
+            &settings.name,
+            visuals,
+            &mut ids,
+            &mut reading,
+            skipped,
+        );
         out.pages.push(Page {
             id: name,
             settings,
@@ -1287,6 +1320,7 @@ pub fn read_legacy(
     }
     let list = parts::flatten(config.get("bookmarks"));
     parts::bookmarks(model, &list, &ids, &mut out, skipped);
+    reading.report(skipped);
     Ok(out)
 }
 
@@ -1310,7 +1344,8 @@ fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
         "filterConfig": { "filters": filters },
     });
     if let Some(g) = config.get("singleVisualGroup").filter(|g| g.is_object()) {
-        out["visualGroup"] = json!({ "displayName": g.get("displayName") });
+        out["visualGroup"] =
+            json!({ "displayName": g.get("displayName"), "objects": g.get("objects") });
         out["isHidden"] = json!(g.get("isHidden").and_then(Value::as_bool) == Some(true));
         return out;
     }
@@ -1541,6 +1576,11 @@ fn run_markdown(run: &Value) -> String {
         out = format!("**{out}**");
     }
     if let Some(u) = run.get("url").and_then(Value::as_str) {
+        // Pasted addresses can end in marks nobody sees, which would undo the link.
+        let u: String = u
+            .chars()
+            .filter(|c| !c.is_whitespace() && !c.is_control() && *c != '\u{feff}')
+            .collect();
         out = format!("[{out}]({u})");
     }
     format!("{lead}{out}{trail}")

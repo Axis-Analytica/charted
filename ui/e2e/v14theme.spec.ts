@@ -81,7 +81,8 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
   // The canvas shows it before OK.
   await expect.poll(() => seriesColor(chart)).toBe("#d01c1c");
   await editor.getByRole("spinbutton", { name: "Title size" }).fill("24");
-  await expect.poll(() => titleSize(chart)).toBe("24px");
+  // Points, as in Power BI's theme files.
+  await expect.poll(() => titleSize(chart)).toBe("32px");
   // Adding a colour keeps the first one first.
   const count = await editor.locator(".theme-colors li").count();
   await editor.getByRole("button", { name: "Add color" }).click();
@@ -91,7 +92,7 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
   await editor.getByRole("button", { name: "OK" }).click();
   await expect(editor).toBeHidden();
   await expect.poll(() => seriesColor(chart)).toBe("#d01c1c");
-  await expect.poll(() => titleSize(chart)).toBe("24px");
+  await expect.poll(() => titleSize(chart)).toBe("32px");
   await openThemes(page);
   await expect(themeCard(page, "This report", "Harbor red")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");

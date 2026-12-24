@@ -27,10 +27,14 @@
 .sync-table tr.is-current td.sync-page { font-weight: 600; }
 .sync-advanced { margin-top: 12px; }
 .sync-advanced summary { cursor: pointer; color: var(--fg-muted); font-size: var(--text-sm); margin-bottom: 6px; }
-.action-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 100%; padding: 0 12px; border: 1px solid transparent; border-radius: 0; background: var(--btn-fill, var(--bg-raised)); color: var(--btn-color, var(--fg-strong)); font: inherit; font-weight: 600; overflow: hidden; }
+.action-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 100%; padding: 0 6px; border: 1px solid transparent; border-radius: 0; background: var(--btn-fill, var(--bg-raised)); color: var(--btn-color, var(--fg-strong)); font: inherit; font-weight: 600; overflow: hidden; }
+.action-button { position: relative; }
+.action-button > :not(.action-button-image) { position: relative; }
+.action-button-image { position: absolute; inset: 0; background: center no-repeat; }
 .action-button.has-border { border-color: var(--border-strong, var(--border)); }
 .action-button.is-rounded { border-radius: var(--radius-md, 8px); }
-.action-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-button span { max-height: 100%; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; text-align: inherit; }
+.action-button span[data-fit="cut"] { white-space: nowrap; text-overflow: ellipsis; }
 .action-button:hover { background: var(--btn-hover-fill, var(--btn-fill, var(--bg-hover))); color: var(--btn-hover-color, var(--btn-color, var(--fg-strong))); }
 .action-button:active { background: var(--btn-pressed-fill, var(--btn-hover-fill, var(--bg-active))); color: var(--btn-pressed-color, var(--btn-hover-color, var(--btn-color, var(--fg-strong)))); }
 .action-button.is-live, .page-navigator.is-live .page-nav-button { cursor: pointer; }
@@ -57,3 +61,4 @@
   .print-page:last-child { break-after: auto; page-break-after: auto; }
   .print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.btn-row { display: flex; flex-wrap: wrap; gap: 6px; }

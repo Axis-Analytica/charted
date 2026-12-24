@@ -17,6 +17,7 @@ import { ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
 import { axisLabel, fmt, numberAt, palette, projectionFormat, withUnits } from "./common";
 import { chartTheme, useEChart } from "./echart";
+import { fontStack } from "../../design/fontNames";
 import { noInteract } from "./interact";
 import { gaugeRange } from "./calc";
 
@@ -48,7 +49,7 @@ export function Gauge({ visual, model, data }: { visual: Visual; model: Model; d
     const targetColor = prop<string>(o, def, "colors", "target") || th.strong;
     const units = prop<string>(o, def, "callout", "displayUnits");
     const size = prop<number>(o, def, "callout", "fontSize");
-    const text = g.value === null ? t("(Blank)") : withUnits(g.value, units, vf, locale);
+    const text = g.value === null ? t("(Blank)") : withUnits(g.value, units, vf, locale, prop<string>(o, def, "callout", "decimals"));
     const arc = { startAngle: 180, endAngle: 0, min: g.min, max: g.max, center: ["50%", "72%"], radius: "92%" };
     const series: object[] = [
       {
@@ -60,11 +61,12 @@ export function Gauge({ visual, model, data }: { visual: Visual; model: Model; d
         pointer: { show: false },
         axisTick: { show: false },
         splitLine: { show: false },
-        axisLabel: { show: true, distance: -12, color: th.fg, fontSize: 10, formatter: (v: number) => (v === g.min || v === g.max ? axisLabel(v, vf, locale) : "") },
+        // Under the arc's ends, not on them: the empty lines push the text one line down.
+        axisLabel: { show: true, distance: -12, color: prop<string>(o, def, "gaugeAxis", "color") || th.fg, fontSize: prop<number>(o, def, "gaugeAxis", "fontSize"), lineHeight: prop<number>(o, def, "gaugeAxis", "fontSize") + 4, formatter: (v: number) => (v === g.min || v === g.max ? `\n\n${axisLabel(v, vf, locale)}` : "") },
         splitNumber: 1,
         anchor: { show: false },
         title: { show: false },
-        detail: { valueAnimation: false, offsetCenter: [0, "-12%"], fontSize: size, fontWeight: 600, color: th.strong, fontFamily: th.font, formatter: () => text },
+        detail: { valueAnimation: false, offsetCenter: [0, "-12%"], show: prop<boolean>(o, def, "callout", "show"), fontSize: size, fontWeight: prop<boolean>(o, def, "callout", "bold") ? 600 : 400, fontStyle: prop<boolean>(o, def, "callout", "italic") ? "italic" : "normal", color: prop<string>(o, def, "callout", "color") || th.strong, fontFamily: fontStack(prop<string>(o, def, "callout", "fontFamily")) ?? th.font, formatter: () => text },
         data: [{ value: g.value ?? g.min, name: val ? projectionName(model, val, t) : "" }],
       },
     ];

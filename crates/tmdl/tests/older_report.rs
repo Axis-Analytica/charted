@@ -364,7 +364,13 @@ fn themes_of_ones_own_and_from_the_gallery() {
         ("Mine", &json!("#123456"))
     );
     assert_eq!(theme("Night", 2).unwrap().name, "Night");
-    assert_eq!(theme("Gone", 1), None);
+    // A theme that isn't in the file, over a base theme that isn't either: Power BI's own
+    // colours, which the report was drawn in.
+    let gone = theme("Gone", 1).unwrap();
+    assert_eq!(
+        (gone.name.as_str(), &gone.json["dataColors"][0]),
+        ("Power BI", &json!("#118DFF"))
+    );
 }
 
 /// Two bookmarks in a group and one that leaves data alone.

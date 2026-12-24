@@ -16,9 +16,10 @@ import { hierarchy } from "../../state/drill";
 import { projectionName } from "../../state/report";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
+import { axisParts, gapFor, titleRoom, labelParts, legendParts } from "./chartParts";
 import { ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
-import { axisLabel, type FieldFormat, fmt, numberAt, projectionFormat } from "./common";
+import { type FieldFormat, fmt, numberAt, projectionFormat } from "./common";
 import { chartTheme, useEChart } from "./echart";
 import type { Interact } from "./interact";
 import { type StepKind, waterfallSteps } from "./calc";
@@ -73,7 +74,11 @@ export function Waterfall({ visual, model, data, interact }: { visual: Visual; m
     const totalColor = color("total") || th.faint || "#888";
     const fill = (k: StepKind) => (k === "total" ? totalColor : color(k));
     const showLegend = prop<boolean>(o, def, "legend", "show");
-    const legendPos = prop<string>(o, def, "legend", "position");
+    const legendLook = legendParts(o, def, showLegend, [t("Increase"), t("Decrease"), t("Total")], el.current.offsetWidth, th);
+    const room = legendLook.room;
+    const catLook = axisParts(o, def, "categoryAxis", th);
+    const valLook = axisParts(o, def, "valueAxis", th);
+    const labelLook = labelParts(o, def, th);
     const labels = prop<boolean>(o, def, "dataLabels", "show");
     const dims = steps.map((s, i) => [i, s.start, s.end, ["increase", "decrease", "total"].indexOf(s.kind)]);
     const dimmed = (i: number) => {
@@ -85,16 +90,9 @@ export function Waterfall({ visual, model, data, interact }: { visual: Visual; m
         animation: th.animation,
         animationDuration: 250,
         textStyle: { fontFamily: th.font },
-        grid: { left: 8, right: 16, top: showLegend && legendPos === "top" ? 32 : 16, bottom: showLegend && legendPos === "bottom" ? 32 : 8, containLabel: true },
+        grid: { left: 8 + room.left + (val && prop<boolean>(o, def, "valueAxis", "title") ? titleRoom("y", valLook) : 0), right: 16 + room.right, top: room.top ? 12 + room.top : 16, bottom: (room.bottom ? 12 + room.bottom : 8) + (prop<boolean>(o, def, "categoryAxis", "title") ? titleRoom("x", catLook) : 0), containLabel: true },
         legend: {
-          show: showLegend,
-          [legendPos === "right" ? "right" : legendPos === "bottom" ? "bottom" : "top"]: 0,
-          orient: legendPos === "right" ? "vertical" : "horizontal",
-          left: legendPos === "right" ? undefined : 0,
-          textStyle: { color: th.fg, fontSize: 11 },
-          icon: "circle",
-          itemWidth: 8,
-          itemHeight: 8,
+          ...legendLook.option,
           data: [t("Increase"), t("Decrease"), t("Total")],
         },
         tooltip: {
@@ -114,19 +112,24 @@ export function Waterfall({ visual, model, data, interact }: { visual: Visual; m
           show: prop<boolean>(o, def, "categoryAxis", "show"),
           axisLine: { lineStyle: { color: th.border } },
           axisTick: { show: false },
-          axisLabel: { color: th.fg, fontSize: 11, hideOverlap: true, overflow: "truncate", width: 90 },
-          name: prop<boolean>(o, def, "categoryAxis", "title") ? catFields.map((p) => projectionName(model, p, t)).join(", ") : undefined,
+          splitLine: { show: prop<boolean>(o, def, "categoryAxis", "gridlines"), lineStyle: catLook.grid },
+          axisLabel: { ...catLook.label, hideOverlap: true, overflow: "truncate", width: 90 },
+          name: prop<boolean>(o, def, "categoryAxis", "title") ? catLook.title(catFields.map((p) => projectionName(model, p, t)).join(", ")) : undefined,
           nameLocation: "middle",
-          nameGap: 28,
+          nameGap: 17 + catLook.size,
+          nameTextStyle: catLook.nameTextStyle,
         },
         yAxis: {
           type: "value",
           show: prop<boolean>(o, def, "valueAxis", "show"),
-          splitLine: { show: prop<boolean>(o, def, "valueAxis", "gridlines"), lineStyle: { color: th.border, opacity: 0.6 } },
-          axisLabel: { color: th.fg, fontSize: 11, formatter: (v: number) => axisLabel(v, vf, locale) },
-          name: prop<boolean>(o, def, "valueAxis", "title") && val ? projectionName(model, val, t) : undefined,
+          splitLine: { show: prop<boolean>(o, def, "valueAxis", "gridlines"), lineStyle: { ...valLook.grid, opacity: valLook.grid.color === th.border ? 0.6 : 1 } },
+          min: valLook.min,
+          max: valLook.max,
+          axisLabel: { ...valLook.label, formatter: (v: number) => valLook.text(v, vf, locale) },
+          name: prop<boolean>(o, def, "valueAxis", "title") && val ? valLook.title(projectionName(model, val, t)) : undefined,
           nameLocation: "middle",
-          nameGap: 46,
+          nameGap: gapFor([valLook.text(Math.max(0, ...steps.map((s) => Math.max(Math.abs(s.start), Math.abs(s.end)))), vf, locale)], valLook.size, 20),
+          nameTextStyle: valLook.nameTextStyle,
         },
         series: [
           {
@@ -144,7 +147,7 @@ export function Waterfall({ visual, model, data, interact }: { visual: Visual; m
                 type: "rect",
                 shape: { x: a[0]! - w / 2, y: Math.min(a[1]!, b[1]!), width: w, height: Math.max(1, Math.abs(a[1]! - b[1]!)) },
                 style: { fill: fill(s.kind), opacity: dimmed(i) ? 0.35 : 1 },
-                textContent: labels ? { style: { text: axisLabel(s.kind === "total" ? s.end : s.end - s.start, vf, locale), fill: th.fg, fontSize: prop<number>(o, def, "dataLabels", "fontSize"), fontFamily: th.font } } : undefined,
+                textContent: labels ? { style: { text: labelLook.text(s.kind === "total" ? s.end : s.end - s.start, vf, locale), fill: labelLook.color ?? th.fg, fontSize: labelLook.fontSize, fontFamily: labelLook.fontFamily } } : undefined,
                 textConfig: labels ? { position: s.end >= s.start ? "top" : "bottom" } : undefined,
               };
             },

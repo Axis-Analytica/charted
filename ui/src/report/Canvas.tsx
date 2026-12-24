@@ -20,6 +20,7 @@ import { useSelection } from "../state/selection";
 import { isActionVisual } from "./actions";
 import { paint, usePainter } from "./painter";
 import { withSync } from "./sync";
+import { PageBackground, wallpaperStyle } from "./backdrop";
 import { CanvasScale, ThemeKey } from "./scale";
 import { effectiveTheme, themeStyle, themeTokens } from "./themes";
 import { setStyleDefaults, styleDefaults, textTokens } from "./themeStyles";
@@ -100,6 +101,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   const byId = useMemo(() => new Map(page.visuals.map((v) => [v.id, v])), [page.visuals]);
   // The report theme's tokens on the page (none: the page follows the desktop theme).
   const { tokens, key: themeKey, style: pageStyle } = usePageTheme(model);
+  const wallpaper = useMemo(() => wallpaperStyle(page.wallpaper), [page.wallpaper]);
   const targets = selected.map((id) => els.get(id)).filter((e): e is HTMLElement => !!e);
   const guidelines = page.visuals.filter((v) => !selected.includes(v.id)).map((v) => els.get(v.id)).filter((e): e is HTMLElement => !!e);
 
@@ -161,7 +163,8 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
       <ThemeKey.Provider value={themeKey}>
       <div
         ref={scroller}
-        className={`canvas-scroller ${painting ? "is-painting" : ""}`}
+        className={`canvas-scroller ${painting ? "is-painting" : ""} ${wallpaper ? "has-wallpaper" : ""}`}
+        style={wallpaper}
         tabIndex={-1}
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) {
@@ -207,6 +210,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
               }
             }}
           >
+            <PageBackground page={page} />
             {page.visuals.filter((v) => !v.hidden).map((v) => (
               <VisualContainer
                 key={v.id}

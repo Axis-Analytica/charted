@@ -162,3 +162,66 @@ fn a_dropped_pbix_needs_no_open_project_and_leaves_no_copy() {
     assert_eq!(project.import_report.unwrap().source, "Shop.pbix");
     assert!(!Path::new(&path).exists());
 }
+
+/// A picture in a file's resources ends up in the project, and nothing else of it does.
+#[test]
+fn a_pictures_bytes_come_with_the_report() {
+    let gif = b"GIF87a picture";
+    let url = "data:image/gif;base64,R0lGODdhIHBpY3R1cmU=";
+    let object = r#"{"general":[{"properties":{"imageUrl":{"expr":{"ResourcePackageItem":{"PackageName":"RegisteredResources","PackageType":1,"ItemName":"logo.gif"}}}}}]}"#;
+    let tmp = tempfile::tempdir().unwrap();
+    // A template in the older format.
+    let config = serde_json::json!({ "name": "i", "singleVisual": { "visualType": "image", "objects": serde_json::from_str::<serde_json::Value>(object).unwrap() } });
+    let layout = serde_json::json!({
+        "resourcePackages": [{ "resourcePackage": { "type": 1, "items": [{ "name": "logo.gif", "path": "logo123.gif" }] } }],
+        "sections": [{ "name": "p", "visualContainers": [{ "config": config.to_string() }] }],
+    });
+    let model = r#"{"model":{"tables":[{"name":"A","columns":[{"name":"x","dataType":"string"}],"measures":[{"name":"M","expression":"1"}]}]}}"#;
+    let parts: &[(&str, &[u8])] = &[
+        ("Report/Layout", &wide(&layout.to_string())),
+        (
+            "Report/StaticResources/RegisteredResources/logo123.gif",
+            gif,
+        ),
+        ("DataModelSchema", &wide(model)),
+    ];
+    let file = write(tmp.path(), "a.pbit", &zip_of(parts));
+    // The same as a project in folders.
+    let p = tmp.path().join("project");
+    let put = |path: &str, bytes: &[u8]| {
+        let path = p.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    put(
+        "T.pbip",
+        br#"{"artifacts":[{"report":{"path":"T.Report"}}]}"#,
+    );
+    put("T.SemanticModel/model.bim", model.as_bytes());
+    put("T.Report/definition/report.json", br#"{"resourcePackages":[{"type":"RegisteredResources","items":[{"name":"logo.gif","path":"logo123.gif"}]}]}"#);
+    put("T.Report/definition/pages/p/page.json", b"{}");
+    put(
+        "T.Report/definition/pages/p/visuals/i/visual.json",
+        format!(r#"{{"name":"i","visual":{{"visualType":"image","objects":{object}}}}}"#)
+            .as_bytes(),
+    );
+    put(
+        "T.Report/StaticResources/RegisteredResources/logo123.gif",
+        gif,
+    );
+    for input in [file, p] {
+        let (dir, report) = import(&input, &tmp.path().join("out")).unwrap();
+        assert!(
+            report
+                .skipped
+                .iter()
+                .all(|s| s.code != SkipCode::ImageNotRead),
+            "{:?}",
+            report.skipped
+        );
+        let found = everything(&dir)
+            .iter()
+            .any(|(_, b)| String::from_utf8_lossy(b).contains(url));
+        assert!(found, "{}", input.display());
+    }
+}

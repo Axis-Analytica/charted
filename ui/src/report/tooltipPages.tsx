@@ -14,6 +14,7 @@ import type { Visual } from "../bridge/generated/Visual";
 import { useT } from "../i18n";
 import { useApp } from "../state/app";
 import { dropFields, fieldKey, pageSettings, projectionName, sameField } from "../state/report";
+import { PageBackground, wallpaperStyle } from "./backdrop";
 import { FIELD_MIME } from "./Canvas";
 import { ExtraFilters } from "./data";
 import { TOOLTIP_PAGES } from "./moreVisuals";
@@ -87,7 +88,8 @@ export function PageTooltip({ model, visual, render }: { model: Model; visual: s
   return createPortal(
     <ExtraFilters.Provider value={tip.filters}>
       <div className="page-tooltip" role="tooltip" aria-label={page.name} style={{ left: x, top: y, width: w, height: h }}>
-        <div className="page-tooltip-page" style={{ width: w, height: h }}>
+        <div className="page-tooltip-page" style={{ ...wallpaperStyle(page.wallpaper), width: w, height: h }}>
+          <PageBackground page={page} />
           {[...page.visuals]
             .sort((a, b) => a.position.z - b.position.z)
             .map((v) => (

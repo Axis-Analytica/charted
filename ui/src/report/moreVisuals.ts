@@ -3,19 +3,22 @@
 // analytics lines). Kept apart from registry.ts, which calls `extendRegistry` once with
 // its shared format objects.
 import {
+  ChartArea,
   ChartCandlestick,
   ChartColumnIncreasing,
   ChartNoAxesCombined,
   Columns4,
   Funnel,
   Gauge,
+  Layers,
   LayoutDashboard,
   Rows3,
   Rows4,
+  SquareStack,
   TrendingUp,
 } from "lucide-react";
 import { msg } from "../i18n";
-import type { ObjectDef, RoleDef, VisualDef } from "./registry";
+import type { ObjectDef, PropDef, RoleDef, VisualDef } from "./registry";
 
 export interface Blocks {
   title: ObjectDef;
@@ -23,15 +26,24 @@ export interface Blocks {
   legend: ObjectDef;
   axis(name: "categoryAxis" | "valueAxis", label: string): ObjectDef;
   dataLabels: ObjectDef;
+  axisText(numbers: boolean, grid?: boolean): PropDef[];
+  labelLook: PropDef[];
   colors: ObjectDef;
+  pointColors: ObjectDef;
+  decimals: PropDef;
+  textColor: PropDef;
+  labelText: PropDef[];
   cartesianRoles(axisLabel: string): RoleDef[];
 }
 
 /** Column, bar and line charts that can be split into small multiples. */
-export const MULTIPLES = ["columnChart", "barChart", "lineChart", "stackedColumnChart", "stackedBarChart", "hundredPercentStackedColumnChart", "hundredPercentStackedBarChart"];
+export const MULTIPLES = ["columnChart", "barChart", "lineChart", "areaChart", "stackedAreaChart", "hundredPercentStackedAreaChart", "stackedColumnChart", "stackedBarChart", "hundredPercentStackedColumnChart", "hundredPercentStackedBarChart"];
 
 /** Charts with an Analytics section (constant, average, min, max and trend lines). */
-export const ANALYTICS = ["columnChart", "barChart", "lineChart", "stackedColumnChart", "stackedBarChart", "lineClusteredColumnComboChart", "lineStackedColumnComboChart"];
+export const ANALYTICS = ["columnChart", "barChart", "lineChart", "areaChart", "stackedAreaChart", "stackedColumnChart", "stackedBarChart", "lineClusteredColumnComboChart", "lineStackedColumnComboChart"];
+
+/** Visuals with a color by series, slice or point. */
+const POINTS = [...MULTIPLES, "lineClusteredColumnComboChart", "lineStackedColumnComboChart", "pieChart", "donutChart", "scatterChart", "treemap", "funnel"];
 
 const smallMultiplesRole: RoleDef = { name: "smallMultiples", label: "Small multiples", kind: "grouping", max: 1 };
 
@@ -65,14 +77,22 @@ export const tooltipObject: ObjectDef = {
   props: [],
 };
 
-const callout = (size: number): ObjectDef => ({
+const callout = (b: Blocks, size: number): ObjectDef => ({
   name: "callout",
   label: "Callout value",
   props: [
     { name: "fontSize", label: "Text size", type: "number", default: size, min: 10, max: 96 },
     { name: "displayUnits", label: "Display units", type: "select", default: "auto", options: [{ value: "auto", label: "Auto" }, { value: "none", label: "None" }, { value: "K", label: "Thousands" }, { value: "M", label: "Millions" }, { value: "B", label: "Billions" }] },
+    b.decimals,
+    b.textColor,
+    { name: "fontFamily", label: "Font", type: "font", default: "" },
   ],
 });
+
+const gaugeValue = (b: Blocks): ObjectDef => {
+  const value = callout(b, 28);
+  return { ...value, toggle: "show", props: [{ name: "show", label: "Show", type: "bool", default: true }, ...value.props, { name: "bold", label: "Bold", type: "bool", default: true }, { name: "italic", label: "Italic", type: "bool", default: false }] };
+};
 
 const noTitle = (b: Blocks): ObjectDef => ({ ...b.title, props: b.title.props.map((p) => (p.name === "show" ? { ...p, default: false } : p)) }) as ObjectDef;
 
@@ -119,6 +139,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
       props: [
         { name: "show", label: "Show", type: "bool", default: true },
         { name: "title", label: "Show title", type: "bool", default: false },
+        ...b.axisText(true, false),
       ],
     },
     {
@@ -128,6 +149,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
         { name: "width", label: "Width", type: "number", default: 2, min: 1, max: 8 },
         { name: "markers", label: "Markers", type: "bool", default: true },
         { name: "smooth", label: "Smooth", type: "bool", default: false },
+        { name: "style", label: "Style", type: "select", default: "solid", options: [{ value: "solid", label: "Solid" }, { value: "dashed", label: "Dashed" }, { value: "dotted", label: "Dotted" }] },
       ],
     },
     b.dataLabels,
@@ -138,6 +160,34 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
     "lineChart",
     { type: "lineClusteredColumnComboChart", label: "Line and clustered column chart", icon: ChartNoAxesCombined, roles: comboRoles, objects: comboObjects, size: { width: 560, height: 320 } },
     { type: "lineStackedColumnComboChart", label: "Line and stacked column chart", icon: ChartColumnIncreasing, roles: comboRoles, objects: comboObjects, size: { width: 560, height: 320 } },
+  );
+  // Lines with the space under them filled; stacked ones add up.
+  const areaObjects: ObjectDef[] = [
+    b.title,
+    b.legend,
+    b.axis("categoryAxis", msg("X-axis")),
+    b.axis("valueAxis", msg("Y-axis")),
+    {
+      name: "lines",
+      label: "Lines",
+      props: [
+        { name: "width", label: "Width", type: "number", default: 2, min: 1, max: 8 },
+        { name: "markers", label: "Markers", type: "bool", default: false },
+        { name: "smooth", label: "Smooth", type: "bool", default: false },
+        { name: "style", label: "Style", type: "select", default: "solid", options: [{ value: "solid", label: "Solid" }, { value: "dashed", label: "Dashed" }, { value: "dotted", label: "Dotted" }] },
+      ],
+    },
+    { name: "area", label: "Area", props: [{ name: "transparency", label: "Transparency (%)", type: "number", default: 60, min: 0, max: 100 }] },
+    b.dataLabels,
+    b.colors,
+    b.background,
+  ];
+  const area = (type: string, label: string, icon: VisualDef["icon"]): VisualDef => ({ type, label, icon, roles: b.cartesianRoles(msg("X-axis")), objects: areaObjects, size: { width: 560, height: 300 } });
+  after(
+    "lineChart",
+    area("areaChart", msg("Area chart"), ChartArea),
+    area("stackedAreaChart", msg("Stacked area chart"), Layers),
+    area("hundredPercentStackedAreaChart", msg("100% stacked area chart"), SquareStack),
   );
   after(
     "scatterChart",
@@ -194,6 +244,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
           props: [
             { name: "show", label: "Show", type: "bool", default: true },
             { name: "percent", label: "Percent of first", type: "bool", default: true },
+            ...b.labelLook,
           ],
         },
         b.colors,
@@ -219,6 +270,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
           props: [
             { name: "show", label: "Show", type: "bool", default: true },
             { name: "values", label: "Show values", type: "bool", default: true },
+            ...b.labelLook,
           ],
         },
         b.background,
@@ -244,10 +296,12 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
             { name: "min", label: "Min", type: "text", default: "", placeholder: msg("Automatic") },
             { name: "max", label: "Max", type: "text", default: "", placeholder: msg("Automatic") },
             { name: "target", label: "Target", type: "text", default: "", placeholder: msg("None") },
+            { name: "fontSize", label: "Text size", type: "number", default: 10, min: 6, max: 96 },
+            b.textColor,
           ],
         },
         { name: "colors", label: "Colors", props: [{ name: "fill", label: "Fill", type: "color", default: "" }, { name: "target", label: "Target", type: "color", default: "" }] },
-        callout(28),
+        gaugeValue(b),
         b.background,
       ],
       size: { width: 320, height: 240 },
@@ -262,7 +316,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
         { name: "goal", label: "Target", kind: "value", max: 1 },
       ],
       objects: [
-        callout(36),
+        callout(b, 36),
         {
           name: "trendline",
           label: "Trend axis",
@@ -295,18 +349,25 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
     type: "multiRowCard",
     label: "Multi-row card",
     icon: Rows3,
-    roles: [{ name: "values", label: "Fields", kind: "value" }],
+    roles: [
+      { name: "values", label: "Fields", kind: "value" },
+      { name: "reference", label: "Reference labels", kind: "value" },
+    ],
     objects: [
-      callout(24),
+      callout(b, 24),
       {
         name: "layout",
         label: "Layout",
         props: [
           { name: "columns", label: "Columns", type: "number", default: 0, min: 0, max: 8 },
           { name: "accent", label: "Accent bar", type: "bool", default: true },
+          { name: "accentColor", label: "Bar color", type: "color", default: "" },
+          { name: "accentWidth", label: "Bar width", type: "number", default: 3, min: 1, max: 40 },
+          { name: "accentAt", label: "Bar position", type: "select", default: "left", options: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }] },
         ],
       },
-      { name: "label", label: "Category label", toggle: "show", props: [{ name: "show", label: "Show", type: "bool", default: true }] },
+      { name: "label", label: "Category label", toggle: "show", props: [{ name: "show", label: "Show", type: "bool", default: true }, ...b.labelText] },
+      { name: "reference", label: "Reference labels", props: [{ name: "displayUnits", label: "Display units", type: "select", default: "auto", options: [{ value: "auto", label: "Auto" }, { value: "none", label: "None" }, { value: "K", label: "Thousands" }, { value: "M", label: "Millions" }, { value: "B", label: "Billions" }] }, ...b.labelText] },
       noTitle(b),
       b.background,
     ],
@@ -314,6 +375,11 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
   });
 
   for (const v of visuals) {
+    // After the colors, or before the last (the background).
+    if (POINTS.includes(v.type)) {
+      const i = v.objects.findIndex((o) => o.name === "colors");
+      v.objects = [...v.objects.slice(0, i), ...(i < 0 ? [] : [v.objects[i]!]), b.pointColors, ...v.objects.slice(i < 0 ? -1 : i + 1)];
+    }
     if (MULTIPLES.includes(v.type)) {
       v.roles = [...v.roles, smallMultiplesRole];
       v.objects = [...v.objects.slice(0, -1), smallMultiples, ...v.objects.slice(-1)];
@@ -324,6 +390,9 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
   }
 
   Object.assign(keywords, {
+    areaChart: ["line", "trend", "time", "filled", "volume"],
+    stackedAreaChart: ["area", "trend", "time", "total", "cumulative", "stacked"],
+    hundredPercentStackedAreaChart: ["100%", "percent", "share", "area", "stacked", "normalized"],
     hundredPercentStackedColumnChart: ["100%", "percent", "share", "stacked", "column", "normalized"],
     hundredPercentStackedBarChart: ["100%", "percent", "share", "stacked", "bar", "normalized"],
     lineClusteredColumnComboChart: ["combo", "line", "column", "dual axis", "secondary axis"],
@@ -342,6 +411,9 @@ export const TOOLTIP_PAGES = [
   "columnChart",
   "barChart",
   "lineChart",
+  "areaChart",
+  "stackedAreaChart",
+  "hundredPercentStackedAreaChart",
   "stackedColumnChart",
   "stackedBarChart",
   "hundredPercentStackedColumnChart",

@@ -39,7 +39,8 @@ know about import and export see [powerbi.md](powerbi.md).
   tabular layout switch and no drill buttons.
 - Highlights apply to column, bar, pie, donut and scatter charts. Line charts filter,
   as in Power BI.
-- Images are stored as data URLs in the visual's objects, with a 5 MB cap.
+- Images are stored as data URLs in the visual's objects, with a 5 MB cap. An import
+  takes 96 MB of them in all; the report lists the rest.
 - Selection and expansion state is lost when switching pages. Power BI keeps them.
   **(unverified)**
 - Drill works on charts' axes and the pie legend; the matrix keeps expand and collapse.
@@ -47,7 +48,8 @@ know about import and export see [powerbi.md](powerbi.md).
   There is no cross-report drill-through. Drill-through filters are view state.
 - Bookmarks keep data state only: no visibility, spotlight, selection or "current
   page" options. Showing one is an undoable edit.
-- Area charts do not exist; import turns them into line charts.
+- Area charts filter like line charts and can't show a highlight. A 100% stacked area
+  chart cuts negative values off at 0, as the 100% stacked columns do.
 - The Format pane is thin compared with Power BI's (see GAPS.md, "Report formatting").
 
 ## Model and DAX
@@ -166,7 +168,30 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - A query that kept M uses can't be renamed or removed. charted looks at the names in
   the M and, when unsure, counts one as used. Names built as text
   (`Expression.Evaluate`, `#shared`) aren't seen.
-- Visual formatting from Power BI is limited to titles and text boxes.
+- Not all of Power BI's formatting comes across (powerbi.md, "Formatting"). What doesn't:
+  - Shadows, dividers and padding, and small multiples' own settings.
+  - A legend's title; an axis that is logarithmic, inverted or on the other side; a
+    chart's analytics lines; labels set for one series, or with a detail line.
+  - Colours for a pair of values, and chart colours that follow a rule.
+  - In tables: colours taken from a field, rules on text or percent, icons, values shown
+    on rows, totals of one level, and a data bar's axis colour or direction.
+  - In the new card: labels when values have different numbers of them, a label's look when
+    they aren't all alike, cards for each value of a field, and the values' share of the
+    height.
+  - A line's style or colour for one series, and a colour that changes along the line.
+  - A button's padding and its look when disabled; pictures larger than 5 MB.
+- The range of an axis is ignored on a 100% stacked chart, which always runs from 0 to 100%.
+- How imported formatting looks has not been compared with Power BI. That covers its
+  default colours, borders and axis titles by a file's age, and how a picture fits.
+  **(unverified)**
+- Theme colours become plain colours on import.
+- Fonts that aren't installed are replaced. Imported text boxes, card values, button text
+  and titles are then drawn smaller where they would overflow; text in tables and charts is
+  not. Segoe UI's, Tahoma's, Georgia's and Times New Roman's stand-ins are scaled to the
+  published average widths of those fonts, so one line can still be wider or narrower. The
+  widths of DIN and Cambria aren't published; theirs aren't scaled. **(unverified)**
+- A title or subtitle with a text but nothing on whether it is shown is taken as shown,
+  and a table without a title's text as having no title. **(unverified)**
 - PBIR export writes `themeCollection: {}` unless the report has a custom theme.
 - **Opening a `.pbix` is a one-way import**, and it has not been checked against Power BI
   itself. The data was checked against the file's own statistics and for being complete,

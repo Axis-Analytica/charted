@@ -3,13 +3,16 @@
 // the page's settings.
 import { FontPicker } from "./FontPicker";
 import { ChevronDown, GripVertical, Search, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Aggregation } from "../bridge/generated/Aggregation";
+import type { Backdrop } from "../bridge/generated/Backdrop";
 import type { Model } from "../bridge/generated/Model";
 import type { Page } from "../bridge/generated/Page";
 import type { Projection } from "../bridge/generated/Projection";
 import type { Visual } from "../bridge/generated/Visual";
-import { useT } from "../i18n";
+import { errorMessage } from "../bridge";
+import { msg, useT } from "../i18n";
+import { Button } from "../kit/Button";
 import { keyLabel } from "../kit/Kbd";
 import { useApp } from "../state/app";
 import { canvasPointer, aggregationLabel, columnOf, dropFields, editVisual, newVisual, pageSettings, projectionName, updateVisual, useReport, withField, withFields, withoutField } from "../state/report";
@@ -19,7 +22,9 @@ import { TooltipPageSettings } from "./tooltipPages";
 import { commonObjects, MIXED, shownValue, withProp } from "./formatting";
 import { withSync } from "./sync";
 import { type ObjectDef, type PropDef, type RoleDef, VISUAL_KEYWORDS, VISUALS, visualDef } from "./registry";
+import { toast } from "../state/toasts";
 import { palette } from "./visuals/common";
+import { chooseImage } from "./visuals/Decor";
 import { SearchInput } from "../kit/misc";
 
 const CHIP_MIME = "application/x-charted-chip";
@@ -260,7 +265,53 @@ function Well({ model, page, visual, role }: { model: Model; page: Page; visual:
   );
 }
 
-function Control({ p, value: shown, onChange }: { p: PropDef; value: unknown; onChange(v: unknown): void }) {
+/** Any colour besides the theme's. One change when a colour is chosen, not one for each
+ * passed on the way there (React's onChange is the DOM's input event). */
+function CustomColor({ value, inPalette, onChange }: { value: string; inPalette: boolean; onChange(v: string): void }) {
+  const { t } = useT();
+  // The input takes only #rrggbb.
+  const hex = /^#[0-9a-f]{3}$/i.test(value) ? value.replace(/[0-9a-f]/gi, "$&$&") : /^#[0-9a-f]{6}/i.test(value) ? value.slice(0, 7) : "#808080";
+  const ref = useRef<HTMLInputElement>(null);
+  const change = useRef(onChange);
+  change.current = onChange;
+  useEffect(() => {
+    const el = ref.current;
+    const chosen = () => el && change.current(el.value.toUpperCase());
+    el?.addEventListener("change", chosen);
+    return () => el?.removeEventListener("change", chosen);
+  }, [hex]);
+  return <input ref={ref} type="color" key={hex} defaultValue={hex} className={`swatch-custom ${value && !inPalette ? "is-on" : ""}`} aria-label={t("Custom color")} title={value && !inPalette ? value : t("Custom color")} />;
+}
+
+/** Chooses a picture, or takes it away. */
+function ImageControl({ label, on, onChange }: { label: string; on: boolean; onChange(v: string): void }) {
+  const { t } = useT();
+  const choose = async () => {
+    try {
+      const image = await chooseImage(t("Choose an image"));
+      if (image) onChange(image);
+    } catch (e) {
+      toast({ kind: "error", title: errorMessage(e) });
+    }
+  };
+  return (
+    <div className="field">
+      <span className="field-label">{t(label)}</span>
+      <span className="btn-row">
+        <Button size="sm" onPress={() => void choose()}>
+          {t("Choose an image")}
+        </Button>
+        {on && (
+          <Button size="sm" variant="ghost" onPress={() => onChange("")}>
+            {t("Remove")}
+          </Button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+export function Control({ p, value: shown, onChange }: { p: PropDef; value: unknown; onChange(v: unknown): void }) {
   const { t } = useT();
   // Several visuals with different values show as mixed until one is chosen for all.
   const mixed = shown === MIXED;
@@ -382,9 +433,12 @@ function Control({ p, value: shown, onChange }: { p: PropDef; value: unknown; on
             {palette().map((c) => (
               <button key={c} type="button" role="radio" aria-checked={value === c} className={`swatch-btn ${value === c ? "is-on" : ""}`} style={{ background: c }} title={c} onClick={() => onChange(c)} />
             ))}
+            <CustomColor value={typeof value === "string" ? value : ""} inPalette={palette().includes(value as string)} onChange={onChange} />
           </div>
         </div>
       );
+    case "image":
+      return <ImageControl label={p.label} on={!mixed && !!value} onChange={onChange} />;
     case "font":
       return (
         <label className="field">
@@ -466,6 +520,43 @@ const PAGE_SIZES = [
   { label: "Tooltip", width: 320, height: 240 },
 ];
 
+const FIT: PropDef = { name: "fit", label: "Scaling", type: "select", default: "contain", options: [{ value: "contain", label: "Fit" }, { value: "cover", label: "Fill" }, { value: "none", label: "Actual size" }] };
+
+/** A page's background or the wallpaper around it: colour, picture, transparency. */
+function BackdropSettings({ page, part, label }: { page: Page; part: "background" | "wallpaper"; label: string }) {
+  const { t } = useT();
+  const edit = useApp((s) => s.edit);
+  const b = page[part] ?? {};
+  const [open, setOpen] = useState(false);
+  const change = (values: Backdrop) =>
+    edit("Format page", (m) => {
+      const p = m.report.pages.find((x) => x.id === page.id);
+      if (!p) return null;
+      const next: Backdrop = { ...p[part], ...values };
+      // Without a colour or a picture there is nothing to be transparent.
+      const none = !next.color && !next.image;
+      return [{ op: "setPage", page: p.id, settings: { ...pageSettings(p), [part]: none ? undefined : next } }];
+    });
+  return (
+    <div className="format-section">
+      <div className="format-head">
+        <button type="button" className="format-title" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ChevronDown size={13} className={open ? "" : "is-closed"} />
+          {t(label)}
+        </button>
+      </div>
+      {open && (
+        <div className="format-body">
+          <Control p={{ name: "color", label: "Color", type: "color", default: "" }} value={b.color ?? ""} onChange={(v) => change({ color: (v as string) || undefined })} />
+          <ImageControl label="Image" on={!!b.image} onChange={(v) => void change(v ? { image: v } : { image: undefined, fit: undefined })} />
+          {b.image && <Control p={FIT} value={b.fit ?? "contain"} onChange={(v) => change({ fit: v as string })} />}
+          {(b.color || b.image) && <Control p={{ name: "transparency", label: "Transparency (%)", type: "number", default: 0, min: 0, max: 100 }} value={b.transparency ?? 0} onChange={(v) => change({ transparency: v as number })} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PageFormat({ page }: { page: Page }) {
   const { t } = useT();
   const commit = useApp((s) => s.commit);
@@ -511,6 +602,8 @@ function PageFormat({ page }: { page: Page }) {
         {t("Hide page")}
       </label>
       <p className="pane-hint">{t("Hidden pages aren't listed in reading view, page navigators or PDF exports: use them for drill-through and tooltip pages.")}</p>
+      <BackdropSettings page={page} part="background" label={msg("Page background")} />
+      <BackdropSettings page={page} part="wallpaper" label={msg("Wallpaper")} />
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { useReport } from "../state/report";
 import { IN_QUERY_EDITOR, KEPT, NEXT_STEP } from "./importAdvice";
 
 // The kinds of things an import can skip, in the order they're listed (also their labels).
-const KIND_ORDER = [msg("data"), msg("query"), msg("table"), msg("measure"), msg("column"), msg("relationship"), msg("hierarchy"), msg("hierarchy level"), msg("visual"), msg("field"), msg("filter"), msg("bookmark"), msg("role"), msg("role filter"), msg("perspective"), msg("culture"), msg("file"), msg("setting")];
+const KIND_ORDER = [msg("data"), msg("query"), msg("table"), msg("measure"), msg("column"), msg("relationship"), msg("hierarchy"), msg("hierarchy level"), msg("visual"), msg("formatting"), msg("field"), msg("filter"), msg("bookmark"), msg("role"), msg("role filter"), msg("perspective"), msg("culture"), msg("file"), msg("setting")];
 
 function Lines({ lines }: { lines: Skipped[] }) {
   const { t } = useT();

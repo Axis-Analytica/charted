@@ -13,6 +13,7 @@
 //! <Name>.Report/definition/…            the report as PBIR (see `pbir`)
 //! ```
 
+pub mod images;
 pub mod kept;
 pub mod mquery;
 pub mod pbir;
@@ -24,8 +25,17 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-/// A file to write: a path relative to the export folder, and its text.
+/// A file to write: a path relative to the export folder, and its text. A picture is a
+/// data URL here, as it is where a report's files are read ([`file_bytes`]).
 pub type File = (String, String);
+
+/// What goes into a file of an export.
+pub fn file_bytes((path, text): &File) -> std::borrow::Cow<'_, [u8]> {
+    match images::is_image_name(path).then(|| images::bytes(text)) {
+        Some(Some(bytes)) => bytes.into(),
+        _ => text.as_bytes().into(),
+    }
+}
 
 /// TMDL names are quoted when they contain anything but letters, digits and `_`.
 pub fn name(n: &str) -> String {

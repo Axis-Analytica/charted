@@ -350,7 +350,12 @@ pub fn report_visual_query(
     q.limit = Some(match v.visual_type.as_str() {
         "card" | "multiRowCard" | "gauge" => 1,
         _ if multiples => 10_000,
-        "lineChart" | "scatterChart" | "kpi" => 10_000,
+        "lineChart"
+        | "areaChart"
+        | "stackedAreaChart"
+        | "hundredPercentStackedAreaChart"
+        | "scatterChart"
+        | "kpi" => 10_000,
         "table" | "matrix" | "slicer" => 5_000,
         _ => 1_000,
     });

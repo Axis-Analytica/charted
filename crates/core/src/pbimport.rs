@@ -63,7 +63,25 @@ fn read_text(path: &Path) -> std::io::Result<String> {
     Ok(text)
 }
 
-/// Every file under `root/sub`, by path relative to `root` (text files only). Links
+/// Most bytes of pictures read from one project.
+const MAX_IMAGES: u64 = 64 << 20;
+
+/// A picture among a report's resources, as the data URL a report keeps it as. None for a
+/// file that isn't one charted draws, or is too large.
+fn read_image(p: &Path, left: u64) -> Option<String> {
+    use charted_tmdl::images::{MAX_IMAGE, data_url};
+    use std::io::Read;
+    let file = std::fs::File::open(p).ok()?;
+    let limit = (MAX_IMAGE as u64).min(left);
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= limit)
+        .then(|| data_url(&bytes))
+        .flatten()
+}
+
+/// Every file under `root/sub`, by path relative to `root`: text files, and pictures as
+/// data URLs. Links
 /// that lead out of `root` aren't followed, nor is a folder read twice, and files too
 /// large to read are listed in `skipped`.
 fn read_tree(root: &Path, sub: &str, skipped: &mut Vec<Skipped>) -> BTreeMap<String, String> {
@@ -74,6 +92,7 @@ fn read_tree(root: &Path, sub: &str, skipped: &mut Vec<Skipped>) -> BTreeMap<Str
     let mut stack = vec![root.join(sub)];
     let mut seen = std::collections::HashSet::new();
     let mut total = 0;
+    let mut images = MAX_IMAGES;
     while let Some(d) = stack.pop() {
         match d.canonicalize() {
             Ok(real) if real.starts_with(&real_root) && seen.insert(real.clone()) => {}
@@ -110,13 +129,19 @@ fn read_tree(root: &Path, sub: &str, skipped: &mut Vec<Skipped>) -> BTreeMap<Str
                     SkipCode::TooManyFiles,
                     "the project has more files than charted reads".into(),
                 );
+            } else if charted_tmdl::images::is_image_name(&rel) {
+                // One that isn't read is told of where a visual shows it.
+                if let Some(url) = read_image(&p, images) {
+                    images = images.saturating_sub(url.len() as u64);
+                    out.insert(rel, url);
+                }
             } else {
                 match read_text(&p) {
                     Ok(text) => {
                         total += text.len() as u64;
                         out.insert(rel, text);
                     }
-                    // Images and other binary files aren't read.
+                    // Other binary files aren't read.
                     Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
                     Err(e) => skip(SkipCode::FileUnreadable, format!("not read: {e}")),
                 }
@@ -286,7 +311,7 @@ enum ModelText {
     Bim(String),
 }
 
-/// A report, with its folder's text files by their path in it.
+/// A report, with its folder's files by their path in it (pictures as data URLs).
 enum ReportText {
     None,
     Pbir(BTreeMap<String, String>),
@@ -342,6 +367,19 @@ fn read_project(input: &Path) -> Result<Content, CoreError> {
 fn read_desktop_file(input: &Path, work_dir: &Path) -> Result<Content, CoreError> {
     let file = charted_pbix::open(input, work_dir, &Default::default())
         .map_err(|e| crate::pbix::refusal(input, e))?;
+    // Pictures go with the report's other resources, as data URLs.
+    let pictures = file
+        .images
+        .iter()
+        .filter_map(|(k, b)| Some((k.clone(), charted_tmdl::images::data_url(b)?)));
+    let mut report = match file.report {
+        charted_pbix::Report::Pbir(files) => ReportText::Pbir(files),
+        charted_pbix::Report::Layout { layout, files } => ReportText::Legacy(layout, files),
+        charted_pbix::Report::None => ReportText::None,
+    };
+    if let ReportText::Pbir(files) | ReportText::Legacy(_, files) = &mut report {
+        files.extend(pictures);
+    }
     let model = file.model.ok_or(CoreError::PowerBiDesktopFile(
         crate::pbix::DesktopFile::Connected,
     ))?;
@@ -350,11 +388,7 @@ fn read_desktop_file(input: &Path, work_dir: &Path) -> Result<Content, CoreError
         name: name.unwrap_or_else(|| "Imported".into()),
         near: input.parent().unwrap_or(Path::new(".")).to_path_buf(),
         model: ModelText::Bim(model),
-        report: match file.report {
-            charted_pbix::Report::Pbir(files) => ReportText::Pbir(files),
-            charted_pbix::Report::Layout { layout, files } => ReportText::Legacy(layout, files),
-            charted_pbix::Report::None => ReportText::None,
-        },
+        report,
         skipped: Vec::new(),
         template: file.data.is_none(),
         data: file.data,

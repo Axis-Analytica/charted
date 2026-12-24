@@ -111,35 +111,31 @@ Power BI Pro sign-in.
 A column chart's Format pane has about 15 settings in charted and well over 100 in
 Power BI. `ui/src/report/registry.ts` has, for every chart:
 
-- **Title:** show, text, size, font, alignment.
-  - Missing: bold, italic and underline; colour; background; subtitle; divider;
-    spacing.
-- **Legend:** show, and three positions.
-  - Missing: eight positions, title, font, colour and size.
-- **Axes:** show, title, gridlines.
-  - Missing: range min/max, log scale, display units, decimal places, label font,
-    colour and rotation, continuous or categorical type, invert, concatenate labels,
-    and gridline colour, width and style.
-- **Data labels:** show and size.
-  - Missing: position, display units, decimals, colour, font, background, series name
-    and detail, and per-series settings.
-- **Colours:** one default fill.
-  - Missing: colour per series and per data point; conditional colour (fx) by rules,
+- **Title:** show, text, size, font, alignment, bold, italic, colour, background, and a
+  subtitle with its own size, font and colour.
+  - Missing: underline; divider; spacing.
+- **Legend:** show, ten positions, text size, colour and font.
+  - Missing: a title.
+- **Axes:** show, title with its own text, size, colour and font, range, display units,
+  decimal places, label font, colour and size, and gridlines with colour, width and style.
+  - Missing: log scale, label rotation, continuous or categorical type, invert and
+    concatenate labels.
+- **Data labels:** show, size, position, display units, decimals, colour and font.
+  - Missing: background, series name and detail, and per-series settings.
+- **Colours:** one default fill, and one for each series or data point.
+  - Missing: conditional colour (fx) by rules,
     gradient or field value; spacing, border and transparency.
-- **Effects:** background and border on/off.
-  - Missing: background colour and transparency; border colour, radius and width;
-    shadow; padding.
+- **Effects:** background with colour and transparency; border with colour and radius.
+  - Missing: border width; shadow; padding.
 - **Missing everywhere:** tooltip styling, visual header icons, alt text on data
   visuals, the zoom slider, responsive layout, and conditional formatting on titles.
 
 Each setting is mostly a `PropDef` plus the chart reading it, and should come across in
-PBIR import and export at the same time (Power BI files with these settings lose them on
-import today).
+PBIR import and export at the same time (a row in `crates/tmdl/src/pbir/format.rs`).
 
 ## Visuals and interactions
 
 - **Missing visuals:**
-  - Area and stacked area. Import turns them into line charts.
   - Ribbon chart.
   - Maps. Offline, a filled or shape map from bundled GeoJSON is possible; tile maps
     need the network.

@@ -457,6 +457,8 @@ section for the area you are about to change. The layout of the code is in
   an empty file (one dependency compiles an Objective-C helper, and nothing is linked)
   and an empty `src-tauri/lib/libduckdb.dylib` exists (`duckdb.dll` for
   `x86_64-pc-windows-msvc`). It rewrites `src-tauri/gen/schemas/`; put that back.
+  For Windows the stand-in for `AR` must write the file after `-out:`. Check first that a
+  wrong `const` behind that target's `cfg` makes it fail.
 
 - **`dragDropEnabled` is off for the macOS and Windows windows.** With Tauri's own
   file-drop handler on, HTML drag and drop never reaches the page: dragging a field

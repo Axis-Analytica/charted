@@ -30,6 +30,9 @@ export const NEXT_STEP: Record<SkipCode, string> = {
   embeddedData: msg("Open Transform data and give each empty table a file or a database to load from."),
   valuesNotRead: msg("The rest of the table is there. If you need the column, load the table from its source in Transform data."),
   storedDiffers: msg("Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it."),
+  formatting: msg("Set what you miss in the Format pane. An export from here doesn't have these settings."),
+  imageNotRead: msg("Select the image and choose the picture from a file."),
+  visualShownAs: msg("Check that it reads well, or pick another visual in the Visualizations pane."),
   other: msg("See what comes across from Power BI in the documentation."),
 };
 

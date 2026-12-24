@@ -87,6 +87,12 @@ pub enum SkipCode {
     ValuesNotRead,
     /// A calculated column or table for which charted's own result isn't Power BI's.
     StoredDiffers,
+    /// Settings of a kind charted doesn't bring in (or has no setting for).
+    Formatting,
+    /// A picture that isn't in the file, or isn't one charted draws.
+    ImageNotRead,
+    /// A visual that comes in as another type, the nearest charted has.
+    VisualShownAs,
     /// A report written before codes existed.
     #[default]
     Other,

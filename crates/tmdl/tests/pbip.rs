@@ -370,6 +370,30 @@ fn reported() -> Model {
             ],
         ),
         (
+            "areaChart",
+            vec![
+                ("category", vec![c("c-year")]),
+                ("series", vec![c("c-cat")]),
+                ("values", vec![m.clone()]),
+            ],
+        ),
+        (
+            "stackedAreaChart",
+            vec![
+                ("category", vec![c("c-year")]),
+                ("values", vec![m.clone(), sum.clone()]),
+            ],
+        ),
+        (
+            "hundredPercentStackedAreaChart",
+            vec![
+                ("category", vec![c("c-year")]),
+                ("series", vec![c("c-cat")]),
+                ("values", vec![sum.clone()]),
+                ("smallMultiples", vec![c("c-cat")]),
+            ],
+        ),
+        (
             "lineClusteredColumnComboChart",
             vec![
                 ("category", vec![c("c-year")]),
@@ -467,8 +491,18 @@ fn reported() -> Model {
             }),
             objects: match *t {
                 "textbox" => serde_json::from_value(
-                    serde_json::json!({ "text": { "content": "Hello\nworld" } }),
+                    serde_json::json!({ "text": { "content": "Hello\nworld", "fontSize": 24, "color": "#336699", "align": "center", "bold": true, "fontFamily": "Lora" } }),
                 )
+                .unwrap(),
+                "image" => serde_json::from_value(
+                    serde_json::json!({ "image": { "src": "data:image/gif;base64,R0lGODdhAQ==", "fit": "cover" } }),
+                )
+                .unwrap(),
+                "lineChart" => serde_json::from_value(serde_json::json!({
+                    "title": { "show": true, "text": "It's up", "fontSize": 18, "fontFamily": "Lora", "color": "#112233", "bold": false, "italic": true, "align": "right", "background": "#EEEEEE" },
+                    "background": { "show": true, "color": "#FFFFFF", "transparency": 25, "border": true, "borderColor": "#ABCDEF", "radius": 6 },
+                    "categoryAxis": { "title": true }, "valueAxis": { "title": false }
+                }))
                 .unwrap(),
                 "card" => serde_json::from_value(
                     serde_json::json!({ "title": { "show": true, "text": "Sales, all time" } }),
@@ -506,6 +540,12 @@ fn reported() -> Model {
             },
         },
     ];
+    overview.background = Some(Backdrop {
+        color: Some("#102030".into()),
+        image: Some("data:image/gif;base64,R0lGODdhAQ==".into()),
+        fit: Some("cover".into()),
+        transparency: Some(20.0),
+    });
     let mut detail = PageSettings::named("Detail");
     detail.drillthrough = vec![c("c-cat")];
     detail.keep_all_filters = false;
@@ -729,6 +769,10 @@ fn edited_themes_come_back_from_the_report() {
     v.as_object_mut().unwrap().remove("annotations");
     *json = v.to_string();
     let back = charted_tmdl::pbir::read_pbir(&model, &report, &mut skipped).unwrap();
+    // With what Power BI draws a visual on where the theme doesn't say: its page's colour.
+    let mut theme = theme;
+    theme.json["visualStyles"]["*"]["*"]["background"] =
+        serde_json::json!([{ "color": { "solid": { "color": "#FFFFFF" } } }]);
     assert_eq!(back.theme, Some(theme));
 }
 
@@ -858,7 +902,12 @@ fn power_bi_visual_types_map_to_charted() {
     ]);
     let mut skipped = Vec::new();
     let report = charted_tmdl::pbir::read_pbir(&model, &files, &mut skipped).unwrap();
-    assert!(skipped.is_empty(), "{skipped:?}");
+    // The new card isn't a multi-row card, which the import report says.
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(
+        (skipped[0].name.as_str(), skipped[0].code),
+        ("New card", charted_tmdl::read::SkipCode::VisualShownAs)
+    );
     let mut got: Vec<(String, Vec<String>)> = report.pages[0]
         .visuals
         .iter()

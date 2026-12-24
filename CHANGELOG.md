@@ -8,6 +8,46 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- Area, stacked area and 100% stacked area charts. Power BI's area charts now come in as
+  area charts instead of line charts; projects imported before are unchanged.
+- More of a Power BI report's look comes across, and goes back on export: titles (colour,
+  bold, italic, alignment, size, font, background), visual backgrounds and borders, text
+  box text, slicer headers, axis titles, button text and pictures. A report without a
+  theme of its own gets Power BI's colours, and visuals have a border only where Power BI
+  draws one. The import report counts the settings that didn't come across, by kind.
+- Pages have a background and a wallpaper: a colour, a picture and a transparency, set
+  under Format with nothing selected. Those of a Power BI report come in and go back on
+  export, so white text on a dark page can be read.
+- Buttons and shapes look as they did in Power BI: fill and outline with transparency,
+  text colour, size, font and alignment, corners, icon colour, a picture in a button, and
+  a button's hovered and pressed colours. All of it is in the Format pane.
+- A colour for one series, bar or slice, and for a card's value and label with their size,
+  font and decimal places. These come across from Power BI too, and visuals of reports
+  from before 2019 have no background unless they say so, as Power BI draws them.
+- Axes can have a range, a title of their own, units and decimals, and text and gridlines
+  of any size, colour and style; legends stand on any side, centred or not; data labels
+  have a position, colour, font and units; slicers have colours and text sizes. All of it
+  comes across from Power BI and goes back. Labels that would overlap are left out, and
+  labels on bars are dark or light as the bar needs.
+- Text sizes in a theme file are read as points, as Power BI has them. They were read as
+  pixels, so text sized by a theme is now a third larger.
+- Tables and matrices can have colours, fonts and lines for headers, values, totals and
+  subtotals, and a width, alignment, units, decimals and colours for one column. These
+  come across from Power BI, and so does conditional formatting of cells: gradients,
+  rules by number and data bars.
+- Text laid out for a font this computer doesn't have no longer loses words. A text box
+  from Power BI is drawn smaller when it would overflow (to 60% at the least, then it
+  scrolls), card values, button text and titles too; the size in the file stays as it was.
+  Text boxes made in charted have it as a setting, off. The fonts that stand in for Segoe
+  UI (Light, Semibold and Bold too), Tahoma, Georgia and Times New Roman are drawn at the
+  width of the real ones, DIN and Arial look for closer matches first, and a text box in
+  the theme's own title or text font is drawn in it.
+- More of the newest Power BI reports: subtitles, the new card's reference labels and
+  accent bar, button slicers as tiles, a gauge's value and labels, width, markers, style
+  and smoothing of lines, and a matrix's fixed column width and expand buttons. All are in
+  the Format pane.
+- Every visual can have a title, a background colour with transparency, a border colour
+  and rounded corners, and the Format pane takes any colour, not only the theme's.
 - A new Welcome screen: *Open a Power BI project* is the main action, with the sample's
   page drawn in the current theme, a place to start from a file, and a link to the
   documentation.
@@ -97,6 +137,13 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A number or date in a table or matrix is never cut at its column's width, as in
+  "$5,057,6…": the column is drawn as wide as its widest number, totals included. The width
+  that was set stays, and goes back on export.
+- Imported tables and matrices no longer get a title Power BI doesn't draw, which pushed
+  their headers down. Bars whose colours follow a rule charted can't bring in have the
+  theme's colour, not the one under the rule. Small pies get smaller to make room for
+  their labels, or have none, and never lines without text.
 - Importing a Power BI project and exporting it again no longer loses queries. Power
   Query charted can't run is kept word for word and exported unchanged, and so are a
   table's partitions when it has several or one that isn't M, functions, parameters,

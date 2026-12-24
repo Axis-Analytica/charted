@@ -48,6 +48,10 @@ pub struct Limits {
     pub max_text: u64,
     /// Bytes of one compressed or uncompressed chunk of the model.
     pub max_chunk: usize,
+    /// Most bytes of one picture of the report. Larger ones are left where they are.
+    pub max_image: u64,
+    /// Most bytes of all its pictures together.
+    pub max_images: u64,
     /// Bytes of the unpacked model.
     pub max_unpacked: u64,
     /// How many times larger than the file the unpacked model may be. Small models
@@ -79,6 +83,8 @@ impl Default for Limits {
             max_text_part: 128 << 20,
             max_text: 512 << 20,
             max_chunk: 32 << 20,
+            max_image: 5 << 20,
+            max_images: 64 << 20,
             max_unpacked: 16 << 30,
             max_ratio: 100,
             max_xml: 64 << 20,
@@ -169,6 +175,10 @@ pub struct Data {
 #[derive(Debug)]
 pub struct Pbix {
     pub report: Report,
+    /// Files among the report's resources whose names say they are pictures, by their path
+    /// in the report's folder (`StaticResources/RegisteredResources/logo.png`). What they
+    /// hold isn't checked.
+    pub images: BTreeMap<String, Vec<u8>>,
     /// The model as TMSL JSON (a `model.bim`), or None when the report is connected to a
     /// model that isn't in the file.
     pub model: Option<String>,
@@ -182,6 +192,7 @@ pub struct Pbix {
 pub fn open(path: &Path, work_dir: &Path, limits: &Limits) -> Result<Pbix, Error> {
     let mut package = package::Package::open(path, limits)?;
     let report = package.report()?;
+    let images = package.images(limits);
     let (mut model, data) = if package.has("DataModel") {
         let max_unpacked = limits
             .max_unpacked
@@ -215,6 +226,7 @@ pub fn open(path: &Path, work_dir: &Path, limits: &Limits) -> Result<Pbix, Error
     }
     Ok(Pbix {
         report,
+        images,
         model: model.map(|m| m.to_string()),
         data,
     })

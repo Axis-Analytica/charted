@@ -112,3 +112,16 @@ export function kpiState(values: (number | null)[], goals: (number | null)[], hi
  * that total is the only column of values. */
 export const columnPaths = (columns: { path: string }[], hasFields: boolean, totals: boolean): string[] =>
   hasFields ? [...columns.map((c) => c.path), ...(totals ? [""] : [])] : [""];
+
+/** How big a pie is in its box, with text `widest` wide beside it: the usual size, or
+ * smaller (to a bit over half) so the text fits; without the text when it then has no
+ * room for even a cut word. `line`: the length of each half of a label's line. */
+export function pieRoom(width: number, height: number, widest: number, beside: boolean): { radius: number; labels: boolean; line: number } {
+  const usual = Math.min(width, height) * 0.36;
+  if (!beside) return { radius: usual, labels: true, line: 0 };
+  const line = Math.min(width, height) < 240 ? 7 : 15;
+  const room = width / 2 - 2 * line - 8;
+  const radius = Math.max(usual * 0.6, Math.min(usual, room - widest));
+  const labels = room - radius >= Math.min(widest, 28);
+  return { radius: labels ? radius : usual, labels, line };
+}

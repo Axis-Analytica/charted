@@ -137,13 +137,47 @@ impl Package {
         Ok(text::decode(&self.bytes(name)?))
     }
 
+    /// The report's pictures. One that is too large or doesn't unpack is left out: the
+    /// report is whole without it.
+    pub fn images(&mut self, limits: &Limits) -> BTreeMap<String, Vec<u8>> {
+        let names: Vec<String> = self
+            .parts
+            .keys()
+            .filter(|k| {
+                let ext = k.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+                k.starts_with("Report/StaticResources/")
+                    && matches!(
+                        ext.as_deref(),
+                        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "svg")
+                    )
+            })
+            .cloned()
+            .collect();
+        let mut out = BTreeMap::new();
+        let mut left = limits.max_images;
+        for name in names {
+            let limit = limits.max_image.min(left);
+            let mut bytes = Vec::new();
+            let read = self.stream(&name).map(|s| {
+                s.take(limit.saturating_add(1))
+                    .read_to_end(&mut bytes)
+                    .is_ok()
+            });
+            if matches!(read, Ok(true)) && bytes.len() as u64 <= limit {
+                left -= bytes.len() as u64;
+                out.insert(name["Report/".len()..].to_string(), bytes);
+            }
+        }
+        out
+    }
+
     /// The report, in whichever format the file has it.
     pub fn report(&mut self) -> Result<Report, Error> {
         let pbir = self.has("Report/definition/report.json");
         if !pbir && !self.has("Report/Layout") {
             return Ok(Report::None);
         }
-        // JSON only: images and custom visuals' packages aren't read.
+        // JSON only: pictures are read apart (`images`), custom visuals' packages not at all.
         let names: Vec<String> = self
             .parts
             .keys()

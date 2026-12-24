@@ -342,12 +342,19 @@ pub(super) fn page_visuals(
     page_name: &str,
     visuals: Vec<Value>,
     ids: &mut Ids,
+    reading: &mut Reading,
     skipped: &mut Vec<Skipped>,
 ) -> Vec<Visual> {
+    for g in visuals
+        .iter()
+        .filter_map(|v| v.pointer("/visualGroup/objects"))
+    {
+        reading.notes.group(g);
+    }
     let mut out: Vec<Visual> = ungroup(visuals)
         .iter()
         .filter_map(|v| {
-            let mut own = import_visual(model, v, page_name, skipped)?;
+            let mut own = import_visual(model, v, page_name, reading, skipped)?;
             let name = v.get("name").and_then(Value::as_str).unwrap_or(&own.id);
             own.id = ids.claim(page, name, &own.id);
             Some(own)
@@ -359,6 +366,56 @@ pub(super) fn page_visuals(
 
 // --- Theme --------------------------------------------------------------------------
 
+/// Whether a resource is one of Power BI's own (a theme from its gallery, a base theme)
+/// rather than one registered with the report. The older format has numbers for them.
+fn is_shared(t: Option<&Value>) -> bool {
+    match t {
+        Some(Value::String(s)) => s == "SharedResources",
+        Some(n) => n.as_u64() == Some(2),
+        None => false,
+    }
+}
+
+/// The items of the report's resource packages, Power BI's own or the report's.
+fn resource_items(packages: Option<&Value>, shared: bool) -> impl Iterator<Item = &Value> {
+    packages
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|p| p.get("resourcePackage").unwrap_or(p))
+        .filter(move |p| is_shared(p.get("type")) == shared)
+        .filter_map(|p| p.get("items")?.as_array())
+        .flatten()
+}
+
+/// The text of a resource the report has with it, by its name.
+pub(super) fn resource<'a>(
+    name: &str,
+    shared: bool,
+    packages: Option<&Value>,
+    files: &'a BTreeMap<String, String>,
+) -> Option<&'a String> {
+    let folder = if shared {
+        "SharedResources"
+    } else {
+        "RegisteredResources"
+    };
+    let path = resource_items(packages, shared)
+        .find(|i| i.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|i| i.get("path")?.as_str())
+        .unwrap_or(name)
+        .replace('\\', "/");
+    [
+        path,
+        name.to_string(),
+        format!("{name}.json"),
+        format!("BaseThemes/{name}.json"),
+        format!("BuiltInThemes/{name}.json"),
+    ]
+    .iter()
+    .find_map(|p| files.get(&format!("StaticResources/{folder}/{p}")))
+}
+
 /// The report's custom theme. `collection` is its `themeCollection`, `packages` its
 /// `resourcePackages`, and `files` the report folder's files.
 pub(super) fn custom_theme(
@@ -368,38 +425,17 @@ pub(super) fn custom_theme(
 ) -> Option<ReportTheme> {
     let custom = collection?.get("customTheme")?;
     let name = custom.get("name")?.as_str()?;
-    // A theme from Power BI's gallery is a shared resource, a file of one's own a
-    // registered one. The older format has numbers for them.
-    let shared = |t: Option<&Value>| match t {
-        Some(Value::String(s)) => s == "SharedResources",
-        Some(n) => n.as_u64() == Some(2),
-        None => false,
-    };
-    let is_shared = shared(custom.get("type"));
-    let folder = if is_shared {
-        "SharedResources"
-    } else {
-        "RegisteredResources"
-    };
-    let path = packages
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|p| p.get("resourcePackage").unwrap_or(p))
-        .filter(|p| shared(p.get("type")) == is_shared)
-        .flat_map(|p| {
-            p.get("items")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
-        .find(|i| i.get("name").and_then(Value::as_str) == Some(name))
-        .and_then(|i| i.get("path")?.as_str())
-        .unwrap_or(name)
-        .replace('\\', "/");
-    let text = [&path, name, &format!("{name}.json")]
-        .into_iter()
-        .find_map(|p| files.get(&format!("StaticResources/{folder}/{p}")))?;
+    theme_file(name, is_shared(custom.get("type")), packages, files)
+}
+
+/// A theme among the report's resources.
+pub(super) fn theme_file(
+    name: &str,
+    shared: bool,
+    packages: Option<&Value>,
+    files: &BTreeMap<String, String>,
+) -> Option<ReportTheme> {
+    let text = resource(name, shared, packages, files)?;
     let json: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     json.is_object().then(|| ReportTheme {
         name: json
@@ -409,6 +445,19 @@ pub(super) fn custom_theme(
             .to_string(),
         json,
     })
+}
+
+/// The base theme among the resources of a report that has no theme collection.
+pub(super) fn base_theme_name(packages: Option<&Value>) -> Option<String> {
+    resource_items(packages, true)
+        .find(|i| match i.get("type") {
+            Some(Value::String(t)) => t == "BaseTheme",
+            _ => i
+                .get("path")
+                .and_then(Value::as_str)
+                .is_some_and(|p| p.starts_with("BaseThemes")),
+        })
+        .and_then(|i| Some(i.get("name")?.as_str()?.to_string()))
 }
 
 // --- Bookmarks ----------------------------------------------------------------------

@@ -231,11 +231,11 @@ fn buttons_and_page_navigators() {
     let objects = |id: &str| Value::Object(p.visual(id).unwrap().objects.clone());
     assert_eq!(
         objects("back1"),
-        json!({ "button": { "kind": "back", "text": "Go back" }, "action": { "type": "back" } })
+        json!({ "button": { "kind": "back", "text": "Go back", "fillShow": false, "border": true, "bold": false }, "action": { "type": "back" } })
     );
     assert_eq!(
         objects("nav1"),
-        json!({ "button": { "kind": "pageNavigation" }, "action": { "type": "pageNavigation", "page": "p2", "tooltip": "To details" } })
+        json!({ "button": { "kind": "pageNavigation", "fillShow": false, "border": true, "bold": false }, "action": { "type": "pageNavigation", "page": "p2", "tooltip": "To details" } })
     );
     assert_eq!(
         objects("bm1")["action"],
@@ -260,7 +260,8 @@ fn a_slicers_header_comes_across() {
     let header =
         &file(&files, "slicerA/visual.json")["visual"]["objects"]["header"][0]["properties"];
     assert_eq!(header["text"]["expr"]["Literal"]["Value"], "'Store'");
-    assert_eq!(header["fontSize"]["expr"]["Literal"]["Value"], "14D");
+    // Power BI's name for it, in points.
+    assert_eq!(header["textSize"]["expr"]["Literal"]["Value"], "10.5D");
     let (back, _) = read(&files);
     assert_eq!(
         back.pages[0].visuals[0].objects["header"],

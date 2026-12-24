@@ -72,9 +72,9 @@ M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
 7. **`.pbix` is not handled at all.** An analyst on a Mac has only `.pbix` files, and
    converting to PBIP needs Power BI Desktop on Windows. This undercuts the headline
    more than anything else on this list.
-8. **Real projects lose their look.** Formatting from Power BI is dropped on import
-   apart from titles and text boxes; area charts become lines; tables fed by a database
-   arrive with columns and no data.
+8. **Real projects lose their look** (mostly fixed in stage 16). Formatting from Power
+   BI was dropped on import apart from titles and text boxes; area charts became lines;
+   tables fed by a database arrive with columns and no data (a `.pbix` brings its rows).
 9. **Large slicers were slow** (fixed in stage 19a). A slicer with thousands of values
    took seconds to draw, search and select, because its list drew every row and
    scanned the selection once per row.
@@ -366,6 +366,20 @@ L. Strong for the mapping, standard for settings.*
   written on export; anything unmapped is listed in the import report.
 - Axes, labels, legend, title and effects settings; per-series colours; a search box in
   the Format pane.
+- Built: area charts; the mapping (`crates/tmdl/src/pbir/format.rs`, one table for import,
+  export and both report formats; `fields.rs` beside it for what is set for one field or
+  value) with titles, backgrounds, borders, page backgrounds, text boxes, buttons and
+  shapes, pictures, colours of series and points, cards, tables and matrices with column
+  widths and conditional formatting, axes, legend, data labels and slicers, subtitles,
+  the new card's reference labels, button slicers, gauges and line styles; Power BI's
+  default colours; text that shrinks where a missing font would cut it off; the count of unmapped settings in the import report. On nine samples
+  about 74% of the settings a reader can see come across (15% before), averaged per
+  report. The three newest files, closest to what users bring, have 28%, 52% and 66%.
+  Nothing has been compared with Power BI itself: [demos/pbix.md](demos/pbix.md), part 5,
+  does that on a Mac against the Power BI service.
+- Left: effects (shadows, padding), analytics lines, settings of one series, colours by
+  rule in charts, titles from a measure, the rest of the new card (layout, small
+  multiples), and a matrix's outline and subtotal levels. Then the search box.
 
 **Stage 17. The `.pbix` question.** *Launch for the minimum. Strong for the spike.*
 - Minimum: opening a `.pbix` gives a clear message and a short guide to saving as PBIP.

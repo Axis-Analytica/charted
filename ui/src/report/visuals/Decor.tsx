@@ -1,6 +1,6 @@
 // Visuals without data: a text box (markdown; double-click to edit), an image (stored
 // in the report) and a shape.
-import { fontStack } from "../../design/fontNames";
+import { textFont } from "../../design/fontNames";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Page } from "../../bridge/generated/Page";
@@ -11,7 +11,9 @@ import { Markdown } from "../../kit/Markdown";
 import { useApp } from "../../state/app";
 import { toast } from "../../state/toasts";
 import { editVisual } from "../../state/report";
+import { clear } from "../backdrop";
 import { prop, visualDef } from "../registry";
+import { useFit } from "./useFit";
 
 const setObject = (page: Page, visual: Visual, object: string, values: Record<string, unknown>, label: string) =>
   useApp.getState().edit(
@@ -30,11 +32,12 @@ export function TextBox({ visual, page }: { visual: Visual; page: Page }) {
   }, [editing]);
   const style = {
     fontSize: prop<number>(visual.objects, def, "text", "fontSize"),
-    fontFamily: fontStack(prop<string>(visual.objects, def, "text", "fontFamily")),
+    fontFamily: textFont(prop<string>(visual.objects, def, "text", "fontFamily")),
     fontWeight: prop<boolean>(visual.objects, def, "text", "bold") ? 700 : 400,
     textAlign: prop<"left" | "center" | "right">(visual.objects, def, "text", "align"),
     color: prop<string>(visual.objects, def, "text", "color") || undefined,
   };
+  const box = useFit<HTMLDivElement>({ size: style.fontSize, on: !editing && !!content && prop<boolean>(visual.objects, def, "text", "fit"), floor: 0.6, spare: 8, scroll: true });
   if (editing)
     return (
       <textarea
@@ -55,7 +58,7 @@ export function TextBox({ visual, page }: { visual: Visual; page: Page }) {
       />
     );
   return (
-    <div className={`textbox ${content ? "" : "is-empty"}`} style={style} onDoubleClick={() => setEditing(true)}>
+    <div ref={box} className={`textbox ${content ? "" : "is-empty"}`} style={style} onDoubleClick={() => setEditing(true)}>
       {content ? <Markdown text={content} /> : t("Double-click to type")}
     </div>
   );
@@ -64,7 +67,7 @@ export function TextBox({ visual, page }: { visual: Visual; page: Page }) {
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
 
 /** Asks for an image file and returns it as a data URL. */
-async function chooseImage(title: string): Promise<string | null> {
+export async function chooseImage(title: string): Promise<string | null> {
   const path = await transport.pick({ title: title, filters: [{ name: "Images", extensions: Object.keys(MIME) }] });
   if (!path) return null;
   const bytes = await transport.data({ type: "readImage", path });
@@ -104,16 +107,18 @@ export function ImageVisual({ visual, page }: { visual: Visual; page: Page }) {
 export function Shape({ visual }: { visual: Visual }) {
   const def = visualDef("shape");
   const kind = prop<string>(visual.objects, def, "shape", "kind");
-  const fill = prop<string>(visual.objects, def, "shape", "fill") || "var(--accent-soft)";
-  const stroke = prop<string>(visual.objects, def, "shape", "outline") || "var(--accent)";
-  const width = prop<number>(visual.objects, def, "shape", "weight");
+  const p = <T,>(name: string) => prop<T>(visual.objects, def, "shape", name);
+  const fill = p<boolean>("fillShow") ? clear(p<string>("fill") || "var(--accent-soft)", p<number>("transparency")) : "none";
+  const stroke = clear(p<string>("outline") || "var(--accent)", p<number>("outlineTransparency"));
+  const width = p<boolean>("outlineShow") ? p<number>("weight") : 0;
+  const radius = p<number>("radius");
   const { width: w, height: h } = visual.position;
   const s = width / 2;
   return (
     <svg className="shape-visual" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
       {kind === "ellipse" && <ellipse cx={w / 2} cy={h / 2} rx={Math.max(0, w / 2 - s)} ry={Math.max(0, h / 2 - s)} fill={fill} stroke={stroke} strokeWidth={width} />}
       {(kind === "rectangle" || kind === "roundedRectangle") && (
-        <rect x={s} y={s} width={Math.max(0, w - width)} height={Math.max(0, h - width)} rx={kind === "roundedRectangle" ? Math.min(w, h) * 0.15 : 0} fill={fill} stroke={stroke} strokeWidth={width} />
+        <rect x={s} y={s} width={Math.max(0, w - width)} height={Math.max(0, h - width)} rx={radius || (kind === "roundedRectangle" ? Math.min(w, h) * 0.15 : 0)} fill={fill} stroke={stroke} strokeWidth={width} />
       )}
       {kind === "line" && <line x1={0} y1={h / 2} x2={w} y2={h / 2} stroke={stroke} strokeWidth={width} />}
       {kind === "arrow" && <polygon points={`0,${h * 0.3} ${w * 0.65},${h * 0.3} ${w * 0.65},0 ${w},${h / 2} ${w * 0.65},${h} ${w * 0.65},${h * 0.7} 0,${h * 0.7}`} fill={fill} stroke={stroke} strokeWidth={width} strokeLinejoin="round" />}
