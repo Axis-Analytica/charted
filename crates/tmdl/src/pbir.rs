@@ -636,7 +636,8 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
     }
     // The theme, and the pages' pictures.
     let mut resources = Vec::new();
-    {
+    // Nothing is drawn in a report without visuals.
+    if r.theme.is_some() || r.pages.iter().any(|p| !p.visuals.is_empty()) {
         let file = format!("{}.json", short(&theme.name.replace(' ', "_")));
         report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": "5.61", "type": "RegisteredResources" } });
         resources.push(json!({ "name": file, "path": file, "type": "CustomTheme" }));

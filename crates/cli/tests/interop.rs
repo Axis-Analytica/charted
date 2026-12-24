@@ -54,6 +54,8 @@ fn ossie_round_trip_and_pbip_export() {
         out.contains("The report\n  - The report's colors (Pine): "),
         "{out}"
     );
+    // What cards have in common is one line.
+    assert_eq!(out.matches("The label above the value").count(), 1, "{out}");
     assert!(!dir.path().join("pbip").exists());
     let (ok, out) = charted(&["export", "pbip", &p, &pbip]);
     assert!(ok, "{out}");

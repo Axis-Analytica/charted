@@ -6,6 +6,6 @@ export type ExportedVisual = { id: string,
  */
 label: string, 
 /**
- * Its title, or the first of its fields.
+ * Its title, or the name of its first field.
  */
 title: string, };

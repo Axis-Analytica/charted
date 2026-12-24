@@ -828,7 +828,7 @@ fn what_is_left_is_named_with_its_place() {
         [
             (
                 Some("One"),
-                Some("Sales[Region]"),
+                Some("Region"),
                 "What the slicer has chosen",
                 none()
             ),
@@ -842,16 +842,11 @@ fn what_is_left_is_named_with_its_place() {
             (two, best, "Icons in cells", "Region".into()),
             (
                 two,
-                Some("Sales[Region]"),
+                Some("Region"),
                 "What the visual is drilled into",
                 none()
             ),
-            (
-                two,
-                Some("Sales[Region]"),
-                "The page shown as its tooltip",
-                none()
-            ),
+            (two, Some("Region"), "The page shown as its tooltip", none()),
             (
                 None,
                 None,

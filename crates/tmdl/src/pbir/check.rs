@@ -37,7 +37,7 @@ pub struct ExportedVisual {
     pub id: Id,
     /// Its type's name, in English.
     pub label: String,
-    /// Its title, or the first of its fields.
+    /// Its title, or the name of its first field.
     pub title: String,
 }
 
@@ -706,15 +706,21 @@ fn exported(model: &Model, v: &Visual) -> ExportedVisual {
         .and_then(Value::as_str)
         .filter(|t| !t.trim().is_empty());
     let text = v.objects.get("text").and_then(|t| t.get("content"));
-    let first = || v.projections().next().map(|(_, p)| field_name(model, p));
+    let def = catalog::visual(&v.visual_type);
+    let roles = def.into_iter().flat_map(|d| &d.roles);
+    let first = || {
+        let mut fields = roles.filter_map(|r| v.roles.get(&r.name)?.first());
+        let p = fields.next()?;
+        p.display_name
+            .clone()
+            .or_else(|| Some(field_expr(model, p)?.2))
+    };
     let title = title.or(text.and_then(Value::as_str));
     let title = title.map(str::to_string).or_else(first).unwrap_or_default();
     let line = title.lines().next().unwrap_or_default();
     ExportedVisual {
         id: v.id.clone(),
-        label: catalog::visual(&v.visual_type)
-            .map_or(&v.visual_type, |d| &d.label)
-            .clone(),
+        label: def.map_or(&v.visual_type, |d| &d.label).clone(),
         title: line
             .trim_start_matches('#')
             .trim()

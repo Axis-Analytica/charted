@@ -17,7 +17,7 @@ export function ExportReport({ notes }: { notes: ExportNote[] }) {
         <>
           <h3 className="import-report-head is-refused">
             <AlertTriangle size={14} />
-            {t("Power BI won't open this until it is changed (%1)", refused.length)}
+            {t("Power BI won't open this until it is changed (%1)", count(refused))}
           </h3>
           <Notes notes={refused} />
         </>
@@ -26,7 +26,7 @@ export function ExportReport({ notes }: { notes: ExportNote[] }) {
         <>
           <h3 className="import-report-head">
             <AlertTriangle size={14} />
-            {t("Different in Power BI, or left out (%1)", rest.length)}
+            {t("Different in Power BI, or left out (%1)", count(rest))}
           </h3>
           <Notes notes={rest} />
         </>
@@ -35,42 +35,38 @@ export function ExportReport({ notes }: { notes: ExportNote[] }) {
   );
 }
 
+/** How many things there are to say, however many visuals each is about. */
+const count = (notes: ExportNote[]) => groupNotes(notes).reduce((n, g) => n + g.lines.length, 0);
+
 function Notes({ notes }: { notes: ExportNote[] }) {
   const { t } = useT();
   return (
     <>
-      {groupNotes(notes).map((page) => (
-        <div key={page.page ?? ""} className="export-report-page">
-          {page.page !== null && <h4>{page.page}</h4>}
-          <table className="import-report-table">
-            <tbody>
-              {page.notes.map((n, i) => (
-                <tr key={i}>
-                  {page.page !== null && (
-                    <td className="export-report-visual">
-                      {n.visual ? (
-                        <>
-                          {t(n.visual.label)}
-                          {n.visual.title && <span>{n.visual.title}</span>}
-                        </>
-                      ) : (
-                        t("The page")
-                      )}
-                    </td>
-                  )}
-                  <td>
-                    <span className="export-report-what">{t(n.what)}</span>
-                    {n.names.length > 0 && <span className="export-report-names">{n.names.join(", ")}</span>}
-                    <div>{t(n.happens)}</div>
-                    <div className="import-report-next">
-                      <ArrowRight size={12} />
-                      {t(n.advice)}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {groupNotes(notes).map(({ page, lines }) => (
+        <div key={page ?? ""} className="export-report-page">
+          {page !== null && <h4>{page}</h4>}
+          <ul>
+            {lines.map((n) => (
+              <li key={n.what}>
+                <p className="export-report-what">
+                  <strong>{t(n.what)}</strong>
+                  {n.visuals.map((v) => (
+                    <span key={v.id} className="export-report-visual">
+                      {t(v.label)}
+                      {v.title && ` "${v.title}"`}
+                    </span>
+                  ))}
+                  {/* A visual's own name mostly says which field it is. */}
+                  {n.names.length > 0 && n.visuals.length < 2 && <span className="export-report-visual">{n.names.join(", ")}</span>}
+                </p>
+                <p>{t(n.happens)}</p>
+                <p className="import-report-next">
+                  <ArrowRight size={12} />
+                  {t(n.advice)}
+                </p>
+              </li>
+            ))}
+          </ul>
         </div>
       ))}
     </>
