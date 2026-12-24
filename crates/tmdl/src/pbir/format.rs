@@ -512,6 +512,7 @@ const ROWS: &[Row] = &[
     row(MATRIX, Own, ("columnHeaders", "columnAdjustment"), ("grid", "columns"), Kind::Choice(&[("fixedWidth", "fixed")])),
     row(MATRIX, Own, ("columnHeaders", "defaultColumnWidth"), ("grid", "columnWidth"), Kind::Number(0.0, 2000.0)),
     row(MATRIX, Own, ("rowHeaders", "showExpandCollapseButtons"), ("rowHeaders", "buttons"), Kind::Bool),
+    row(TABLES, Own, ("grid", "imageHeight"), ("grid", "imageHeight"), Kind::Number(8.0, 500.0)),
     row(MATRIX, Own, ("rowHeaders", "expandCollapseButtonsColor"), ("rowHeaders", "buttonColor"), Kind::Color),
     row(MATRIX, Own, ("rowHeaders", "expandCollapseButtonsSize"), ("rowHeaders", "buttonSize"), Kind::Size),
     row(MATRIX, Own, ("rowHeaders", "fontColor"), ("rowHeaders", "color"), Kind::Color),

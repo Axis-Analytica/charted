@@ -913,6 +913,9 @@ struct Reading<'a> {
     /// visuals, and each keeps its own copy.
     pictures: usize,
 }
+    /// Fields whose values are pictures → how many visuals show them as text, and whether a
+    /// table or a matrix may have an address where a picture belongs.
+    data_pictures: BTreeMap<String, (usize, bool)>,
 
 /// Most picture data (as text) in all of a report's visuals.
 const MAX_PICTURES: usize = 96 << 20;
@@ -933,6 +936,7 @@ impl<'a> Reading<'a> {
         }
     }
 
+            data_pictures: Default::default(),
     /// The picture an image visual shows as a data URL, from the file's own resources.
     /// Err says why there is none.
     fn picture(&mut self, vis: &Value) -> Result<Option<String>, String> {
@@ -980,6 +984,26 @@ impl<'a> Reading<'a> {
     fn report(self, skipped: &mut Vec<Skipped>) {
         for ((theirs, ours), n) in self.shown_as {
             skipped.push(Skipped {
+    /// Counts the fields of a visual that hold pictures. charted draws those of tables and
+    /// matrices, when the value holds the picture itself, as measures that write SVG do.
+    fn pictures_from_data(
+        &mut self,
+        model: &Model,
+        ours: &str,
+        roles: &BTreeMap<String, Vec<Projection>>,
+    ) {
+        let drawn = matches!(ours, "table" | "matrix");
+        let fields = roles.values().flatten();
+        let found: std::collections::BTreeSet<(String, bool)> = fields
+            .filter_map(|p| picture_field(model, &p.field))
+            .collect();
+        for (name, itself) in found {
+            let n = self.data_pictures.entry(name).or_default();
+            n.0 += usize::from(!drawn);
+            n.1 |= drawn && !itself;
+        }
+    }
+
                 kind: "visual".into(),
                 name: theirs.into(),
                 reason: match n {
@@ -993,10 +1017,52 @@ impl<'a> Reading<'a> {
     }
 }
 
+        for (name, (text, address)) in self.data_pictures {
+            let mut say = |reason: String| {
+                skipped.push(Skipped {
+                    kind: "field".into(),
+                    name: name.clone(),
+                    reason,
+                    code: SkipCode::DataPictures,
+                });
+            };
+            if text > 0 {
+                let on = match text {
+                    1 => "1 visual that isn't a table or a matrix".to_string(),
+                    n => format!("{n} visuals that aren't tables or matrices"),
+                };
+                say(format!("its pictures show as text in {on}"));
+            }
+            if address {
+                say(
+                    "a picture at a web address isn't fetched, so its address shows instead".into(),
+                );
+            }
+        }
 /// Visual types that come in as another one, as the import report names both.
 const SHOWN_AS: &[(&str, &str, &str)] = &[
     ("cardVisual", "New card", "multi-row card"),
     ("advancedSlicerVisual", "Button slicer", "slicer"),
+/// A field whose values are pictures (its data category is an image's address): its name,
+/// and whether the pictures are in the values themselves, as far as its formula says.
+fn picture_field(model: &Model, f: &FieldRef) -> Option<(String, bool)> {
+    let (name, category, itself) = match f {
+        FieldRef::Column { table, column } => {
+            let t = model.table(table)?;
+            let c = t.column(column)?;
+            let name = format!("{}[{}]", t.name, c.name);
+            (name, c.data_category.as_deref(), false)
+        }
+        FieldRef::Measure { table, measure } => {
+            let t = model.table(table)?;
+            let m = t.measures.iter().find(|m| m.id == *measure)?;
+            let itself = m.expression.to_ascii_lowercase().contains("data:image/");
+            (format!("{}[{}]", t.name, m.name), m.data_category(), itself)
+        }
+    };
+    (category? == "ImageUrl").then_some((name, itself))
+}
+
     ("listSlicer", "List slicer", "slicer"),
 ];
 
@@ -1116,6 +1182,7 @@ fn import_visual(
             roles.insert("reference".into(), labels);
         }
     }
+    reading.pictures_from_data(model, ours, &roles);
     fields::put(&mut objects, &by_field);
     reading
         .notes

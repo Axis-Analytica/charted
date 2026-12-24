@@ -124,6 +124,7 @@ table Sales
 	measure 'Total Sales' = SUM ( Sales[Sales Amount] )
 		formatString: \$#,0
 		displayFolder: Sales
+		dataCategory: ImageUrl
 		lineageTag: m-total
 
 	column DateKey

@@ -261,6 +261,7 @@ const tableCells: ObjectDef = {
   name: "cells",
   label: "Values",
   props: [
+  { name: "imageHeight", label: "Image height (px)", type: "number", default: 75, min: 8, max: 500 },
     textColor,
     { name: "background", label: "Background color", type: "color", default: "" },
     { name: "altColor", label: "Text color, every second row", type: "color", default: "" },
