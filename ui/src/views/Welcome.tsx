@@ -1,11 +1,11 @@
 // The first screen: open a Power BI project (the main action), start from a file, look
 // at the sample, and pick up a recent project.
-import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, Database, FileInput, FilePlus2, FolderOpen, Sparkles, TriangleAlert, Upload } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, Database, FileInput, FilePlus2, FolderOpen, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
 import { useEffect } from "react";
 import { setupNeeded } from "../agent/setup";
 import { openDocs } from "../app/FileMenu";
 import { useFileDrop } from "../app/dropFiles";
-import { importPowerBi, newProject, openFile, openPath, openProject, openSample } from "../app/projects";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample, startFromSchema } from "../app/projects";
 import type { AppState } from "../bridge/generated/AppState";
 import { relativeTime, useT } from "../i18n";
 import { Button } from "../kit/Button";
@@ -74,6 +74,15 @@ export function Welcome({ state }: { state: AppState }) {
             </div>
           </section>
         </div>
+
+        <button type="button" className="welcome-ai welcome-schema" onClick={startFromSchema}>
+          <TableProperties size={16} />
+          <span>
+            <strong>{t("Start from a schema…")}</strong>
+            {t("No data yet, or none you may show? Paste your tables and columns, and design the report on made-up rows.")}
+          </span>
+          <ChevronRight size={15} className="welcome-ai-go" />
+        </button>
 
         {aiSetup && (
           <button type="button" className="welcome-ai" onClick={() => useAgent.getState().set({ setup: true })}>

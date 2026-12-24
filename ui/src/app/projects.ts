@@ -4,12 +4,16 @@
 import { transport } from "../bridge";
 import { t } from "../i18n";
 import { beforeSwitch, replaceProject } from "./leave";
+import { useSchemaStart } from "../schema/state";
 import { useNewProject } from "./NewProject";
 
 // A project (.pbip, or its model alone), or Power BI Desktop's own files.
 export const POWER_BI = [{ name: "Power BI", extensions: ["pbip", "bim", "pbix", "pbit"] }];
 
 export const newProject = () => beforeSwitch(() => useNewProject.getState().set(true));
+
+/** A new project whose tables come from a pasted schema, with made-up rows. */
+export const startFromSchema = () => beforeSwitch(() => useSchemaStart.getState().show());
 
 export const openPath = (path: string) => beforeSwitch(() => replaceProject({ type: "openProject", path }, t("Opening project…")));
 

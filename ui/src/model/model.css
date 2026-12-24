@@ -58,6 +58,7 @@
 }
 .model-card-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg-strong); }
 .model-card-badge { display: grid; color: var(--accent-text); }
+.model-card-badge.is-madeup { color: var(--warning); }
 .model-card-head .menu-trigger { height: 24px; padding-inline: 5px; color: var(--fg-muted); }
 .model-card-cols { list-style: none; margin: 0; padding: 6px 0; }
 .model-col { display: flex; align-items: center; gap: 7px; height: 24px; padding-inline: 10px; font-size: var(--text-sm); color: var(--fg); cursor: crosshair; }
