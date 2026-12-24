@@ -18,8 +18,12 @@ export function installUseCounter(): () => void {
   return () => document.removeEventListener("click", click, true);
 }
 
-export { PANE_IDS, type PaneId, defaultPlace, activeLayout, paneOf, withPane, togglePane, withHidden } from "./layoutModel";
-import { activeLayout } from "./layoutModel";
+export { PANE_IDS, type PaneId, activeLayout, frontOf, paneOf, spotsAt, withPanes, withHidden, withoutPanes } from "./layoutModel";
+import { create } from "zustand";
+import type { FloatRect } from "../bridge/generated/FloatRect";
+import type { Near } from "../bridge/generated/Near";
+import type { Place } from "../bridge/generated/Place";
+import { activeLayout, frontOf, type PaneId, paneOf, spotsAt } from "./layoutModel";
 
 export const useLayout = () => useApp((s) => activeLayout(s.state?.workspace));
 export const useWorkspace = () => useApp((s) => s.state?.workspace ?? null);
@@ -29,6 +33,33 @@ export function setLayout(change: (l: Layout) => Layout): Promise<boolean> {
   const l = activeLayout(useApp.getState().state?.workspace);
   return useApp.getState().rpc({ type: "setLayout", layout: change(l) });
 }
+
+/** The tabbed column a narrow window puts the panes at the sides in (null when there is
+ * room for them), and its tab in front: the window's own, not the layout's. */
+export const useColumn = create<{ panes: PaneId[] | null; tab: PaneId }>(() => ({ panes: null, tab: "visualizations" }));
+
+export const columnTab = (c: { panes: PaneId[] | null; tab: PaneId }) => [c.tab, "visualizations" as const, ...(c.panes ?? [])].find((p) => c.panes?.includes(p));
+
+/** Whether a pane is open and not behind another tab. */
+export function paneInView(l: Layout, pane: PaneId): boolean {
+  const { place } = paneOf(l, pane);
+  if (place === "hidden") return false;
+  const column = useColumn.getState();
+  if (column.panes?.includes(pane)) return columnTab(column) === pane;
+  return frontOf(l, spotsAt(l, place).find((s) => s.includes(pane))!) === pane;
+}
+
+/** Moves a pane to a place, or beside another pane (one layout-undo step). */
+export const movePane = (pane: PaneId, place: Place, more: { near?: Near; float?: FloatRect } = {}) => useApp.getState().rpc({ type: "movePane", pane, place, ...more });
+
+/** Opens a pane where it was last, and in front of the tabs it shares a spot with. */
+export function showPane(pane: PaneId): Promise<boolean> {
+  useColumn.setState({ tab: pane });
+  return useApp.getState().rpc({ type: "showPane", pane });
+}
+
+/** Closes a pane that is in view; opens it or brings it forward otherwise. */
+export const togglePane = (pane: PaneId) => (paneInView(activeLayout(useApp.getState().state?.workspace), pane) ? movePane(pane, "hidden") : showPane(pane));
 
 // How often each hideable command is used on this machine (for "hide what I never use").
 const USES = "charted.commandUses";

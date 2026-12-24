@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Change } from "../bridge/generated/Change";
 import type { Model } from "../bridge/generated/Model";
 import type { Page } from "../bridge/generated/Page";
+import type { Place } from "../bridge/generated/Place";
 import type { Visual } from "../bridge/generated/Visual";
 import { cmd } from "../app/catalog";
 import { type Shortcut, useShortcut } from "../app/shortcuts";
@@ -39,8 +40,10 @@ import { VISUALS } from "./registry";
 import { VisualizationsPane } from "./VisualizationsPane";
 import "./report.css";
 import { AgentPane } from "../agent/AgentPane";
-import { PANE_IDS, type PaneId, paneOf, setLayout, togglePane as togglePaneIn, useLayout } from "../app/layout";
-import { PaneHost } from "./PaneHost";
+import { columnTab, frontOf, type PaneId, paneInView, spotsAt, togglePane, setLayout, useColumn, useLayout, withoutPanes } from "../app/layout";
+import { columnAt } from "../app/layoutModel";
+import { PaneDragLayer } from "./paneDrag";
+import { PaneBottom, PaneSpot } from "./PaneHost";
 import { ReportSlot } from "./slot";
 import { useViewAs } from "../state/viewas";
 import { MAX_ZOOM, MIN_ZOOM, useZoom, zoomStep, zoomTo } from "../state/zoom";
@@ -129,14 +132,13 @@ export function ReportView({ model }: { model: Model }) {
   usePageTheme(model);
   const pageRef = useRef(page);
   pageRef.current = page;
-  // In narrow windows (a tiled half screen) the three panes share one tabbed column.
+  // In narrow windows (a tiled half screen) the panes at the sides share one tabbed column.
   const body = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
-  const [paneTab, setPaneTab] = useState<(typeof PANES)[number]>("visualizations");
+  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
   useEffect(() => {
     const el = body.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCompact(el.clientWidth < 1240));
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -144,6 +146,11 @@ export function ReportView({ model }: { model: Model }) {
   useEffect(() => {
     if (page && page.id !== pageId) set(slot ? { page2: page.id } : { page: page.id });
   }, [page, pageId, set, slot]);
+  const column = useMemo(() => columnAt(layout, width), [layout, width]);
+  useEffect(() => {
+    if (hostsPanes) useColumn.setState({ panes: column });
+  }, [column, hostsPanes]);
+  const tab = useColumn((s) => s.tab);
   // Focus mode ends when its visual goes away (undo, another page).
   const focusVisual = focus ? page?.visuals.find((v) => v.id === focus.visual) : undefined;
   useEffect(() => {
@@ -232,7 +239,7 @@ export function ReportView({ model }: { model: Model }) {
 
   const align = (how: Align | "distributeH" | "distributeV") => apply(how.startsWith("distribute") ? "Distribute visuals" : "Align visuals", arrange(chosen, how));
   const alignment = (id: Parameters<typeof cmd>[0], how: Align | "distributeH" | "distributeV", from = 2) => cmd(id, { run: () => align(how), enabled: () => chosen.length >= from });
-  const paneCommand = (id: Parameters<typeof cmd>[0], k: PaneId) => cmd(id, { run: () => void setLayout((l) => togglePaneIn(l, k)), pressed: () => paneOf(layout, k).place !== "hidden" });
+  const paneCommand = (id: Parameters<typeof cmd>[0], k: PaneId) => cmd(id, { run: () => void togglePane(k), pressed: () => paneInView(layout, k) });
   const addPage = async () => {
     const names = new Set(model.report.pages.map((p) => p.name.toLowerCase()));
     let n = model.report.pages.length + 1;
@@ -269,6 +276,7 @@ export function ReportView({ model }: { model: Model }) {
     paneCommand("toolbar-pane-selection", "selection"),
     paneCommand("toolbar-pane-sync", "sync"),
     paneCommand("toolbar-pane-agent", "agent"),
+    cmd("reset-panes", { run: () => void setLayout(withoutPanes) }),
     cmd("new-page", { run: () => void addPage(), enabled: () => !reading }),
     cmd("page-rename", { run: () => page && useRenaming.setState({ page: page.id, slot }), enabled: () => !reading && onScreen() }),
     cmd("page-hide", { run: () => page && void commit(page.hidden ? msg("Show page") : msg("Hide page"), [{ op: "setPage", page: page.id, settings: { ...pageSettings(page), hidden: !page.hidden } }]), enabled: () => !reading, pressed: () => !!page?.hidden }),
@@ -282,12 +290,8 @@ export function ReportView({ model }: { model: Model }) {
       label: "Agent pane",
       group: "View",
       run: () => {
-        const opening = paneOf(layout, "agent").place === "hidden";
-        void setLayout((l) => togglePaneIn(l, "agent"));
-        if (opening) {
-          setPaneTab("agent");
-          requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".agent-input")?.focus()));
-        }
+        const opening = !paneInView(layout, "agent");
+        void togglePane("agent").then(() => opening && requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".agent-input")?.focus())));
       },
       enabled: () => onScreen() && !useReport.getState().reading,
     },
@@ -372,11 +376,6 @@ export function ReportView({ model }: { model: Model }) {
   ] as Shortcut[])));
 
   if (!page) return <div className="main-empty">{t("This report has no pages.")}</div>;
-  const placeOf = (k: PaneId) => paneOf(layout, k).place;
-  // The Agent pane is a conversation: it stays in view rather than behind a tab.
-  const docked = (k: PaneId) => k !== "agent" && (placeOf(k) === "left" || placeOf(k) === "right");
-  const paneLabel = (k: PaneId) =>
-    k === "bookmarks" ? t("Bookmarks") : k === "selection" ? t("Selection") : k === "sync" ? t("Sync slicers") : k === "filters" ? t("Filters") : k === "visualizations" ? t("Visualizations") : k === "agent" ? t("Agent") : t("Fields");
   const renderPane = (k: PaneId) => {
     const pg = panePage!;
     if (k === "bookmarks") return <BookmarksPane model={model} page={pg} />;
@@ -387,11 +386,11 @@ export function ReportView({ model }: { model: Model }) {
     if (k === "agent") return <AgentPane model={model} page={pg} />;
     return <FieldsPane model={model} page={pg} />;
   };
-  const host = (k: PaneId) => (
-    <PaneHost key={k} id={k} label={paneLabel(k)} pane={paneOf(layout, k)}>
-      {renderPane(k)}
-    </PaneHost>
-  );
+  const spots = (place: Place) =>
+    (reading || !hostsPanes ? [] : spotsAt(layout, place))
+      .filter((s) => !s.some((k) => column?.includes(k)))
+      .map((s, i) => <PaneSpot key={s[s.length - 1]} panes={s} front={frontOf(layout, s)} place={place} layout={layout} first={i === 0} render={renderPane} />);
+  const bottom = spots("bottom");
   return (
     <div className={`report-view ${reading ? "is-reading" : ""}`}>
       {formula && <FormulaBar model={model} />}
@@ -401,10 +400,11 @@ export function ReportView({ model }: { model: Model }) {
       <ThemeEditor model={model} />
       <ViewAsDialog model={model} />
       <div
-        className={`report-body ${compact ? "is-compact" : ""}`}
+        className="report-body"
         ref={body}
       >
-        {!reading && hostsPanes && PANES.filter((k) => placeOf(k) === "left" && (!compact || k === "agent")).map(host)}
+        {spots("left")}
+        <div className="report-middle">
         {/* Using a canvas (pointer or keyboard) makes its view the one the panes act on; the panes themselves don't. */}
         <div className="report-center" onPointerDownCapture={makeCurrent} onFocusCapture={makeCurrent}>
           <ViewAsBanner model={model} />
@@ -414,34 +414,16 @@ export function ReportView({ model }: { model: Model }) {
           {focusVisual && <FocusView model={model} page={page} visual={focusVisual} table={!!focus?.table} signature={signature} />}
           <PageTabs model={model} page={page} reading={reading} addPage={() => void addPage()} />
         </div>
-        {reading || !hostsPanes ? null : compact ? (
-          <>
-          {PANES.some(docked) && (
-            <div className="pane-stack">
-              <div className="pane-switch" role="tablist" aria-label={t("Panes")}>
-                {PANES.filter(docked).map((k) => (
-                  <button key={k} type="button" role="tab" aria-selected={paneTab === k || (!docked(paneTab) && k === PANES.find(docked))} onClick={() => setPaneTab(k)}>
-                    {paneLabel(k)}
-                  </button>
-                ))}
-              </div>
-              {renderPane(docked(paneTab) ? paneTab : PANES.find(docked)!)}
-            </div>
-          )}
-          {placeOf("agent") === "right" && host("agent")}
-          </>
-        ) : (
-          PANES.filter((k) => placeOf(k) === "right").map(host)
-        )}
-        {!reading && hostsPanes && PANES.filter((k) => placeOf(k) === "float").map(host)}
+          {bottom.length > 0 && <PaneBottom height={layout.bottomHeight}>{bottom}</PaneBottom>}
+        </div>
+        {column && !reading && hostsPanes && <PaneSpot panes={column} front={columnTab({ panes: column, tab })!} place="right" layout={layout} column first render={renderPane} />}
+        {spots("right")}
+        {spots("float")}
+        {hostsPanes && <PaneDragLayer />}
       </div>
     </div>
   );
 }
-
-const PANES = PANE_IDS;
-
-
 
 /** On a page drilled through to: what it shows, and the way back. Leaving the page
  * ends the drill through. */

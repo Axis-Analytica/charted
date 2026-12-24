@@ -43,7 +43,7 @@ const REPORT: ToolbarGroup = {
   ],
 };
 const PANE_GROUPS: ToolbarGroup[] = [
-  { id: "panes", label: msg("Panes"), end: true, items: [{ id: "panes-menu", text: true, menu: { label: msg("Panes"), icon: PanelsRightBottom, entries: PANES } }] },
+  { id: "panes", label: msg("Panes"), end: true, items: [{ id: "panes-menu", text: true, menu: { label: msg("Panes"), icon: PanelsRightBottom, entries: [...PANES, null, "reset-panes"] } }] },
   { id: "pane-toggles", label: msg("Show panes"), end: true, look: "tray", items: text(...PANES.slice(0, 4)) },
 ];
 const ALIGN: ToolbarGroup = {

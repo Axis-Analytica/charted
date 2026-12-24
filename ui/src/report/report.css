@@ -305,16 +305,6 @@
 .calc-group-pick[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg-strong); }
 .quick-dax { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); white-space: pre-wrap; font-size: 12px; color: var(--fg-strong); }
 
-/* Narrow windows: one column of panes, switched by tabs. */
-.pane-stack { width: 272px; flex: none; display: flex; flex-direction: column; min-height: 0; border-inline-start: 1px solid var(--border); background: var(--bg-panel); }
-.pane-stack > .pane { flex: 1; width: auto; border-inline-start: 0; }
-/* The tab names the pane; a head stays only for its actions (Add bookmark, …). */
-.pane-stack .pane-head:not(:has(button)) { display: none; }
-.pane-stack .pane-head > :first-child:not(:has(button)) { visibility: hidden; }
-.pane-switch { display: flex; gap: 2px; padding: 4px 6px 0; border-bottom: 1px solid var(--border); flex: none; }
-.pane-switch button { flex: 1; height: 30px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fg-muted); font-size: var(--text-sm); font-weight: 500; }
-.pane-switch button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--fg-strong); }
-
 /* Selections: rows of tables and matrices */
 .table-visual tbody tr { cursor: default; }
 .table-visual tr.is-dim td, .table-visual tr.is-dim th { opacity: 0.4; }
@@ -468,19 +458,56 @@
 .theme-text-name { font-size: var(--text-sm); color: var(--fg); }
 .theme-size { width: 96px; }
 
-/* Pane hosts: docked left or right (resizable), or floating over the report. */
+/* Pane hosts: at a side or along the bottom (resizable), or floating over the report. */
 .report-body { position: relative; }
-.pane-host { position: relative; display: flex; flex: none; min-height: 0; }
-.pane-host.has-width > .pane { width: var(--pane-w); }
-.pane-host.is-left > .pane { border-inline-start: 0; border-inline-end: 1px solid var(--border); }
+.report-middle { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.report-middle > .report-center { min-height: 0; }
+.pane-host { position: relative; display: flex; flex-direction: column; flex: none; min-height: 0; background: var(--bg-panel); }
+.pane-panel { display: flex; flex: 1; min-height: 0; }
+.pane-panel[hidden] { display: none; }
+
+.pane-host.is-left, .pane-host.is-right { width: var(--pane-w); }
+.pane-host.is-right { border-inline-start: 1px solid var(--border); }
+.pane-host.is-left { border-inline-end: 1px solid var(--border); }
+.pane-host > .pane-panel > .pane { width: 100%; min-width: 0; border: 0; }
 .pane-resize { position: absolute; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; }
-.pane-host.is-right > .pane-resize { inset-inline-start: -3px; }
+.pane-host.is-right > .pane-resize, .pane-host.is-bottom > .pane-resize { inset-inline-start: -3px; }
 .pane-host.is-left > .pane-resize { inset-inline-end: -3px; }
 .pane-resize:hover { background: var(--accent-soft); }
-.pane-host.is-float { position: absolute; z-index: 30; border: 1px solid var(--border); border-radius: var(--radius-md, 8px); background: var(--bg-panel); box-shadow: 0 10px 32px rgb(0 0 0 / 0.28); overflow: hidden; }
-.pane-host.is-float > .pane { width: 100%; border: 0; }
-.pane-host .pane-head { padding-inline-end: 34px; }
+.pane-bottom { position: relative; flex: none; display: flex; min-height: 120px; max-height: 60%; border-top: 1px solid var(--border); }
+.pane-resize.is-top { inset: -3px 0 auto; width: auto; height: 6px; cursor: row-resize; }
+.pane-host.is-bottom { flex: 1 1 0; min-width: 160px; }
+.pane-host.is-bottom + .pane-host.is-bottom { border-inline-start: 1px solid var(--border); }
+.pane-host.is-float { position: absolute; z-index: 30; max-width: 100%; max-height: 100%; border: 1px solid var(--border); border-radius: var(--radius-md, 8px); box-shadow: 0 10px 32px rgb(0 0 0 / 0.28); overflow: hidden; }
+.pane-host.is-float > .pane-resize.is-corner { inset: auto 0 0 auto; width: 14px; height: 14px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--border) 50%); }
 .pane-close { position: absolute; inset-inline-end: 6px; top: 5px; z-index: 1; }
 .pane-close .icon-btn { width: 24px; height: 24px; color: var(--fg-faint); }
-.pane-host.is-float .pane-head { cursor: move; }
-.pane-host.is-float > .pane-resize.is-corner { inset: auto 0 0 auto; width: 14px; height: 14px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--border) 50%); }
+
+/* A header is dragged to move its pane. The grip says so, and has the menu. */
+.pane-host .pane-head { padding-inline: 26px 34px; }
+.pane-host .pane-head, .pane-switch { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.pane-grip { position: absolute; inset-inline-start: 4px; top: 5px; z-index: 1; display: grid; place-items: center; width: 20px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-faint); cursor: grab; touch-action: none; }
+.pane-host:hover > .pane-grip { color: var(--fg-muted); }
+.pane-grip:hover { background: var(--bg-hover); color: var(--fg); }
+.is-moving-pane, .is-moving-pane * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+.pane-host.is-dragged { opacity: 0.55; }
+
+/* Panes that share a spot are tabs. */
+.pane-switch { display: flex; flex-wrap: wrap; flex: none; gap: 0 2px; min-height: 34px; padding-inline: 24px 34px; border-bottom: 1px solid var(--border); }
+.pane-switch button { height: 34px; padding-inline: 7px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fg-muted); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; cursor: inherit; }
+.pane-switch button:hover { color: var(--fg); }
+.pane-switch button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--fg-strong); font-weight: 600; }
+/* The tab names the pane; a head stays only for its actions (Add bookmark, …). */
+.pane-host.has-tabs .pane-head { padding-inline: 12px 6px; }
+.pane-host.has-tabs .pane-head:not(:has(button)) + * { margin-top: 8px; }
+.pane-host.has-tabs .pane-head:not(:has(button)) { display: none; }
+.pane-host.has-tabs .pane-head > :first-child:not(:has(button)) { visibility: hidden; }
+
+/* A pane being dragged: where it lands, and what that means, at the pointer. */
+.pane-drop { position: fixed; z-index: 60; border: 2px solid var(--accent); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 16%, transparent); pointer-events: none; }
+.pane-drop.is-float { border-style: dashed; }
+.pane-drag-chip { position: fixed; z-index: 61; display: flex; gap: 8px; max-width: 260px; padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-raised); box-shadow: 0 6px 18px rgb(0 0 0 / 0.22); color: var(--fg-strong); font-size: var(--text-sm); white-space: nowrap; pointer-events: none; }
+.pane-drag-chip span { color: var(--fg-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .pane-drop { transition: left 90ms, top 90ms, width 90ms, height 90ms; }
+}

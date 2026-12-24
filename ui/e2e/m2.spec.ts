@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
-import { workPage } from "./sample";
+import { paneTab, workPage } from "./sample";
 
 const tmp = process.env.CHARTED_E2E_TMP ?? "/tmp/charted-e2e";
 const shots = process.env.CHARTED_SHOTS;
@@ -113,6 +113,7 @@ test("build the Overview page: card, column, line, table, a DIVIDE measure, a pa
   await page.locator(".canvas-scroller").click({ position: { x: 8, y: 8 } });
   await expandTable(page, "Date");
   const year = fieldsPane(page).locator(".field-row", { has: page.locator(".field-name", { hasText: /^Year$/ }) });
+  await paneTab(page, "Filters");
   await year.dragTo(page.getByRole("group", { name: "Filters on this page" }).locator(".filter-drop"));
   const yearCard = page.getByRole("group", { name: "Filters on this page" }).locator(".filter-card", { hasText: "Year" });
   await yearCard.locator(".filter-card-toggle").click();
@@ -120,6 +121,7 @@ test("build the Overview page: card, column, line, table, a DIVIDE measure, a pa
   await expect(yearCard.locator(".filter-card-summary")).toHaveText("is 2025");
   await expect(card.locator(".card-value")).not.toHaveText(totalBefore!);
   if (shots) await page.screenshot({ path: `${shots}/m2-filter.png` });
+  await paneTab(page, "Visualizations");
 
   // Align the two cards to the top, then check their positions.
   await card.click({ position: { x: 20, y: 20 } });
