@@ -249,6 +249,10 @@ afterwards from the Git history and the docs.
 - A number in thousands or millions keeps the dollar sign and the plus of a format like
   `+\$#,0;-\$#,0`: "+$232K" and not "232K".
 - A bar below zero is round at its own end and has its label past that end, not at zero.
+- A calculated column an agent adds has the type of its expression, instead of always text,
+  so its numbers can be summed.
+- A text box with one line of 10,000 characters or more shows it as it is. A line of marks
+  without end could stop the window for seconds.
 - Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
   say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
   or that mean something else there. Pictures are written as resources of the report.
@@ -336,6 +340,9 @@ afterwards from the Git history and the docs.
 
 ### Security
 
+- Saving a bundle stops when a link in the project leads out of its folder, and names it. The
+  bundle took the files there along, so a project from someone else could have made you
+  send on files of your own.
 - Importing a Power BI project or file no longer looks for data files on network paths it
   names (`\\server\share`): on Windows, looking is enough to contact that server and offer
   it your sign-in. The tables come in empty until you locate the file or refresh. Opening

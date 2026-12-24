@@ -64,9 +64,25 @@ pub struct MadeUpTable {
     pub origin: Option<Origin>,
 }
 
-/// Whether a source is a file of made-up rows.
+/// Whether a source is a file of made-up rows. A path that leads out of their folder again
+/// (`data/made-up/../sales.parquet`) isn't: its rows would pass for made up, and go into a
+/// template without a word.
 pub(crate) fn is_made_up(source: &Source) -> bool {
-    matches!(source, Source::Parquet { path } if path.replace('\\', "/").starts_with(&format!("{DIR}/")))
+    let Source::Parquet { path } = source else {
+        return false;
+    };
+    let path = path.replace('\\', "/");
+    path.starts_with(&format!("{DIR}/")) && !path.split('/').any(|p| p.trim() == "..")
+}
+
+#[test]
+fn only_a_file_in_their_folder_holds_made_up_rows() {
+    let made_up = |path: &str| is_made_up(&Source::Parquet { path: path.into() });
+    assert!(made_up("data/made-up/sales-rows.parquet"));
+    assert!(made_up(r"data\made-up\sales-rows.parquet"));
+    assert!(!made_up("data/made-up/../../../secret.parquet"));
+    assert!(!made_up(r"data\made-up\..\sales.parquet"));
+    assert!(!made_up("data/sales.parquet"));
 }
 
 /// Where a table came from, if a schema said.

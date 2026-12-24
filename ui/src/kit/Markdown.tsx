@@ -31,6 +31,10 @@ const MARKS: { open: string; kind: "bold" | "italic" | "strike" }[] = [
 
 /** How deep marks are read inside each other. */
 const DEPTH = 20;
+/** A longer line is shown as it is. Looking for where marks end takes time by the square of
+ * a line's length: one of 100,000 brackets, in a report from someone else, took seconds
+ * each time its page was drawn. */
+const LONGEST = 10_000;
 const STYLE = /^\{((?:color|size|font)=[^}]*)\}/;
 const ATTRIBUTE = /^(?:color=(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3}))|size=(\d+(?:\.\d*)?|\.\d+)|font="([^"]*)")(?: (?=\S)|$)/i;
 
@@ -53,6 +57,7 @@ function styleOf(s: string): { color?: string; size?: number; font?: string } | 
 
 /** Inline markup: emphasis nests; an unclosed marker is plain text. */
 export function parseInline(s: string, depth = 0): Inline[] {
+  if (s.length > LONGEST) return [{ kind: "text", text: s }];
   const out: Inline[] = [];
   let text = "";
   const flush = () => {

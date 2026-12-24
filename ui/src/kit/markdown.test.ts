@@ -51,6 +51,11 @@ describe("markdown", () => {
     parseInline("[".repeat(3_000) + "x" + "]{size=9}".repeat(3_000));
     expect(Date.now() - start).toBeLessThan(2_000);
   });
+  it("shows a line far longer than any text as it is, at once", () => {
+    const start = Date.now();
+    for (const s of ["[".repeat(200_000), "*a ".repeat(70_000)]) expect(parseInline(s)).toEqual([{ kind: "text", text: s }]);
+    expect(Date.now() - start).toBeLessThan(2_000);
+  });
   it("reads headings, lists and paragraphs with line breaks", () => {
     const b = parseBlocks("# Sales\nline one\nline two\n\n- a\n- **b**\n1. one");
     expect(b.map((x) => x.kind)).toEqual(["heading", "paragraph", "list", "list"]);

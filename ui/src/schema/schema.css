@@ -66,3 +66,5 @@
 .ss-fit > svg { flex: none; margin-top: 2px; color: var(--accent-text); }
 .ss-fit p { margin: 0; }
 .ss-fit-missing { color: var(--fg-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+/* In a small window the types give way, so that a name keeps its key beside it. */
+@media (max-width: 1040px) { .ss-columns li { grid-template-columns: minmax(0, auto) minmax(16px, 1fr) minmax(0, 84px) 134px; } }

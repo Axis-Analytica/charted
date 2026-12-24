@@ -3654,3 +3654,13 @@ fn a_thin_divider_stays_thin() {
     // What is read or clicked keeps a size that can be.
     assert_eq!(height("slicer"), 20.0);
 }
+
+/// One line of a text box in someone else's report can be of any length.
+#[test]
+fn a_line_far_longer_than_any_text_is_read_at_once() {
+    let start = std::time::Instant::now();
+    for line in ["[".repeat(400_000), "*a ".repeat(130_000)] {
+        assert_eq!(charted_tmdl::pbir::plain_text(&line), line);
+    }
+    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+}

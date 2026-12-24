@@ -535,9 +535,8 @@ fn check(list: &[Token], table: &mut crate::SchemaTable) {
             _ => {}
         }
     }
-    values.truncate(50);
     if c.data_type == DataType::String {
-        c.values = values;
+        c.values = sqltypes::distinct(values.into_iter());
     }
 }
 

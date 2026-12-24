@@ -4,10 +4,10 @@ Read this first when picking up development. Last updated 2026-12-25. It holds t
 current state only. Reference material lives in the files listed under "Map of the
 docs".
 
-charted is an open-source, local-first alternative to Power BI Desktop: get and shape
-data, build a semantic model with DAX, and design interactive reports, on your own
-machine. It is a Tauri 2 app with a Rust core on DuckDB and a React UI, and it reads and
-writes Power BI projects (PBIP, TMDL, PBIR).
+charted is the AI-native BI tool that runs on your computer: get and shape data, or start from
+a schema alone; build a semantic model with DAX; design interactive reports, by hand or with
+Claude Code or Codex. It is a Tauri 2 app with a Rust core on DuckDB and a React UI. It opens
+Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
 
 ## Where things stand
 
@@ -17,32 +17,35 @@ writes Power BI projects (PBIP, TMDL, PBIR).
 - **Released** (v1.7.0, 2026-10-31, Linux only: x86_64 and aarch64 tarballs): M0 to M9.
   That is the app, the Data view, reports, modelling and DAX, the query editor, Power BI
   import and export, the in-app agent, layout profiles, fonts and markdown.
-- **Merged but not released:**
-  - **M10, Mac and Windows.** A universal `.dmg` (ad-hoc signed) and an `.msi` from the
-    release workflow, native title bars, the system theme and language, system
-    keychains, `charted_core::os`. CI runs the Rust and end-to-end tests on Linux,
-    macOS and Windows. No release carries these installers yet.
-  - **A macOS launch fix.** The ad-hoc signed app crashed at launch because the hardened
-    runtime refused the bundled `libduckdb.dylib`. The preview now builds with
-    `hardenedRuntime: false` (see GOTCHAS.md, "Platform").
-  - **Most of M11, DAX checked against Power BI.** M11.0 to M11.6: the conformance
-    harness, a shared library-function table, DateTime, statistical aggregates, and
-    batches of math, text, date and time, information and bit functions. 222 functions
-    are evaluated ([dax-support.md](dax-support.md)).
-  - **JSON columns in the query editor.** *Parse JSON*, expand to columns or rows,
-    extract to a new table, with M both ways.
+- **Merged but not released** (the changelog's *Unreleased* section has it all):
+  - **Mac and Windows.** A universal `.dmg` (ad-hoc signed), a Windows setup program and an
+    `.msi`, from the release workflow, which installs and runs the Windows one. A macOS menu
+    bar, themes, the Welcome screen, *Get data*, and AI setup.
+  - **Power BI files.** `.pbix` and `.pbit` open with their data. Formatting comes across both
+    ways, and an export first lists what Power BI will do differently. `charted export pbit`
+    is an experiment: no Power BI Desktop has opened one.
+  - **Start from a schema** (`crates/schema`, `crates/core/src/madeup.rs`): pasted table
+    definitions become a model with made-up rows, marked as such.
+  - **The app.** A labelled toolbar with one catalog of commands, draggable panes, zoom,
+    right-click menus, a colour picker, *Show SQL*, and full export of a visual's rows.
+  - **DAX.** 222 functions, FORMAT and IFERROR, tables in variables, many-to-many
+    relationships ([dax-support.md](dax-support.md)).
+  - **The website** in `site/`, built and checked in CI, not published.
 - **Conformance.** All 3,550 queries with a recorded answer agree with the Power BI
   Service (`conformance/expected.json`), and `conformance/known.json` is empty. 650 newer
   queries have no answer yet (below).
-- **Tests.** 54 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
+- **Tests.** About 115 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
+- **What hasn't been tried.** Windows by hand. On a Mac, everything since 24 December has run
+  in a headless browser and in tests only, not in the real app. Claude Code or Codex starting
+  from a schema. Any export since then in Power BI.
 
 ## What is next
 
 The forward plan is [LAUNCH-PLAN.md](LAUNCH-PLAN.md): a staged plan to a public launch on
 Mac, Windows and Linux. Its table *Where each stage stands* is the current state; section 4
-has the order. In short: catch up (#40, the README, the last DAX differences), one session
-in Power BI for everything that waits for it, then the new stages 23 to 28.
+has the order. In short: one session in Power BI for everything that waits for it, a run by
+hand on a Mac and on Windows, signed releases, then the deep testing of stage 28.
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
@@ -120,18 +123,16 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 - **Signing enrolments.** Apple Developer (needs a D-U-N-S number) and Windows signing
   both have lead time. The checklist is SIGNING-SETUP.md. Both are in the legal
   company's name.
-- **Try the Mac and Windows builds.** Install the `.dmg` and the `.msi` from a workflow
+- **Try the Mac and Windows builds.** Install the `.dmg` and the setup program from a workflow
   run: the sample, a PBIP import, the agent, PDF export. Note what feels wrong. On the
   Mac, also try `bin/setup`, `bin/dev` and `bin/build`.
-- **Open charted's exports in Power BI Desktop.** Nobody has. That covers the PBIP
-  export as a whole, the M for Excel and Folder sources, and the M for the two JSON
-  column steps.
+- **Open charted's exports in Power BI Desktop.** One PBIP has been opened, without data. The
+  `.pbit` template hasn't. Still to see: how pages look, the M for Excel and Folder sources,
+  and the M for the two JSON column steps.
 - **Conformance runs.** Recording Power BI's answers needs the owner's Power BI sign-in
   (`bin/pbi login`). Every DAX stage ends with one.
 - **Go-aheads.** Pushing, tagging and publishing need an explicit yes. The next release
   (v1.8.0, the first with Mac and Windows installers) waits for one.
-- **Decisions in LAUNCH-PLAN.md stage 0:** the `.pbix` position, the design direction
-  (stage 8), and the r/PowerBI research pass.
 - **Linux packaging, last known state (2026-10-31, not rechecked):** the AUR key was not
   yet on the owner's AUR account, so `bin/aur-publish` had not run; the omarchy-pkgs
   pull request for `charted-bin` was waiting for a maintainer.
