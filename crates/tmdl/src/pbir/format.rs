@@ -12,7 +12,9 @@
 //! box's paragraphs, a picture, and what Power BI draws where a file says nothing
 //! ([`defaults`]).
 use super::fields::Found;
-use super::look::{Look, hex};
+use super::look::Look;
+pub(super) use super::look::hex;
+use super::text::{BODY, HEADING, loses, paragraphs, text_box, written_paragraphs};
 use super::*;
 use std::collections::BTreeSet;
 
@@ -144,6 +146,13 @@ const COMBO: &[&str] = &[
     "lineClusteredColumnComboChart",
     "lineStackedColumnComboChart",
 ];
+/// Charts whose axis can be a scale of numbers or dates.
+const SCALED: &[&str] = &[
+    "lineChart",
+    "areaChart",
+    "stackedAreaChart",
+    "hundredPercentStackedAreaChart",
+];
 const SCATTER: &[&str] = &["scatterChart"];
 const PIES: &[&str] = &["pieChart", "donutChart"];
 const FUNNEL: &[&str] = &["funnel"];
@@ -233,6 +242,7 @@ const SHAPES: Kind = Kind::Choice(&[
 ]);
 /// Where an axis starts and ends; empty for where the values do.
 const RANGE: Kind = Kind::Maybe(-1e15, 1e15, "D");
+const AXIS_TYPE: Kind = Kind::Choice(&[("Scalar", "continuous"), ("Categorical", "categorical")]);
 const SIDE: Kind = Kind::Choice(&[("Left", "left"), ("Right", "right")]);
 const LINES: Kind = Kind::Choice(&[
     ("solid", "solid"),
@@ -323,6 +333,7 @@ const ROWS: &[Row] = &[
     row(AXES, Own, ("categoryAxis", "showAxisTitle"), ("categoryAxis", "title"), Kind::Bool),
     row(AXES, Own, ("valueAxis", "showAxisTitle"), ("valueAxis", "title"), Kind::Bool),
     row(AXES, Own, ("categoryAxis", "show"), ("categoryAxis", "show"), Kind::Bool),
+    row(SCALED, Own, ("categoryAxis", "axisType"), ("categoryAxis", "type"), AXIS_TYPE),
     row(AXES, Own, ("categoryAxis", "gridlineShow"), ("categoryAxis", "gridlines"), Kind::Bool),
     row(AXES, Own, ("categoryAxis", "labelColor"), ("categoryAxis", "color"), Kind::Color),
     row(AXES, Own, ("categoryAxis", "fontSize"), ("categoryAxis", "fontSize"), Kind::Size),
@@ -501,6 +512,7 @@ const ROWS: &[Row] = &[
     row(TABLES, Own, ("grid", "outlineColor"), ("grid", "outlineColor"), Kind::Color),
     row(TABLES, Own, ("grid", "outlineWeight"), ("grid", "outlineWidth"), PIXELS),
     row(TABLES, Own, ("grid", "rowPadding"), ("grid", "rowPadding"), PIXELS),
+    row(TABLES, Own, ("grid", "imageHeight"), ("grid", "imageHeight"), Kind::Number(8.0, 500.0)),
     row(TABLES, Own, ("columnHeaders", "fontColor"), ("headers", "color"), Kind::Color),
     row(TABLES, Own, ("columnHeaders", "backColor"), ("headers", "background"), Kind::Color),
     row(TABLES, Own, ("columnHeaders", "fontSize"), ("headers", "fontSize"), Kind::Size),
@@ -610,7 +622,7 @@ fn cut(s: &str, max: usize) -> String {
 }
 
 /// A literal as text, whatever its type.
-fn literal(v: &Value) -> Option<String> {
+pub(super) fn literal(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -619,12 +631,12 @@ fn literal(v: &Value) -> Option<String> {
     }
 }
 
-fn round(n: f64) -> f64 {
+pub(super) fn round(n: f64) -> f64 {
     (n * 100.0).round() / 100.0
 }
 
 /// A text size in pixels: points unless it says otherwise ("12", "12pt", "24px").
-fn pixels(s: &str) -> Option<f64> {
+pub(super) fn pixels(s: &str) -> Option<f64> {
     let s = s.trim();
     let (n, by) = match (s.strip_suffix("px"), s.strip_suffix("pt")) {
         (Some(n), _) => (n, 1.0),
@@ -635,11 +647,7 @@ fn pixels(s: &str) -> Option<f64> {
     (n > 0.0).then(|| round((n * by).clamp(4.0, 400.0)))
 }
 
-/// What a text box calls the theme's title and label font.
-const HEADING: &str = "Heading";
-const BODY: &str = "Body";
-
-fn font(s: &str) -> Option<String> {
+pub(super) fn font(s: &str) -> Option<String> {
     let clean: String = cut(s, MAX_FONT)
         .chars()
         .filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>' | '\\'))
@@ -883,6 +891,11 @@ pub(super) fn defaults(vis: &Value, pbi: &str, ours: &str, look: &Look, objects:
             }
         }
     }
+    if TABLES.contains(&ours) && property(vis, At::Container, "title", "text").is_none() {
+        // It gives a table no title of its own making, so without a text there is nothing to
+        // show, also where the theme has titles on.
+        set(objects, ("title", "show"), json!(false));
+    }
     // A setting the themes may say, and what Power BI does when they don't.
     let mut unsaid = |ours: (&str, &str), theirs: (&str, &str), kind: Kind, own: Value| {
         if !has(objects, ours) {
@@ -894,15 +907,6 @@ pub(super) fn defaults(vis: &Value, pbi: &str, ours: &str, look: &Look, objects:
         }
     };
     let none = || Value::Null;
-    if TABLES.contains(&ours) && property(vis, At::Container, "title", "text").is_none() {
-        // It gives a table no title of its own making.
-        unsaid(
-            ("title", "show"),
-            ("title", "show"),
-            Kind::Bool,
-            json!(false),
-        );
-    }
     if property(vis, At::Container, "subTitle", "text").is_some() {
         let (show, size) = (("title", "subtitleShow"), ("title", "subtitleFontSize"));
         // Given a text, and nothing says it is off.
@@ -1025,7 +1029,7 @@ pub(super) fn defaults(vis: &Value, pbi: &str, ours: &str, look: &Look, objects:
 }
 
 /// A colour of the theme, as files point to one.
-fn theme_color(id: u64) -> Value {
+pub(super) fn theme_color(id: u64) -> Value {
     json!({ "expr": { "ThemeDataColor": { "ColorId": id, "Percent": 0 } } })
 }
 
@@ -1129,6 +1133,12 @@ pub(super) fn write(
 }
 
 const PARAGRAPHS: (&str, &str) = ("general", "paragraphs");
+
+/// A text box's paragraphs.
+pub(super) fn property_of_text(vis: &Value) -> Option<&Value> {
+    property(vis, At::Visual, PARAGRAPHS.0, PARAGRAPHS.1)
+}
+
 const IMAGE_URL: (&str, &str) = ("general", "imageUrl");
 
 fn key(at: At, (object, name): (&str, &str)) -> String {
@@ -1198,154 +1208,6 @@ pub(super) fn merge<'a>(
     {
         set(objects, ("image", "src"), json!(src));
     }
-}
-
-// --- Text boxes -----------------------------------------------------------------------
-
-/// Most text taken from one text box.
-const MAX_BOX: usize = 100_000;
-
-fn paragraphs(vis: &Value) -> Option<&Vec<Value>> {
-    property(vis, At::Visual, PARAGRAPHS.0, PARAGRAPHS.1)?.as_array()
-}
-
-fn text_runs(p: &Value) -> impl Iterator<Item = &Value> {
-    p.get("textRuns")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-}
-
-/// A run's size, colour and font. charted has one of each for the whole box.
-fn run_style(run: &Value, look: &Look) -> [Option<Value>; 3] {
-    let get = |k: &str| run.pointer("/textStyle").and_then(|s| s.get(k));
-    [
-        get("fontSize")
-            .and_then(literal)
-            .and_then(|s| pixels(&s))
-            .map(|n| json!(n)),
-        get("color").and_then(|c| look.color(c)).map(|c| json!(c)),
-        get("fontFamily").and_then(literal).and_then(|f| {
-            let mut theme = [HEADING, BODY].into_iter();
-            let theme = theme.find(|t| t.eq_ignore_ascii_case(f.trim()));
-            theme
-                .map(str::to_string)
-                .or_else(|| font(&f))
-                .map(|f| json!(f))
-        }),
-    ]
-}
-
-/// What most of the text has.
-fn most<T: PartialEq>(all: impl Iterator<Item = (T, usize)>) -> Option<T> {
-    let mut seen: Vec<(T, usize)> = Vec::new();
-    for (v, n) in all {
-        match seen.iter().position(|(x, _)| *x == v) {
-            Some(i) => seen[i].1 += n,
-            // Far more styles than a text has: hostile, and slow to count.
-            None if seen.len() >= 100 => {}
-            None => seen.push((v, n)),
-        }
-    }
-    let top = seen.iter().map(|(_, n)| *n).max()?;
-    seen.into_iter().find(|(_, n)| *n == top).map(|(v, _)| v)
-}
-
-fn letters(run: &Value) -> usize {
-    let text = run.get("value").and_then(Value::as_str).unwrap_or("");
-    text.chars().filter(|c| !c.is_whitespace()).count()
-}
-
-/// A text box's paragraphs as charted's text settings, null for one the text doesn't say.
-/// Emphasis and links are kept run by run (in markdown); size, colour, font and alignment
-/// are the box's, so those of most of its text are taken. Sizes mixed on one line count as
-/// their average, which keeps the line as long as it was.
-fn text_box(ps: &[Value], look: &Look) -> Value {
-    let mut content = String::new();
-    for (i, p) in ps.iter().enumerate() {
-        if i > 0 {
-            content.push('\n');
-        }
-        content.push_str(&runs_markdown(text_runs(p)));
-        if content.len() > MAX_BOX {
-            content = content.chars().take(MAX_BOX).collect();
-            break;
-        }
-    }
-    let styled = |p| {
-        text_runs(p)
-            .map(|r| (run_style(r, look), letters(r)))
-            .filter(|(_, n)| *n > 0)
-    };
-    let runs = || ps.iter().flat_map(styled);
-    let size = most(ps.iter().map(|p| {
-        let count: usize = styled(p).map(|(_, n)| n).sum();
-        let first = styled(p).next().and_then(|(s, _)| s[0].clone());
-        if styled(p).all(|(s, _)| s[0] == first) {
-            return (first, count);
-        }
-        let px = |s: &Option<Value>| s.as_ref().and_then(Value::as_f64).unwrap_or(TEXT_SIZE);
-        let sum: f64 = styled(p).map(|(s, n)| px(&s[0]) * n as f64).sum();
-        (Some(json!((sum / count as f64).floor())), count)
-    }))
-    .flatten();
-    let of = |i: usize| most(runs().map(|(s, n)| (s[i].clone(), n))).flatten();
-    let align = most(ps.iter().map(|p| {
-        let a = p.get("horizontalTextAlignment");
-        let a = a.and_then(|a| ALIGN.read(a, look));
-        (a, text_runs(p).map(letters).sum::<usize>())
-    }))
-    .flatten();
-    json!({ "content": content, "fontSize": size, "color": of(1), "fontFamily": of(2), "align": align })
-}
-
-/// The text size of a charted text box that doesn't say (`registry.ts`).
-const TEXT_SIZE: f64 = 16.0;
-
-/// Whether a text box's text has more than one size, colour or font, which charted's don't.
-fn is_mixed(ps: &[Value], look: &Look) -> bool {
-    let mut styles = ps
-        .iter()
-        .flat_map(text_runs)
-        .filter(|r| letters(r) > 0)
-        .map(|r| run_style(r, look));
-    let first = styles.next();
-    styles.any(|s| Some(s) != first)
-}
-
-/// charted's text settings as Power BI's paragraphs.
-fn written_paragraphs(text: &Value) -> Option<Value> {
-    let content = text.get("content").and_then(Value::as_str)?;
-    let get = |k: &str| {
-        text.get(k)
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-    };
-    let size = text.get("fontSize").and_then(Value::as_f64);
-    let bold = text.get("bold").and_then(Value::as_bool) == Some(true);
-    let list = content.split('\n').map(|line| {
-        let mut runs = markdown_runs(line);
-        for r in &mut runs {
-            if let Some(f) = get("fontFamily") {
-                r["textStyle"]["fontFamily"] = json!(f);
-            }
-            if let Some(c) = get("color").and_then(hex) {
-                r["textStyle"]["color"] = json!(c);
-            }
-            if let Some(n) = size {
-                r["textStyle"]["fontSize"] = json!(format!("{}pt", round(n * 0.75)));
-            }
-            if bold {
-                r["textStyle"]["fontWeight"] = json!("bold");
-            }
-        }
-        let mut p = json!({ "textRuns": runs });
-        if let Some(a) = get("align").filter(|a| *a != "left") {
-            p["horizontalTextAlignment"] = json!(a);
-        }
-        p
-    });
-    Some(list.collect())
 }
 
 // --- Pictures -------------------------------------------------------------------------
@@ -1650,7 +1512,7 @@ impl Notes {
                 }
             }
         }
-        if ours == "textbox" && paragraphs(vis).is_some_and(|ps| is_mixed(ps, look)) {
+        if ours == "textbox" && paragraphs(vis).is_some_and(|ps| loses(ps, look)) {
             found.entry("Text box text").or_default().insert(PARAGRAPHS);
         }
         for (kind, settings) in found {

@@ -239,6 +239,82 @@ fn area_charts_query_as_line_charts_do() {
     }
 }
 
+/// A scale of numbers or dates has only its own order, whatever the chart is sorted by, as
+/// in Power BI: periods sorted by value ran backwards.
+#[test]
+fn a_line_over_numbers_goes_by_number_whatever_the_sort() {
+    let mut s = sample();
+    let by_value = |role: &str| VisualSort {
+        role: role.into(),
+        index: 0,
+        descending: true,
+    };
+    let axis = |s: &mut Sample, id: &str, ty: &str, field: Projection, sort, kind: &str| {
+        let values = s.measure("Total Sales");
+        let roles = vec![("category", vec![field]), ("values", vec![values])];
+        let objects = match kind {
+            "" => serde_json::json!({}),
+            k => serde_json::json!({ "categoryAxis": { "type": k } }),
+        };
+        s.add(id, ty, roles, objects);
+        let (page, mut visual) = {
+            let m = s.model();
+            let (p, v) = m.report.visual(id).unwrap();
+            (p.id.clone(), v.clone())
+        };
+        visual.sort = Some(sort);
+        s.commit(vec![Change::UpdateVisual { page, visual }]);
+        let rows = s.rows(id);
+        rows.iter()
+            .map(|r| r["category:0"].clone())
+            .collect::<Vec<_>>()
+    };
+    let number = |v: &[String]| v.iter().map(|x| x.parse().unwrap()).collect::<Vec<i64>>();
+    let month = s.col("Date", "MonthNumber");
+    let in_order: Vec<i64> = (1..=12).collect();
+    for ty in [
+        "lineChart",
+        "areaChart",
+        "stackedAreaChart",
+        "hundredPercentStackedAreaChart",
+    ] {
+        for kind in ["", "continuous"] {
+            let id = format!("{ty}{kind}");
+            let got = axis(&mut s, &id, ty, month.clone(), by_value("values"), kind);
+            assert_eq!(number(&got), in_order, "{id}");
+        }
+        // Nor from the last to the first.
+        let id = format!("{ty}-down");
+        let got = axis(&mut s, &id, ty, month.clone(), by_value("category"), "");
+        assert_eq!(number(&got), in_order, "{id}");
+        // An axis of categories is sorted, and so are columns.
+        let id = format!("{ty}-categories");
+        let sorted = axis(
+            &mut s,
+            &id,
+            ty,
+            month.clone(),
+            by_value("values"),
+            "categorical",
+        );
+        assert_ne!(number(&sorted), in_order, "{id}");
+        let id = format!("{ty}-columns");
+        let columns = axis(
+            &mut s,
+            &id,
+            "columnChart",
+            month.clone(),
+            by_value("values"),
+            "",
+        );
+        assert_eq!(columns, sorted, "{id}");
+    }
+    // Names are categories, even where they have an order of their own.
+    let names = s.col("Date", "MonthName");
+    let sorted = axis(&mut s, "names", "lineChart", names, by_value("values"), "");
+    assert_ne!(sorted[0], "January", "{sorted:?}");
+}
+
 #[test]
 fn conditional_formatting_fields_are_hidden_values() {
     let mut s = sample();

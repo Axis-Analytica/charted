@@ -84,6 +84,7 @@
 .table-visual th.is-num button { justify-content: flex-end; }
 .table-visual td { padding: var(--row-pad, 4px) 8px; color: var(--fg); white-space: nowrap; }
 .table-visual .is-num { text-align: end; }
+.table-visual .cell-picture { display: inline-block; vertical-align: middle; max-width: 100%; object-fit: contain; }
 .table-visual tbody tr + tr td { border-top: var(--row-line, 0); }
 .table-visual :is(td, th) + :is(td, th) { border-inline-start: var(--column-line, 0); }
 .table-visual.is-sized table { width: auto; }

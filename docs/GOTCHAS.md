@@ -275,6 +275,15 @@ section for the area you are about to change. The layout of the code is in
 - **A drill-through field can have a value**, which filters its page until something is
   drilled to it. charted has it as a page filter on that field; `visualq` leaves it out
   when the field is drilled to, and the export writes the two as one filter.
+- **The marks for text with a look of its own are read in two places** that must agree:
+  `parseInline` in `ui/src/kit/Markdown.tsx` and `inline_runs` in
+  `crates/tmdl/src/pbir/text.rs`. The heading sizes too (`HEADINGS` in both, and
+  `report.css`).
+- **Whether a chart's axis is a scale is decided twice**: `is_continuous` in
+  `crates/core/src/visualq.rs` (the order) and `continuousAxis` in `ui/src/state/drill.ts`
+  (labels, and what sorting does).
+- **A measure's data category is in its `extras`** (`powerbi.dataCategory`, as Ossie
+  documents have it): use `Measure::data_category`.
 - **Never commit a sample or anything from one.** Tests make their files in code
   (`crates/pbix/tests/common`).
 
