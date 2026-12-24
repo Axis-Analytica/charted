@@ -42,7 +42,7 @@ async function onPage(page: Page, x: number, y: number) {
 
 async function open(page: Page) {
   await page.goto("/");
-  const explore = page.locator(".welcome-sample .btn");
+  const explore = page.locator(".welcome-explore");
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 60_000 });

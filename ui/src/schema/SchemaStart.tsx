@@ -5,7 +5,7 @@
 //
 // The text is read by the core (crates/schema) as it is typed. Nothing is run, and
 // nothing exists until Create.
-import { ChevronRight, CircleAlert, FlaskConical, Info, KeyRound, Link2, Plus, X } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, FlaskConical, Info, KeyRound, Link2, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropUnsaved } from "../app/leave";
 import { ProjectFolder } from "../app/ProjectFolder";
@@ -16,6 +16,8 @@ import type { SchemaCheck } from "../bridge/generated/SchemaCheck";
 import type { SchemaRead } from "../bridge/generated/SchemaRead";
 import type { SchemaRelationship } from "../bridge/generated/SchemaRelationship";
 import type { SchemaTable } from "../bridge/generated/SchemaTable";
+import type { TemplateFit } from "../bridge/generated/TemplateFit";
+import { sampleOf } from "../gallery/samples";
 import { msg, useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
@@ -81,16 +83,31 @@ export function SchemaStartDialog() {
 function SchemaStart() {
   const { t, tn } = useT();
   const close = useSchemaStart((s) => s.close);
+  const template = useSchemaStart((s) => s.template);
+  const sample = template ? sampleOf(template) : undefined;
   const [text, setText] = useState("");
   const [read, setRead] = useState<SchemaRead | null>(null);
   const [reading, setReading] = useState(false);
   const [edits, setEdits] = useState<Edits>(NO_EDITS);
   const [checked, setChecked] = useState<{ of: Schema; result: SchemaCheck } | null>(null);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => (sample ? t(sample.title) : ""));
   const [dir, setDir] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+
+  // A template starts with the sample's own tables, to be changed.
+  useEffect(() => {
+    if (!template) return;
+    let live = true;
+    dataJson<string>({ type: "templateSchema", sample: template }).then(
+      (sql) => live && setText((now) => now || sql),
+      (e) => live && setError(errorMessage(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [template]);
 
   useEffect(() => {
     if (!text.trim()) {
@@ -133,6 +150,19 @@ function SchemaStart() {
   }, [draft, edits]);
   const schema = checked && checked.of === draft && !checked.result.error ? checked.result.schema : draft;
   const wrong = useMemo(() => (schema ? mismatches(schema) : []), [schema]);
+  // What the sample's page keeps on these tables.
+  const [fit, setFit] = useState<TemplateFit | null>(null);
+  useEffect(() => {
+    if (!template || !schema) return setFit(null);
+    let live = true;
+    dataJson<TemplateFit>({ type: "checkTemplate", sample: template, schema }).then(
+      (found) => live && setFit(found),
+      () => live && setFit(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [template, schema]);
   // Anything else the core refuses is said in its own words.
   const refused = checked && checked.of === draft && checked.result.error && !wrong.length ? checked.result.error : null;
   const tables = schema?.tables ?? [];
@@ -145,10 +175,10 @@ function SchemaStart() {
     try {
       // "Don't save" for the project this one replaces takes effect now.
       if (!(await dropUnsaved())) return;
-      const state = await transport.rpc({ type: "startFromSchema", name: name.trim(), dir, schema });
+      const state = await transport.rpc({ type: "startFromSchema", name: name.trim(), dir, schema, template });
       useApp.setState({ state });
       useReport.getState().set({ view: "report", page: null, selected: [] });
-      toast({ kind: "success", title: t("Created %1 with made-up data", state.project?.name ?? name.trim()), detail: t("Tick fields in the Fields pane to build a visual, or ask the agent for a page.") });
+      toast({ kind: "success", title: t("Created %1 with made-up data", state.project?.name ?? name.trim()), detail: template ? t("The page shows made-up rows until you point the tables at your data, in Transform data.") : t("Tick fields in the Fields pane to build a visual, or ask the agent for a page.") });
       close();
     } catch (e) {
       setError(errorMessage(e));
@@ -176,7 +206,7 @@ function SchemaStart() {
     <Dialog
       open
       onOpenChange={(o) => !o && close()}
-      title={t("Start from a schema")}
+      title={sample ? t("Use %1 as a template", t(sample.title)) : t("Start from a schema")}
       width={1080}
       modal
       footer={
@@ -218,8 +248,10 @@ function SchemaStart() {
             />
           </label>
           <p className="field-hint ss-hint" id="ss-paste-hint">
-            {t("Paste CREATE TABLE statements, or a list like the one above. The text is only read, on this computer, and never run.")}{" "}
-            {!text.trim() && (
+            {sample
+              ? t("These are the sample's tables. Change them to yours, or paste your own: a visual finds its fields by the names of tables and columns.")
+              : t("Paste CREATE TABLE statements, or a list like the one above. The text is only read, on this computer, and never run.")}{" "}
+            {!text.trim() && !sample && (
               <button type="button" className="link-btn" onClick={() => setText(EXAMPLE)}>
                 {t("Try an example")}
               </button>
@@ -266,6 +298,7 @@ function SchemaStart() {
                 {tn("%n relationships", schema.relationships.length, "%n relationship")}
                 {reading && <Spinner size={12} />}
               </p>
+              {fit && <Fit fit={fit} />}
               {(problems.length > 0 || wrong.length > 0 || refused) && (
                 <ul className="ss-messages is-problem" aria-label={t("Problems")}>
                   {refused && (
@@ -319,6 +352,30 @@ function SchemaStart() {
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** How many of the missing columns are named. */
+const NAMED = 8;
+
+/** What the sample's page finds in these tables, before anything is created. */
+function Fit({ fit }: { fit: TemplateFit }) {
+  const { t, tn } = useT();
+  const all = fit.whole === fit.visuals;
+  const over = fit.missing.length - NAMED;
+  return (
+    <div className="ss-fit" role="status">
+      {all ? <CircleCheck size={14} /> : <Info size={14} />}
+      <div>
+        <p>{all ? t("Every visual of the sample finds its fields in these tables.") : t("%1 of the sample's %2 visuals find all their fields. The others keep their place on the page, for you to fill.", String(fit.whole), String(fit.visuals))}</p>
+        {!all && fit.missing.length > 0 && (
+          <p className="ss-fit-missing">
+            {t("Not in these tables:")} <bdi>{fit.missing.slice(0, NAMED).join(", ")}</bdi>
+            {over > 0 && ` ${tn("and %n more", over, "and %n more")}`}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

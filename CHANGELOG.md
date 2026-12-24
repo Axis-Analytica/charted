@@ -8,6 +8,14 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- A gallery of sample reports, from the Welcome screen, the File menu and the command
+  palette: an executive summary, sales against target, a budget variance, a support desk and
+  the Harbor & Pine sales page. Each answers one question, and names the idea behind its
+  design and where that idea is from. Every one passes the export check with nothing to say,
+  which a test holds.
+- *Use as a template* puts a sample's page and measures on other tables: *Start from a
+  schema* opens with the sample's tables to change, says which visuals find their fields
+  before anything is created, and keeps the place of those that don't.
 - `charted export pbit`, an experiment on the command line: a report as one template file,
   with a sample of its rows and a choice between those and the real source. It refuses to
   put rows of real data in the file unless `--include-real-rows` says so. No Power BI
@@ -184,6 +192,8 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- The headline numbers of the Harbor & Pine page are tables of one row instead of cards:
+  Power BI's card has no change beside its value. The export has nothing to say of the page.
 - A Power BI export looks more like the report in charted. It says the text sizes,
   gridlines, axis titles and other defaults that differ from Power BI's, and a report
   without a theme is exported in the theme it is seen in.
@@ -236,6 +246,13 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A number in thousands or millions keeps the dollar sign and the plus of a format like
+  `+\$#,0;-\$#,0`: "+$232K" and not "232K".
+- A bar below zero is round at its own end and has its label past that end, not at zero.
+- A calculated column an agent adds has the type of its expression, instead of always text,
+  so its numbers can be summed.
+- A text box with one line of 10,000 characters or more shows it as it is. A line of marks
+  without end could stop the window for seconds.
 - Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
   say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
   or that mean something else there. Pictures are written as resources of the report.
@@ -323,6 +340,9 @@ afterwards from the Git history and the docs.
 
 ### Security
 
+- Saving a bundle stops when a link in the project leads out of its folder, and names it. The
+  bundle took the files there along, so a project from someone else could have made you
+  send on files of your own.
 - Importing a Power BI project or file no longer looks for data files on network paths it
   names (`\\server\share`): on Windows, looking is enough to contact that server and offer
   it your sign-in. The tables come in empty until you locate the file or refresh. Opening

@@ -1,11 +1,11 @@
 // The first screen: three ways in that weigh the same (a schema and no data, a file, a
-// Power BI project), the sample to look at, and recent projects.
-import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
+// Power BI project), the sample reports to look at, and recent projects.
+import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, LayoutTemplate, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
 import { useEffect } from "react";
 import { setupNeeded } from "../agent/setup";
 import { openDocs } from "../app/FileMenu";
 import { useFileDrop } from "../app/dropFiles";
-import { importPowerBi, newProject, openFile, openPath, openProject, openSample, startFromSchema } from "../app/projects";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromSchema } from "../app/projects";
 import type { AppState } from "../bridge/generated/AppState";
 import { relativeTime, useT } from "../i18n";
 import { Button } from "../kit/Button";
@@ -61,11 +61,14 @@ export function Welcome({ state }: { state: AppState }) {
             <SamplePreview />
           </div>
           <div className="welcome-sample-text">
-            <h2 id="welcome-sample-title">Harbor &amp; Pine</h2>
-            <p>{t("A finished report to take apart: six tables, measures and a designed sales page.")}</p>
+            <h2 id="welcome-sample-title">{t("Sample reports")}</h2>
+            <p>{t("Finished reports, each designed around one question. Take one apart, or put its design on your own tables.")}</p>
           </div>
-          <Button icon={<Sparkles size={15} />} onPress={openSample}>
+          <Button variant="ghost" className="welcome-explore" onPress={openSample}>
             {t("Explore the sample")}
+          </Button>
+          <Button icon={<LayoutTemplate size={15} />} className="welcome-gallery" onPress={showSamples}>
+            {t("See the samples…")}
           </Button>
         </section>
 

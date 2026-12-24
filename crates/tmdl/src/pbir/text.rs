@@ -20,6 +20,10 @@ const HEADINGS: [f64; 3] = [1.75, 1.4, 1.15];
 /// How deep marks are read inside each other.
 const DEPTH: usize = 20;
 
+/// A longer line is read as it is, as the UI does: finding where marks end takes time by
+/// the square of its length. In UTF-16 units.
+const LONGEST: usize = 10_000;
+
 /// What a text box calls the theme's title and label font.
 pub(super) const HEADING: &str = "Heading";
 pub(super) const BODY: &str = "Body";
@@ -371,6 +375,10 @@ fn run_json(text: &str, s: &Style) -> Value {
 
 /// A line's text runs: the same reading as `parseInline` in `ui/src/kit/Markdown.tsx`.
 fn inline_runs(s: &str, st: &Style, out: &mut Vec<Value>, depth: usize) {
+    if s.len() > LONGEST && s.encode_utf16().count() > LONGEST {
+        out.push(run_json(s, st));
+        return;
+    }
     let mut text = String::new();
     let flush = |text: &mut String, out: &mut Vec<Value>| {
         if !text.is_empty() {

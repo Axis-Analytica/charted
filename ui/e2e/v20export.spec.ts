@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { coreRpc } from "./sample";
 
 // The export report: what Power BI shows differently, listed before anything is written.
 
@@ -23,10 +24,29 @@ test("an export says first what Power BI shows differently", async ({ page }) =>
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
 
+  // The sample itself has nothing to say. Two cards as Power BI's can't be.
+  type State = { project: { model: { report: { pages: { id: string }[] }; tables: { id: string; name: string; measures: { id: string; name: string }[] }[] } } };
+  const { model } = ((await coreRpc(page, { type: "state" })) as State).project;
+  const sales = model.tables.find((t) => t.name === "Sales")!;
+  const card = (name: string, title: string, x: number) => ({
+    op: "addVisual",
+    page: model.report.pages[1]!.id,
+    index: null,
+    visual: {
+      id: `export-spec-${x}`,
+      visualType: "card",
+      position: { x, y: 0, width: 240, height: 140, z: 90_000 + x },
+      roles: { values: [{ field: { kind: "measure", table: sales.id, measure: sales.measures.find((m) => m.name === name)!.id }, aggregation: null, displayName: title }] },
+      filters: [],
+      objects: { label: { position: "above" } },
+    },
+  });
+  await coreRpc(page, { type: "commit", label: "Two cards", changes: [card("Total Sales", "Total sales", 0), card("Orders", "Orders", 260)] });
+
   const dir = `${tmp}/export-report`;
   const dialog = await exportDialog(page, dir);
   const report = dialog.getByRole("region", { name: "What Power BI does differently" });
-  // The four cards of the overview, on one line for each thing.
+  // Both cards, on one line for each thing.
   const label = report.getByRole("listitem").filter({ hasText: "The label above the value" });
   await expect(label).toHaveCount(1);
   await expect(label).toContainText('Card "Total sales"');
@@ -42,4 +62,5 @@ test("an export says first what Power BI shows differently", async ({ page }) =>
   await dialog.getByRole("button", { name: "Export", exact: true }).click();
   await expect(page.locator(".toast", { hasText: "Exported a Power BI project" })).toBeVisible();
   expect(existsSync(`${dir}/Harbor & Pine.Report/definition/report.json`)).toBe(true);
+  await coreRpc(page, { type: "undo" });
 });

@@ -80,13 +80,10 @@ pub fn read(tokens: &[Token], at: &mut usize) -> Option<TypeRead> {
         known(&low, &words, number(0), number(1))
     };
     let values = if matches!(low.as_str(), "enum" | "set") {
-        args.iter()
-            .filter_map(|t| match &t.tok {
-                Tok::Text(s) => Some(s.clone()),
-                _ => None,
-            })
-            .take(50)
-            .collect()
+        distinct(args.iter().filter_map(|t| match &t.tok {
+            Tok::Text(s) => Some(s.clone()),
+            _ => None,
+        }))
     } else {
         Vec::new()
     };
@@ -95,6 +92,21 @@ pub fn read(tokens: &[Token], at: &mut usize) -> Option<TypeRead> {
         data_type,
         values,
     })
+}
+
+/// The values a column can have, each once. They are written into the rows, thousands of
+/// times, so a text too long to be one is left out.
+pub fn distinct(found: impl Iterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for v in found.filter(|v| v.chars().count() <= 200) {
+        if out.len() == 50 {
+            break;
+        }
+        if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    out
 }
 
 fn known(base: &str, words: &[String], size: Option<u32>, scale: Option<u32>) -> Option<DataType> {
@@ -167,7 +179,9 @@ pub fn text_size(sql_type: &str) -> Option<usize> {
     if !base.contains("char") {
         return None;
     }
-    rest.split([',', ')']).next()?.trim().parse().ok()
+    let size = rest.split([',', ')']).next()?.trim().parse().ok();
+    // No key fits in varchar(0): what holds nothing says nothing.
+    size.filter(|n| *n > 0)
 }
 
 /// The largest number a small integer or `decimal(5,2)` holds.

@@ -443,6 +443,11 @@ section for the area you are about to change. The layout of the code is in
   runs on Windows. It makes a throwaway home, documents and state folder. On Linux the
   home holds a copy of the desktop's Omarchy theme, so a test can rewrite `colors.toml`
   and watch the UI follow; that test runs on Linux only.
+- **The gallery's samples** (`crates/core/src/gallery`) may use only what Power BI shows the
+  same: `tests/gallery.rs` wants an empty export report of each. Titles that state a fact are
+  checked against the data there too, so changing a generator can fail them. After a change,
+  take the pictures again: `tools/gallery-pictures.mjs`. A page is drawn for a sample and for
+  a template (`For`): titles, names and colours about the made-up company are for the first.
 - **The sample opens on its designed page** (*Sales overview*: twelve visuals, sixteen
   queries), and the specs build on the blank page after it. Drawing the overview at
   every start of every test cost seconds each on CI's slower machines and starved the

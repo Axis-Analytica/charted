@@ -4,6 +4,8 @@
 import { transport } from "../bridge";
 import { t } from "../i18n";
 import { beforeSwitch, replaceProject } from "./leave";
+import { sampleOf } from "../gallery/samples";
+import { useGallery } from "../gallery/state";
 import { useSchemaStart } from "../schema/state";
 import { useNewProject } from "./NewProject";
 
@@ -30,6 +32,22 @@ export const openFile = () =>
   });
 
 export const openSample = () => beforeSwitch(() => replaceProject({ type: "openSample", dir: null }, t("Preparing the Harbor & Pine sample…")));
+
+/** The designed sample reports. Looking at them changes nothing; opening one does. */
+export const showSamples = () => useGallery.getState().show();
+
+export const openFromGallery = (id: string) =>
+  beforeSwitch(async () => {
+    useGallery.getState().close();
+    await replaceProject({ type: "openFromGallery", sample: id }, t("Preparing the %1 sample…", sampleOf(id)?.company ?? id));
+  });
+
+/** Start from a schema with a sample's tables, whose page the new project gets. */
+export const startFromTemplate = (id: string) =>
+  beforeSwitch(() => {
+    useGallery.getState().close();
+    useSchemaStart.getState().show(id);
+  });
 
 /** Imports a Power BI project or file as a new charted project (shown with its import report). */
 export const importPowerBi = () =>

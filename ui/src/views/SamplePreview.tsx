@@ -52,25 +52,26 @@ export function SamplePreview() {
         const x = LEFT + i * (QUARTER + GAP);
         return (
           <g key={i}>
-            <rect x={x} y={24} width={QUARTER} height={27} rx={3} fill="var(--bg-card)" />
-            <rect x={x + 5} y={29} width={[26, 16, 30, 40][i]} height={2.4} rx={1.2} fill="var(--fg-muted)" opacity={0.8} />
-            <rect x={x + 5} y={35} width={[34, 26, 24, 30][i]} height={6.5} rx={1.5} fill="var(--fg-strong)" />
-            <rect x={x + 5} y={44.5} width={12} height={2.4} rx={1.2} fill={i === 2 ? "var(--danger)" : "var(--success)"} />
-            <rect x={x + 19} y={44.5} width={20} height={2.4} rx={1.2} fill="var(--fg-faint)" opacity={0.6} />
+            <rect x={x} y={24} width={QUARTER} height={23} rx={3} fill="var(--bg-card)" />
+            <rect x={x + 5} y={28.5} width={[18, 13, 21, 28][i]} height={2.4} rx={1.2} fill="var(--fg-muted)" opacity={0.8} />
+            <rect x={x + 43} y={28.5} width={18} height={2.4} rx={1.2} fill="var(--fg-faint)" opacity={0.7} />
+            <line x1={x + 3} x2={x + QUARTER - 3} y1={33.3} y2={33.3} stroke="var(--border-strong)" strokeWidth={0.5} />
+            <rect x={x + 5} y={37} width={[24, 18, 21, 26][i]} height={5.5} rx={1.5} fill="var(--fg-strong)" />
+            <rect x={x + 43} y={37} width={[20, 20, 24, 19][i]} height={5.5} rx={1.5} fill={i > 1 ? "var(--danger)" : "var(--success)"} />
           </g>
         );
       })}
       {/* Sales by month against the year before */}
-      <rect x={LEFT} y={54} width={WIDE} height={60} rx={3} {...frame} />
-      <rect x={LEFT + 5} y={58.5} width={38} height={2.8} rx={1.4} fill="var(--fg)" opacity={0.85} />
+      <rect x={LEFT} y={50} width={WIDE} height={63} rx={3} {...frame} />
+      <rect x={LEFT + 5} y={54.5} width={38} height={2.8} rx={1.4} fill="var(--fg)" opacity={0.85} />
       {[0, 1, 2].map((i) => (
-        <line key={i} x1={LEFT + 6} x2={LEFT + WIDE - 6} y1={72 + i * 12} y2={72 + i * 12} stroke="var(--border)" strokeWidth={0.4} />
+        <line key={i} x1={LEFT + 6} x2={LEFT + WIDE - 6} y1={69 + i * 13} y2={69 + i * 13} stroke="var(--border)" strokeWidth={0.4} />
       ))}
-      <polyline points={line(LAST, LEFT + 8, 66, WIDE - 16, 42)} fill="none" stroke="var(--chart-2)" strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" />
-      <polyline points={line(THIS, LEFT + 8, 66, WIDE - 16, 42)} fill="none" stroke="var(--chart-1)" strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={line(LAST, LEFT + 8, 63, WIDE - 16, 44)} fill="none" stroke="var(--fg-faint)" strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={line(THIS, LEFT + 8, 63, WIDE - 16, 44)} fill="none" stroke="var(--chart-1)" strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
       {/* Sales by category */}
-      <g transform={`translate(${LEFT + WIDE + GAP} 54)`}>
-        <rect width={NARROW} height={60} rx={3} {...frame} />
+      <g transform={`translate(${LEFT + WIDE + GAP} 50)`}>
+        <rect width={NARROW} height={63} rx={3} {...frame} />
         <rect x={5} y={4.5} width={44} height={2.8} rx={1.4} fill="var(--fg)" opacity={0.85} />
         {[86, 64, 52, 37, 24].map((v, i) => (
           <g key={i}>
@@ -80,8 +81,8 @@ export function SamplePreview() {
         ))}
       </g>
       {/* Sales by region */}
-      <g transform={`translate(${LEFT} 117)`}>
-        <rect width={NARROW} height={57} rx={3} {...frame} />
+      <g transform={`translate(${LEFT} 116)`}>
+        <rect width={NARROW} height={58} rx={3} {...frame} />
         <rect x={5} y={4.5} width={40} height={2.8} rx={1.4} fill="var(--fg)" opacity={0.85} />
         {shares.map((s, i) => {
           const d = arc(40, 33, 15, turn + 0.006, turn + s - 0.006);
@@ -96,8 +97,8 @@ export function SamplePreview() {
         ))}
       </g>
       {/* Top products */}
-      <g transform={`translate(${LEFT + NARROW + GAP} 117)`}>
-        <rect width={WIDE} height={57} rx={3} {...frame} />
+      <g transform={`translate(${LEFT + NARROW + GAP} 116)`}>
+        <rect width={WIDE} height={58} rx={3} {...frame} />
         <rect x={5} y={4.5} width={34} height={2.8} rx={1.4} fill="var(--fg)" opacity={0.85} />
         <line x1={5} x2={WIDE - 5} y1={17.5} y2={17.5} stroke="var(--border-strong)" strokeWidth={0.5} />
         {[0, 1, 2, 3, 4].map((r) => (

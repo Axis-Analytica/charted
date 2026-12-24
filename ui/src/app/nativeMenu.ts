@@ -158,6 +158,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
           role: null,
           items: recent.map((r, i): MenuBarItem => ({ kind: "command", id: `${RECENT}${i}`, label: r.name, accelerator: null, enabled: r.exists, checked: null })),
         },
+        command("samples", { hide: "file-samples" }),
         command("sample"),
         SEPARATOR,
         // The key always saves (and says so); the item, like the File menu's in the

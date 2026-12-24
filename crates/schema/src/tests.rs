@@ -703,3 +703,46 @@ fn the_window_knows_every_message() {
         );
     }
 }
+
+#[test]
+fn a_key_of_any_size_gets_its_rows() {
+    // varchar(0) once looked for a second empty text that differs from the first, forever.
+    for size in 0..=9 {
+        for name in ["code", "name", "email", "label"] {
+            let r = read(&format!(
+                "CREATE TABLE a (x int, {name} varchar({size}) PRIMARY KEY); \
+                 CREATE TABLE b (id int, a_id varchar({size}) REFERENCES a ({name}));"
+            ));
+            let rows = rows::make(&r.schema, 24, 20_000);
+            let keys: std::collections::HashSet<String> = rows[0].columns[1]
+                .iter()
+                .map(|c| format!("{c:?}"))
+                .collect();
+            assert!(rows[0].count > 0, "{name} {size}");
+            assert_eq!(keys.len(), rows[0].count, "{name} {size}");
+        }
+    }
+}
+
+#[test]
+fn text_after_the_bracket_that_closes_a_table_is_passed_over() {
+    let r = read("Sales (\n  Amount decimal(10,2),\n  Total int) é\n\nStore\n  City text\n");
+    let names: Vec<_> = (r.schema.tables.iter())
+        .map(|t| (t.name.as_str(), t.columns.len()))
+        .collect();
+    assert_eq!(names, [("Sales", 2), ("Store", 1)]);
+}
+
+#[test]
+fn values_that_a_column_can_have_are_short_and_told_apart() {
+    let long = "x".repeat(300_000);
+    let r = read(&format!(
+        "CREATE TABLE a (s varchar(20) CHECK (s IN ('{long}', 'new', 'old', 'new')), e enum('{long}', 'a', 'a'));"
+    ));
+    let values: Vec<_> = r.schema.tables[0]
+        .columns
+        .iter()
+        .map(|c| c.values.clone())
+        .collect();
+    assert_eq!(values, [vec!["new", "old"], vec!["a"]]);
+}

@@ -214,3 +214,13 @@ test("in Arabic the screen is mirrored and the SQL isn't", async ({ browser }) =
   if (shots) await page.screenshot({ path: `${shots}/ss-05-rtl.png` });
   await page.context().close();
 });
+
+test("in a small window a column's name and its key both show", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page, "CREATE TABLE customer (customer_id INT PRIMARY KEY, month_number INT);");
+  const rows = dialog(page).locator(".ss-columns li");
+  await expect(rows).toHaveCount(2);
+  const marks = rows.first().locator(".ss-marks");
+  expect((await marks.boundingBox())!.width).toBeGreaterThan(11);
+  for (const name of await rows.locator(".ss-column").all()) expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});

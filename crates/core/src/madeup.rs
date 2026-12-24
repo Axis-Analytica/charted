@@ -64,9 +64,25 @@ pub struct MadeUpTable {
     pub origin: Option<Origin>,
 }
 
-/// Whether a source is a file of made-up rows.
+/// Whether a source is a file of made-up rows. A path that leads out of their folder again
+/// (`data/made-up/../sales.parquet`) isn't: its rows would pass for made up, and go into a
+/// template without a word.
 pub(crate) fn is_made_up(source: &Source) -> bool {
-    matches!(source, Source::Parquet { path } if path.replace('\\', "/").starts_with(&format!("{DIR}/")))
+    let Source::Parquet { path } = source else {
+        return false;
+    };
+    let path = path.replace('\\', "/");
+    path.starts_with(&format!("{DIR}/")) && !path.split('/').any(|p| p.trim() == "..")
+}
+
+#[test]
+fn only_a_file_in_their_folder_holds_made_up_rows() {
+    let made_up = |path: &str| is_made_up(&Source::Parquet { path: path.into() });
+    assert!(made_up("data/made-up/sales-rows.parquet"));
+    assert!(made_up(r"data\made-up\sales-rows.parquet"));
+    assert!(!made_up("data/made-up/../../../secret.parquet"));
+    assert!(!made_up(r"data\made-up\..\sales.parquet"));
+    assert!(!made_up("data/sales.parquet"));
 }
 
 /// Where a table came from, if a schema said.
@@ -203,6 +219,52 @@ fn settle(schema: &mut Schema) {
             m.relationships.pop();
         }
         schema.relationships[i].active = active;
+    }
+}
+
+/// The model a schema makes, without its rows: names, types and relationships.
+pub(crate) fn model(schema: &Schema) -> Model {
+    let tables = (schema.tables.iter())
+        .map(|t| {
+            let mut table = bare_table(&t.name);
+            table.columns = (t.columns.iter())
+                .map(|c| charted_model::Column {
+                    id: c.name.clone(),
+                    name: c.name.clone(),
+                    data_type: c.data_type,
+                    kind: charted_model::ColumnKind::Data {
+                        source_column: c.name.clone(),
+                    },
+                    description: None,
+                    format_string: None,
+                    summarize_by: Summarize::Default,
+                    data_category: None,
+                    sort_by: None,
+                    display_folder: None,
+                    hidden: false,
+                    is_key: false,
+                    extras: Extras::default(),
+                })
+                .collect();
+            table
+        })
+        .collect();
+    let end = |table: &str, column: &str| {
+        let t = schema.table(table);
+        let c = t.and_then(|t| t.column(column));
+        let table = t.map_or(table, |t| &t.name).to_string();
+        (table, c.map_or(column, |c| &c.name).to_string())
+    };
+    let relationships = (schema.relationships.iter().enumerate())
+        .map(|(i, r)| {
+            let from = end(&r.from_table, &r.from_column);
+            relationship(schema, i, from, end(&r.to_table, &r.to_column))
+        })
+        .collect();
+    Model {
+        tables,
+        relationships,
+        ..Default::default()
     }
 }
 

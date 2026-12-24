@@ -17,6 +17,7 @@ pub mod env;
 pub mod explain;
 pub mod fieldparams;
 pub mod fonts;
+pub mod gallery;
 pub mod ids;
 pub mod interop;
 pub mod madeup;

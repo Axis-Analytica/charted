@@ -19,7 +19,8 @@ async function openSample(page: Page) {
   await expect(page.getByRole("tab", { name: OVERVIEW, exact: true })).toBeVisible();
   expect(await page.locator(".page-tab").first().textContent()).toBe(OVERVIEW);
   await overviewPage(page);
-  await expect(page.getByTestId("card-delta")).toHaveCount(4, { timeout: 30_000 });
+  // The four headlines: a value and its change on last year.
+  await expect(page.getByTestId("visual").filter({ hasText: "vs last year" })).toHaveCount(5, { timeout: 30_000 });
 }
 
 const theme = (page: Page) => page.locator("html");
@@ -64,8 +65,7 @@ test("an app theme restyles the chrome and the report that follows it, with a li
   expect(await reportPage(page)).toBe(PINE.page);
   await expect.poll(() => barColor(page)).toBe(PINE.chart);
   const total = page.getByTestId("visual").filter({ hasText: "Total sales" });
-  await expect(total.locator(".card-value")).toHaveText("$13.7M");
-  await expect(total.getByTestId("card-delta")).toHaveText(/\+6\.9%\s*vs last year/);
+  await expect(total.locator("tbody td")).toHaveText(["$13.7M", "+6.9%"]);
   // Round corners off Omarchy.
   expect(await page.locator(".topbar .tool").first().evaluate((el) => getComputedStyle(el).borderRadius)).toBe("8px");
 

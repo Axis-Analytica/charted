@@ -435,8 +435,8 @@ fn column(cx: &Cx, args: &Value) -> Res<Done> {
             let c = Column {
                 id: new_id(),
                 name: n.clone(),
-                // The core works out the type from the expression.
-                data_type: DataType::String,
+                // The core works out the type from the expression, when none is given.
+                data_type: DataType::Unknown,
                 kind: ColumnKind::Calculated { expression: expr.clone(), language: ExpressionLanguage::Dax },
                 description: opt_str(args, "description").map(str::to_string),
                 format_string: opt_str(args, "format").map(str::to_string),

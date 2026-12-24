@@ -49,7 +49,7 @@ export const HIDEABLE: Hideable[] = [
     "toolbar-pane-sync",
   ]),
   ...at(msg("Top bar"), [{ id: "export", label: msg("Export") }]),
-  ...at(msg("File menu"), ["new-project", "start-from-schema", "save-bundle", "get-data", "refresh", "import-pbip", "export-pbip", "export-ossie", "export-pdf", "import-ossie"]),
+  ...at(msg("File menu"), ["new-project", "start-from-schema", "samples", "save-bundle", "get-data", "refresh", "import-pbip", "export-pbip", "export-ossie", "export-pdf", "import-ossie"]),
   ...at(msg("Help menu"), ["docs", "report-problem", "discussions"]),
   ...at(msg("Data view toolbar"), ["new-column", "find", "stats", "props", "load-query"]),
   ...at(msg("Model view toolbar"), ["model-new-relationship", "model-date-table", "model-arrange", { id: "model-zoom", label: msg("Zoom") }, "model-fit"]),

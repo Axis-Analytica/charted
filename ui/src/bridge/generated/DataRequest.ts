@@ -60,7 +60,7 @@ point: ExplainPoint | null,
 /**
  * As for `DataRequest::ReportVisual`.
  */
-filters: Array<QueryFilter>, highlight: Array<QueryFilter>, roles: Array<string>, } | { "type": "readSchema", text: string, } | { "type": "checkSchema", schema: Schema, } | { "type": "cancel", tags: Array<string>, } | { "type": "fieldValues", field: Projection, filters: Array<QueryFilter>, search: string | null, limit: number, 
+filters: Array<QueryFilter>, highlight: Array<QueryFilter>, roles: Array<string>, } | { "type": "readSchema", text: string, } | { "type": "checkSchema", schema: Schema, } | { "type": "templateSchema", sample: string, } | { "type": "checkTemplate", sample: string, schema: Schema, } | { "type": "cancel", tags: Array<string>, } | { "type": "fieldValues", field: Projection, filters: Array<QueryFilter>, search: string | null, limit: number, 
 /**
  * The roles the report is viewed as.
  */

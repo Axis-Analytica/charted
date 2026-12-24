@@ -162,22 +162,22 @@ has had a run by hand on Windows** (stage 28).
 |---|---|---|
 | 0 Accounts and checks | Started | Signing applications (owner). A look at r/PowerBI if wanted |
 | 1 One trunk, 2 Conformance fixes | **Done** | |
-| 3 Docs | Mostly done | HANDOFF.md is behind the code |
+| 3 Docs | **Done**, kept up as things change | |
 | 4 Platform basics, 5 Native chrome | Built, checked on a Mac | Windows |
-| 6 Signed releases and updates | **To do** | All of it. Waits on stage 0 for the certificates; the updater, the NSIS installer and the package lists don't |
+| 6 Signed releases and updates | Windows setup program built and tried in CI; the rest **to do** | Signing (waits on stage 0), the updater, the package lists |
 | 7 Loose platform ends | After launch, unless there is room | |
-| 8 A designed look | Themes built and checked on a Mac; toolbar in #40 | The owner's yes to the toolbar |
+| 8 A designed look | Themes checked on a Mac; the toolbar is in | The toolbar in the real Mac app |
 | 9 First five minutes | Built, checked on a Mac | Windows |
-| 10 Pickers, 11 Canvas | Launch parts built, in #40 | Merge, and a check on a Mac. The rest is after launch |
+| 10 Pickers, 11 Canvas | Launch parts in | Trackpad pinch, sharpness when zoomed and the menus, on a Mac. The rest is after launch |
 | 12 AI setup | Built, checked on a Mac | Windows |
 | 13 Agent with an API key | If there is room, else first after launch | |
 | 14 Local models | After launch | |
-| 15 DAX | FORMAT, IFERROR and table variables built | One conformance run: the newer queries have no answers from Power BI yet |
+| 15 DAX | FORMAT, IFERROR, table variables and many-to-many relationships built | One conformance run: 650 queries have no answers from Power BI yet, and relationships need a second model |
 | 16 Formatting on import | Built, compared with Power BI, faults fixed | A second look beside Power BI |
 | 17 `.pbix` | Built, checked on a Mac against Power BI | Opening one from the Finder in a built app |
 | 18 Data sources | After launch | |
 | 18a JSON columns | Built | One export with the JSON steps opened in Power BI Desktop. The rest is after launch |
-| 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
+| 19 Small wins | Launch parts in | The rest is after launch |
 | 19a Large slicers | **Done** | |
 | 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
 | 21 The front door | README done; the site is rewritten for the new headline, not published | The owner's eye on the site; videos; where it is published; the repository's description and topics |
@@ -185,8 +185,8 @@ has had a run by hand on Windows** (stage 28).
 | 23 `.pbit` export | `charted export pbit` writes one, as an experiment | Power BI Desktop has to open one; then a button in the app |
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
 | 25 Export that survives | The export report and its test are built: 1517 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
-| 26 Draggable panes | Built (branch `panes`), tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
-| 27 Sample gallery | **New** | All of it, after 25 |
+| 26 Draggable panes | Built, tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
+| 27 Sample gallery | Built: five reports, each openable and usable as a template | The owner's eye on the pages; the exports opened in Power BI |
 | 28 Deep testing | **New** | All of it |
 
 Twenty-two stages in seven phases, two added since (18a and 19a), and six from
@@ -525,6 +525,16 @@ Standard.*
 - Strip `.cache` when unpacking a bundle and bound the copy; audit whether an agent's
   query draft can read arbitrary paths or URLs; check token file permissions on Windows;
   audit path handling in the PBIP readers.
+- **Progress (2026-12-25), read in the code.** Unpacking leaves out `.cache`, Git's folder and
+  agents' settings, and stops at 8 GB and 100,000 entries (`core/src/bundle.rs`: `left_out`,
+  `extract`). A query draft changes steps only, never a source, and custom columns are parsed
+  (`agent/src/tools/query.rs`: `draft`; the test `drafts_cannot_reach_files_or_the_web`). Token
+  files are made for the user alone on macOS and Linux (`agent/src/host.rs`:
+  `write_private`); on Windows they have the permissions of the user's own AppData folder, which
+  nobody has looked at on a Windows machine. The PBIP readers refuse absolute paths between a
+  project's parts, follow no link that leads out, don't look at network paths and bound sizes
+  (`core/src/pbimport.rs`: `locate`, `read_tree`). Left: making a bundle follows links that
+  lead out of the project, so a project from someone else can have a file of yours packed.
 
 **Stage 21. The front door.** *Launch. M. Light for docs; owner for approval. Changed
 2026-12-25.*
@@ -605,6 +615,9 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 
 **Stage 27. A sample gallery.** *Launch. M. Strong for design. After stage 25.*
 - Four to six designed reports that also serve as templates, using only what an export keeps.
+- Built: executive summary, sales against target, budget variance, support desk, and Harbor &
+  Pine's sales page. Not yet seen in Power BI: the export check, not a comparison, says they
+  come across whole.
 
 **Stage 28. Deep testing.** *Launch. M. Owner and agents.*
 - Agents: Claude Code and Codex each build 5 reports from 5 schemas they haven't seen; the
@@ -621,18 +634,14 @@ data dictionaries.
 An agent's reading of the owner's decisions. The target is late February 2027. The bar
 decides, not the date.
 
-1. **Catch up first.** #40 points at `main`; the owner says yes or no to its toolbar; its app part
-   merges after a check on a Mac. The README is refreshed. The three DAX tie orders are
-   built. The owner starts the signing applications.
-2. **One session in Power BI** settles several things: the `.pbit` trial (23), an export with the
-   JSON steps (18a), and, with the same sign-in, the conformance run (15).
-3. **Side by side, one agent per area:**
-   - *Power BI files:* the import faults (16), then the export (25) and the `.pbit` writer (23).
-     They share `crates/tmdl/src/pbir/`, so one after the other.
-   - *Schema and sample rows* (24).
-   - *App screens:* draggable panes (26).
-   - *Release:* the updater, the Windows installer and the package lists (6).
-4. **The sample gallery** (27), once the export check runs. Then the website and videos (21).
+1. **One session in Power BI** settles several things: the `.pbit` trial (23), how an export looks
+   (25), an export with the JSON steps (18a) and, with the same sign-in, the conformance run (15).
+2. **A run by hand** of what was built on 25 December: in the real Mac app, then on Windows. The
+   scripts are in [demos/](demos/).
+3. **The owner's applications** for signing (0), then signed releases, the updater and the
+   package lists (6).
+4. **An agent from a schema:** Claude Code and Codex each build a report that way (24, 28), and
+   the videos show it (21).
 5. **End of January: scope review.** What is behind is cut; the bar stays.
 6. **Deep testing** (28), then the beta on signed builds (22), then the launch.
 
