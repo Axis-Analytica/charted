@@ -90,6 +90,8 @@ afterwards from the Git history and the docs.
   quitting instead of closing the project.
 - Several results now match Power BI, such as TOPN ordering, gapped DATEADD and 64-bit
   integer text.
+- A visual's query that was cancelled or replaced just as it started could run to its end
+  in the background. It now always stops.
 
 ### Security
 

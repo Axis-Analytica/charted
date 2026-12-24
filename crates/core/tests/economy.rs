@@ -155,28 +155,88 @@ fn a_cancelled_query_does_not_run_and_later_ones_do() {
         .unwrap();
 }
 
+/// A query that takes some seconds when nothing stops it (so a lost interrupt fails the
+/// test soon), and far longer than cancelling it does.
+const SLOW: &str = "SELECT count(*) FROM range(2000000000) t(i) WHERE i % 7 = 3";
+
+/// Starts `SLOW` under `tag`, and returns once it has registered itself. Each test needs
+/// its own tag: every `App` in the process shares the running queries.
+fn start_slow(
+    app: &App,
+    tag: &str,
+) -> std::thread::JoinHandle<Result<Vec<u8>, charted_core::api::ApiError>> {
+    let db = app.session().unwrap().database().clone();
+    let running = app.running().clone();
+    let job = running.job(db, SLOW.into(), tag);
+    let worker = std::thread::spawn(move || job.run());
+    let start = std::time::Instant::now();
+    // No sleep: the caller is to act as soon as the query can be cancelled.
+    while !running.has(tag) {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(20),
+            "the query registered itself"
+        );
+        std::thread::yield_now();
+    }
+    worker
+}
+
+fn cancel(app: &App, tag: &str) {
+    app.data(DataRequest::Cancel {
+        tags: vec![tag.into()],
+    })
+    .unwrap();
+}
+
 #[test]
 fn a_running_query_is_interrupted() {
     let (_dir, app) = sample();
-    let db = app.session().unwrap().database().clone();
-    let running = app.running().clone();
-    // A query that would run for a long time, under a tag.
-    let job = running.job(
-        db,
-        "SELECT count(*) FROM range(100000000000) t(i) WHERE i % 7 = 3".into(),
-        "slow",
-    );
-    let worker = std::thread::spawn(move || job.run());
-    let start = std::time::Instant::now();
-    while !running.has("slow") && start.elapsed() < std::time::Duration::from_secs(20) {
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    assert!(running.has("slow"), "the query registered itself");
-    app.data(DataRequest::Cancel {
-        tags: vec!["slow".into()],
-    })
-    .unwrap();
+    let worker = start_slow(&app, "running");
+    // Long enough for DuckDB to be executing it.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    cancel(&app, "running");
     let e = worker.join().unwrap().unwrap_err();
     assert_eq!(e.code, "cancelled", "{}", e.message);
-    assert!(!running.has("slow"));
+    assert!(!app.running().has("running"));
+}
+
+/// DuckDB forgets an interrupt that arrives before the statement starts, so a cancel
+/// right after the query registers must not depend on a single one.
+#[test]
+fn a_query_cancelled_as_it_starts_is_interrupted() {
+    let (_dir, app) = sample();
+    for round in 0..50 {
+        let worker = start_slow(&app, "starting");
+        // Spread the cancels over the time DuckDB takes to prepare and start.
+        std::thread::sleep(std::time::Duration::from_micros(round * 20));
+        cancel(&app, "starting");
+        let code = worker.join().unwrap().err().map(|e| e.code);
+        assert_eq!(code.as_deref(), Some("cancelled"), "round {round}");
+    }
+}
+
+/// The same for a query replaced by a newer one with its tag as it starts; and a query
+/// that starts after the newer one gives way to it.
+#[test]
+fn a_query_replaced_as_it_starts_is_interrupted() {
+    let (_dir, app) = sample();
+    let db = app.session().unwrap().database().clone();
+    for round in 0..50 {
+        let worker = start_slow(&app, "replaced");
+        std::thread::sleep(std::time::Duration::from_micros(round * 20));
+        let newer = app
+            .running()
+            .job(db.clone(), "SELECT 42".into(), "replaced");
+        let answer = newer.run().map_err(|e| format!("{e:?}"));
+        assert_eq!(answer.err(), None, "round {round}");
+        let code = worker.join().unwrap().err().map(|e| e.code);
+        assert_eq!(code.as_deref(), Some("cancelled"), "round {round}");
+    }
+
+    let older = app.running().job(db, "SELECT 42".into(), "replaced");
+    let newer = start_slow(&app, "replaced");
+    assert_eq!(older.run().unwrap_err().code, "cancelled");
+    assert!(app.running().has("replaced"), "the newer query runs on");
+    cancel(&app, "replaced");
+    assert_eq!(newer.join().unwrap().unwrap_err().code, "cancelled");
 }
