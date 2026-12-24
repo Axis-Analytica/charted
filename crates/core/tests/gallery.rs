@@ -125,9 +125,9 @@ fn what_the_titles_say_is_true() {
     );
     assert!(says.contains(&title), "{title}");
     assert!(n(&headline[0][1]) > 0.0 && n(&headline[0][3]) < 0.0);
-    assert!(says.contains("Profit has been below last year since July"));
+    assert!(says.contains("Profit has been below last year since June"));
     for (i, m) in months.iter().enumerate() {
-        assert_eq!(n(&m[1]) < n(&m[2]), i >= 6, "{m:?}");
+        assert_eq!(n(&m[1]) < n(&m[2]), i >= 5, "{m:?}");
     }
     assert!(says.contains("Road bikes lost more than e-bikes gained"));
     let of = |name: &str| n(&lines.iter().find(|l| l[0] == name).unwrap()[1]);
@@ -195,6 +195,11 @@ fn notes(app: &App) -> Vec<ExportNote> {
     ask(app, DataRequest::ExportCheck { themed: true })
 }
 
+/// What the export report is about.
+fn told(app: &App) -> Vec<String> {
+    notes(app).into_iter().map(|n| n.what).collect()
+}
+
 fn ask<T: serde::de::DeserializeOwned>(app: &App, request: DataRequest) -> T {
     let bytes = app
         .data(request)
@@ -251,7 +256,7 @@ fn every_sample_is_a_template_whose_page_draws_on_made_up_rows() {
             let filled = got.iter().skip(1).flatten().any(|c| !c.is_empty());
             assert!(filled, "{id}: a {} without data", v.visual_type);
         }
-        assert!(notes(&app).is_empty(), "{id}: {:#?}", notes(&app));
+        assert_eq!(told(&app), ["Tables with made-up rows"], "{id}");
         // Nothing it says is about the made-up company.
         let text = serde_json::to_string(&pages[0]).unwrap();
         for word in ["Sample data", "Billing", "Road bikes", "since"] {
@@ -299,5 +304,5 @@ fn a_template_keeps_what_the_schema_has_and_says_what_it_lacks() {
     for v in now.iter().filter(|v| !v.roles.is_empty()) {
         rows(&app, page, v);
     }
-    assert!(notes(&app).is_empty(), "{:#?}", notes(&app));
+    assert_eq!(told(&app), ["Tables with made-up rows"]);
 }

@@ -340,13 +340,15 @@ fn by_sign(up: &str, down: &str) -> Value {
     })
 }
 
-/// A bar in the cell, from zero to the right for more and to the left for less.
+/// A bar instead of the number, from zero to the right for more and to the left for less.
+/// The number has a column of its own, as a bar under it makes it hard to read.
 pub fn bars(up: &str, down: &str) -> Value {
     let mut r = by_sign(up, down);
     r["mode"] = json!("gradient");
     r["rules"] = json!([]);
     r["positive"] = json!(up);
     r["negative"] = json!(down);
+    r["barOnly"] = json!(true);
     json!({ "dataBars": r })
 }
 

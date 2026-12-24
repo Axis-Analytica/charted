@@ -125,7 +125,8 @@ fn the_sample_opens_on_a_designed_page_and_is_the_same_every_time() {
             count("donutChart"),
             count("table")
         ),
-        (4, 3, 1, 1, 1, 1, 1)
+        // The headline numbers are tables of one row, which Power BI draws alike.
+        (0, 3, 1, 1, 1, 1, 5)
     );
     // Laid out on the page: inside 24 px margins, nothing overlapping.
     let (w, h) = (page.settings.width as f64, page.settings.height as f64);

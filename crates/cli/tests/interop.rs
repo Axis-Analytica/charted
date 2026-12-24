@@ -54,6 +54,29 @@ fn ossie_round_trip_and_pbip_export() {
     let (_, out) = charted(&["import", "--dry-run", &p, &ossie]);
     assert!(out.contains("0 differences"), "{out}");
 
+    // The sample's page has nothing to say; two cards that Power BI draws otherwise do.
+    let mut session = charted_core::Session::open(std::path::Path::new(&p)).unwrap();
+    let model = &session.project.model;
+    let page = model.report.pages[1].id.clone();
+    let sales = model.table_by_name("Sales").unwrap();
+    let cards = (sales.measures.iter().take(2))
+        .map(|m| charted_model::Change::AddVisual {
+            page: page.clone(),
+            visual: serde_json::from_value(serde_json::json!({
+                "id": format!("card-{}", m.id),
+                "visualType": "card",
+                "position": { "x": 0, "y": 0, "width": 200, "height": 100, "z": 0 },
+                "roles": { "values": [{ "field": { "kind": "measure", "table": sales.id, "measure": m.id } }] },
+                "objects": { "label": { "position": "above" } },
+            }))
+            .unwrap(),
+            index: None,
+        })
+        .collect();
+    session.commit("Two cards", cards).unwrap();
+    session.save().unwrap();
+    drop(session);
+
     let pbip = dir.path().join("pbip").display().to_string();
     // What Power BI shows differently, without writing anything.
     let (ok, out) = charted(&["export", "pbip", &p, &pbip, "--check"]);

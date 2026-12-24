@@ -63,6 +63,7 @@ pub fn draft(purpose: For) -> Draft {
         ("Actual", "SUM ( Costs[Amount] )", DOLLARS, "What was spent."),
         ("Planned", "SUM ( Budget[Amount] )", DOLLARS, "What was planned."),
         ("Over budget", "[Actual] - [Planned]", DOLLARS_CHANGE, "Spent minus planned: above zero is over budget."),
+        ("Variance", "IF ( HASONEVALUE ( Department[Department] ), [Over budget] )", DOLLARS_CHANGE, "The same variance again, for the column of bars beside the numbers. Empty in the total."),
         ("Over budget %", "DIVIDE ( [Over budget], [Planned] )", CHANGE, "The variance as a share of the budget."),
         ("Over", "IF ( [Over budget] > 0, [Over budget] )", DOLLARS_CHANGE, "The variance where more was spent than planned. A chart can give it a color of its own."),
         ("Under", "IF ( [Over budget] <= 0, [Over budget] )", DOLLARS_CHANGE, "The variance where less was spent than planned."),
@@ -103,6 +104,7 @@ pub fn draft(purpose: For) -> Draft {
     let values = [
         d.m("Actual"),
         d.named("Planned", "Budget"),
+        d.m("Variance"),
         d.m("Over budget"),
         d.named("Over budget %", "%"),
     ];
@@ -119,7 +121,7 @@ pub fn draft(purpose: For) -> Draft {
             "conditionalFormatting": { (Draft::key(&values[2])): bars(BAD, GOOD) },
         }),
     );
-    matrix["sort"] = json!({ "role": "values", "index": 2, "descending": true });
+    matrix["sort"] = json!({ "role": "values", "index": 3, "descending": true });
     let visuals = vec![
         heading(
             (left, 18.0, 900.0, 62.0),

@@ -93,7 +93,7 @@ pub fn draft(purpose: For) -> Draft {
         json!({ "category": [d.col("Date", "Month")], "values": [now, before] }),
         json!({
             "title": title(
-                say("Profit has been below last year since July", "Gross profit by month"),
+                say("Profit has been below last year since June", "Gross profit by month"),
                 say("Gross profit by month", "This year and last year"),
             ),
             "legend": { "position": "topRight" },

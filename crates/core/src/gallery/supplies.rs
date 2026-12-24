@@ -66,6 +66,7 @@ pub fn draft(purpose: For) -> Draft {
         ("Targets", "Ahead so far", "IF ( [Distance so far] >= 0, [Distance so far] )", DOLLARS_CHANGE, "The distance in the months it was ahead. A chart can give it a color of its own."),
         ("Targets", "Behind so far", "IF ( [Distance so far] < 0, [Distance so far] )", DOLLARS_CHANGE, "The distance in the months it was behind."),
         ("Targets", "Ahead or behind", "[Total sales] - [Target so far]", DOLLARS_CHANGE, "Sales minus the target for the same time: above zero is ahead."),
+        ("Targets", "Distance to target", "IF ( HASONEVALUE ( 'Sales person'[Sales person] ), [Ahead or behind] )", DOLLARS_CHANGE, "The same distance again, for the column of bars beside the numbers. Empty in the total."),
         ("Targets", "Ahead or behind %", "DIVIDE ( [Ahead or behind], [Target so far] )", CHANGE, "The distance to the target as a share of it."),
         ("Targets", "Ahead", "IF ( [Ahead or behind %] >= 0, [Ahead or behind %] )", CHANGE, "The distance where sales are ahead."),
         ("Targets", "Behind", "IF ( [Ahead or behind %] < 0, [Ahead or behind %] )", CHANGE, "The distance where sales are behind."),
@@ -99,11 +100,12 @@ pub fn draft(purpose: For) -> Draft {
         d.col("Sales person", "Sales person"),
         d.col("Sales person", "Region"),
         d.named("Total sales", "Sales"),
+        d.named("Distance to target", "Behind or ahead"),
         d.named("Ahead or behind", "To target"),
         d.named("Ahead or behind %", "%"),
     ];
     let mut formats = serde_json::Map::new();
-    for (c, w) in columns.iter().zip([118.0, 62.0, 88.0, 210.0, 68.0]) {
+    for (c, w) in columns.iter().zip([114.0, 62.0, 82.0, 128.0, 90.0, 66.0]) {
         formats.insert(Draft::key(c), json!({ "width": w }));
     }
     let mut people = visual(
@@ -117,7 +119,7 @@ pub fn draft(purpose: For) -> Draft {
             "conditionalFormatting": { (Draft::key(&columns[3])): bars(GOOD, BAD) },
         }),
     );
-    people["sort"] = json!({ "role": "columns", "index": 3, "descending": false });
+    people["sort"] = json!({ "role": "columns", "index": 4, "descending": false });
     let visuals = vec![
         heading(
             (left, 18.0, 900.0, 62.0),
