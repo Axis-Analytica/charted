@@ -31,9 +31,9 @@ writes Power BI projects (PBIP, TMDL, PBIR).
     are evaluated ([dax-support.md](dax-support.md)).
   - **JSON columns in the query editor.** *Parse JSON*, expand to columns or rows,
     extract to a new table, with M both ways.
-- **Conformance.** 3,547 of 3,550 queries agree with the Power BI Service
-  (`conformance/expected.json`). The three known differences are CONCATENATEX tie
-  orders, listed in `conformance/known.json`.
+- **Conformance.** All 3,550 queries with a recorded answer agree with the Power BI
+  Service (`conformance/expected.json`), and `conformance/known.json` is empty. 270 newer
+  queries have no answer yet (below).
 - **Tests.** 54 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
 

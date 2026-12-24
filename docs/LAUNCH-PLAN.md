@@ -29,8 +29,9 @@ All of it is now merged, and `main` is the only trunk.
 | Eight conformance fixes (PRs #2 to #9) | Landed through M11. #8 was rewritten on top of #6 |
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
-Conformance is 3,547 of 3,550 queries. The three known differences are CONCATENATEX
-tie orders (`conformance/known.json`). That number, measured against Microsoft's own
+Conformance is 3,550 of the 3,550 queries with a recorded answer (3,547 until the
+CONCATENATEX tie orders were solved on 2026-12-25); 270 newer queries, for FORMAT and
+errors, still wait for Power BI's answers. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
 Found and fixed on the way: the Mac preview crashed at launch. The hardened runtime
@@ -271,7 +272,9 @@ cannot be asked about with Tauri 2.12 (see GOTCHAS.md, "Platform").
 certificates.*
 - Developer ID signing and notarisation; sign the bundled DuckDB library with the same
   identity, and turn the hardened runtime back on (it is off for the ad-hoc preview).
-- Windows: a signed NSIS installer as the main download, the MSI kept for IT teams.
+- Windows: a signed NSIS installer as the main download, the MSI kept for IT teams. *Built
+  2026-12-25, unsigned: the release workflow installs it, runs it and uninstalls it. charted no
+  longer claims `.pbip` files on Windows, where they belong to Power BI Desktop.*
 - An updater (Tauri's plugin with GitHub Releases); package-manager installs show a
   notice instead.
 - Generate and bundle `THIRD_PARTY_LICENSES` (fonts, DuckDB, crates, npm).
@@ -413,12 +416,12 @@ Conformance runs need the owner's Power BI sign-in.*
 - M11.7: IFERROR, ISERROR, ERROR. **Built, not yet checked in Power BI.** The SQL
   catches errors in the value's own expression, not ones raised while an iterator or
   aggregate inside it reads its rows (those fail the visual; KNOWN-LIMITS.md).
-- Both wait for one conformance run: 200 new queries (20 measures) are in
+- Both wait for one conformance run: 270 new queries are in
   `conformance/queries.json` without answers. The points most likely to differ are
   listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
-- The three known differences are the order of tied items in CONCATENATEX. The cause is
-  found: Power BI's order comes from one sorting algorithm (a quicksort that gathers equal
-  items), and it reproduces all 42 recorded answers for the test measure. Being built.
+- **Done 2026-12-25:** the last three known differences, the order of tied items in
+  CONCATENATEX. Power BI's order comes from one sorting algorithm, which charted now uses
+  (`crates/dax/src/ties.rs`). It is checked for lists of up to nine items.
 - Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
   filtering, or a clear warning where it is ignored.
 

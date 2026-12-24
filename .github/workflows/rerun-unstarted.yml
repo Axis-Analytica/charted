@@ -7,7 +7,8 @@ name: Re-run jobs that never got a machine
 # failed jobs" by hand.
 #
 # A run cancelled as a whole (a newer push replaced it) ends as "cancelled", not
-# "failure", and is left alone: re-running it would cancel the newer run.
+# "failure", and is left alone: re-running it would cancel the newer run. For the same
+# reason a run is only asked for again while it is for the newest commit of its branch.
 
 on:
   workflow_run:
@@ -28,6 +29,9 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          FROM: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
           unstarted=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
             --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0 and ((.runner_name // "") == ""))] | length')
@@ -35,4 +39,6 @@ jobs:
           if [ "$unstarted" -eq 0 ]; then exit 0; fi
           # Give the queue a few minutes before asking again.
           sleep 240
+          newest=$(gh api "repos/$FROM/git/ref/heads/$BRANCH" --jq .object.sha || true)
+          if [ "$newest" != "$SHA" ]; then echo "$BRANCH has moved on, or is gone: left alone"; exit 0; fi
           gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs"

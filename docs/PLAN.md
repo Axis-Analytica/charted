@@ -19,7 +19,7 @@ stages is in git history (`git log -- docs/PLAN.md`).
 | M10 | Mac and Windows | Done, merged to `main` on 2026-12-21, not released. Signing is in LAUNCH-PLAN.md stage 6 |
 | M11.0 | DuckDB behaviour spike | Done (`crates/engine/tests/duckdb_behaviour.rs`) |
 | M11.1 | Conformance harness against Power BI | Done (`conformance/`) |
-| M11.2 | Fix what the harness finds | Done: 3,547 of 3,550 queries agree; three known differences |
+| M11.2 | Fix what the harness finds | Done: all 3,550 queries with a recorded answer agree |
 | M11.3 | A shared library-function table | Done (`crates/dax/src/library.rs`) |
 | M11.4 | DateTime | Done |
 | M11.5 | Statistical aggregates | Done |
