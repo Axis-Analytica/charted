@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# bin/screenshots — renders the README's screenshots into docs/screenshots/, from the
-# projects the checkpoint tests built (run bin/checkpoint m4, m5 and m6 first), in
-# Chromium against the real core with the desktop's Omarchy theme.
+# bin/screenshots — takes the README's pictures (docs/screenshots/*.png) from charted's own
+# sample project, in a hidden browser against the real core. Set
+# CHROMIUM_PATH to use an installed Chromium or Chrome.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Memory-capped and one at a time across checkouts and agents (see bin/heavy).
 [ -n "${CHARTED_HEAVY:-}" ] || exec bin/heavy "$0" "$@"
 . bin/env
 cargo build -q -p charted-cli
+[ -d ui/src/dax/pkg ] || bin/wasm
+shots="$(mktemp -d)"
+trap 'rm -rf "$shots"' EXIT
+(cd ui && CHARTED_README_SHOTS="$shots" pnpm exec playwright test -c demo/themes.config.ts readme.shots)
 mkdir -p docs/screenshots
-out="$(pwd)/docs/screenshots"
-(cd ui && CHARTED_README_SHOTS="$out" CHROMIUM_PATH="${CHROMIUM_PATH:-$(command -v chromium || true)}" pnpm exec playwright test e2e/screenshots.spec.ts)
-ls "$out"
+cp "$shots"/*.png docs/screenshots/
+ls -l docs/screenshots
