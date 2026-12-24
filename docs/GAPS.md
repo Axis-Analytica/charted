@@ -38,7 +38,7 @@ are merged. [LAUNCH-PLAN.md](LAUNCH-PLAN.md) sets the order of what is left.
 ### Coverage by category
 
 Leaving out the financial (51) and INFO (71) functions, Power BI has about 341 DAX
-functions. charted evaluates 215 and recognises 4 more (`docs/dax-support.md`, which is
+functions. charted evaluates 218 and recognises 1 more (`docs/dax-support.md`, which is
 generated and is the authority). The categories below are the ones that file uses; the
 counts per Microsoft category were not redone.
 
@@ -57,11 +57,11 @@ counts per Microsoft category were not redone.
 | Parent and child | 5 | None |
 | Relationships | 3 | CROSSFILTER (recognised) |
 | Statistical | 11 | RANK.EQ, NORM/T/CHISQ/BETA/POISSON/EXPON distributions, LINEST(X), SAMPLE, COMBIN, PERMUT, CONFIDENCE |
-| Table | 9 | GENERATE (recognised), DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
+| Table | 10 | DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
 | Text | 23 | None of note |
 | Time intelligence | 23 | STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
 
-By how much each function is used, coverage is far better than 217 of 341 suggests.
+By how much each function is used, coverage is far better than 218 of 341 suggests.
 Of the ~44 functions practitioners use most, charted lacks only CALENDARAUTO and
 USERPRINCIPALNAME (TREATAS works as a CALCULATE filter). The corpus's misses on
 2026-11-01 were DATATABLE (10 uses), PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3),
@@ -101,7 +101,7 @@ since.
 Done in M11. Every golden measure in every golden shape is written as the DAX query a
 Power BI visual sends, run through the Power BI Service, and compared with charted's
 answer (`conformance/`, see its README). All 3,550 queries with a recorded answer
-agree; 270 newer ones (FORMAT and errors) have none yet. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
+agree; 480 newer ones (FORMAT, errors, table variables and GENERATE) have none yet. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
 disagrees with it. The run is repeated whenever a function family is added; it needs a
 Power BI Pro sign-in.
 
