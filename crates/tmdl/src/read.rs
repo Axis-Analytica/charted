@@ -91,6 +91,8 @@ pub enum SkipCode {
     Formatting,
     /// A picture that isn't in the file, or isn't one charted draws.
     ImageNotRead,
+    /// A field whose values are pictures, where charted doesn't draw them.
+    DataPictures,
     /// A visual that comes in as another type, the nearest charted has.
     VisualShownAs,
     /// A report written before codes existed.
@@ -148,6 +150,7 @@ struct ImMeasure {
     folder: Option<String>,
     hidden: bool,
     description: Option<String>,
+    category: Option<String>,
     dynamic_format: bool,
 }
 
@@ -626,6 +629,7 @@ fn tmdl_table(n: &Node, name: String) -> ImTable {
                 folder: cp.get("displayFolder").cloned(),
                 hidden: cp.contains_key("isHidden"),
                 description: doc(c),
+                category: cp.get("dataCategory").cloned(),
                 dynamic_format: c
                     .children
                     .iter()
@@ -1062,6 +1066,7 @@ fn read_bim(text: &str) -> Result<Sm, String> {
                 folder: s(&me, "displayFolder"),
                 hidden: b(&me, "isHidden"),
                 description: s(&me, "description"),
+                category: s(&me, "dataCategory"),
                 dynamic_format: me.get("formatStringDefinition").is_some(),
             });
         }
@@ -1655,7 +1660,7 @@ fn into_charted(mut sm: Sm, project_name: &str) -> Imported {
                 if m.dynamic_format {
                     skip(SkipCode::DynamicFormat, "measure", format!("{}[{}]", t.name, m.name), "dynamic format strings aren't supported; the measure keeps its static format");
                 }
-                Measure {
+                let mut out = Measure {
                     id: m.lineage.clone().unwrap_or_else(&new_id),
                     name: m.name.clone(),
                     expression: m.expression.clone(),
@@ -1665,7 +1670,9 @@ fn into_charted(mut sm: Sm, project_name: &str) -> Imported {
                     display_folder: m.folder.clone(),
                     hidden: m.hidden,
                     extras: Default::default(),
-                }
+                };
+                out.set_data_category(m.category.clone());
+                out
             })
             .collect();
         let mut hierarchies: Vec<Hierarchy> = Vec::new();

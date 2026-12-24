@@ -300,6 +300,7 @@ pub fn drill_role(visual_type: &str) -> Option<&'static str> {
         | "funnel" => Some("category"),
         "pieChart" | "donutChart" => Some("legend"),
         "treemap" => Some("group"),
+        "scatterChart" => Some("details"),
         _ => None,
     }
 }

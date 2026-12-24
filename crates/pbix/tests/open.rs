@@ -52,6 +52,10 @@ fn a_pbix_gives_its_report_model_and_files() {
     assert_eq!(i.model.relationships.len(), 1);
     assert_eq!(i.model.roles.len(), 1);
     assert_eq!(i.model.tables[0].measures[0].name, "Total");
+    assert_eq!(
+        i.model.tables[0].measures[0].data_category(),
+        Some("ImageUrl")
+    );
     assert_eq!(i.model.tables[1].hierarchies[0].levels.len(), 2);
 
     let data = p.data.unwrap();

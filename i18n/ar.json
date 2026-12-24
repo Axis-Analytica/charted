@@ -1832,5 +1832,9 @@
   "The whole visual (its total)": "المرئي كاملًا (إجماليه)",
   "This value alone": "هذه القيمة وحدها",
   "Which query": "أي استعلام",
-  "Width of %1": "عرض %1"
+  "Width of %1": "عرض %1",
+  "Continuous": "متصل",
+  "Categorical": "فئوي",
+  "Image height (px)": "ارتفاع الصورة (بكسل)",
+  "Use the field in a table or a matrix, with the picture itself in its value (data:image/…).": "استخدم الحقل في جدول أو مصفوفة، على أن تكون الصورة نفسها في قيمته (data:image/…)."
 }

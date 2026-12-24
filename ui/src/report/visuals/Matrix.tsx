@@ -1,8 +1,10 @@
 // The matrix: a row hierarchy (stepped, with subtotals) against the members of a column
 // hierarchy, with totals. The core sends every level at once (`level:rows`,
 // `level:columns`), so expanding and collapsing is instant. Rows start collapsed to the
-// first level, as in Power BI; Expand all and Collapse all are in the visual's menu.
-import { columnPaths } from "./calc";
+// first level, as in Power BI, or as an imported report has them (`objects.expansion`,
+// written by crates/tmdl/src/pbir/expansion.rs); Expand all and Collapse all are in the
+// visual's menu.
+import { columnPaths, opener, pathOf, type SavedExpansion, type View } from "./calc";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { type CSSProperties, useMemo } from "react";
 import { create } from "zustand";
@@ -16,27 +18,27 @@ import { CfContent, lookStyle } from "./CfCell";
 import { fmt, numberAt, projectionFormat } from "./common";
 import { CF_KINDS, type CfKind, type CellLook, cellLook, cfColumn, cfKey, columnFormatting, stats } from "./conditional";
 import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
+import { CellPicture, isPicture, pictureSource } from "./pictures";
 import { ColumnEdge, type Resizable, type Resizing } from "./columnWidths";
 import { additive, cellIndex, type Interact } from "./interact";
 
-/** Expanded row paths per matrix visual (view state, not saved). `all` expands
- * everything; `none` collapses everything. */
+/** Per matrix visual (view state, not saved). */
 interface Expansion {
-  open: Record<string, Set<string>>;
+  views: Record<string, View>;
   toggle(visual: string, path: string): void;
-  setAll(visual: string, paths: string[]): void;
+  setAll(visual: string, open: boolean): void;
 }
 
 export const useExpansion = create<Expansion>()((set) => ({
-  open: {},
+  views: {},
   toggle: (visual, path) =>
     set((s) => {
-      const next = new Set(s.open[visual] ?? []);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return { open: { ...s.open, [visual]: next } };
+      const view = s.views[visual] ?? { all: null, flipped: new Set<string>() };
+      const flipped = new Set(view.flipped);
+      if (!flipped.delete(path)) flipped.add(path);
+      return { views: { ...s.views, [visual]: { ...view, flipped } } };
     }),
-  setAll: (visual, paths) => set((s) => ({ open: { ...s.open, [visual]: new Set(paths) } })),
+  setAll: (visual, all) => set((s) => ({ views: { ...s.views, [visual]: { all, flipped: new Set() } } })),
 }));
 
 interface Node {
@@ -49,19 +51,16 @@ interface Node {
   children: Node[];
 }
 
-const pathOf = (keys: (string | null)[]) => JSON.stringify(keys);
-
 interface Shaped {
   root: Node;
   columns: { path: string; labels: string[] }[];
-  /** Paths of every row that has children (for Expand all). */
-  parents: string[];
 }
 
-/** `extra` names more columns to read into each cell after the values (conditional formatting's fields). */
-export function shapeMatrix(visual: Visual, model: Model, data: VisualData, blank: string, locale: string, extra: string[] = []): Shaped {
+/** `extra` names more columns to read into each cell after the values (conditional formatting's
+ * fields); `depth` is how many of the column fields show. */
+export function shapeMatrix(visual: Visual, model: Model, data: VisualData, blank: string, locale: string, extra: string[] = [], depth = Infinity): Shaped {
   const rows = visual.roles.rows ?? [];
-  const cols = visual.roles.columns ?? [];
+  const cols = (visual.roles.columns ?? []).slice(0, depth);
   const nValues = visual.roles.values?.length ?? 0;
   const rowFmt = rows.map((p) => projectionFormat(model, p));
   const colFmt = cols.map((p) => projectionFormat(model, p));
@@ -99,7 +98,7 @@ export function shapeMatrix(visual: Visual, model: Model, data: VisualData, blan
       nodes.set(path, node);
       parent.children.push(node);
     }
-    // Only leaf column members (and the row total) become columns.
+    // Only the deepest column members shown (and the row total) become columns.
     if (lc !== 0 && lc !== cols.length) continue;
     const ckeys: (string | null)[] = [];
     const clabels: string[] = [];
@@ -128,24 +127,28 @@ export function shapeMatrix(visual: Visual, model: Model, data: VisualData, blan
       columns.push({ path: cpath, labels: cols.map((_, i) => text(get(`columns:${i}`, r), colFmt[i]!)) });
     }
   }
-  const parents = [...nodes.values()].filter((n) => n.depth > 0 && n.children.length).map((n) => n.path);
-  return { root, columns, parents };
+  return { root, columns };
 }
 
 export function Matrix({ visual, model, data, interact, resizing }: { visual: Visual; model: Model; data: VisualData; interact: Interact; resizing?: Resizing }) {
   const { t } = useT();
   const locale = useLanguage((s) => s.locale);
   const def = visualDef("matrix");
-  const open = useExpansion((s) => s.open[visual.id]);
+  const saved = visual.objects?.expansion as SavedExpansion | undefined;
+  const view = useExpansion((s) => s.views[visual.id]);
+  const isOpen = useMemo(() => opener(saved, view), [saved, view]);
   const toggle = useExpansion((s) => s.toggle);
   const rows = visual.roles.rows ?? [];
-  const cols = visual.roles.columns ?? [];
+  const depth = view?.all ? Infinity : Math.max(1, Number(saved?.columns) || Infinity);
+  const cols = (visual.roles.columns ?? []).slice(0, depth);
   const values = visual.roles.values ?? [];
   const vfmt = values.map((p) => projectionFormat(model, p));
+  const pictures = values.map((p) => isPicture(model, p));
+  const imageHeight = prop<number>(visual.objects, def, "grid", "imageHeight");
   // Conditional formatting's own fields come after the values in each cell.
   const cfs = useMemo(() => values.map((p) => columnFormatting(visual, p)), [values, visual]);
   const extra = useMemo(() => values.flatMap((p, v) => CF_KINDS.filter((k) => cfs[v]![k]?.field).map((k) => cfColumn(cfKey(p), k))), [values, cfs]);
-  const shaped = useMemo(() => shapeMatrix(visual, model, data, t("(Blank)"), locale, extra), [visual, model, data, t, locale, extra]);
+  const shaped = useMemo(() => shapeMatrix(visual, model, data, t("(Blank)"), locale, extra, depth), [visual, model, data, t, locale, extra, depth]);
   const parts = tableLook(visual.objects, def);
   // One width for the columns that have none of their own.
   const width = prop<string>(visual.objects, def, "grid", "columns") === "fixed" ? prop<number>(visual.objects, def, "grid", "columnWidth") : undefined;
@@ -154,7 +157,9 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
   const buttonColor = prop<string>(visual.objects, def, "rowHeaders", "buttonColor") || undefined;
   const buttonSize = prop<number>(visual.objects, def, "rowHeaders", "buttonSize");
   const style = own.map(columnStyle);
-  const whole = style.map((s, v) => (misreads(vfmt[v]!) ? wholeStyle(s) : s));
+  // A number is never cut; a picture is drawn smaller.
+  const uncut = (v: number) => misreads(vfmt[v]!) && !pictures[v];
+  const whole = style.map((s, v) => (uncut(v) ? wholeStyle(s) : s));
   // The row headers are one column, as wide as their first field's.
   const headWidth = rows[0] ? columnFormat(visual, rows[0]).width : undefined;
   const head = columnStyle({ width: headWidth });
@@ -170,7 +175,7 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
   const walk = (n: Node) => {
     for (const c of n.children) {
       visible.push(c);
-      if (open?.has(c.path)) walk(c);
+      if (isOpen(c.path, c.depth)) walk(c);
     }
   };
   walk(shaped.root);
@@ -187,7 +192,7 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
     }
     return numberAt({ get: (i: number) => cells?.[i] }, v);
   };
-  const shownRows = visible.filter((n) => !open?.has(n.path) || !n.children.length);
+  const shownRows = visible.filter((n) => !isOpen(n.path, n.depth) || !n.children.length);
   const leafCols = shaped.columns.length ? shaped.columns.map((c) => c.path) : [""];
   const ranges = values.map((_, v) => new Map(CF_KINDS.filter((k) => cfs[v]![k]).map((k) => [k, stats(shownRows.flatMap((n) => leafCols.map((cp) => basedOn(n, cp, v, k))))])));
   const look = (n: Node, cpath: string, v: number): CellLook | null => {
@@ -197,11 +202,18 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
   };
   const cell = (n: Node, cpath: string, v: number) => {
     const raw = n.cells.get(cpath)?.[v];
-    return raw === null || raw === undefined ? "" : columnText(raw, vfmt[v]!, own[v]!, locale);
+    if (raw === null || raw === undefined) return "";
+    const src = pictures[v] ? pictureSource(raw) : null;
+    return src ? <CellPicture src={src} alt={valueHeads[v]!} height={imageHeight} /> : columnText(raw, vfmt[v]!, own[v]!, locale);
+  };
+  const rowLabel = (n: Node) => {
+    const field = rows[n.depth - 1];
+    const src = field && isPicture(model, field) ? pictureSource(n.keys.at(-1)) : null;
+    return src ? <CellPicture src={src} alt={projectionName(model, field!, t)} height={imageHeight} /> : n.labels.at(-1);
   };
   // Every member's column of a value has one width; the row headers come last.
   const columns: Resizable[] = [
-    ...values.map((p, v) => ({ field: p, name: valueHeads[v]!, nth: `${values.length}n + ${v + 2}`, whole: misreads(vfmt[v]!), sized: own[v]!.width !== undefined })),
+    ...values.map((p, v) => ({ field: p, name: valueHeads[v]!, nth: `${values.length}n + ${v + 2}`, whole: uncut(v), sized: own[v]!.width !== undefined })),
     ...rows.slice(0, 1).map((p) => ({ field: p, name: rows.map((r) => projectionName(model, r, t)).join(" / "), nth: "1", whole: rows.some((r) => misreads(projectionFormat(model, r))), sized: headWidth !== undefined })),
   ];
   const edge = (i: number, first = true) => resizing && columns[i] && <ColumnEdge visual={visual} columns={columns} index={i} resizing={resizing} first={first} />;
@@ -250,7 +262,7 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
         <tbody>
           {visible.map((n, r) => {
             const hasKids = n.children.length > 0 && n.depth < rows.length;
-            const expanded = open?.has(n.path);
+            const expanded = n.children.length > 0 && isOpen(n.path, n.depth);
             const chosen = interact.chosen(n.keys);
             return (
               <tr
@@ -292,7 +304,7 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
                   ) : (
                     <span className="matrix-toggle-space" />
                   )}
-                  {n.labels.at(-1)}
+                  {rowLabel(n)}
                 </th>
                 {colPaths.flatMap((cp) =>
                   values.map((_, v) => {
