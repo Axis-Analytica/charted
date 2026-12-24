@@ -40,13 +40,29 @@ test("Backspace deletes like Delete, Ctrl+Y redoes, and a plain q does nothing",
   await expect(chosen).toHaveText("1 selected");
   const sheet = (await page.getByTestId("report-page").boundingBox())!;
   const empty = () => page.mouse.click(sheet.x + sheet.width - 20, sheet.y + sheet.height - 20);
+  const menu = page.getByRole("menu", { name: "Canvas" });
   for (const key of ["Control", "Meta"]) {
     await page.keyboard.down(key);
     await empty();
     await page.keyboard.up(key);
     await page.waitForTimeout(200);
     await expect(chosen).toHaveText("1 selected");
+    // On a Mac, Ctrl+click is a right-click.
+    if (key === "Control" && process.platform === "darwin") {
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+    await expect(menu).toHaveCount(0);
   }
+  // The same click as a Mac sends it, on every system: closing the menu keeps the selection.
+  await page.keyboard.down("Control");
+  await page.mouse.click(sheet.x + sheet.width - 20, sheet.y + sheet.height - 20, { button: "right" });
+  await page.keyboard.up("Control");
+  await expect(menu).toBeVisible();
+  await expect(chosen).toHaveText("1 selected");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(chosen).toHaveText("1 selected");
   await empty();
   await expect(chosen).toHaveCount(0);
   await visuals(page).first().click({ position: { x: 6, y: 6 } });

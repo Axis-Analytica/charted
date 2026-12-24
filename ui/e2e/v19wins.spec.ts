@@ -320,7 +320,7 @@ test("Show SQL gives a measure's variables at the cell clicked", async ({ page }
   await page.getByRole("button", { name: "New measure", exact: true }).first().click();
   const editor = page.getByRole("group", { name: "Formula bar" });
   await editor.getByRole("textbox", { name: "Measure formula" }).focus();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("Draft = VAR Half = [Total Sales] / 2 RETURN Half * 2");
   await editor.getByRole("button", { name: "Show SQL and variables" }).click();
   const draft = page.getByRole("dialog", { name: "SQL and variables of the measure" });
