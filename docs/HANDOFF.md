@@ -109,7 +109,7 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 | [dax-support.md](dax-support.md) | Generated: every DAX function charted evaluates or recognises. Do not edit. |
 | [perf.md](perf.md) | Performance measurements. |
 | [demos/](demos/) | A demo script per milestone, and the [launch video](demos/launch-video.md). |
-| [../site/README.md](../site/README.md) | The website: how it is built and checked, and what changes at the next release. Not published, and still written for the old headline. |
+| [../site/README.md](../site/README.md) | The website: how it is built and checked, and what changes at the next release. Not published. |
 | [../conformance/README.md](../conformance/README.md) | How Power BI's answers are recorded and compared. |
 
 ## Open items only the owner can do
