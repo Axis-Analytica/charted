@@ -59,7 +59,7 @@ test.afterEach(async ({ page }) => {
 
 test("to begin with the page has well over half of a 1440 window", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  expect(await places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
+  await expect.poll(() => places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
   expect((await box(page, ".report-center")).width / 1440).toBeGreaterThan(0.58);
   await shot(page, "default-1440");
   // The agent opens along the bottom, where the page leaves room.
@@ -70,7 +70,7 @@ test("to begin with the page has well over half of a 1440 window", async ({ page
   // Bookmarks and Selection open on the left, as tabs.
   await showPane(page, "Bookmarks pane");
   await showPane(page, "Selection pane");
-  expect((await places(page)).left).toEqual(["bookmarks+selection"]);
+  await expect.poll(async () => (await places(page)).left).toEqual(["bookmarks+selection"]);
   await shot(page, "default-1440-everything");
 });
 
@@ -169,7 +169,7 @@ test("a pane floats where it is dropped, and Escape leaves it where it was", asy
   await page.keyboard.press("Escape");
   await expect(page.locator(".pane-drag-chip")).toHaveCount(0);
   await page.mouse.up();
-  expect(await places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
+  await expect.poll(() => places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
 
   await drop(page, "fields", m.x + 300, m.y + 200);
   await expect(spot(page, "fields")).toHaveClass(/is-float/);
@@ -192,7 +192,7 @@ test("the layout is kept, and is easy to put back", async ({ page }) => {
   await expect.poll(() => places(page)).toEqual(want);
   await page.reload();
   await expect(spot(page, "fields")).toBeVisible({ timeout: 30_000 });
-  expect(await places(page)).toEqual(want);
+  await expect.poll(() => places(page)).toEqual(want);
   await shot(page, "around-the-page");
   await page.getByRole("button", { name: "Panes", exact: true }).click();
   await page.getByRole("menuitem", { name: "Reset pane layout" }).click();
