@@ -22,7 +22,7 @@ Power BI project. Free, open source, and no account.
 the table definitions, and design on made-up rows, by hand or with your agent. charted marks the
 rows as made up in every view. Hand the result over as a Power BI project; whoever has access
 puts the real source in place of the made-up tables. A single file that asks for the source by
-itself is being built.
+itself is an experiment: nobody has opened one in Power BI yet.
 
 **Your agent builds the report.** Ask Claude Code or Codex, inside charted, for a page, a
 measure or a new look. Each change appears as you watch, and one Undo takes a whole request

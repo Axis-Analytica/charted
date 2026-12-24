@@ -64,6 +64,7 @@ Some files can't be opened, and charted says which kind it is and what to do:
 | JSON columns: *Parse → JSON* (`Table.TransformColumns` with `Json.Document`), then `Table.ExpandRecordColumn` and `Table.ExpandListColumn` on the parsed column | They become charted's *Expanded JSON* and *Expanded JSON to Rows* steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place. |
 | Report pages and visuals of the types charted has, with their fields, position, sort and title | From PBIR and the older format alike. Visuals in a group come out of it, in the same place. |
 | Filters on the report, pages and visuals, and what slicers have chosen | Lists of values, comparisons, contains, starts with, and two conditions with and/or. |
+| Edited interactions between visuals | From PBIR. |
 | Bookmarks | The page, its filters, slicer choices and sorting. |
 | The report's theme | Its custom theme, else the base theme it names, else Power BI's default colours of that time. |
 | Formatting: titles, backgrounds (of pages too) and borders, text boxes, buttons and shapes, colours of series and points, cards, tables and matrices with column widths and conditional formatting, axes, legend, data labels, slicers | See [Formatting](#formatting). |
@@ -172,6 +173,48 @@ Power BI Desktop opens:
 - **The report as PBIR:** written to Microsoft's published schemas, which the tests
   check.
 
+### The export report
+
+Before anything is written, the export dialog lists what Power BI will show differently or
+not at all, by page and visual, with what to do about it. It also names what makes Power BI
+refuse the whole model, such as a measure with the name of a column of its table, in
+capitals or not. It names the tables with
+made-up rows, since nothing in the exported files marks them. An export with nothing to say
+shows nothing extra.
+
+On the command line, `charted export pbip` prints the same list, and `--check` prints it
+without writing files.
+
+**Settings.** A test exports every visual with every setting the Format pane has. Of the 1574 settings on 30 types of visual, 1517 are carried, 2 are carried but for some of their values, and 55 are named in the export report.
+Carried means written in Power BI's own terms, in words Microsoft's theme schema has;
+charted's annotations don't count. It doesn't mean compared on screen: see
+[how far the export has been checked](#how-far-the-export-has-been-checked).
+
+Named, not carried:
+
+| In charted | In Power BI |
+|---|---|
+| A card's value on the left, its label above the value, or a second measure as the change | The value in the middle, its label below it, and no change |
+| A multi-row card's columns, display units, decimals, bar at the right, or values under each value | As many side by side as fit, in the measure's format, with the bar at the left |
+| Small charts with an axis each | One shared axis |
+| How see-through an area chart is, the size of a scatter chart's points, a gauge's text size | Power BI's own |
+| A waterfall chart with gridlines on its category axis, or without its total | The other way round |
+| Average, min and max lines with a series, or on stacked and combined charts; a trend line over text, or on lines over stacked columns; a constant line on bars | No line |
+| Icons in cells, and colour rules in percent | Left out |
+| Filters with *ends with*, *this* or *next* date periods, and Top N on a page or the report | The filter is there and filters nothing |
+| A visual drilled into one value | That level for every value |
+| Text that shrinks to fit, and pictures at their own size | Text at its size, and the picture fitted |
+| Button icons for a page and for drill-through | A right arrow |
+| Fonts Power BI doesn't come with | Another font, where they aren't installed |
+
+**What nobody set.** charted's defaults differ from Power BI's: text sizes, gridlines, axis
+titles. So an export says them on each visual made in charted, unless the report's theme
+does. Colours stay with the theme, so another theme can still be picked in Power BI.
+Visuals that came from Power BI go back with what they said and nothing else.
+
+**The theme.** A report without a theme of its own follows charted's, and is exported in the
+theme it is seen in. The command line can't know which that is: it uses Pine, and says so.
+
 ### JSON columns
 
 charted keeps JSON as text between steps and parses it in the step that expands it; Power
@@ -200,19 +243,42 @@ Where the two differ:
   both, without parsing.
 
 What PBIR has no place for is carried in annotations, so importing charted's own export
-brings everything back exactly. That covers advanced and Top N filters, slicer choices,
-drill state, bookmark states and the formatting Power BI has no setting for or charted
-doesn't [write yet](#formatting). Power BI ignores those
-annotations, so those parts don't show there.
+brings everything back exactly. Power BI ignores those annotations: what only they hold is
+what the [export report](#the-export-report) names.
 
 Optionally the export copies the data files and sets the folder Power BI reads them from,
 for opening it on another machine.
 
-**How far the export has been checked.** The model export is used by charted's own
+### A template (`.pbit`), as an experiment
+
+`charted export pbit <project> <file>.pbit` writes the report and its model as one file.
+**No Power BI Desktop has opened one of these yet**, so it is on the command line only. To
+hand a report over, export a project.
+
+- **Your data stays out unless you say so.** A template is made to be handed to others. When
+  any of its rows would be real, the command writes nothing and names the tables. That
+  covers typed-in tables, and made-up tables with real rows merged or appended to them.
+  `--include-real-rows` puts them in.
+- **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
+  table are whole; larger ones are thinned, and a table that others look up keeps the rows
+  they need.
+- **Sample or real.** Power BI should ask for *Data* on opening: *Sample data*, or *Real
+  source*, which reads what the project's queries read. Tables from a schema, with made-up
+  rows, read the table they stand for, under the schema and name it was pasted with, from a
+  SQL Server whose *Server* and *Database* are asked for too. The steps of their queries
+  follow. Tables typed in have only their rows.
+- **A card** under the first page says when the data is a sample or made up.
+- charted opens its own templates with their rows. Where the real ones are read isn't kept
+  then: the project the template came from has that.
+
+### How far the export has been checked
+
+The model export is used by charted's own
 conformance run: a test model is exported as a PBIP, published to the Power BI Service,
 refreshed and queried there (see [the conformance notes](../conformance/README.md)).
-The report export is checked against Microsoft's schemas, and a whole export
-round-trips through charted.
+The report export is checked against Microsoft's schemas, its formatting against
+Microsoft's theme schema, and a whole export round-trips through charted. Filters, slicer
+choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files.
 
 **In Power BI Desktop**, one export has been opened, in December 2026. It opened without
 errors, but no data was loaded. How the report (PBIR) looks there, and the M charted writes

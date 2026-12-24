@@ -1009,11 +1009,63 @@ fn json_let(inner: &[(String, M)], whole: &M, prev: &str) -> Option<Step> {
 ///
 /// A query that starts from another one (`Source = #"Other"`) gives a
 /// `Source::Reference` holding the other query's *name*: the caller resolves it.
+/// A table's query in a template: its rows, and its real source where it has one. Which
+/// of the two is read is asked for when Power BI opens the template (`data` is the name
+/// of that parameter). [`template_rows`] finds the rows again.
+pub fn template_m(
+    columns: &[(String, DataType)],
+    rows: &[Vec<Option<String>>],
+    real: Option<&str>,
+    data: &str,
+) -> String {
+    use charted_compiler::steps::{m_ident, m_string, m_type, table_m};
+    let types: Vec<String> = columns
+        .iter()
+        .map(|(c, t)| format!("{{{}, {}}}", m_string(c), m_type(*t)))
+        .collect();
+    let mut out = format!("let\n{SAMPLE_ROWS}{}", table_m(columns, rows));
+    let from = match real {
+        // On lines of its own, since it can end in a comment. M reads only what it needs.
+        Some(m) => {
+            out.push_str(&format!(
+                "{REAL_ROWS}{m}\n    ),\n    Rows = if {} = {} then RealRows else SampleRows",
+                m_ident(data),
+                m_string(REAL_SOURCE)
+            ));
+            "Rows"
+        }
+        None => "SampleRows",
+    };
+    out.push_str(&format!(
+        ",\n    #\"Changed Type\" = Table.TransformColumnTypes({from}, {{{}}}, \"en-US\")\nin\n    #\"Changed Type\"",
+        types.join(", ")
+    ));
+    out
+}
+
+/// The choice a template asks for: its rows, or the real source.
+pub const SAMPLE_DATA: &str = "Sample data";
+pub const REAL_SOURCE: &str = "Real source";
+const SAMPLE_ROWS: &str = "    SampleRows = ";
+const REAL_ROWS: &str = ",\n    RealRows = (\n";
+
+/// A template's query without its real source: what is left reads as a typed-in table.
+/// None for any other query.
+pub fn template_rows(m: &str) -> Option<String> {
+    let rest = m.strip_prefix("let\n")?.strip_prefix(SAMPLE_ROWS)?;
+    let (rows, after) = rest.split_once('\n')?;
+    // The types are the last step; the real source, before it, can hold anything.
+    let at = after.rfind("    #\"Changed Type\" = Table.TransformColumnTypes(")?;
+    let typed = after[at..].replacen("(Rows, ", "(SampleRows, ", 1);
+    Some(format!("let\n{SAMPLE_ROWS}{rows}\n{typed}"))
+}
+
 pub fn to_query(
     text_m: &str,
     params: &BTreeMap<String, String>,
 ) -> Result<(Source, Vec<Step>), String> {
-    let (source, mut steps) = to_query_at(text_m, params)?;
+    let own = template_rows(text_m);
+    let (source, mut steps) = to_query_at(own.as_deref().unwrap_or(text_m), params)?;
     // charted's own calendar comes back as just its source.
     if let Source::Calendar { start, end, .. } = &source {
         for fiscal_start in 1..=12 {

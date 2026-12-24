@@ -86,6 +86,10 @@ pub(super) enum Kind {
     /// A number within these that charted keeps as text, empty when there is none, and the
     /// letter Power BI writes such a number with.
     Maybe(f64, f64, &'static str),
+    /// A whole number within these.
+    Whole(f64, f64),
+    /// A switch that says the opposite on each side.
+    Not,
 }
 
 struct Row {
@@ -141,6 +145,34 @@ pub(super) const AXES: &[&str] = &[
     "lineClusteredColumnComboChart",
     "lineStackedColumnComboChart",
     "waterfallChart",
+];
+/// The same but the waterfall, whose category axis has no gridlines in Power BI.
+const GRIDDED: &[&str] = &[
+    "columnChart",
+    "barChart",
+    "stackedColumnChart",
+    "stackedBarChart",
+    "hundredPercentStackedColumnChart",
+    "hundredPercentStackedBarChart",
+    "lineChart",
+    "areaChart",
+    "stackedAreaChart",
+    "hundredPercentStackedAreaChart",
+    "lineClusteredColumnComboChart",
+    "lineStackedColumnComboChart",
+];
+/// Charts that can be split into small multiples.
+const MULTIPLES: &[&str] = &[
+    "columnChart",
+    "barChart",
+    "stackedColumnChart",
+    "stackedBarChart",
+    "hundredPercentStackedColumnChart",
+    "hundredPercentStackedBarChart",
+    "lineChart",
+    "areaChart",
+    "stackedAreaChart",
+    "hundredPercentStackedAreaChart",
 ];
 const COMBO: &[&str] = &[
     "lineClusteredColumnComboChart",
@@ -209,6 +241,8 @@ const LINED: &[&str] = &[
     "lineStackedColumnComboChart",
 ];
 const GAUGE: &[&str] = &["gauge"];
+const KPI: &[&str] = &["kpi"];
+const NAVIGATOR: &[&str] = &["pageNavigator"];
 const WATERFALL: &[&str] = &["waterfallChart"];
 const BUTTON: &[&str] = &["actionButton"];
 const IMAGE: &[&str] = &["image"];
@@ -219,7 +253,19 @@ const PAGE: &[&str] = &["page"];
 
 pub(super) const ALIGN: Kind =
     Kind::Choice(&[("left", "left"), ("center", "center"), ("right", "right")]);
+/// The same in tables, where Power BI's words have capitals.
+pub(super) const ALIGN_CELLS: Kind = Kind::Choice(&[
+    ("Auto", "auto"),
+    ("Left", "left"),
+    ("Center", "center"),
+    ("Right", "right"),
+]);
+/// Power BI has no icons for going to a page and drilling through.
 const ICONS: Kind = Kind::Choice(&[
+    ("bookmarks", "bookmark"),
+    ("rightArrow", "rightArrow"),
+    ("rightArrow", "pageNavigation"),
+    ("rightArrow", "drillthrough"),
     ("blank", "blank"),
     ("back", "back"),
     ("bookmark", "bookmark"),
@@ -227,7 +273,6 @@ const ICONS: Kind = Kind::Choice(&[
     ("drillthrough", "drillthrough"),
     ("information", "information"),
     ("leftArrow", "leftArrow"),
-    ("rightArrow", "rightArrow"),
     ("help", "help"),
     ("reset", "reset"),
     ("qna", "qna"),
@@ -248,6 +293,11 @@ const LINES: Kind = Kind::Choice(&[
     ("solid", "solid"),
     ("dashed", "dashed"),
     ("dotted", "dotted"),
+]);
+const DISTANCE: Kind = Kind::Choice(&[
+    ("Percent", "percent"),
+    ("Value", "value"),
+    ("Value, percent", "both"),
 ]);
 const PLACE: Kind = Kind::Choice(&[
     ("Top", "top"),
@@ -274,10 +324,14 @@ const LABEL_AT: Kind = Kind::Choice(&[
 const DETAIL: Kind = Kind::Choice(&[
     ("Category, percent of total", "category"),
     ("Percent of total", "percent"),
-    ("Data value", "value"),
+    ("Data", "value"),
     ("Category", "name"),
-    ("Category, data value", "categoryValue"),
+    ("Both", "categoryValue"),
     ("Data value, percent of total", "valuePercent"),
+    ("Category, data value, percent of total", "all"),
+    // As Power BI's own menu has them.
+    ("Data value", "value"),
+    ("Category, data value", "categoryValue"),
     ("All detail labels", "all"),
 ]);
 const DETAIL_AT: Kind = Kind::Choice(&[
@@ -304,7 +358,16 @@ pub(super) const UNITS: Kind = Kind::Units(&[
 pub(super) const PLACES: Kind = Kind::Maybe(0.0, 10.0, "L");
 /// Widths of lines, and corners.
 const PIXELS: Kind = Kind::Number(0.0, 100.0);
-const SCALING: Kind = Kind::Choice(&[("Fit", "contain"), ("Normal", "contain"), ("Fill", "cover")]);
+/// How a picture fits. Its words aren't those of Power BI's menu, where `Normal` is "Fit"
+/// and `Fit` is "Stretch" (Microsoft's theme schema has both).
+const SCALING: Kind = Kind::Choice(&[("Normal", "contain"), ("Fit", "fill"), ("Fill", "cover")]);
+/// The same of the newer image visual, which says what its menu does.
+const IMAGE_FIT: Kind = Kind::Choice(&[
+    ("Fit", "contain"),
+    ("Stretch", "fill"),
+    ("Fill", "cover"),
+    ("Normal", "contain"),
+]);
 
 use At::{Container, Hover, Normal, Page as OfPage, Pressed, Subtotals, Visual as Own};
 
@@ -334,7 +397,7 @@ const ROWS: &[Row] = &[
     row(AXES, Own, ("valueAxis", "showAxisTitle"), ("valueAxis", "title"), Kind::Bool),
     row(AXES, Own, ("categoryAxis", "show"), ("categoryAxis", "show"), Kind::Bool),
     row(SCALED, Own, ("categoryAxis", "axisType"), ("categoryAxis", "type"), AXIS_TYPE),
-    row(AXES, Own, ("categoryAxis", "gridlineShow"), ("categoryAxis", "gridlines"), Kind::Bool),
+    row(GRIDDED, Own, ("categoryAxis", "gridlineShow"), ("categoryAxis", "gridlines"), Kind::Bool),
     row(AXES, Own, ("categoryAxis", "labelColor"), ("categoryAxis", "color"), Kind::Color),
     row(AXES, Own, ("categoryAxis", "fontSize"), ("categoryAxis", "fontSize"), Kind::Size),
     row(AXES, Own, ("categoryAxis", "fontFamily"), ("categoryAxis", "fontFamily"), Kind::Font),
@@ -342,9 +405,9 @@ const ROWS: &[Row] = &[
     row(AXES, Own, ("categoryAxis", "titleColor"), ("categoryAxis", "titleColor"), Kind::Color),
     row(AXES, Own, ("categoryAxis", "titleFontSize"), ("categoryAxis", "titleFontSize"), Kind::Size),
     row(AXES, Own, ("categoryAxis", "titleFontFamily"), ("categoryAxis", "titleFontFamily"), Kind::Font),
-    row(AXES, Own, ("categoryAxis", "gridlineColor"), ("categoryAxis", "gridlineColor"), Kind::Color),
-    row(AXES, Own, ("categoryAxis", "gridlineThickness"), ("categoryAxis", "gridlineWidth"), PIXELS),
-    row(AXES, Own, ("categoryAxis", "gridlineStyle"), ("categoryAxis", "gridlineStyle"), LINES),
+    row(GRIDDED, Own, ("categoryAxis", "gridlineColor"), ("categoryAxis", "gridlineColor"), Kind::Color),
+    row(GRIDDED, Own, ("categoryAxis", "gridlineThickness"), ("categoryAxis", "gridlineWidth"), PIXELS),
+    row(GRIDDED, Own, ("categoryAxis", "gridlineStyle"), ("categoryAxis", "gridlineStyle"), LINES),
     row(AXES, Own, ("valueAxis", "show"), ("valueAxis", "show"), Kind::Bool),
     row(AXES, Own, ("valueAxis", "gridlineShow"), ("valueAxis", "gridlines"), Kind::Bool),
     row(AXES, Own, ("valueAxis", "labelColor"), ("valueAxis", "color"), Kind::Color),
@@ -361,6 +424,11 @@ const ROWS: &[Row] = &[
     row(AXES, Own, ("valueAxis", "end"), ("valueAxis", "max"), RANGE),
     row(AXES, Own, ("valueAxis", "labelDisplayUnits"), ("valueAxis", "displayUnits"), UNITS),
     row(AXES, Own, ("valueAxis", "labelPrecision"), ("valueAxis", "decimals"), PLACES),
+    // One switch for both axes.
+    row(SCATTER, Own, ("categoryAxis", "showAxisTitle"), ("axes", "titles"), Kind::Bool),
+    row(SCATTER, Own, ("valueAxis", "showAxisTitle"), ("axes", "titles"), Kind::Bool),
+    row(SCATTER, Own, ("categoryAxis", "gridlineShow"), ("axes", "gridlines"), Kind::Bool),
+    row(SCATTER, Own, ("valueAxis", "gridlineShow"), ("axes", "gridlines"), Kind::Bool),
     row(SCATTER, Own, ("categoryAxis", "labelColor"), ("categoryAxis", "color"), Kind::Color),
     row(SCATTER, Own, ("categoryAxis", "fontSize"), ("categoryAxis", "fontSize"), Kind::Size),
     row(SCATTER, Own, ("categoryAxis", "fontFamily"), ("categoryAxis", "fontFamily"), Kind::Font),
@@ -450,6 +518,8 @@ const ROWS: &[Row] = &[
     row(SLICER, Own, ("items", "textSize"), ("items", "fontSize"), Kind::Size),
     row(SLICER, Own, ("items", "fontFamily"), ("items", "fontFamily"), Kind::Font),
     row(SLICER, Own, ("selection", "selectAllCheckboxEnabled"), ("selection", "selectAll"), Kind::Bool),
+    // "Multi-select with Ctrl".
+    row(SLICER, Own, ("selection", "singleSelect"), ("selection", "multi"), Kind::Not),
     row(SLICER, Own, ("general", "selfFilterEnabled"), ("selection", "search"), Kind::Bool),
     older(row(FILLED, Own, ("dataPoint", "defaultColor"), ("colors", "fill"), Kind::Color)),
     older(row(FILLED, Own, ("dataPoint", "defaultCategoryColor"), ("colors", "fill"), Kind::Color)),
@@ -457,7 +527,11 @@ const ROWS: &[Row] = &[
     row(GAUGE, Own, ("dataPoint", "target"), ("colors", "target"), Kind::Color),
     row(GAUGE, Own, ("calloutValue", "show"), ("callout", "show"), Kind::Bool),
     row(GAUGE, Own, ("calloutValue", "color"), ("callout", "color"), Kind::Color),
-    row(GAUGE, Own, ("calloutValue", "fontSize"), ("callout", "fontSize"), Kind::Size),
+    // Power BI fits it to the gauge now, and has no such setting.
+    older(row(GAUGE, Own, ("calloutValue", "fontSize"), ("callout", "fontSize"), Kind::Size)),
+    row(GAUGE, Own, ("axis", "min"), ("gaugeAxis", "min"), RANGE),
+    row(GAUGE, Own, ("axis", "max"), ("gaugeAxis", "max"), RANGE),
+    row(GAUGE, Own, ("axis", "target"), ("gaugeAxis", "target"), RANGE),
     row(GAUGE, Own, ("calloutValue", "fontFamily"), ("callout", "fontFamily"), Kind::Font),
     row(GAUGE, Own, ("calloutValue", "bold"), ("callout", "bold"), Kind::Bool),
     row(GAUGE, Own, ("calloutValue", "italic"), ("callout", "italic"), Kind::Bool),
@@ -468,6 +542,24 @@ const ROWS: &[Row] = &[
     row(WATERFALL, Own, ("sentimentColors", "increaseFill"), ("sentimentColors", "increase"), Kind::Color),
     row(WATERFALL, Own, ("sentimentColors", "decreaseFill"), ("sentimentColors", "decrease"), Kind::Color),
     row(WATERFALL, Own, ("sentimentColors", "totalFill"), ("sentimentColors", "total"), Kind::Color),
+    row(WATERFALL, Own, ("breakdown", "maxBreakdowns"), ("breakdown", "max"), Kind::Whole(1.0, 100.0)),
+    row(MULTIPLES, Own, ("smallMultiplesLayout", "columnCount"), ("smallMultiples", "columns"), Kind::Whole(1.0, 6.0)),
+    row(KPI, Own, ("indicator", "fontColor"), ("callout", "color"), Kind::Color),
+    row(KPI, Own, ("indicator", "fontSize"), ("callout", "fontSize"), Kind::Size),
+    row(KPI, Own, ("indicator", "fontFamily"), ("callout", "fontFamily"), Kind::Font),
+    row(KPI, Own, ("indicator", "indicatorDisplayUnits"), ("callout", "displayUnits"), UNITS),
+    row(KPI, Own, ("indicator", "indicatorPrecision"), ("callout", "decimals"), PLACES),
+    row(KPI, Own, ("trendline", "show"), ("trendline", "show"), Kind::Bool),
+    row(KPI, Own, ("goals", "showGoal"), ("goals", "show"), Kind::Bool),
+    row(KPI, Own, ("goals", "distanceLabel"), ("goals", "distance"), DISTANCE),
+    row(KPI, Own, ("goals", "direction"), ("status", "direction"), Kind::Choice(&[("High is good", "high"), ("Low is good", "low")])),
+    row(KPI, Own, ("status", "direction"), ("status", "direction"), Kind::Choice(&[("Positive", "high"), ("Negative", "low")])),
+    row(NAVIGATOR, Own, ("layout", "orientation"), ("navigator", "orientation"), Kind::Units(&[("2", "horizontal"), ("1", "vertical")])),
+    row(NAVIGATOR, Own, ("pages", "showHiddenPages"), ("navigator", "showHidden"), Kind::Bool),
+    row(NAVIGATOR, Normal, ("text", "fontSize"), ("navigator", "fontSize"), Kind::Size),
+    row(NAVIGATOR, Normal, ("text", "fontColor"), ("navigator", "color"), Kind::Color),
+    row(NAVIGATOR, Normal, ("fill", "fillColor"), ("navigator", "fill"), Kind::Color),
+    row(NAVIGATOR, Pressed, ("fill", "fillColor"), ("navigator", "selectedFill"), Kind::Color),
     row(CARD, Own, ("labels", "color"), ("callout", "color"), Kind::Color),
     row(CARD, Own, ("labels", "fontSize"), ("callout", "fontSize"), Kind::Size),
     row(CARD, Own, ("labels", "fontFamily"), ("callout", "fontFamily"), Kind::Font),
@@ -517,7 +609,7 @@ const ROWS: &[Row] = &[
     row(TABLES, Own, ("columnHeaders", "backColor"), ("headers", "background"), Kind::Color),
     row(TABLES, Own, ("columnHeaders", "fontSize"), ("headers", "fontSize"), Kind::Size),
     row(TABLES, Own, ("columnHeaders", "fontFamily"), ("headers", "fontFamily"), Kind::Font),
-    row(TABLES, Own, ("columnHeaders", "alignment"), ("headers", "align"), ALIGN),
+    row(TABLES, Own, ("columnHeaders", "alignment"), ("headers", "align"), ALIGN_CELLS),
     row(TABLES, Own, ("columnHeaders", "wordWrap"), ("headers", "wrap"), Kind::Bool),
     row(MATRIX, Own, ("columnHeaders", "columnAdjustment"), ("grid", "columns"), Kind::Choice(&[("fixedWidth", "fixed")])),
     row(MATRIX, Own, ("columnHeaders", "defaultColumnWidth"), ("grid", "columnWidth"), Kind::Number(0.0, 2000.0)),
@@ -528,7 +620,7 @@ const ROWS: &[Row] = &[
     row(MATRIX, Own, ("rowHeaders", "backColor"), ("rowHeaders", "background"), Kind::Color),
     row(MATRIX, Own, ("rowHeaders", "fontSize"), ("rowHeaders", "fontSize"), Kind::Size),
     row(MATRIX, Own, ("rowHeaders", "fontFamily"), ("rowHeaders", "fontFamily"), Kind::Font),
-    row(MATRIX, Own, ("rowHeaders", "alignment"), ("rowHeaders", "align"), ALIGN),
+    row(MATRIX, Own, ("rowHeaders", "alignment"), ("rowHeaders", "align"), ALIGN_CELLS),
     row(MATRIX, Own, ("rowHeaders", "wordWrap"), ("rowHeaders", "wrap"), Kind::Bool),
     row(MATRIX, Own, ("rowHeaders", "steppedLayoutIndentation"), ("rowHeaders", "indent"), PIXELS),
     row(TABLES, Own, ("values", "fontColorPrimary"), ("cells", "color"), Kind::Color),
@@ -597,7 +689,8 @@ const ROWS: &[Row] = &[
     row(SHAPE, Normal, ("outline", "transparency"), ("shape", "outlineTransparency"), PERCENT),
     older(row(SHAPE, Own, ("line", "roundEdge"), ("shape", "radius"), PIXELS)),
     row(SHAPE, Normal, ("shape", "roundEdge"), ("shape", "radius"), PIXELS),
-    older(row(IMAGE, Own, ("image", "fit"), ("image", "fit"), SCALING)),
+    row(IMAGE, Container, ("general", "altText"), ("image", "alt"), Kind::Text),
+    older(row(IMAGE, Own, ("image", "fit"), ("image", "fit"), IMAGE_FIT)),
     row(IMAGE, Own, ("imageScaling", "imageScalingType"), ("image", "fit"), SCALING),
     row(PAGE, OfPage, ("background", "color"), ("background", "color"), Kind::Color),
     row(PAGE, OfPage, ("background", "transparency"), ("background", "transparency"), PERCENT),
@@ -672,6 +765,15 @@ impl Kind {
                 "false" => Some(json!(false)),
                 _ => None,
             },
+            Kind::Not => match text.to_ascii_lowercase().as_str() {
+                "true" => Some(json!(false)),
+                "false" => Some(json!(true)),
+                _ => None,
+            },
+            Kind::Whole(min, max) => {
+                let n = text.trim().parse::<f64>().ok().filter(|n| n.is_finite())?;
+                Some(json!(n.clamp(min, max).round() as i64))
+            }
             Kind::Either(on, off) => match text.trim() {
                 t if t.eq_ignore_ascii_case(on) => Some(json!(true)),
                 t if t.eq_ignore_ascii_case(off) => Some(json!(false)),
@@ -701,6 +803,8 @@ impl Kind {
         let lit = |s: String| Some(json!({ "expr": { "Literal": { "Value": s } } }));
         match self {
             Kind::Bool => lit(v.as_bool()?.to_string()),
+            Kind::Not => lit((!v.as_bool()?).to_string()),
+            Kind::Whole(min, max) => lit(format!("{}L", v.as_f64()?.clamp(min, max).round())),
             Kind::Either(on, off) => {
                 let word = if v.as_bool()? { on } else { off };
                 Some(json!({ "expr": text_literal(word) }))
@@ -713,7 +817,11 @@ impl Kind {
                 let c = hex(v.as_str()?)?;
                 Some(json!({ "solid": { "color": { "expr": text_literal(c) } } }))
             }
-            Kind::Size => lit(format!("{}D", round(v.as_f64()? * 0.75))),
+            // None (0) is the size of what it is in.
+            Kind::Size => {
+                let n = v.as_f64().filter(|n| *n > 0.0)?;
+                lit(format!("{}D", round(n * 0.75)))
+            }
             Kind::Number(min, max) => lit(format!("{}D", round(v.as_f64()?.clamp(min, max)))),
             Kind::Maybe(min, max, letter) => {
                 let n = match v {
@@ -802,7 +910,7 @@ fn native(vis: &Value, r: &Row, look: &Look) -> Option<Value> {
     }
 }
 
-type Objects = serde_json::Map<String, Value>;
+pub(super) type Objects = serde_json::Map<String, Value>;
 
 pub(super) fn set(objects: &mut Objects, (object, name): (&str, &str), v: Value) {
     let o = objects.entry(object).or_insert_with(|| json!({}));
@@ -1082,22 +1190,51 @@ fn merge_rows(ours: &str, objects: &mut Objects, wrote: &Objects, theirs: &Value
     }
 }
 
+/// Whether a theme says a setting for all visuals of a type, in Power BI's terms or as a
+/// size of its text classes: Power BI reads it there.
+pub(super) fn styled(ty: &str, ours: (&str, &str), theme: &Value) -> bool {
+    let class = match ours {
+        ("title", "fontSize") => "title",
+        ("callout", "fontSize") => "callout",
+        ("dataLabels" | "grid", "fontSize") => "label",
+        _ => "",
+    };
+    let size = theme.get("textClasses").and_then(|c| c.get(class));
+    let styles = |ty: &str| theme.get("visualStyles")?.get(ty)?.get("*");
+    size.is_some_and(|c| c.get("fontSize").is_some())
+        || rows(ty).filter(|r| r.ours == ours).any(|r| {
+            [power_bi_type(ty), "*"].iter().any(|t| {
+                let list = styles(t).and_then(|s| s.get(r.theirs.0)?.as_array());
+                list.into_iter()
+                    .flatten()
+                    .any(|e| e.get(r.theirs.1).is_some())
+            })
+        })
+}
+
+/// Whether a setting is one an import brings in, whatever the registry says of it.
+pub(super) fn known(ty: &str, ours: (&str, &str)) -> bool {
+    rows(ty).any(|r| r.ours == ours)
+}
+
 /// Writes a visual's formatting into Power BI's objects. Returns what was written, by
 /// property, for [`merge`] to tell whether someone changed it since.
 pub(super) fn write(
     v: &Visual,
+    theme: &ReportTheme,
     visual: &mut Value,
     pictures: &mut BTreeMap<String, String>,
 ) -> Objects {
     let mut written = Objects::new();
-    write_rows(&v.visual_type, &v.objects, visual, &mut written);
-    write_pictures(&v.visual_type, &v.objects, visual, &mut written, pictures);
+    let objects = &drawn::objects(v, theme);
+    write_rows(&v.visual_type, objects, visual, &mut written);
+    write_pictures(&v.visual_type, objects, visual, &mut written, pictures);
     let mut put = |at: At, p: (&str, &str), x: Value| put(visual, &mut written, at, p, x);
     let on = || json!({ "expr": { "Literal": { "Value": "true" } } });
-    let text = |o: &str, p: &str| v.objects.get(o)?.get(p)?.as_str().filter(|s| !s.is_empty());
+    let text = |o: &str, p: &str| objects.get(o)?.get(p)?.as_str().filter(|s| !s.is_empty());
     match v.visual_type.as_str() {
         "textbox" => {
-            if let Some(ps) = v.objects.get("text").and_then(written_paragraphs) {
+            if let Some(ps) = objects.get("text").and_then(written_paragraphs) {
                 put(At::Visual, PARAGRAPHS, ps);
             }
         }
@@ -1113,7 +1250,7 @@ pub(super) fn write(
                 put(At::Visual, ("text", "show"), on());
             }
             // Power BI's buttons have no fill until it is turned on.
-            let said = v.objects.get("button").and_then(|b| b.get("fillShow"));
+            let said = objects.get("button").and_then(|b| b.get("fillShow"));
             if said.is_none() && (text("button", "fill").or(text("button", "image"))).is_some() {
                 put(At::Visual, ("fill", "show"), on());
             }
@@ -1124,8 +1261,14 @@ pub(super) fn write(
         }
         "image" => {
             if let Some(src) = text("image", "src") {
-                put(At::Visual, IMAGE_URL, json!({ "expr": text_literal(src) }));
+                put(At::Visual, IMAGE_URL, as_resource(src, pictures));
             }
+        }
+        _ if objects.contains_key("smallMultiples")
+            && MULTIPLES.contains(&v.visual_type.as_str()) =>
+        {
+            let custom = json!({ "expr": text_literal("custom") });
+            put(At::Visual, ("smallMultiplesLayout", "layoutType"), custom);
         }
         _ => {}
     }
@@ -1263,8 +1406,14 @@ fn fills(
     FILLS.iter().filter(move |f| f.0 == ours)
 }
 
-/// How such a picture fits. Power BI's word for its own size is `Normal`.
-const FILL_FIT: Kind = Kind::Choice(&[("Fit", "contain"), ("Fill", "cover"), ("Normal", "none")]);
+/// How such a picture fits, in the words of [`SCALING`]. Power BI can't leave it at its own
+/// size, and charted doesn't stretch it.
+const FILL_FIT: Kind = Kind::Choice(&[
+    ("Normal", "contain"),
+    ("Fill", "cover"),
+    ("Fit", "contain"),
+    ("Normal", "none"),
+]);
 
 /// Reads the pictures something is filled with, those `changed` picks. Returns how many
 /// couldn't be read.
@@ -1289,7 +1438,7 @@ fn read_pictures<'a>(
             Some(src) => {
                 set(objects, (ours, "image"), json!(src));
                 let fit = image.get("scaling").and_then(|s| FILL_FIT.read(s, look));
-                set(objects, (ours, "fit"), fit.unwrap_or(json!("none")));
+                set(objects, (ours, "fit"), fit.unwrap_or(json!("contain")));
             }
             None => lost += 1,
         }
@@ -1308,6 +1457,33 @@ pub(super) fn read_fills<'a>(
     read_pictures(ours, vis, objects, |_, _| true, &mut fetch, look)
 }
 
+/// The name of the resource a picture is to be: the same picture has the same one.
+fn resource_name(src: &str) -> Option<String> {
+    let ext = match src.split_once(';')? {
+        ("data:image/svg+xml", _) => "svg",
+        (kind, _) => kind.trim_start_matches("data:image/"),
+    };
+    Some(format!("image{}.{ext}", fingerprint(src)))
+}
+
+fn resource(name: &str) -> Value {
+    json!({ "expr": { "ResourcePackageItem": { "PackageName": "RegisteredResources", "PackageType": 1, "ItemName": name } } })
+}
+
+/// An image visual's picture: a resource of the report, which is where Power BI has them.
+/// An address stays one.
+fn as_resource(src: &str, pictures: &mut BTreeMap<String, String>) -> Value {
+    let picture = crate::images::checked_data_url(src);
+    match picture.and_then(|p| Some((resource_name(&p)?, p))) {
+        Some((name, p)) => {
+            let at = resource(&name);
+            pictures.insert(name, p);
+            at
+        }
+        None => json!({ "expr": text_literal(src) }),
+    }
+}
+
 /// Writes them. The pictures go into `pictures`, by the name of the resource they are to
 /// be: the same picture in several places is one.
 fn write_pictures(
@@ -1322,15 +1498,12 @@ fn write_pictures(
         let Some(src) = get("image").and_then(crate::images::checked_data_url) else {
             continue;
         };
-        let ext = match src.split_once(';') {
-            Some(("data:image/svg+xml", _)) => "svg",
-            Some((kind, _)) => kind.trim_start_matches("data:image/"),
-            None => continue,
+        let Some(name) = resource_name(&src) else {
+            continue;
         };
-        let name = format!("image{}.{ext}", fingerprint(&src));
         let image = json!({ "image": {
             "name": { "expr": text_literal(&name) },
-            "url": { "expr": { "ResourcePackageItem": { "PackageName": "RegisteredResources", "PackageType": 1, "ItemName": name } } },
+            "url": resource(&name),
             "scaling": FILL_FIT.write(&json!(get("fit").unwrap_or("contain"))),
         } });
         put(target, written, at, (theirs, "image"), image);

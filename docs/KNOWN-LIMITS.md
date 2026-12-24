@@ -309,7 +309,17 @@ Where the documentation is silent charted made these choices. **(all unverified)
   widths of DIN and Cambria aren't published; theirs aren't scaled. **(unverified)**
 - A title or subtitle with a text but nothing on whether it is shown is taken as shown,
   and a table without a title's text as having no title. **(unverified)**
-- PBIR export writes `themeCollection: {}` unless the report has a custom theme.
+- An export's words for formatting are checked against Microsoft's theme schema, and its
+  filters, slicer choices, bookmarks and analytics lines have the shapes of Microsoft's
+  sample files. How Power BI draws them hasn't been compared. Least sure: the rounding of
+  buttons and shapes (Power BI has two settings for it), the grid of small multiples, and
+  lines over a measure's values on bars and columns, which the samples have on a line chart
+  only. **(unverified)**
+- An export of a report made in charted says charted's defaults on each visual, so that
+  Power BI's own don't show. In Power BI's Format pane those settings look as if someone
+  had set them.
+- Filters with *ends with*, *this* or *next* date periods, and Top N on a page or the report
+  don't filter in an exported report. The export report names each.
 - **Opening a `.pbix` is a one-way import**, and it has not been checked against Power BI
   itself. The data was checked against the file's own statistics and for being complete,
   on eight public samples; totals and visuals were not compared with Power BI's. Encrypted
@@ -345,6 +355,11 @@ Where the documentation is silent charted made these choices. **(all unverified)
   a project, until you have used *Locate…* or *Refresh* for it in that project on this
   computer. Moving the project's folder asks again. A mapped drive letter looks like any other
   folder and is read.
+- `charted export pbit` is an experiment: no Power BI Desktop has opened such a file. The
+  parts follow two of Microsoft's sample files, but the newer report format inside a
+  template wasn't among them. Whether Power BI asks for the parameters before it needs a
+  sign-in for the real source isn't known either. Tables with several partitions keep them,
+  and have no sample rows. **(unverified)**
 - charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
 - Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two
   conditions with and/or are read. Top N, relative dates and conditions on totals come in
@@ -352,7 +367,7 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
   visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
 - Visual groups are taken apart: members keep their places, layers and visibility.
-- charted's exports have not been opened in Power BI Desktop. They are checked against
+- One of charted's exports has been opened in Power BI Desktop, without its data. They are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
 
@@ -364,8 +379,8 @@ Where the documentation is silent charted made these choices. **(all unverified)
   one to its own table. The reader names each.
 - Only a schema that gives no relationships at all gets suggestions from the names.
 - Made-up rows ignore defaults, computed columns and checks other than a list of values.
-- *Export Power BI project* writes made-up rows as ordinary data. The export dialog says
-  so; the exported files don't. Nor does a page exported to PDF.
+- *Export Power BI project* writes made-up rows as ordinary data. The export report names
+  the tables; the exported files don't mark them. Nor does a page exported to PDF.
 
 ## Agent
 

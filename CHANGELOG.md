@@ -8,6 +8,15 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- `charted export pbit`, an experiment on the command line: a report as one template file,
+  with a sample of its rows and a choice between those and the real source. It refuses to
+  put rows of real data in the file unless `--include-real-rows` says so. No Power BI
+  Desktop has opened one yet.
+- An export report: before a Power BI project is written, the export dialog lists what
+  Power BI will show differently or not at all, by page and visual, with what to do about
+  it, and what makes Power BI refuse the model, such as a measure with the name of a column
+  of its table. `charted export pbip` prints the same, and `--check` prints it without
+  writing. A test tries every setting of every visual: each is carried or named.
 - *Start from a schema* on the Welcome screen, in the File menu and in the command palette:
   paste `CREATE TABLE` statements (PostgreSQL, SQL Server, MySQL, Snowflake) or a plain list
   of tables and columns, check and correct the types and relationships charted read, and
@@ -175,6 +184,15 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- A Power BI export looks more like the report in charted. It says the text sizes,
+  gridlines, axis titles and other defaults that differ from Power BI's, and a report
+  without a theme is exported in the theme it is seen in.
+- These now work in an exported report, where they were only kept for charted: filters by
+  condition, Top N on a visual and the last days, weeks, months or years; what a slicer has
+  chosen; bookmarks' filters, choices and sorting; edited interactions; tooltip pages;
+  average, min, max, constant and trend lines; the settings of KPIs and page navigators; a
+  gauge's limits; the columns of small multiples; a scatter chart's axis titles and
+  gridlines; how a slicer selects; a picture's description.
 - Filters and Visualizations start as tabs in one place, with Fields beside them, so the
   page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
   and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
@@ -218,6 +236,12 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
+  say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
+  or that mean something else there. Pictures are written as resources of the report.
+- Power BI import: a picture set to stretch comes in stretched, not fitted, and a page
+  background "Normal" comes in fitted, as Power BI draws it. Edited interactions and
+  bookmarks' filters that have names come across.
 - Many-to-many relationships filter. They were kept but ignored, so numbers across one were
   wrong. As in Power BI, a row counts once however many rows match it, and rows without a
   match are in the total only. This follows Microsoft's documentation; it hasn't been compared

@@ -65,7 +65,7 @@ pub struct MadeUpTable {
 }
 
 /// Whether a source is a file of made-up rows.
-fn is_made_up(source: &Source) -> bool {
+pub(crate) fn is_made_up(source: &Source) -> bool {
     matches!(source, Source::Parquet { path } if path.replace('\\', "/").starts_with(&format!("{DIR}/")))
 }
 

@@ -37,6 +37,10 @@ pub enum CoreError {
     /// A `.pbix` or `.pbit` that can't be opened: the message says why and what to do.
     #[error("{}", .0.message())]
     PowerBiDesktopFile(crate::pbix::DesktopFile),
+    /// A template would hold rows that aren't made up, and nobody has said it may: the
+    /// tables, with how many rows.
+    #[error("this template would hold rows of your data, which anyone who gets the file can read: {}. Nothing was written", .0.join(", "))]
+    RealRows(Vec<String>),
 }
 
 impl CoreError {
@@ -54,6 +58,7 @@ impl CoreError {
             CoreError::Consent(_) => "consent",
             CoreError::Password(_) => "password",
             CoreError::PowerBiDesktopFile(_) => "powerBiDesktopFile",
+            CoreError::RealRows(_) => "realRows",
         }
     }
 

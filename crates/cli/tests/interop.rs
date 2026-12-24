@@ -26,6 +26,14 @@ fn ossie_round_trip_and_pbip_export() {
     let (ok, out) = charted(&["sample", "create", &p]);
     assert!(ok, "{out}");
 
+    // A template with rows of the project's data is refused until it is asked for.
+    let pbit = dir.path().join("Shop.pbit").display().to_string();
+    let (ok, out) = charted(&["export", "pbit", &p, &pbit]);
+    assert!(!ok && out.contains("--include-real-rows"), "{out}");
+    assert!(!dir.path().join("Shop.pbit").exists());
+    let (ok, out) = charted(&["export", "pbit", &p, &pbit, "--include-real-rows"]);
+    assert!(ok && out.contains("REAL ROWS"), "{out}");
+
     let ossie = dir.path().join("model.ossie.yaml").display().to_string();
     let (ok, out) = charted(&["export", "ossie", &p, &ossie]);
     assert!(ok, "{out}");
@@ -47,8 +55,20 @@ fn ossie_round_trip_and_pbip_export() {
     assert!(out.contains("0 differences"), "{out}");
 
     let pbip = dir.path().join("pbip").display().to_string();
+    // What Power BI shows differently, without writing anything.
+    let (ok, out) = charted(&["export", "pbip", &p, &pbip, "--check"]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("The report\n  - The report's colors (Pine): "),
+        "{out}"
+    );
+    // What cards have in common is one line.
+    assert_eq!(out.matches("The label above the value").count(), 1, "{out}");
+    assert!(!dir.path().join("pbip").exists());
     let (ok, out) = charted(&["export", "pbip", &p, &pbip]);
     assert!(ok, "{out}");
+    let report = out.find("The report's colors").unwrap();
+    assert!(report < out.find("Wrote ").unwrap(), "{out}");
     let sales = std::fs::read_to_string(
         dir.path()
             .join("pbip/Harbor & Pine.SemanticModel/definition/tables/Sales.tmdl"),

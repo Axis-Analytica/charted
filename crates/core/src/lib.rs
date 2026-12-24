@@ -22,6 +22,7 @@ pub mod interop;
 pub mod madeup;
 pub mod os;
 pub mod pbimport;
+pub mod pbit;
 pub mod pbix;
 pub mod project;
 pub mod queryedit;

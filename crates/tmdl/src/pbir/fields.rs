@@ -5,7 +5,7 @@
 //! field by its `queryRef`, `data` a value by comparing its column. charted keeps them in
 //! an object of its own by key: a field's (`m:table:measure|`, as the UI's `cfKey` has it),
 //! or `=` and the value.
-use super::format::{ALIGN, Kind, PLACES, UNITS};
+use super::format::{ALIGN_CELLS, Kind, PLACES, UNITS};
 use super::look::Look;
 use super::*;
 use std::collections::HashSet;
@@ -300,7 +300,7 @@ const RULES: &str = "conditionalFormatting";
 /// Power BI's object and property for a column, and charted's setting.
 const COLUMNS: &[(&str, &str, &str, Kind)] = &[
     ("columnWidth", "value", "width", Kind::Number(0.0, 2000.0)),
-    ("columnFormatting", "alignment", "align", ALIGN),
+    ("columnFormatting", "alignment", "align", ALIGN_CELLS),
     (
         "columnFormatting",
         "labelDisplayUnits",
@@ -544,6 +544,37 @@ fn write_columns(model: &Model, v: &Visual, visual: &mut Value, all: &[Field]) {
             }
         }
     }
+}
+
+/// The conditional formatting that isn't written: the field's name, and the kind.
+pub(super) fn unwritten(model: &Model, v: &Visual) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let rules = v.objects.get(RULES).and_then(Value::as_object);
+    for (key, kinds) in rules
+        .into_iter()
+        .flatten()
+        .filter(|_| is_table(&v.visual_type))
+    {
+        // Of a field that was taken out, nothing shows here either.
+        let mut fields = v.projections().map(|(_, p)| p);
+        let Some((own, _, name)) =
+            (fields.find(|p| key_of(p) == *key)).and_then(|p| field_expr(model, p))
+        else {
+            continue;
+        };
+        for (kind, r) in kinds.as_object().into_iter().flatten() {
+            let color = |k: &str| r.get(k).and_then(|c| Kind::Color.write(c)).is_some();
+            let written = match kind.as_str() {
+                "background" | "fontColor" => write_rule(model, r, &own).is_some(),
+                "dataBars" => color("positive") && color("negative"),
+                _ => false,
+            };
+            if !written && !r.is_null() {
+                out.push((name.clone(), kind.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// Writes them into a visual that has its query.

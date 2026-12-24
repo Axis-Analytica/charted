@@ -42,6 +42,7 @@
 <tr role="row"><th scope="row" role="rowheader">JSON columns: <em>Parse → JSON</em> (<code>Table.TransformColumns</code> with <code>Json.Document</code>), then <code>Table.ExpandRecordColumn</code> and <code>Table.ExpandListColumn</code> on the parsed column</th><td role="cell" data-label="Notes">They become charted's <em>Expanded JSON</em> and <em>Expanded JSON to Rows</em> steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Report pages and visuals of the types charted has, with their fields, position, sort and title</th><td role="cell" data-label="Notes">From PBIR and the older format alike. Visuals in a group come out of it, in the same place.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Filters on the report, pages and visuals, and what slicers have chosen</th><td role="cell" data-label="Notes">Lists of values, comparisons, contains, starts with, and two conditions with and/or.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Edited interactions between visuals</th><td role="cell" data-label="Notes">From PBIR.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Bookmarks</th><td role="cell" data-label="Notes">The page, its filters, slicer choices and sorting.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">The report's theme</th><td role="cell" data-label="Notes">Its custom theme, else the base theme it names, else Power BI's default colours of that time.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Formatting: titles, backgrounds (of pages too) and borders, text boxes, buttons and shapes, colours of series and points, cards, tables and matrices with column widths and conditional formatting, axes, legend, data labels, slicers</th><td role="cell" data-label="Notes">See <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/powerbi.md#formatting">Formatting</a>.</td></tr>
@@ -74,7 +75,7 @@
 <li>Power Query that charted can't run is kept and goes back word for word. What charted does run is written anew: the same columns, in charted's own M.</li>
 <li>Some of charted's settings have no place in Power BI's format. They travel in the file for charted, and don't show in Power BI.</li>
 <li>One export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model has been published to the Power BI Service and queried.</li>
-<li>A single template file (<code>.pbit</code>) to hand over is being built, and isn't in charted yet.</li>
+<li>A single template file (<code>.pbit</code>) to hand over is an experiment, on the command line only. Nobody has opened one in Power BI yet.</li>
 </ul>
 
 <h2 id="visuals">The visuals charted has</h2>

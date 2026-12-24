@@ -1,0 +1,918 @@
+//! Every visual and every setting charted offers, exported: each is either written in
+//! Power BI's own terms, in words Microsoft's theme schema has, or named in the export
+//! report. The settings come from the UI's registry (`catalog.json`), so one that nobody
+//! handled fails here.
+//!
+//! charted's annotations are taken out first: Power BI ignores them.
+use std::collections::{BTreeMap, BTreeSet};
+
+use charted_model::*;
+use charted_tmdl::catalog::{PropDef, VisualDef, catalog};
+use charted_tmdl::pbir::{ExportLevel, ExportNote, check, read_pbir, report_files};
+use serde_json::{Value, json};
+
+mod schemas;
+
+const PAGE: &str = "11111111-1111-4111-8111-111111111111";
+const OTHER: &str = "22222222-2222-4222-8222-222222222222";
+const VISUAL: &str = "33333333-3333-4333-8333-333333333333";
+const GIF: &str = "data:image/gif;base64,R0lGODdhAQ==";
+
+fn column(id: &str, name: &str, data_type: DataType) -> Column {
+    serde_json::from_value(json!({
+        "id": id, "name": name, "dataType": data_type,
+        "kind": { "kind": "data", "sourceColumn": name },
+    }))
+    .unwrap()
+}
+
+fn base() -> Model {
+    let mut m = Model::default();
+    let mut t: Table = serde_json::from_value(json!({
+        "id": "t", "name": "Sales", "source": "sales", "columns": [], "measures": [
+            { "id": "m1", "name": "Revenue", "expression": "SUM(Sales[Amount])" },
+            { "id": "m2", "name": "Cost", "expression": "SUM(Sales[Amount]) * 2" },
+        ],
+    }))
+    .unwrap();
+    t.columns = vec![
+        column("day", "Day", DataType::Date),
+        column("region", "Region", DataType::String),
+        column("amount", "Amount", DataType::Double),
+    ];
+    m.tables.push(t);
+    m
+}
+
+fn measure(id: &str) -> Projection {
+    Projection {
+        field: FieldRef::Measure {
+            table: "t".into(),
+            measure: id.into(),
+        },
+        aggregation: None,
+        display_name: None,
+    }
+}
+
+fn of(column: &str) -> Projection {
+    Projection {
+        field: FieldRef::Column {
+            table: "t".into(),
+            column: column.into(),
+        },
+        aggregation: None,
+        display_name: None,
+    }
+}
+
+/// A visual with a field in each role Power BI's has, but for a series: it takes the
+/// place of lines over a measure's values.
+fn visual(def: &VisualDef, objects: Value) -> Visual {
+    let beside = objects.get("delta").or(objects.get("reference")).is_some();
+    let roles = def.roles.iter().filter_map(|r| {
+        let field = match (r.name.as_str(), r.kind.as_str()) {
+            ("series" | "legend", _) if def.roles.len() > 2 => return None,
+            ("delta" | "reference", _) if !beside => return None,
+            ("delta" | "reference", _) => measure("m2"),
+            ("category" | "trend", _) => of("day"),
+            (_, "value") => measure("m1"),
+            _ => of("region"),
+        };
+        Some((r.name.clone(), vec![field]))
+    });
+    Visual {
+        id: VISUAL.into(),
+        visual_type: def.ty.clone(),
+        position: Position {
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 200.0,
+            z: 0,
+        },
+        roles: roles.collect(),
+        filters: vec![],
+        sort: None,
+        objects: serde_json::from_value(objects).unwrap(),
+        selection: None,
+        drill: vec![],
+        hidden: false,
+    }
+}
+
+fn model(v: Visual) -> Model {
+    let mut m = base();
+    let page = |id: &str, name: &str, visuals| Page {
+        id: id.into(),
+        settings: PageSettings::named(name),
+        visuals,
+    };
+    m.report.pages = vec![page(PAGE, "One", vec![v]), page(OTHER, "Two", vec![])];
+    m
+}
+
+type Files = BTreeMap<String, String>;
+
+/// An export as Power BI sees it: without charted's annotations.
+fn files(m: &Model) -> Files {
+    let mut out: Files = report_files(m).into_iter().collect();
+    for text in out.values_mut() {
+        if let Ok(mut v) = serde_json::from_str::<Value>(text)
+            && v.get("annotations").is_some()
+        {
+            v.as_object_mut().unwrap().remove("annotations");
+            *text = v.to_string();
+        }
+    }
+    out
+}
+
+fn visual_of(files: &Files) -> Value {
+    let (_, t) = files
+        .iter()
+        .find(|(p, _)| p.ends_with("visual.json"))
+        .unwrap();
+    serde_json::from_str(t).unwrap()
+}
+
+/// What has to be set for a setting to be seen at all.
+fn with(ty: &str, object: &str, name: &str) -> Value {
+    match (ty, object, name) {
+        ("textbox", "text", _) => json!({ "text": { "content": "Some **text**" } }),
+        ("image", "image", _) => json!({ "image": { "src": GIF } }),
+        ("actionButton", "button", "fit") => json!({ "button": { "image": GIF } }),
+        ("actionButton", "action", "bookmark") => json!({ "action": { "type": "bookmark" } }),
+        ("actionButton", "action", "page") => json!({ "action": { "type": "pageNavigation" } }),
+        ("actionButton", "action", "show" | "tooltip") => json!({ "action": { "type": "back" } }),
+        ("waterfallChart", "categoryAxis", "gridlineColor" | "gridlineWidth" | "gridlineStyle") => {
+            json!({ "categoryAxis": { "gridlines": true } })
+        }
+        (_, "analytics", "constantValue" | "labels") => {
+            json!({ "analytics": { "constant": true } })
+        }
+        ("card", "delta", _) => json!({ "delta": {} }),
+        ("multiRowCard", "reference", _) => json!({ "reference": {} }),
+        _ => json!({}),
+    }
+}
+
+/// Values to try, the default among them.
+fn values(name: &str, p: &PropDef) -> Vec<Value> {
+    match p.ty.as_str() {
+        "bool" => vec![json!(false), json!(true)],
+        "select" => p.options.iter().map(|o| json!(o)).collect(),
+        "color" => vec![json!(""), json!("#123456"), json!("#abcdef")],
+        "font" => vec![json!(""), json!("Georgia")],
+        "image" => vec![json!(""), json!(GIF)],
+        "bookmark" => vec![json!(""), json!("b-1")],
+        "page" => vec![json!(""), json!(OTHER)],
+        "number" => {
+            let (low, high) = (p.min.unwrap_or(0.0), p.max.unwrap_or(1000.0));
+            // One below the most: a limit that is too low makes the two alike.
+            let mut all = vec![low, high - 1.0, high, p.default.as_f64().unwrap()];
+            all.sort_by(f64::total_cmp);
+            all.dedup();
+            all.into_iter().map(|n| json!(n)).collect()
+        }
+        "text" if matches!(name, "min" | "max" | "target" | "decimals") => {
+            vec![json!(""), json!("2"), json!("7")]
+        }
+        "text" => vec![json!(""), json!("Some words")],
+        t => panic!("a new kind of setting: {t}"),
+    }
+}
+
+/// Settings whose values are alike because they mean the same.
+fn same(ty: &str, object: &str, name: &str, v: &Value) -> bool {
+    match (ty, object, name) {
+        // What the button's kind does, which is nothing for the one tried here.
+        ("actionButton", "action", "type") => *v == json!("auto") || *v == json!("none"),
+        // None is the size of the values, which are of this size unless said.
+        ("table" | "matrix", "headers" | "rowHeaders", "fontSize")
+        | ("table" | "matrix", "totals" | "subtotals" | "columnTotals", "fontSize") => {
+            *v == json!(0.0)
+        }
+        // charted rounds a rectangle by its size until told by how much.
+        ("shape", "shape", "radius") => *v == json!(0.0),
+        _ => false,
+    }
+}
+
+/// Settings an import of Power BI's own files doesn't read (yet), so they don't come back
+/// without charted's annotations.
+fn not_read(ty: &str, object: &str, name: &str) -> bool {
+    matches!(
+        (ty, object, name),
+        (_, "analytics", _)
+            // Its colours are read as those of every other row.
+            | ("table" | "matrix", "grid", "banded")
+            // Read as corners without rounding, and as labels that are off.
+            | ("actionButton", "button", "rounded")
+            | ("pieChart" | "donutChart", "dataLabels", "content")
+            // Read as marks in the text.
+            | ("textbox", "text", "bold")
+    )
+}
+
+fn merged(mut a: Value, b: Value) -> Value {
+    for (o, props) in b.as_object().unwrap() {
+        for (k, v) in props.as_object().unwrap() {
+            a[o][k] = v.clone();
+        }
+        if props.as_object().unwrap().is_empty() && a.get(o).is_none() {
+            a[o] = json!({});
+        }
+    }
+    a
+}
+
+#[derive(Default)]
+struct Count {
+    carried: usize,
+    partly: Vec<String>,
+    named: Vec<String>,
+}
+
+#[test]
+fn every_setting_is_carried_or_named() {
+    let dictionary = dictionary();
+    let mut wrong = Vec::new();
+    let mut count = Count::default();
+    for def in &catalog().visuals {
+        let notes = check(&model(visual(def, json!({}))), vec![], true);
+        assert!(notes.is_empty(), "a plain {}: {notes:?}", def.ty);
+        for o in &def.objects {
+            for p in &o.props {
+                let at = format!("{} {}.{}", def.ty, o.name, p.name);
+                let around = with(&def.ty, &o.name, &p.name);
+                // What each value exports as → the value.
+                let mut seen: BTreeMap<String, Value> = BTreeMap::new();
+                let mut named = 0;
+                let tried = values(&p.name, p);
+                for v in &tried {
+                    let set = json!({ (o.name.as_str()): { (p.name.as_str()): v } });
+                    let m = model(visual(def, merged(around.clone(), set)));
+                    let files = files(&m);
+                    let out = visual_of(&files);
+                    wrong.extend(unknown(&dictionary, &out).map(|e| format!("{at} = {v}: {e}")));
+                    if !check(&m, vec![], true).is_empty() {
+                        named += 1;
+                        continue;
+                    }
+                    if same(&def.ty, &o.name, &p.name, v) {
+                        continue;
+                    }
+                    let text = out["visual"].to_string();
+                    if let Some(other) = seen.insert(text, v.clone()) {
+                        wrong.push(format!(
+                            "{at}: {other} and {v} export alike and nothing says so"
+                        ));
+                    }
+                    // Read back from Power BI's own terms alone.
+                    let empty = v.as_str().is_some_and(str::is_empty);
+                    if !empty && !not_read(&def.ty, &o.name, &p.name) {
+                        let mut skipped = vec![];
+                        let r = read_pbir(&base(), &files, &mut skipped).unwrap();
+                        let back = &r.pages[0].visuals[0].objects;
+                        let back = back.get(&o.name).and_then(|x| x.get(&p.name));
+                        let alike = match (back.and_then(Value::as_f64), v.as_f64()) {
+                            (Some(a), Some(b)) => (a - b).abs() < 0.02,
+                            _ => back == Some(v),
+                        };
+                        // What is as Power BI has it anyway needn't be said.
+                        if !alike && *v != p.default {
+                            wrong.push(format!("{at}: {v} comes back as {back:?}"));
+                        }
+                    }
+                }
+                match named {
+                    0 => count.carried += 1,
+                    n if n + 1 >= tried.len() => count.named.push(at),
+                    _ => count.partly.push(at),
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}:\n{}", wrong.len(), wrong.join("\n"));
+    let all = count.carried + count.partly.len() + count.named.len();
+    println!("partly: {:#?}\nnamed: {:#?}", count.partly, count.named);
+    let line = format!(
+        "Of the {all} settings on {} types of visual, {} are carried, {} are carried but for some of their values, and {} are named in the export report.",
+        catalog().visuals.len(),
+        count.carried,
+        count.partly.len(),
+        count.named.len()
+    );
+    let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/powerbi.md");
+    let docs = std::fs::read_to_string(docs).unwrap();
+    let docs = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(docs.contains(&line), "docs/powerbi.md should say: {line}");
+}
+
+// --- Power BI's words -----------------------------------------------------------------
+
+/// The objects and properties of each visual, from Microsoft's theme schema.
+fn dictionary() -> Value {
+    serde_json::from_str(include_str!("../schema/theme/visuals.json")).unwrap()
+}
+
+/// Properties the theme schema leaves out because no theme sets them. All are in files
+/// Power BI wrote.
+const IN_FILES: &[(&str, &str)] = &[
+    ("general", "paragraphs"),
+    ("general", "filter"),
+    ("visualLink", "type"),
+];
+
+/// What a visual says that Power BI doesn't know, by Microsoft's theme schema.
+fn unknown<'a>(dictionary: &'a Value, file: &'a Value) -> impl Iterator<Item = String> + 'a {
+    let v = &file["visual"];
+    let ty = v["visualType"].as_str().unwrap();
+    let mut out = Vec::new();
+    for (place, key) in [("objects", ty), ("visualContainerObjects", "*")] {
+        for (object, entries) in v[place].as_object().into_iter().flatten() {
+            for e in entries.as_array().unwrap() {
+                for (name, x) in e["properties"].as_object().unwrap() {
+                    if IN_FILES.contains(&(object.as_str(), name.as_str())) {
+                        continue;
+                    }
+                    let get = |t: &str| dictionary[t][object].get(name);
+                    let Some(kind) = get(key).or_else(|| get("*")) else {
+                        out.push(format!("Power BI's {ty} has no {object}.{name}"));
+                        continue;
+                    };
+                    if !fits(kind, x) {
+                        out.push(format!("{ty} {object}.{name} is {kind}, not {x}"));
+                    }
+                }
+            }
+        }
+    }
+    out.into_iter()
+}
+
+fn fits(kind: &Value, x: &Value) -> bool {
+    let literal = x["expr"]["Literal"]["Value"].as_str();
+    let number = literal.and_then(|l| l.trim_end_matches(['D', 'L']).parse::<f64>().ok());
+    let text = literal.and_then(|l| l.strip_prefix('\'')?.strip_suffix('\''));
+    match kind {
+        Value::Array(words) => {
+            let is = |w: &Value| {
+                let w = w.as_str().unwrap();
+                text == Some(w) || (number.is_some() && number == w.parse().ok())
+            };
+            words.iter().any(is)
+        }
+        _ => match kind.as_str().unwrap() {
+            "boolean" => matches!(literal, Some("true" | "false")),
+            // The value of a line over a measure's values.
+            "number" => number.is_some() || x["expr"].get("Aggregation").is_some(),
+            "number/string" => number.is_some() || text.is_some(),
+            "integer" => number.is_some_and(|n| n.fract() == 0.0),
+            "string" => text.is_some() || x["expr"].get("ResourcePackageItem").is_some(),
+            "fill" => x.pointer("/solid/color/expr").is_some(),
+            "image" => x["image"]["url"]["expr"]
+                .get("ResourcePackageItem")
+                .is_some(),
+            other => panic!("a new kind of property: {other}"),
+        },
+    }
+}
+
+// --- What isn't a setting of the registry ------------------------------------------------
+
+fn def(ty: &str) -> &'static VisualDef {
+    charted_tmdl::catalog::visual(ty).unwrap()
+}
+
+fn what(notes: &[ExportNote]) -> Vec<(&str, Vec<&str>)> {
+    notes
+        .iter()
+        .map(|n| {
+            (
+                n.what.as_str(),
+                n.names.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect()
+}
+
+fn property<'a>(file: &'a Value, object: &str, name: &str) -> Option<&'a str> {
+    let entries = file["visual"]["objects"][object].as_array()?;
+    let mut said = entries.iter().filter_map(|e| e["properties"].get(name));
+    said.next()?["expr"]["Literal"]["Value"].as_str()
+}
+
+/// charted's sizes and switches are said where nothing is set, since Power BI's own
+/// differ. A theme's are left to the theme.
+#[test]
+fn what_charted_draws_unsaid_is_said() {
+    let card = visual_of(&files(&model(visual(def("card"), json!({})))));
+    assert_eq!(property(&card, "labels", "fontSize"), Some("27D"));
+    let line = visual_of(&files(&model(visual(def("lineChart"), json!({})))));
+    assert_eq!(
+        property(&line, "categoryAxis", "showAxisTitle"),
+        Some("false")
+    );
+    assert_eq!(
+        property(&line, "valueAxis", "gridlineStyle"),
+        Some("'solid'")
+    );
+    // Transparent by nothing is how both have it.
+    let background = &line["visual"]["visualContainerObjects"]["background"][0]["properties"];
+    assert!(background.get("transparency").is_none(), "{background}");
+
+    let mut m = model(visual(def("card"), json!({})));
+    m.report.theme = Some(ReportTheme {
+        name: "Mine".into(),
+        json: json!({ "name": "Mine", "textClasses": { "callout": { "fontSize": 40 } } }),
+    });
+    assert_eq!(property(&visual_of(&files(&m)), "labels", "fontSize"), None);
+}
+
+/// A visual that came from Power BI goes back as it came: what it didn't say is as Power
+/// BI has it.
+#[test]
+fn an_imported_visual_goes_back_as_it_came() {
+    let mut v = visual(def("card"), json!({ "callout": { "color": "#123456" } }));
+    v.id = "143a9f40e6397414f4d5".into();
+    let mut m = model(v);
+    m.report.pages[0].id = "ReportSection1".into();
+    let files = files(&m);
+    let v = visual_of(&files);
+    let labels = &v["visual"]["objects"]["labels"][0]["properties"];
+    assert_eq!(labels.as_object().unwrap().len(), 1, "{labels}");
+    assert_eq!(v["visual"].get("visualContainerObjects"), None);
+    // Nor is its theme changed.
+    assert!(!theme_of(&files).to_string().contains("visualStyles"));
+}
+
+fn theme_of(files: &Files) -> Value {
+    let report: Value = serde_json::from_str(&files["definition/report.json"]).unwrap();
+    let name = report["themeCollection"]["customTheme"]["name"]
+        .as_str()
+        .unwrap();
+    let path = format!("StaticResources/RegisteredResources/{name}");
+    serde_json::from_str(&files[&path]).unwrap()
+}
+
+/// A report without a theme is exported in the app's, and one with a theme keeps it, with
+/// the colours charted works out from it.
+#[test]
+fn the_theme_a_report_is_seen_in_goes_along() {
+    let mut m = model(visual(def("card"), json!({})));
+    let pine = theme_of(&files(&m));
+    assert_eq!(pine["name"], json!("Pine"));
+    let notes = check(&m, vec![], false);
+    assert_eq!(what(&notes), [("The report's colors", vec!["Pine"])]);
+    assert!(check(&m, vec![], true).is_empty());
+
+    let app = ReportTheme {
+        name: "Mine".into(),
+        json: json!({ "name": "Mine", "background": "#101010", "foreground": "#eeeeee", "backgroundLight": "#202020" }),
+    };
+    let given = charted_tmdl::pbir::report_files_in(&m, Some(&app));
+    let given: Files = given.into_iter().collect();
+    let theme = theme_of(&given);
+    let styles = &theme["visualStyles"];
+    let color = |c: &str| json!({ "solid": { "color": c } });
+    assert_eq!(styles["*"]["*"]["background"][0]["color"], color("#202020"));
+    assert_eq!(
+        styles["page"]["*"]["background"][0]["color"],
+        color("#101010")
+    );
+    assert_eq!(
+        styles["page"]["*"]["background"][0]["transparency"],
+        json!(0)
+    );
+    // The report itself still has none.
+    let back = read_pbir(&base(), &given, &mut vec![]).unwrap();
+    assert_eq!(back.theme, None);
+
+    m.report.theme = Some(app.clone());
+    let back = read_pbir(
+        &base(),
+        &report_files(&m).into_iter().collect(),
+        &mut vec![],
+    );
+    assert_eq!(back.unwrap().theme, Some(app));
+}
+
+fn condition(op: FilterOp, value: Option<&str>, value2: Option<&str>) -> Condition {
+    Condition {
+        op,
+        value: value.map(Into::into),
+        value2: value2.map(Into::into),
+    }
+}
+
+fn filter(field: Projection, filter: FilterKind) -> ReportFilter {
+    ReportFilter {
+        id: "f1".into(),
+        field,
+        filter,
+    }
+}
+
+/// Conditions filter in Power BI too, and those it doesn't have are named.
+#[test]
+fn filters_are_carried_or_named() {
+    use FilterOp::*;
+    let advanced = |conditions: Vec<Condition>, or| FilterKind::Advanced { conditions, or };
+    let relative = |period| FilterKind::RelativeDate {
+        period,
+        count: 3,
+        unit: DateUnit::Months,
+    };
+    let top = FilterKind::TopN {
+        count: 5,
+        bottom: false,
+        by: measure("m1"),
+    };
+    // (field, filter, in what a visual has, in what a page has, whether it is read back)
+    let all = [
+        (
+            of("region"),
+            FilterKind::Basic {
+                values: vec![Some("N".into()), None],
+                exclude: true,
+            },
+            true,
+            true,
+            true,
+        ),
+        (
+            of("amount"),
+            advanced(
+                vec![
+                    condition(Greater, Some("5"), None),
+                    condition(LessOrEqual, Some("9"), None),
+                ],
+                false,
+            ),
+            true,
+            true,
+            true,
+        ),
+        (
+            of("amount"),
+            advanced(vec![condition(Between, Some("5"), Some("9"))], false),
+            true,
+            true,
+            false,
+        ),
+        (
+            of("region"),
+            advanced(
+                vec![
+                    condition(Contains, Some("a"), None),
+                    condition(StartsWith, Some("b"), None),
+                ],
+                true,
+            ),
+            true,
+            true,
+            true,
+        ),
+        (
+            of("region"),
+            advanced(vec![condition(NotContains, Some("it's"), None)], false),
+            true,
+            true,
+            true,
+        ),
+        (
+            of("region"),
+            advanced(vec![condition(IsNotBlank, None, None)], false),
+            true,
+            true,
+            false,
+        ),
+        (
+            measure("m1"),
+            advanced(vec![condition(Greater, Some("5"), None)], false),
+            true,
+            true,
+            false,
+        ),
+        (
+            of("region"),
+            advanced(vec![condition(EndsWith, Some("b"), None)], false),
+            false,
+            false,
+            false,
+        ),
+        (of("region"), top, true, false, false),
+        (of("day"), relative(RelativePeriod::Last), true, true, false),
+        (
+            of("day"),
+            relative(RelativePeriod::This),
+            false,
+            false,
+            false,
+        ),
+        (
+            of("day"),
+            relative(RelativePeriod::Next),
+            false,
+            false,
+            false,
+        ),
+        (of("region"), FilterKind::All, true, true, true),
+    ];
+    for (field, kind, on_visual, on_page, read) in all {
+        let f = filter(field, kind);
+        let mut m = model(visual(def("card"), json!({})));
+        m.report.pages[0].visuals[0].filters = vec![f.clone()];
+        m.report.pages[0].settings.filters = vec![f.clone()];
+        let files = files(&m);
+        schemas::validate(files.iter().filter(|(p, _)| p.starts_with("definition/")));
+        let page: Value =
+            serde_json::from_str(&files[&format!("definition/pages/{PAGE}/page.json")]).unwrap();
+        let v = visual_of(&files);
+        for (at, carried) in [(&v, on_visual), (&page, on_page)] {
+            let said = at["filterConfig"]["filters"][0].get("filter").is_some();
+            assert_eq!(said, carried && f.is_active(), "{f:?}: {at}");
+        }
+        let notes = check(&m, vec![], true);
+        let named: Vec<_> = notes.iter().map(|n| n.visual.is_some()).collect();
+        let mut expected = Vec::new();
+        expected.extend((!on_page).then_some(false));
+        expected.extend((!on_visual).then_some(true));
+        assert_eq!(named, expected, "{f:?}");
+        if read {
+            let r = read_pbir(&base(), &files, &mut vec![]).unwrap();
+            assert_eq!(r.pages[0].settings.filters[0].filter, f.filter);
+            assert_eq!(r.pages[0].visuals[0].filters[0].filter, f.filter);
+        }
+    }
+}
+
+/// The shape a file of Power BI's has for the most of something.
+#[test]
+fn a_top_n_filter_is_a_query_of_its_own() {
+    let mut m = model(visual(def("table"), json!({})));
+    let by = measure("m1");
+    m.report.pages[0].visuals[0].filters = vec![filter(
+        of("region"),
+        FilterKind::TopN {
+            count: 5,
+            bottom: true,
+            by,
+        },
+    )];
+    let v = visual_of(&files(&m));
+    let f = &v["filterConfig"]["filters"][0];
+    assert_eq!(f["type"], json!("TopN"));
+    let source = json!({ "SourceRef": { "Source": "t" } });
+    let region = json!({ "Column": { "Expression": source, "Property": "Region" } });
+    let query = json!({
+        "Version": 2,
+        "From": [{ "Name": "t", "Entity": "Sales", "Type": 0 }],
+        "Select": [{ "Column": region["Column"], "Name": "field" }],
+        "OrderBy": [{ "Direction": 1, "Expression": { "Measure": { "Expression": source, "Property": "Revenue" } } }],
+        "Top": 5,
+    });
+    assert_eq!(
+        f["filter"],
+        json!({
+            "Version": 2,
+            "From": [
+                { "Name": "subquery", "Expression": { "Subquery": { "Query": query } }, "Type": 2 },
+                { "Name": "t", "Entity": "Sales", "Type": 0 },
+            ],
+            "Where": [{ "Condition": { "In": { "Expressions": [region], "Table": { "SourceRef": { "Source": "subquery" } } } } }],
+        })
+    );
+}
+
+/// A page whose slicer has a choice, whose chart shows a tooltip page and doesn't answer
+/// to the slicer, and a bookmark of it all.
+fn told() -> Model {
+    let mut slicer = visual(def("slicer"), json!({}));
+    slicer.selection = Some(FilterKind::Basic {
+        values: vec![Some("North".into())],
+        exclude: false,
+    });
+    let mut chart = visual(
+        def("columnChart"),
+        json!({ "tooltip": { "page": OTHER }, "analytics": { "average": true, "trend": true, "constant": true, "constantValue": 5 } }),
+    );
+    chart.id = "44444444-4444-4444-8444-444444444444".into();
+    let state = |v: &Visual, selection, sort| VisualState {
+        filters: vec![],
+        selection,
+        sort,
+        drill: v.drill.clone(),
+    };
+    let sort = VisualSort {
+        role: "values".into(),
+        index: 0,
+        descending: true,
+    };
+    let kept = [
+        (
+            slicer.id.clone(),
+            state(&slicer, slicer.selection.clone(), None),
+        ),
+        (chart.id.clone(), state(&chart, None, Some(sort))),
+    ];
+    let mut m = model(slicer);
+    m.report.pages[1].settings.tooltip = true;
+    m.report.pages[0].settings.interactions = vec![Interaction {
+        source: VISUAL.into(),
+        target: chart.id.clone(),
+        kind: InteractionKind::None,
+    }];
+    m.report.pages[0].visuals.push(chart);
+    let page_filter = filter(
+        of("region"),
+        FilterKind::Basic {
+            values: vec![Some("South".into())],
+            exclude: false,
+        },
+    );
+    m.report.bookmarks = vec![Bookmark {
+        id: "b-1".into(),
+        name: "North".into(),
+        page: PAGE.into(),
+        report_filters: vec![],
+        page_filters: vec![page_filter],
+        visuals: kept.into(),
+    }];
+    m
+}
+
+#[test]
+fn choices_interactions_tooltips_and_bookmarks_are_carried() {
+    let m = told();
+    assert_eq!(what(&check(&m, vec![], true)), []);
+    let files = files(&m);
+    schemas::validate(files.iter().filter(|(p, _)| p.starts_with("definition/")));
+    // Read back without charted's annotations.
+    let back = read_pbir(&base(), &files, &mut vec![]).unwrap();
+    let (was, is) = (&m.report.pages[0], &back.pages[0]);
+    assert_eq!(is.visuals[0].selection, was.visuals[0].selection);
+    assert_eq!(is.settings.interactions, was.settings.interactions);
+    let (was, is) = (&m.report.bookmarks[0], &back.bookmarks[0]);
+    assert_eq!(is.page_filters, was.page_filters);
+    assert_eq!(is.visuals, was.visuals);
+
+    let path = format!(
+        "definition/pages/{PAGE}/visuals/{}/visual.json",
+        back.pages[0].visuals[1].id
+    );
+    let chart: Value = serde_json::from_str(&files[&path]).unwrap();
+    let tip = &chart["visual"]["visualContainerObjects"]["visualTooltip"][0]["properties"];
+    assert_eq!(
+        tip["section"]["expr"]["Literal"]["Value"],
+        json!(format!("'{OTHER}'"))
+    );
+    let line = &chart["visual"]["objects"]["referenceLine"][0];
+    assert_eq!(
+        line["selector"],
+        json!({ "metadata": "Sales.Revenue", "id": "1" })
+    );
+    assert_eq!(
+        line["properties"]["value"]["expr"],
+        json!({ "Aggregation": { "Expression": { "SelectRef": { "ExpressionName": "Sales.Revenue" } }, "Function": 1 } })
+    );
+    let dictionary = dictionary();
+    assert_eq!(unknown(&dictionary, &chart).collect::<Vec<_>>(), [""; 0]);
+}
+
+/// Each thing Power BI has nothing for, and where the report says it is.
+#[test]
+fn what_is_left_is_named_with_its_place() {
+    let mut m = told();
+    let rule = json!({ "mode": "rules", "field": null, "min": null, "max": null, "mid": null, "rules": [{ "from": 0, "to": 50, "unit": "percent", "color": "#FF0000" }] });
+    let mut table = visual(
+        def("table"),
+        json!({
+            "title": { "text": "Best sellers", "fontFamily": "Fraunces" },
+            "conditionalFormatting": { "c:t:region|": { "background": rule, "icons": rule } },
+            "from": { "tomorrow": 1 },
+        }),
+    );
+    table.id = "55555555-5555-4555-8555-555555555555".into();
+    table.roles = [("columns".to_string(), vec![of("region")])].into();
+    let mut tree = visual(def("treemap"), json!({ "tooltip": { "page": PAGE } }));
+    tree.drill = vec![DrillStep::Into {
+        keys: vec![Some("North".into())],
+    }];
+    m.report.pages[1].visuals = vec![table, tree];
+    m.report.pages[0].visuals[0].selection = Some(FilterKind::RelativeDate {
+        period: RelativePeriod::Next,
+        count: 1,
+        unit: DateUnit::Days,
+    });
+    let notes = check(&m, vec![], true);
+    let at: Vec<_> = notes
+        .iter()
+        .map(|n| {
+            let title = n.visual.as_ref().map(|v| v.title.as_str());
+            (
+                n.page.as_deref(),
+                title,
+                n.what.as_str(),
+                n.names.join(", "),
+            )
+        })
+        .collect();
+    let two = Some("Two");
+    let best = Some("Best sellers");
+    let none = String::new;
+    assert_eq!(
+        at,
+        [
+            (
+                Some("One"),
+                Some("Region"),
+                "What the slicer has chosen",
+                none()
+            ),
+            (
+                two,
+                best,
+                "A setting this version doesn't export",
+                "from.tomorrow".into()
+            ),
+            (two, best, "A color rule", "Region".into()),
+            (two, best, "Icons in cells", "Region".into()),
+            (
+                two,
+                Some("Region"),
+                "What the visual is drilled into",
+                none()
+            ),
+            (two, Some("Region"), "The page shown as its tooltip", none()),
+            (
+                None,
+                None,
+                "Fonts Power BI doesn't come with",
+                "Fraunces".into()
+            ),
+        ]
+    );
+    assert!(notes.iter().all(|n| n.level == ExportLevel::Different));
+}
+
+/// What makes Power BI refuse a whole model comes first.
+#[test]
+fn names_power_bi_refuses_are_told() {
+    let mut m = base();
+    assert!(check(&m, vec![], false).is_empty());
+    m.tables[0].measures[0].name = "AMOUNT".into();
+    m.tables[0].measures[1].name = "amount".into();
+    let notes = check(&m, vec![], false);
+    assert!(notes.iter().all(|n| n.level == ExportLevel::Refused));
+    assert_eq!(
+        what(&notes),
+        [
+            (
+                "A measure with the name of a column",
+                vec!["Sales[AMOUNT]", "Sales[amount]"]
+            ),
+            (
+                "Measures with one name",
+                vec!["Sales[AMOUNT]", "Sales[amount]"]
+            ),
+        ]
+    );
+}
+
+/// Whoever exports made-up rows is told which tables have them, before anything else but
+/// what stops the export.
+#[test]
+fn tables_with_made_up_rows_are_named() {
+    let mut m = model(visual(
+        def("card"),
+        json!({ "label": { "position": "above" } }),
+    ));
+    m.tables[0].measures[1].name = "Day".into();
+    let notes = check(&m, vec!["Sales".into(), "Store".into()], true);
+    let levels: Vec<_> = notes.iter().map(|n| n.level).collect();
+    use ExportLevel::{Data, Different, Refused};
+    assert_eq!(levels, [Refused, Data, Different]);
+    assert_eq!(notes[1].what, "Tables with made-up rows");
+    assert_eq!(notes[1].names, ["Sales", "Store"]);
+}
+
+/// The app shows a report's sentences in its own language.
+#[test]
+fn every_sentence_is_translated() {
+    for language in ["da", "ar"] {
+        let path = format!("{}/../../i18n/{language}.json", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap();
+        let words: BTreeMap<String, Value> = serde_json::from_str(&text).unwrap();
+        let missing: BTreeSet<_> = charted_tmdl::pbir::texts()
+            .into_iter()
+            .filter(|t| !words.contains_key(*t))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "i18n/{language}.json lacks {missing:#?}"
+        );
+    }
+}
