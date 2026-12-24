@@ -2,9 +2,9 @@
 
 Six ideas from the owner, what charted already has for each, and a proposal. The owner's
 intent is under **Asked for**. Everything under **Proposed** is an agent's suggestion;
-the owner has agreed only to what is logged under [Decisions](#decisions). The
-[order of work](#order-of-work) follows from those decisions. Where it differs from
-[LAUNCH-PLAN.md](LAUNCH-PLAN.md), this file is newer; the stages there still have the detail.
+the owner has agreed only to what is logged under [Decisions](#decisions). The work itself
+is in [LAUNCH-PLAN.md](LAUNCH-PLAN.md), as stages 21 to 28: that is the one plan, and this file
+is the reasoning behind it.
 
 ## 1. Build the report before the data
 
@@ -190,33 +190,3 @@ in the PBIR format. Read on 2026-12-25; nothing from it was run.
 | 9 | What happens with #40 (toolbar, design tools, website)? | **Split it, app part first** (owner, 2026-12-25). The owner sees screenshots of the toolbar and says yes or no; its look isn't approved yet. The app part goes in after #38 and a check on a Mac, and before the draggable panes. The website waits, and is rewritten for the new headline |
 | 10 | Which ways of giving charted a schema does the launch need? | **Pasted SQL or a column list** (owner, 2026-12-25). `CREATE TABLE` statements, or a simple list of tables and columns, with a check of the result before relationships are added. One screen for people and agents. Statements it can't read get a clear message. Diagrams, dbt and data dictionaries come after launch |
 | 11 | Who are the beta testers, and how are they found? | **A public call** (owner, 2026-12-25): a LinkedIn post with a short form. Sought: 5 to 10 people who build Power BI reports, use Claude Code or Codex, can't show company data to an AI, and have Power BI Desktop to judge the exported file |
-
-## Order of work
-
-An agent's reading of the decisions above. The owner has said yes to step 1; the rest
-starts when the owner says so.
-
-**Now, the owner:** signing; a test workspace in Power BI; a yes or no to #40's toolbar, from
-screenshots.
-
-1. **The `.pbit` spike.** Write one small template: the report, the model as JSON, and queries
-   that offer sample or real data. The owner opens it in Power BI Desktop (first session). If
-   it fails, the handover falls back to PBIP, and decisions 2 and 3 are looked at again.
-2. **Side by side, one agent each:**
-   - *Export:* the test report with every visual and setting, page checks through the Power BI
-     service, the warning before an export, then the `.pbit` writer.
-   - *Schema and sample rows:* the paste screen, and made-up rows that fit types and
-     relationships.
-   - *App screens:* #40's app part, checked on a Mac; then draggable panes and a calmer default
-     layout.
-3. **The sample gallery**, once the export check runs, since its reports may use only what
-   survives. Then the website, rewritten for the headline.
-4. **End of January 2027: scope review.** What is behind is cut; the bar stays.
-5. **Deep testing** to the bar in 6a. The public call for testers goes out early enough that
-   they are found when signed builds are ready.
-6. **Beta** for a week on signed builds, the owner's second Power BI Desktop session, then the
-   launch: late February 2027.
-
-**After launch:** match my brand, more data sources, schemas from diagrams, dbt and data
-dictionaries. The agent with an API key (stage 13) stays as it was: if there is room, else
-first after launch.
