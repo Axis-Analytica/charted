@@ -32,6 +32,7 @@ export const STEP_MESSAGES = [
   msg("Removed column %1"),
   msg("Added table %1"),
   msg("Changed table %1"),
+  msg("Made tables with made-up rows: %1"),
   msg("Removed table %1"),
   msg("Added relationship %1"),
   msg("Changed relationship %1"),

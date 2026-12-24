@@ -123,3 +123,48 @@ fn an_agent_edits_a_project_with_no_window_and_each_change_is_saved() {
         .expect("the page was saved");
     assert_eq!(p.visuals.len(), 1);
 }
+
+/// How an agent outside the app starts: a project from a schema, then the tools on it.
+#[test]
+fn an_agent_starts_a_project_from_a_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    let schema = dir.path().join("schema.sql");
+    std::fs::write(
+        &schema,
+        "CREATE TABLE store (store_id int PRIMARY KEY, city varchar(40));\n\
+         CREATE TABLE sales (id int PRIMARY KEY, store_id int REFERENCES store, amount money);\n",
+    )
+    .unwrap();
+    let into = dir.path().join("projects");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_charted-headless"))
+            .args(["start-from-schema", &schema.display().to_string()])
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        (out.status.success(), text)
+    };
+    let (ok, text) = run(&["--check"]);
+    assert!(
+        ok && text.contains("relationship sales.store_id -> store.store_id"),
+        "{text}"
+    );
+    assert!(!into.exists());
+    let (ok, text) = run(&[
+        "--name",
+        "Plan",
+        "--into",
+        &into.display().to_string(),
+        "--json",
+    ]);
+    assert!(ok, "{text}");
+    let made: Value = serde_json::from_str(&text).unwrap();
+    let project = std::path::PathBuf::from(made["project"].as_str().unwrap());
+    let mut s = Server::start(&project, &[]);
+    let (text, bad) = s.tool("describe_model", json!({}));
+    assert!(
+        !bad && text.contains("'store' (") && text.contains("made-up rows"),
+        "{text}"
+    );
+}

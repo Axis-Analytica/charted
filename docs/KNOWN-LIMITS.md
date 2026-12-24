@@ -337,6 +337,20 @@ Where the documentation is silent charted made these choices. **(all unverified)
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
 
+## Start from a schema
+
+- It always makes a new project; tables can't be added to an open one from the window. The
+  agent's tool works only in a project without tables, because loading clears undo.
+- A relationship has one column, so a foreign key of several columns is left out, and so is
+  one to its own table. The reader names each.
+- Only a schema that gives no relationships at all gets suggestions from the names.
+- A one-to-one relationship is switched off when another relationship meets it, because
+  the ambiguity check (`charted_compiler::graph`) takes the way back through it for a
+  second way.
+- Made-up rows ignore defaults, computed columns and checks other than a list of values.
+- *Export Power BI project* writes made-up rows as ordinary data. The export dialog says
+  so; the exported files don't. Nor does a page exported to PDF.
+
 ## Agent
 
 - Terminal agents (OpenCode, Cursor CLI, GitHub Copilot, Gemini CLI) are offered but

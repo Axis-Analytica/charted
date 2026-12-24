@@ -41,6 +41,14 @@ pub enum Request {
     StartProject {
         name: String,
     },
+    /// Creates a project from a schema (see [`crate::madeup`]), its tables filled with
+    /// made-up rows, in a new folder under `dir` (Documents/charted by default), and opens
+    /// it.
+    StartFromSchema {
+        name: String,
+        dir: Option<String>,
+        schema: charted_schema::Schema,
+    },
     /// Opens the sample project, generating it first if needed. Without `dir` it lives
     /// in the user's documents folder under charted/.
     OpenSample {
@@ -356,6 +364,15 @@ pub enum DataRequest {
         what: crate::explain::ExplainRequest,
         tag: String,
     },
+    /// Reads tables, columns and relationships from pasted text, which is never run
+    /// (`charted_schema::SchemaRead`). No project has to be open.
+    ReadSchema {
+        text: String,
+    },
+    /// Checks a schema after a correction (`crate::madeup::SchemaCheck`).
+    CheckSchema {
+        schema: charted_schema::Schema,
+    },
     /// Stops the tagged queries nobody is waiting for any more (the visuals of a page the
     /// user left): running ones are interrupted, and ones not started yet don't start.
     /// They answer with the error code "cancelled".
@@ -537,6 +554,8 @@ pub enum DataJob {
     Explain(Database, Box<crate::explain::Plan>, Running, String, u64),
     FieldValues(Database, String),
     Relationship(Database, String),
+    /// A pasted schema to read.
+    Schema(String),
     Ready(Vec<u8>),
 }
 
@@ -636,6 +655,7 @@ impl DataJob {
             }
             DataJob::FieldValues(db, sql) => return json(visualq::run_field_values(&db, &sql)),
             DataJob::Relationship(db, sql) => return json(crate::relcheck::run(&db, &sql)),
+            DataJob::Schema(text) => return json(Ok::<_, CoreError>(crate::madeup::read(&text))),
             DataJob::Ready(bytes) => return Ok(bytes),
             DataJob::Query(job) => {
                 use crate::queryedit as qe;
@@ -956,6 +976,13 @@ impl App {
         Ok(self.state()?)
     }
 
+    /// Adds a schema's tables with made-up rows to the open project, for an agent.
+    pub fn add_schema(&mut self, schema: &charted_schema::Schema) -> Result<AppState, ApiError> {
+        self.revision += 1;
+        self.session_mut()?.add_schema(schema)?;
+        Ok(self.state()?)
+    }
+
     /// Changes the layout for an agent request (its changes undo as one).
     pub fn set_layout_grouped(
         &mut self,
@@ -1049,6 +1076,11 @@ impl App {
             }
             Request::StartProject { name } => {
                 let dir = crate::project::create_unique(&projects_dir(), &name)?;
+                self.open(&dir)?;
+            }
+            Request::StartFromSchema { name, dir, schema } => {
+                let parent = dir.map(PathBuf::from).unwrap_or_else(projects_dir);
+                let dir = crate::madeup::create(&parent, &name, &schema)?;
                 self.open(&dir)?;
             }
             Request::CloseProject => drop(self.close()),
@@ -1222,6 +1254,15 @@ impl App {
                 file,
             )?));
         }
+        // A schema starts a project, so none has to be open.
+        match &request {
+            DataRequest::ReadSchema { text } => return Ok(DataJob::Schema(text.clone())),
+            DataRequest::CheckSchema { schema } => {
+                let found = crate::madeup::check(schema.clone());
+                return Ok(DataJob::Ready(json(Ok::<_, CoreError>(found))?));
+            }
+            _ => {}
+        }
         // A report of Power BI Desktop's becomes a project, so none has to be open.
         if let DataRequest::PutFile {
             name,
@@ -1365,7 +1406,10 @@ impl App {
                 return Ok(DataJob::Relationship(s.database().clone(), sql));
             }
             DataRequest::ReadImage { path } => return Ok(DataJob::Ready(read_image(path)?)),
-            DataRequest::ReadFont { .. } | DataRequest::Cancel { .. } => {
+            DataRequest::ReadFont { .. }
+            | DataRequest::Cancel { .. }
+            | DataRequest::ReadSchema { .. }
+            | DataRequest::CheckSchema { .. } => {
                 unreachable!("answered before the session is needed")
             }
             DataRequest::QueryPreview {

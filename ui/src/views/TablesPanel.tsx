@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FlaskConical } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import type { Table } from "../bridge/generated/Table";
@@ -117,6 +117,11 @@ export function TablesPanel({
                   <RenameInput initial={table.name} onDone={(n) => rename(table, n)} />
                 ) : (
                   <span className="tree-label">{table.name}</span>
+                )}
+                {project.madeUp.some((m) => m.table === table.id) && (
+                  <span className="tree-madeup" role="img" aria-label={t("Made-up data")} title={t("Made-up data")}>
+                    <FlaskConical size={12} />
+                  </span>
                 )}
                 {table.isDateTable && <span className="tree-tag">{t("Date")}</span>}
                 <span className="tree-meta tabular">{formatNumber(Number(rows), { notation: "compact" })}</span>

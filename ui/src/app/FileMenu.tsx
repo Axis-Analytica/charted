@@ -99,6 +99,7 @@ export function FileCommands({ project }: { project: ProjectSnapshot }) {
         {exporting && (
           <div className="export-pbip">
             <p className="dialog-message mono">{exporting.dir}</p>
+            {project.madeUp.length > 0 && <p className="import-diff-warning">{t("This project has made-up data, which Power BI shows like any other. Say so to whoever gets the export.")}</p>}
             <label className="check-row">
               <input type="checkbox" checked={exporting.withData} onChange={(e) => setExporting({ ...exporting, withData: e.target.checked })} />
               <span>{t("Copy the data files into the export")}</span>

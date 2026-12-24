@@ -443,7 +443,7 @@ section for the area you are about to change. The layout of the code is in
   the core change after a round trip: use `click()`, not `check()`.
 - **Shortcuts in specs use `ControlOrMeta`,** so they press ⌘ on macOS. Read files
   allowing for Windows line endings.
-- **A spec that runs before `m0`** (`jsoncolumns.spec.ts`, by name order) makes its own
+- **A spec that runs before `m0`** (`fromschema.spec.ts`, `jsoncolumns.spec.ts`, by name order) makes its own
   project, then closes and forgets it.
 - **Kill a stray server with `fuser -k 7420/tcp`** (the development port; Playwright
   uses 7421 and 1421) before opening the same project in the desktop app.
