@@ -149,6 +149,10 @@ owed (stage 0).
 
 ## 3. The plan
 
+The owner's decisions of 2026-12-25 are in [LAUNCH-IDEAS.md](LAUNCH-IDEAS.md): a new
+headline, what the launch waits for, and the order of work. Where the two differ, that file
+is newer; the stages below still have the detail.
+
 Twenty-two stages in seven phases, plus two added since (18a and 19a). Each stage ends
 green on `bin/test` on all three systems and is committed. **Launch** marks what must
 be done before the public post; the rest can follow it.

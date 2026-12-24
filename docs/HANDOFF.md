@@ -97,6 +97,7 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 | File | What it is |
 |---|---|
 | [LAUNCH-PLAN.md](LAUNCH-PLAN.md) | The forward plan: where things stand, the research, the stages to launch. |
+| [LAUNCH-IDEAS.md](LAUNCH-IDEAS.md) | The owner's ideas of 2026-12-25 (report before data, docking, brand themes, sample gallery, Fabric), what exists of each, what was decided, and the order of work. Newer than the launch plan where they differ. |
 | [SIGNING-SETUP.md](SIGNING-SETUP.md) | The owner's checklist for Apple and Windows signing. |
 | [PLAN.md](PLAN.md) | The old plan. Superseded, but it keeps the detailed specs for M11.7 to M11.10 and M12. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, UI folders, the request flow, settled decisions, what each milestone added. |
