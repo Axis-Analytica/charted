@@ -2,7 +2,10 @@
 //! floating or hidden, a second view beside the first, buttons hidden, and layout profiles.
 //! A request's layout changes undo as one step (Layout menu → Undo layout change).
 
-use charted_core::workspace::{FloatRect, Layout, PANES, Place, Split, ViewKind, default_place};
+use charted_core::workspace::{
+    Beside, DEFAULT_FLOAT, FloatRect, Layout, Near, PANES, Place, Split, ViewKind, move_pane,
+    pane_of, show_pane, tabs_of,
+};
 use serde_json::{Value, json};
 use std::fmt::Write;
 
@@ -12,19 +15,20 @@ pub fn defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "describe_workspace",
-            description: "How charted itself is laid out for the user: the layout profiles and which is active, where each pane is (left, right, float, hidden), the second view beside the first, and the hidden buttons.".into(),
+            description: "How charted itself is laid out for the user: the layout profiles and which is active, where each pane is (left, right, bottom, float, hidden; tabs for panes that share a spot), the second view beside the first, and the hidden buttons.".into(),
             input_schema: schema(json!({}), &[]),
         },
         ToolDef {
             name: "set_pane",
             description: format!(
-                "Moves a report pane: place left, right, float or hidden (left and right are the reading start and end, mirrored in right-to-left languages); width for a docked pane (180–640 px); x, y, width, height for a floating one. Panes: {}.",
+                "Moves a report pane: place left, right, bottom (under the page), float, hidden, or shown (opened where it was last, in front of its tabs). Left and right are the reading start and end, mirrored in right-to-left languages. near and how put it before or after another open pane, or in the same spot as tabs, wherever that pane is. width is for a pane at a side (180–640 px), height for the whole bottom edge (120–900 px); x, y, width, height for a floating pane. Panes: {}.",
                 PANES.join(", ")
             ),
             input_schema: schema(
                 json!({
                     "pane": { "type": "string", "enum": PANES },
-                    "place": { "type": "string", "enum": ["left", "right", "float", "hidden"] },
+                    "place": { "type": "string", "enum": ["left", "right", "bottom", "float", "hidden", "shown"] },
+                    "near": { "type": "string", "enum": PANES }, "how": { "type": "string", "enum": ["before", "after", "tabs"] },
                     "width": { "type": "number" }, "height": { "type": "number" }, "x": { "type": "number" }, "y": { "type": "number" }
                 }),
                 &["pane", "place"],
@@ -93,6 +97,7 @@ fn place_name(p: Place) -> &'static str {
     match p {
         Place::Left => "left",
         Place::Right => "right",
+        Place::Bottom => "bottom",
         Place::Float => "float",
         Place::Hidden => "hidden",
     }
@@ -128,13 +133,25 @@ fn describe(cx: &Cx) -> Res<Done> {
     }
     let l = &w.active().layout;
     for pane in PANES {
-        let pl = l.panes.get(*pane);
-        let place = pl.map_or(default_place(pane), |p| p.place);
-        let _ = write!(out, "pane {pane}: {}", place_name(place));
-        if let Some(width) = pl.and_then(|p| p.width) {
+        let p = pane_of(l, pane);
+        let _ = write!(out, "pane {pane}: {}", place_name(p.place));
+        if p.place != Place::Hidden {
+            let (tabs, front) = tabs_of(l, pane);
+            let others: Vec<_> = tabs.into_iter().filter(|x| x != pane).collect();
+            if !others.is_empty() {
+                let _ = write!(out, ", tabs with {}", others.join(", "));
+                if front == Some(*pane) {
+                    out.push_str(" (in front)");
+                }
+            }
+        }
+        if let Some(width) = p.width {
             let _ = write!(out, " width {width}");
         }
         out.push('\n');
+    }
+    if let Some(h) = l.bottom_height {
+        let _ = writeln!(out, "bottom edge height: {h}");
     }
     let _ = writeln!(
         out,
@@ -181,52 +198,85 @@ fn set_pane(cx: &Cx, args: &Value) -> Res<Done> {
         ));
     }
     let place = match str_arg(args, "place")? {
-        "left" => Place::Left,
-        "right" => Place::Right,
-        "float" => Place::Float,
-        "hidden" => Place::Hidden,
-        p => return fail(format!("place {p} isn't left, right, float or hidden")),
+        "left" => Some(Place::Left),
+        "right" => Some(Place::Right),
+        "bottom" => Some(Place::Bottom),
+        "float" => Some(Place::Float),
+        "hidden" => Some(Place::Hidden),
+        "shown" => None,
+        p => {
+            return fail(format!(
+                "place {p} isn't left, right, bottom, float, hidden or shown"
+            ));
+        }
     };
+    let near = opt_str(args, "near")
+        .map(|other| {
+            Ok(Near {
+                pane: other.into(),
+                how: match opt_str(args, "how").unwrap_or("tabs") {
+                    "before" => Beside::Before,
+                    "after" => Beside::After,
+                    "tabs" => Beside::Tabs,
+                    h => return Err(Fail(format!("how {h} isn't before, after or tabs"))),
+                },
+            })
+        })
+        .transpose()?;
     let n = |k: &str| args.get(k).and_then(Value::as_f64);
-    let op = match place {
-        Place::Hidden => "Hid the %1 pane",
-        Place::Float => "Floated the %1 pane",
-        Place::Left => "Docked the %1 pane on the left",
-        Place::Right => "Docked the %1 pane on the right",
+    let (op, at) = match (place, &near) {
+        (Some(Place::Hidden), _) => ("Hid the %1 pane", pane),
+        (None, _) => ("Showed the %1 pane", pane),
+        (_, Some(n)) => (
+            match n.how {
+                Beside::Before => "Put the %1 pane before the %2 pane",
+                Beside::After => "Put the %1 pane after the %2 pane",
+                Beside::Tabs => "Put the %1 and %2 panes together as tabs",
+            },
+            n.pane.as_str(),
+        ),
+        (Some(Place::Float), _) => ("Floated the %1 pane", pane),
+        (Some(Place::Left), _) => ("Docked the %1 pane on the left", pane),
+        (Some(Place::Right), _) => ("Docked the %1 pane on the right", pane),
+        (Some(Place::Bottom), _) => ("Docked the %1 pane along the bottom", pane),
     };
+    let values: &[&str] = if at == pane { &[pane] } else { &[pane, at] };
     change(
         cx,
-        |mut l| {
-            let mut p = l
-                .panes
-                .get(pane)
-                .cloned()
-                .unwrap_or(charted_core::workspace::PaneLayout {
-                    place,
-                    width: None,
-                    float: None,
-                });
-            p.place = place;
-            if place == Place::Float {
-                let f = p.float.unwrap_or(FloatRect {
-                    x: 24.0,
-                    y: 24.0,
-                    width: 300.0,
-                    height: 460.0,
-                });
-                p.float = Some(FloatRect {
-                    x: n("x").unwrap_or(f.x),
-                    y: n("y").unwrap_or(f.y),
-                    width: n("width").unwrap_or(f.width),
-                    height: n("height").unwrap_or(f.height),
-                });
-            } else if let Some(w) = n("width") {
-                p.width = Some(w);
+        |l| {
+            let mut l = match place {
+                None => show_pane(&l, pane),
+                Some(place) => move_pane(&l, pane, place, near.as_ref(), None),
+            }
+            .map_err(Fail)?;
+            let mut p = pane_of(&l, pane);
+            match p.place {
+                Place::Float => {
+                    let f = p.float.unwrap_or(DEFAULT_FLOAT);
+                    p.float = Some(FloatRect {
+                        x: n("x").unwrap_or(f.x),
+                        y: n("y").unwrap_or(f.y),
+                        width: n("width").unwrap_or(f.width),
+                        height: n("height").unwrap_or(f.height),
+                    });
+                }
+                Place::Left | Place::Right => p.width = n("width").or(p.width),
+                Place::Bottom => l.bottom_height = n("height").or(l.bottom_height),
+                Place::Hidden => {}
+            }
+            // Panes that share a spot share its size.
+            for x in tabs_of(&l, pane).0 {
+                if x != pane {
+                    let mut q = pane_of(&l, x);
+                    q.width = p.width;
+                    q.float = p.float.or(q.float);
+                    l.panes.insert(x.into(), q);
+                }
             }
             l.panes.insert(pane.into(), p);
             Ok(l)
         },
-        Step::new(op, &[pane]),
+        Step::new(op, values),
     )
 }
 

@@ -148,6 +148,7 @@ pub(crate) fn from_metadata(db: &Metadata, limits: &Limits) -> Result<Value, Err
                 ("Expression", "expression"),
                 ("FormatString", "formatString"),
                 ("DisplayFolder", "displayFolder"),
+                ("DataCategory", "dataCategory"),
                 ("Description", "description"),
                 ("LineageTag", "lineageTag"),
             ],

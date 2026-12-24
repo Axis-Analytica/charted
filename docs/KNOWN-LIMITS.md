@@ -76,15 +76,22 @@ file is the full list.
   narrow. There are no hierarchy slicers.
 - A slicer lists a field's first 5,000 values; its search finds the others.
 - The matrix shows leaf column members and the grand total column, with no intermediate
-  column subtotals. Expansion is view state and is not saved. There is no stepped or
-  tabular layout switch and no drill buttons.
+  column subtotals. An imported matrix opens as the report had it; what is opened and
+  closed here is view state and is not saved. Columns past the levels an import has open
+  show with *Expand all*. There is no stepped or tabular layout switch and no drill buttons.
+- An imported matrix that was drilled to a lower level (its first row fields hidden) shows
+  those fields too, open.
+- A picture in a table or a matrix must be in the value itself (`data:image/…`, up to about
+  5 MB). One at a web address is never fetched. Cards, slicers and charts show the text.
+- The axis of column, bar and combo charts is always one of categories: a sort by value
+  reorders numbers and dates there. Power BI may keep them in order. **(unverified)**
 - Highlights apply to column, bar, pie, donut and scatter charts. Line charts filter,
   as in Power BI.
 - Images are stored as data URLs in the visual's objects, with a 5 MB cap. An import
   takes 96 MB of them in all; the report lists the rest.
 - Selection and expansion state is lost when switching pages. Power BI keeps them.
   **(unverified)**
-- Drill works on charts' axes and the pie legend; the matrix keeps expand and collapse.
+- Drill works on charts' axes, the pie legend and a scatter chart's values; the matrix keeps expand and collapse.
   Drill state is saved with the visual and is undoable (Power BI doesn't undo it).
   There is no cross-report drill-through. Drill-through filters are view state.
 - Bookmarks keep data state only: no visibility, spotlight, selection or "current
@@ -141,7 +148,7 @@ file is the full list.
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
-- CROSSFILTER and GENERATE are recognised but not evaluated. DATATABLE,
+- CROSSFILTER is recognised but not evaluated. DATATABLE,
   CROSSJOIN, ROW, UNION, CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
   NETWORKDAYS takes no holidays table.
 - FIRSTNONBLANK and LASTNONBLANK of a column with blanks, or whose table has the blank
@@ -152,12 +159,36 @@ file is the full list.
 - A measure that is never blank: dax-support.md says it shows a row only where the
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
-- Three CONCATENATEX tie orders differ from Power BI (`conformance/known.json`).
+- CONCATENATEX with an order expression leaves tied rows where Power BI does in every
+  recorded answer, which cover lists of up to nine values, descending. For longer lists
+  and ascending order the same rule is assumed.
+
+### Table variables and GENERATE, not yet checked in Power BI
+
+These follow the documented semantics: a variable is evaluated once, where it is defined.
+210 queries in `conformance/queries.json` wait for Power BI's answers. **(all unverified)**
+
+- Inside another CALCULATE or iterator, a variable holding whole rows of a table on the many
+  side of a relationship (`FILTER ( Sales, … )`) can be iterated but not used as a filter:
+  the measure says so. Power BI filters by the expanded table, which would replace filters on
+  the related tables as well. An automatic date table counts as a related table.
+- A table with columns of several tables (`SUMMARIZE ( Sales, Product[Category],
+  'Date'[Year] )`) can be iterated but not used as a filter; the measure says so.
+- In the context that defines them, whole rows of a fact table as a filter
+  (`CALCULATE ( [Sales], FILTER ( Sales, … ) )`) narrow the related tables' filters. In a row
+  context Power BI is expected to replace those (the golden measure *Row Then Sales Rows*
+  asks it).
+- A current row becomes a filter once: the filters of a CALCULATE replace it for the
+  measures inside too. The recorded answers neither confirm nor contradict this.
+- `IN` a table compares as `IN` a list does (blank equals 0 and ""); TREATAS is strict.
+- DISTINCT of a table expression that may repeat rows is refused.
+- A date shift over a selection with gaps inside an iterator is an error even in an IF branch
+  that isn't taken.
 
 ### FORMAT and errors, not yet checked in Power BI
 
 FORMAT, IFERROR, ISERROR and ERROR follow Microsoft's documentation and have not been
-through the conformance run (270 queries in `conformance/queries.json` wait for it).
+through the conformance run (270 of the queries in `conformance/queries.json` wait for it).
 Where the documentation is silent charted made these choices. **(all unverified)**
 
 - A value that rounds to zero under its format uses the zero section, or the first

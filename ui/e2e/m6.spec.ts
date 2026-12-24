@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { closeExtraPanes, workPage, showPane } from "./sample";
+import { closeExtraPanes, paneTab, workPage, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -193,8 +193,10 @@ test("a Trends page: last year and year to date, drill down and up, drill throug
   const whole = await card.locator(".card-value").textContent();
   await page.locator(".report-center").click({ position: { x: 10, y: 10 } });
   await expandTable(page, "Product");
+  await paneTab(page, "Filters");
   await fieldRow(page, "Product", "Category").dragTo(page.getByRole("group", { name: "Drill through" }).locator(".filter-drop"));
   await expect(page.getByRole("group", { name: "Drill through" }).locator(".drill-field-name")).toHaveText("Category");
+  await paneTab(page, "Visualizations");
 
   await page.getByRole("tab", { name: "Trends" }).click();
   const bars = await addVisual(page, "Clustered bar chart", { x: 980, y: 540 });

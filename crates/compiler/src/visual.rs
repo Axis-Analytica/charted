@@ -271,6 +271,8 @@ impl Ctx {
 #[derive(Debug, Clone)]
 struct RowBinding {
     table: Id,
+    /// The other tables GENERATE's rows are of.
+    also: Vec<Id>,
     /// The row's columns that can be read: model column → frame column.
     columns: Vec<(Id, String)>,
     /// The columns that identify the row (its key, or all of them): context transition
@@ -280,10 +282,87 @@ struct RowBinding {
     covers: Vec<Id>,
     /// KEEPFILTERS: it narrows those filters instead.
     keep: bool,
+    /// A CALCULATE around this already made it a filter, which its filter arguments may
+    /// have replaced: it can be read, but doesn't become a filter again.
+    spent: bool,
     /// Types of columns added to the rows (ADDCOLUMNS…), by key.
     ext_types: Vec<(Id, ValueType)>,
     /// RELATED lookups: (table, column) → frame column.
     related: Vec<((Id, Id), String)>,
+    /// Frame columns that, with the identity, tell rows apart: rows alike in every model
+    /// column, and rows of only new columns.
+    apart: Vec<String>,
+}
+
+impl RowBinding {
+    /// The frame columns it reads.
+    fn names(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for n in self
+            .columns
+            .iter()
+            .map(|(_, n)| n)
+            .chain(self.related.iter().map(|(_, n)| n))
+            .chain(&self.apart)
+        {
+            if !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        out
+    }
+
+    /// Reads `new` instead of the frame column `old`.
+    fn rename(&mut self, old: &str, new: &str) {
+        for n in self
+            .columns
+            .iter_mut()
+            .map(|(_, n)| n)
+            .chain(self.related.iter_mut().map(|(_, n)| n))
+            .chain(&mut self.apart)
+            .filter(|n| *n == old)
+        {
+            *n = new.to_string();
+        }
+    }
+
+    /// The frame columns that tell its rows apart.
+    fn identifying(&self) -> Vec<String> {
+        self.columns
+            .iter()
+            .filter(|(c, _)| self.identity.contains(c))
+            .map(|(_, n)| n)
+            .chain(&self.apart)
+            .cloned()
+            .collect()
+    }
+
+    /// GENERATE's row: this one's columns and `right`'s.
+    fn with(mut self, right: RowBinding) -> RowBinding {
+        if self.table.is_empty() {
+            self.table = right.table;
+        } else if right.table != self.table && !right.table.is_empty() {
+            self.also.push(right.table);
+        }
+        self.also.extend(right.also);
+        self.columns.extend(right.columns);
+        self.identity.extend(right.identity);
+        self.covers.extend(right.covers);
+        self.ext_types.extend(right.ext_types);
+        self.related.extend(right.related);
+        self.apart.extend(right.apart);
+        self
+    }
+}
+
+/// The rows as CALCULATE's own expression sees them.
+fn spent(rows: &[RowBinding]) -> Vec<RowBinding> {
+    rows.iter()
+        .map(|r| RowBinding {
+            spent: true,
+            ..r.clone()
+        })
+        .collect()
 }
 
 /// A relation the scalars of one level are evaluated over.
@@ -318,12 +397,29 @@ struct CteDef {
     keys: Vec<String>,
 }
 
+/// A table variable: its definition and where it was defined, which is where its rows
+/// are read, wherever it is used.
+#[derive(Clone)]
+struct TableVar {
+    name: String,
+    value: std::sync::Arc<TableExpr>,
+    ctx: Ctx,
+    frame: Frame,
+    rows: Vec<RowBinding>,
+    /// The scalar variables its definition can see.
+    vars: Vec<(String, Scalar)>,
+    /// Its rows, once read: a CTE keyed by the frame's keys, and what reads its columns.
+    made: Vec<(String, RowBinding)>,
+}
+
 struct Compiler<'a> {
     model: &'a Model,
     catalog: &'a dyn Catalog,
     ctes: Vec<CteDef>,
     /// Variables: name → value in the frame they were defined in.
     vars: Vec<(String, Scalar)>,
+    /// Table variables read in other contexts than their own, innermost last.
+    table_vars: Vec<TableVar>,
     /// Measures being expanded (cycle detection).
     stack: Vec<Id>,
     /// The visual's keys and its filters, for the key-domain CTE.
@@ -372,6 +468,8 @@ fn row_pure(b: &Bound) -> bool {
                 | Bound::Info { .. }
                 | Bound::Var(_)
                 | Bound::Let { .. }
+                | Bound::LetTable { .. }
+                | Bound::Ext { .. }
         ) {
             ok = false;
         }
@@ -438,6 +536,7 @@ fn related_refs(b: &Bound, out: &mut Vec<(Id, Id)>) {
             related_refs(value, out);
             related_refs(body, out);
         }
+        Bound::LetTable { body, .. } => related_refs(body, out),
         Bound::Call { args, .. } => args.iter().for_each(|a| related_refs(a, out)),
         Bound::Info {
             alternate: Some(a), ..
@@ -3128,11 +3227,15 @@ impl<'a> Compiler<'a> {
                 )
             }
             DateOp::InPeriod(a, n, p) => {
-                // An anchor before the column's first date starts there.
-                let at = format!(
-                    "greatest({}, (SELECT min(d) FROM ({all}) AS m))",
-                    anchor(&a, "s.lo")?
-                );
+                // An anchor before the column's first date starts there. With no visible
+                // date there is no first or last one (`greatest` passes over a NULL).
+                let first = format!("(SELECT min(d) FROM ({all}) AS m)");
+                let end = anchor(&a, "s.lo")?;
+                let at = if matches!(a, Anchor::First | Anchor::Last) {
+                    format!("(CASE WHEN {end} IS NULL THEN NULL ELSE greatest({end}, {first}) END)")
+                } else {
+                    format!("greatest({end}, {first})")
+                };
                 if n < 0 {
                     let moved = date(format!("{at} + {}", iv(n, p)));
                     // Back from a month's last day to the target month's last day.
@@ -3253,13 +3356,21 @@ impl<'a> Compiler<'a> {
         added: &mut Vec<(CFilter, bool)>,
     ) -> Result<()> {
         let local = |c: &Bound, src: &TableExpr| src.table().is_some_and(|tb| row_local(c, tb));
+        // Rows this context shows can only narrow its filters, which keeps the context's
+        // keys. Not so with a current row: it has become a filter by then, and the rows
+        // were read before it did.
+        let narrow = keep || (rows.iter().all(|r| r.spent) && t.narrows());
         match t {
+            TableExpr::Var { name, value } => {
+                self.var_filter(name, value, keep, added)?;
+            }
             TableExpr::Filter { source, condition }
                 if local(condition, source)
-                    && matches!(
-                        &**source,
-                        TableExpr::All { .. } | TableExpr::Table(_) | TableExpr::Values { .. }
-                    ) =>
+                    && match &**source {
+                        TableExpr::All { .. } => true,
+                        TableExpr::Table(_) | TableExpr::Values { .. } => narrow,
+                        _ => false,
+                    } =>
             {
                 match &**source {
                     // FILTER ( ALL ( columns ), condition ): the condition replaces those columns' filters.
@@ -3285,56 +3396,20 @@ impl<'a> Compiler<'a> {
                     _ => unreachable!("matched above"),
                 }
             }
-            // Tables with added columns filter by their model columns.
-            TableExpr::AddColumns { .. }
+            // The rows per frame row (conditions and columns may need measures, outer
+            // values and outer rows), which filter by their model columns.
+            TableExpr::Filter { .. }
+            | TableExpr::TopN { .. }
+            | TableExpr::CalculateTable { .. }
+            | TableExpr::AddColumns { .. }
             | TableExpr::SelectColumns { .. }
             | TableExpr::Summarize { .. }
             | TableExpr::SummarizeColumns { .. }
+            | TableExpr::Generate { .. }
             | TableExpr::Calendar { .. }
             | TableExpr::GenerateSeries { .. } => {
-                if !t
-                    .shape(self.model)
-                    .iter()
-                    .any(|(k, _)| !k.starts_with('\u{0}'))
-                {
-                    return Err(CompileError::Unsupported(
-                        "a table of only new columns as a filter".into(),
-                    ));
-                }
                 let f = self.filter_set(t, outer, frame, rows)?;
-                added.push((f, true));
-            }
-            // CALCULATETABLE as a filter: its rows per frame row.
-            TableExpr::CalculateTable { source, .. } => {
-                let replaces = matches!(
-                    &**source,
-                    TableExpr::All { .. } | TableExpr::AllSelected { .. }
-                );
-                let f = self.filter_set(t, outer, frame, rows)?;
-                added.push((f, keep || !replaces));
-            }
-            // TOPN as a filter: its rows per frame row.
-            TableExpr::TopN { source, .. } => {
-                let replaces = matches!(
-                    &**source,
-                    TableExpr::All { .. } | TableExpr::AllSelected { .. }
-                );
-                let f = self.filter_set(t, outer, frame, rows)?;
-                added.push((f, keep || !replaces));
-            }
-            // Conditions that need the frame (measures, outer values, outer rows), and
-            // FILTERs over other tables: the passing rows per frame row.
-            TableExpr::Filter { source, .. } => {
-                let mut base = &**source;
-                while let TableExpr::Filter { source, .. } = base {
-                    base = source;
-                }
-                // Over ALL or ALLSELECTED the rows replace the filters on their columns;
-                // over visible rows they can only narrow them.
-                let replaces =
-                    matches!(base, TableExpr::All { .. } | TableExpr::AllSelected { .. });
-                let f = self.filter_set(t, outer, frame, rows)?;
-                added.push((f, keep || !replaces));
+                added.push((f, narrow));
             }
             TableExpr::Values { table, columns } => {
                 let cols = charted_dax::bind::whole_table_columns(self.model, table, columns);
@@ -3387,20 +3462,151 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Runs `f` where a table variable was defined, with what its definition can see.
+    fn in_var<T>(
+        &mut self,
+        name: &str,
+        f: impl FnOnce(&mut Self, &TableVar) -> Result<T>,
+    ) -> Result<T> {
+        let i = self
+            .table_vars
+            .iter()
+            .rposition(|v| v.name == name)
+            .ok_or_else(|| CompileError::Field(format!("unknown table variable {name}")))?;
+        let later = self.table_vars.split_off(i);
+        let var = later[0].clone();
+        let vars = std::mem::replace(&mut self.vars, var.vars.clone());
+        let out = f(self, &var);
+        self.vars = vars;
+        self.table_vars.extend(later);
+        out
+    }
+
+    /// A table variable's rows, as a CTE keyed by the keys of the frame it was defined
+    /// in, with the RELATED lookups that are read from them.
+    fn var_rows(
+        &mut self,
+        name: &str,
+        related: &[(Id, Id)],
+    ) -> Result<(String, RowBinding, Vec<Key>)> {
+        let (cte, binding, keys) = self.in_var(name, |c, var| {
+            let has = |b: &RowBinding| {
+                related
+                    .iter()
+                    .all(|(t, col)| t == &b.table || b.related.iter().any(|((_, x), _)| x == col))
+            };
+            if let Some((cte, b)) = var.made.iter().find(|(_, b)| has(b)) {
+                return Ok((cte.clone(), b.clone(), var.frame.keys.clone()));
+            }
+            let lookups: Vec<Bound> = related
+                .iter()
+                .map(|(t, col)| Bound::Related {
+                    table: t.clone(),
+                    column: col.clone(),
+                })
+                .collect();
+            let refs: Vec<&Bound> = lookups.iter().collect();
+            let rf = c.row_frame(&var.value, &refs, &var.ctx, &var.frame, &var.rows)?;
+            let binding = rf.rows.last().cloned().expect("the iterated row");
+            let cond = Scalar {
+                sql: rf
+                    .conds
+                    .iter()
+                    .map(|x| format!("({x})"))
+                    .collect::<Vec<_>>()
+                    .join(" AND "),
+                ty: ValueType::Bool,
+            };
+            let (cond_sql, from) = c.render(&cond, &rf.frame.rel);
+            let mut select: Vec<String> = var
+                .frame
+                .keys
+                .iter()
+                .map(|k| k.name.clone())
+                .chain(binding.names())
+                .map(|n| format!("f.{n} AS {n}"))
+                .collect();
+            if select.is_empty() {
+                select.push("1 AS one".into());
+            }
+            let cte = c.fresh("tvar");
+            c.ctes.push(CteDef {
+                name: cte.clone(),
+                sql: format!(
+                    "SELECT {} FROM {from}{}",
+                    select.join(", "),
+                    if cond_sql.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" WHERE {cond_sql}")
+                    }
+                ),
+                keys: Vec::new(),
+            });
+            Ok((cte, binding, var.frame.keys.clone()))
+        })?;
+        if let Some(v) = self.table_vars.iter_mut().rev().find(|v| v.name == name)
+            && !v.made.iter().any(|(x, _)| *x == cte)
+        {
+            v.made.push((cte.clone(), binding.clone()));
+        }
+        Ok((cte, binding, keys))
+    }
+
+    /// A table variable as a CALCULATE filter in another context than its own: its rows
+    /// there, replacing the filters on their columns.
+    fn var_filter(
+        &mut self,
+        name: &str,
+        value: &TableExpr,
+        keep: bool,
+        added: &mut Vec<(CFilter, bool)>,
+    ) -> Result<()> {
+        // These are the same filter as at the definition: a condition on the columns
+        // alone, or a value set made in that context.
+        let direct = match value {
+            TableExpr::Filter { source, condition } => match &**source {
+                TableExpr::All { table, .. } => row_local(condition, table),
+                _ => false,
+            },
+            TableExpr::Values { .. }
+            | TableExpr::All { .. }
+            | TableExpr::AllSelected { .. }
+            | TableExpr::Dates { .. }
+            | TableExpr::Var { .. } => true,
+            _ => false,
+        };
+        if direct {
+            let mut own = Vec::new();
+            self.in_var(name, |c, var| {
+                c.table_filter(value, keep, &var.ctx, &var.frame, &var.rows, &mut own)
+            })?;
+            added.extend(own.into_iter().map(|(f, _)| (f, keep)));
+            return Ok(());
+        }
+        let (cte, binding, keys) = self.var_rows(name, &[])?;
+        let f = self.row_filter(&binding, &keys, &format!("{cte} AS f"), "")?;
+        added.push((f, keep));
+        Ok(())
+    }
+
     /// Context transition: the current rows become keys, replacing the keys and filters
     /// on every column they have.
     fn transition(&self, ctx: &Ctx, rows: &[RowBinding]) -> Ctx {
         let mut c = ctx.clone();
-        for r in rows {
+        for r in rows.iter().filter(|r| !r.spent) {
             let all = self
                 .model
                 .table(&r.table)
                 .is_some_and(|t| t.columns.iter().all(|col| r.covers.contains(&col.id)));
             // A row of a date table (its date column) replaces every filter on the
             // table, as a CALCULATE filter on the date column does.
-            if !r.keep && crate::replaces_date_table(self.model, &r.table, &r.covers) {
-                c.keys.retain(|k| k.table != r.table);
-                c.filters.retain(|f| f.table != r.table);
+            let tables = || std::iter::once(&r.table).chain(&r.also);
+            for t in tables() {
+                if !r.keep && crate::replaces_date_table(self.model, t, &r.covers) {
+                    c.keys.retain(|k| &k.table != t);
+                    c.filters.retain(|f| &f.table != t);
+                }
             }
             c.keys.retain(|k| r.keep || !r.covers.contains(&k.column));
             c.filters.retain(|f| {
@@ -3430,7 +3636,7 @@ impl<'a> Compiler<'a> {
                 .model
                 .relationships
                 .iter()
-                .filter(|rel| rel.active && rel.from_table == r.table)
+                .filter(|rel| rel.active && tables().any(|t| *t == rel.from_table))
             {
                 let Some((_, name)) = r.columns.iter().find(|(c, _)| *c == rel.from_column) else {
                     continue;
@@ -3491,8 +3697,10 @@ impl<'a> Compiler<'a> {
         let inner = self.transition(ctx, rows);
         self.stack.push(id.to_string());
         let saved = std::mem::take(&mut self.vars);
+        let saved_tables = std::mem::take(&mut self.table_vars);
         let s = self.scalar(&bound, &inner, frame, &[]);
         self.vars = saved;
+        self.table_vars = saved_tables;
         self.stack.pop();
         s
     }
@@ -3593,19 +3801,13 @@ impl<'a> Compiler<'a> {
         let keys: Vec<String> = frame.keys.iter().map(|k| k.name.clone()).collect();
         let mut select: Vec<String> = keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
         if only {
+            binding.apart = binding.identifying();
             binding.columns.clear();
             binding.related.clear();
             binding.identity.clear();
             binding.covers.clear();
-        } else {
-            let cols: Vec<String> = binding
-                .columns
-                .iter()
-                .map(|(_, n)| n.clone())
-                .chain(binding.related.iter().map(|(_, n)| n.clone()))
-                .collect();
-            select.extend(cols.iter().map(|n| format!("f.{n} AS {n}")));
         }
+        select.extend(binding.names().iter().map(|n| format!("f.{n} AS {n}")));
         for (key, v, lineage) in &added {
             let n = self.fresh("r");
             select.push(format!("{} AS {n}", self.render(v, &rel).0));
@@ -3693,13 +3895,16 @@ impl<'a> Compiler<'a> {
         n: &Bound,
         source: &TableExpr,
         order: &[(Bound, bool)],
+        exprs: &[&Bound],
         conds: Vec<&Bound>,
         ctx: &Ctx,
         frame: &Frame,
         rows: &[RowBinding],
     ) -> Result<RowFrame> {
-        let exprs: Vec<&Bound> = order.iter().map(|(o, _)| o).collect();
-        let rf = self.row_frame(source, &exprs, ctx, frame, rows)?;
+        let mut related: Vec<&Bound> = order.iter().map(|(o, _)| o).collect();
+        related.extend(exprs);
+        related.extend(&conds);
+        let rf = self.row_frame(source, &related, ctx, frame, rows)?;
         let binding = rf.rows.last().cloned().expect("the iterated row");
         let mut parts = Vec::new();
         for (o, _) in order {
@@ -3768,12 +3973,7 @@ impl<'a> Compiler<'a> {
         } else {
             format!(" WHERE {}", inner_conds.join(" AND "))
         };
-        let row_cols: Vec<String> = binding
-            .columns
-            .iter()
-            .map(|(_, c)| c.clone())
-            .chain(binding.related.iter().map(|(_, c)| c.clone()))
-            .collect();
+        let row_cols = binding.names();
         let select: Vec<String> = keys
             .iter()
             .chain(row_cols.iter())
@@ -3842,8 +4042,9 @@ impl<'a> Compiler<'a> {
         let t = text_sql(&(v, value.ty));
         // One text column: dictionary order (blank data id 0, then first appearance in
         // the whole table, role filters included) orders the rows when there is no order
-        // expression, and breaks the ties of one when there is. The rank is not reversed
-        // by a descending order expression. Numbers and whole tables stay on text order.
+        // expression, and is what the sort by one starts from (`charted_dax::ties`). It is
+        // not reversed by a descending order expression. Numbers and whole tables stay on
+        // text order.
         let storage = match source.text_column_dictionary(self.model) {
             Some((table_id, column)) => {
                 let row = rf.rows.last().ok_or_else(|| {
@@ -3853,8 +4054,7 @@ impl<'a> Compiler<'a> {
             }
             None => None,
         };
-        let mut by = Vec::new();
-        if let Some((o, asc)) = &ord {
+        let order = ord.as_ref().map(|(o, asc)| {
             let (x, _) = self.render(o, &rel);
             let x = blank_as(&(x, o.ty), o.ty);
             let x = if o.ty == ValueType::Text {
@@ -3862,14 +4062,8 @@ impl<'a> Compiler<'a> {
             } else {
                 x
             };
-            by.push(format!("{x} {}", if *asc { "ASC" } else { "DESC" }));
-        }
-        if let Some(storage) = storage {
-            by.push(storage);
-        } else {
-            by.push(format!("lower({t})"));
-            by.push(t.clone());
-        }
+            (x, if *asc { "ASC" } else { "DESC" })
+        });
         let conds: Vec<String> = rf
             .conds
             .iter()
@@ -3886,23 +4080,55 @@ impl<'a> Compiler<'a> {
             .collect();
         let keys: Vec<String> = frame.keys.iter().map(|k| k.name.clone()).collect();
         let mut select: Vec<String> = keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
-        select.push(format!(
-            "string_agg({t}, {} ORDER BY {}) AS v",
-            string(delimiter),
-            by.join(", ")
-        ));
-        let mut sql = format!("SELECT {} FROM {from}", select.join(", "));
-        if !conds.is_empty() {
-            sql.push_str(&format!(" WHERE {}", conds.join(" AND ")));
-        }
-        if !keys.is_empty() {
-            sql.push_str(&format!(
-                " GROUP BY {}",
-                keys.iter()
-                    .map(|k| format!("f.{k}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+        let by_key: Vec<String> = keys.iter().map(|k| format!("f.{k}")).collect();
+        let filter = if conds.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {}", conds.join(" AND "))
+        };
+        let mut sql;
+        if let (Some((order, direction)), Some(storage)) = (&order, &storage) {
+            // The sort needs only which rows tie and which come first, so it gets each
+            // row's place in the order, and the texts, both in storage order. The order's
+            // value is a column first: a window can't be ordered by an expression that
+            // DuckDB counts as volatile, as it does ours and `error`.
+            let partition = if by_key.is_empty() {
+                String::new()
+            } else {
+                format!("PARTITION BY {} ", keys.join(", "))
+            };
+            select.push(format!("{order} AS concat_order"));
+            select.push(format!("{storage} AS concat_stored"));
+            select.push(format!("{t} AS concat_text"));
+            let stored = "ORDER BY concat_stored, lower(concat_text), concat_text";
+            let mut outer = keys.clone();
+            outer.push(format!(
+                "dax_concat_sorted(list(concat_place {stored}), list(concat_text {stored}), {}) AS v",
+                string(delimiter)
             ));
+            sql = format!(
+                "SELECT {} FROM (SELECT *, dense_rank() OVER ({partition}ORDER BY concat_order {direction}) AS concat_place FROM (SELECT {} FROM {from}{filter}) AS r) AS c",
+                outer.join(", "),
+                select.join(", ")
+            );
+            if !keys.is_empty() {
+                sql.push_str(&format!(" GROUP BY {}", keys.join(", ")));
+            }
+        } else {
+            let mut by: Vec<String> = order.iter().map(|(x, d)| format!("{x} {d}")).collect();
+            match storage {
+                Some(storage) => by.push(storage),
+                None => by.extend([format!("lower({t})"), t.clone()]),
+            }
+            select.push(format!(
+                "string_agg({t}, {} ORDER BY {}) AS v",
+                string(delimiter),
+                by.join(", ")
+            ));
+            sql = format!("SELECT {} FROM {from}{filter}", select.join(", "));
+            if !keys.is_empty() {
+                sql.push_str(&format!(" GROUP BY {}", by_key.join(", ")));
+            }
         }
         let i = self.add_cte(sql, keys);
         Ok(Scalar {
@@ -4008,29 +4234,49 @@ impl<'a> Compiler<'a> {
     ) -> Result<CFilter> {
         let rf = self.row_frame(source, &[], ctx, frame, rows)?;
         let b = rf.rows.last().expect("the iterated row");
+        let cond = Scalar {
+            sql: rf
+                .conds
+                .iter()
+                .map(|c| format!("({c})"))
+                .collect::<Vec<_>>()
+                .join(" AND "),
+            ty: ValueType::Bool,
+        };
+        let (cond_sql, from) = self.render(&cond, &rf.frame.rel);
+        self.row_filter(b, &frame.keys, &from, &cond_sql)
+    }
+
+    /// The rows `from` has (aliased `f`), as a filter: a value set keyed by `keys`.
+    fn row_filter(
+        &mut self,
+        b: &RowBinding,
+        keys: &[Key],
+        from: &str,
+        cond_sql: &str,
+    ) -> Result<CFilter> {
+        // Matched on the columns that identify a row; replaces filters on all it has.
         let ident: Vec<(Id, String)> = b
             .columns
             .iter()
             .filter(|(c, _)| b.identity.contains(c))
             .cloned()
             .collect();
-        let table = b.table.clone();
-        let covers = b.covers.clone();
-        let cond = Scalar {
-            sql: if rf.conds.is_empty() {
-                "TRUE".into()
-            } else {
-                rf.conds
-                    .iter()
-                    .map(|c| format!("({c})"))
-                    .collect::<Vec<_>>()
-                    .join(" AND ")
-            },
-            ty: ValueType::Bool,
+        let columns: Vec<Id> = ident.iter().map(|(c, _)| c.clone()).collect();
+        let Some(table) = columns.first().and_then(|c| self.table_of(c)) else {
+            return Err(CompileError::Unsupported(
+                "a table of only new columns as a filter".into(),
+            ));
         };
-        let (cond_sql, from) = self.render(&cond, &rf.frame.rel);
-        let mut select: Vec<String> = frame
-            .keys
+        if columns
+            .iter()
+            .any(|c| self.table_of(c).as_ref() != Some(&table))
+        {
+            return Err(CompileError::Unsupported(
+                "a filter by a table with columns of several tables".into(),
+            ));
+        }
+        let mut select: Vec<String> = keys
             .iter()
             .map(|k| format!("f.{0} AS {0}", k.name))
             .collect();
@@ -4038,19 +4284,22 @@ impl<'a> Compiler<'a> {
             select.push(format!("f.{n} AS v{i}"));
         }
         let sql = format!(
-            "SELECT DISTINCT {} FROM {from} WHERE {cond_sql}",
-            select.join(", ")
+            "SELECT DISTINCT {} FROM {from}{}",
+            select.join(", "),
+            if cond_sql.is_empty() {
+                String::new()
+            } else {
+                format!(" WHERE {cond_sql}")
+            }
         );
         let set = self.add_cte(sql, Vec::new());
-        // Matched on the columns that identify a row; replaces filters on all it has.
-        let columns: Vec<Id> = ident.into_iter().map(|(c, _)| c).collect();
         Ok(CFilter {
             table,
-            columns: covers,
+            columns: b.covers.clone(),
             pred: Pred::InSet {
                 set,
                 columns,
-                keys: frame.keys.clone(),
+                keys: keys.to_vec(),
                 gap: None,
             },
             query: false,
@@ -4097,7 +4346,11 @@ impl<'a> Compiler<'a> {
         // current rows transitioned); FILTERs around it test them in this one.
         if let TableExpr::CalculateTable { source, filters } = cur {
             let inner = self.calculate_ctx(ctx, filters, frame, rows)?;
-            let mut rf = self.row_frame(source, exprs, &inner, frame, rows)?;
+            let mut rf = self.row_frame(source, exprs, &inner, frame, &spent(rows))?;
+            // Outside it, the current rows are as they were.
+            for (r, own) in rf.rows.iter_mut().zip(rows) {
+                r.spent = own.spent;
+            }
             for c in conds {
                 let s = self.scalar(c, ctx, &rf.frame, &rf.rows)?;
                 rf.conds.push(bool_of(&(s.sql, s.ty)));
@@ -4105,9 +4358,55 @@ impl<'a> Compiler<'a> {
             return Ok(rf);
         }
         match cur {
+            // A table variable: the rows it had where it was defined, joined to the rows
+            // of that frame this one comes from.
+            TableExpr::Var { name, .. } => {
+                let mut related = Vec::new();
+                for x in exprs.iter().chain(&conds) {
+                    related_refs(x, &mut related);
+                }
+                let (cte, mut binding, keys) = self.var_rows(name, &related)?;
+                // Its own column names each time: the frame may already have a row of it.
+                let mut select: Vec<String> = keys.iter().map(|k| k.name.clone()).collect();
+                for n in binding.names() {
+                    let new = self.fresh("r");
+                    select.push(format!("{n} AS {new}"));
+                    binding.rename(&n, &new);
+                }
+                if select.is_empty() {
+                    select.push("one".into());
+                }
+                let rows_name = self.fresh("rows");
+                self.ctes.push(CteDef {
+                    name: rows_name.clone(),
+                    sql: format!("SELECT {} FROM {cte}", select.join(", ")),
+                    keys: Vec::new(),
+                });
+                let keys: Vec<String> = keys.into_iter().map(|k| k.name).collect();
+                return self.join_rows(&rows_name, &keys, binding, conds, ctx, frame, rows);
+            }
+            // GENERATE: the right table's rows over the left one's frame, then the two
+            // rows as one.
+            TableExpr::Generate { left, right } => {
+                let mut related: Vec<&Bound> = exprs.to_vec();
+                related.extend(&conds);
+                let l = self.row_frame(left, &related, ctx, frame, rows)?;
+                let left_row = l.rows.last().cloned().expect("the left row");
+                let mut rf = self.row_frame(right, &related, ctx, &l.frame, &l.rows)?;
+                let right_row = rf.rows.pop().expect("the right row");
+                rf.conds.extend(l.conds);
+                if let Some(both) = rf.rows.last_mut() {
+                    *both = left_row.with(right_row);
+                }
+                return self.add_columns(rf, Vec::new(), false, None, conds, ctx, frame, rows);
+            }
             TableExpr::AddColumns { source, cols } | TableExpr::SelectColumns { source, cols } => {
-                let exprs: Vec<&Bound> = cols.iter().map(|(_, x)| x).collect();
-                let rf = self.row_frame(source, &exprs, ctx, frame, rows)?;
+                let mut related: Vec<&Bound> = cols.iter().map(|(_, x)| x).collect();
+                if matches!(cur, TableExpr::AddColumns { .. }) {
+                    related.extend(exprs);
+                    related.extend(&conds);
+                }
+                let rf = self.row_frame(source, &related, ctx, frame, rows)?;
                 let mut added = Vec::new();
                 for (name, x) in cols {
                     let v = self.scalar(x, ctx, &rf.frame, &rf.rows)?;
@@ -4150,6 +4449,9 @@ impl<'a> Compiler<'a> {
                     keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
                 let mut binding = RowBinding {
                     table: base,
+                    also: Vec::new(),
+                    spent: false,
+                    apart: Vec::new(),
                     keep: false,
                     columns: Vec::new(),
                     identity: group.iter().map(|(_, c)| c.clone()).collect(),
@@ -4215,6 +4517,9 @@ impl<'a> Compiler<'a> {
                 let mut from = format!("{outer_rel} AS o");
                 let mut binding = RowBinding {
                     table: tables[0].clone(),
+                    also: Vec::new(),
+                    spent: false,
+                    apart: Vec::new(),
                     keep: false,
                     columns: Vec::new(),
                     identity: group.iter().map(|(_, c)| c.clone()).collect(),
@@ -4268,8 +4573,9 @@ impl<'a> Compiler<'a> {
                 if cols.is_empty() {
                     return self.join_rows(&rows_name, &keys, binding, conds, ctx, frame, rows);
                 }
+                let own = spent(rows);
                 let rf =
-                    self.join_rows(&rows_name, &keys, binding, Vec::new(), ctx, frame, rows)?;
+                    self.join_rows(&rows_name, &keys, binding, Vec::new(), ctx, frame, &own)?;
                 // Added columns in the group's filter context; rows where all are blank go.
                 let mut added = Vec::new();
                 for (name, x) in cols {
@@ -4336,13 +4642,16 @@ impl<'a> Compiler<'a> {
                 let (_, from) = self.render(&combined, &rel);
                 let keys: Vec<String> = frame.keys.iter().map(|k| k.name.clone()).collect();
                 let outs: Vec<String> = names.iter().map(|_| self.fresh("r")).collect();
+                let place = self.fresh("rid");
                 let selects: Vec<String> = cells
                     .iter()
-                    .map(|r| {
+                    .enumerate()
+                    .map(|(i, r)| {
                         let vals: Vec<String> = r
                             .iter()
                             .zip(&outs)
                             .map(|(c, n)| format!("{} AS {n}", self.render(c, &rel).0))
+                            .chain([format!("{i} AS {place}")])
                             .collect();
                         format!(
                             "SELECT {}{} FROM {from}",
@@ -4361,6 +4670,7 @@ impl<'a> Compiler<'a> {
                             .map(|k| format!("f.{k} AS {k}, "))
                             .collect::<String>(),
                         outs.iter()
+                            .chain([&place])
                             .map(|n| format!("NULL AS {n}"))
                             .collect::<Vec<_>>()
                             .join(", ")
@@ -4376,6 +4686,9 @@ impl<'a> Compiler<'a> {
                 });
                 let binding = RowBinding {
                     table: String::new(),
+                    also: Vec::new(),
+                    spent: false,
+                    apart: vec![place],
                     keep: false,
                     columns: names
                         .iter()
@@ -4460,6 +4773,9 @@ impl<'a> Compiler<'a> {
                 let key = charted_dax::bind::ext_key(name);
                 let binding = RowBinding {
                     table: String::new(),
+                    also: Vec::new(),
+                    spent: false,
+                    apart: vec![n.clone()],
                     keep: false,
                     columns: vec![(key.clone(), n)],
                     identity: Vec::new(),
@@ -4473,7 +4789,7 @@ impl<'a> Compiler<'a> {
         }
         // TOPN: its source's rows per row of the frame, ranked within each.
         if let TableExpr::TopN { n, source, order } = cur {
-            return self.top_rows(n, source, order, conds, ctx, frame, rows);
+            return self.top_rows(n, source, order, exprs, conds, ctx, frame, rows);
         }
         // A time-intelligence table: the dates of its set, per row of the frame.
         if let TableExpr::Dates { table, column, op } = cur {
@@ -4502,6 +4818,9 @@ impl<'a> Compiler<'a> {
             });
             let binding = RowBinding {
                 table: table.clone(),
+                also: Vec::new(),
+                spent: false,
+                apart: Vec::new(),
                 keep: false,
                 columns: vec![(column.clone(), n)],
                 identity: vec![column.clone()],
@@ -4566,6 +4885,9 @@ impl<'a> Compiler<'a> {
             .collect();
         let mut binding = RowBinding {
             table: t.clone(),
+            also: Vec::new(),
+            spent: false,
+            apart: Vec::new(),
             keep: false,
             columns: Vec::new(),
             identity,
@@ -4616,11 +4938,12 @@ impl<'a> Compiler<'a> {
                 format!(" WHERE {}", preds.join(" AND "))
             };
             // The rowid keeps duplicate rows apart; DISTINCT undoes repeats from joins.
-            select.push(format!(
-                "{}.rowid AS {}",
-                alias(self.model, &t),
-                self.fresh("rid")
-            ));
+            let rid = self.fresh("rid");
+            select.push(format!("{}.rowid AS {rid}", alias(self.model, &t)));
+            // Without a key column, rows may be alike in every column.
+            if !tab.columns.iter().any(|c| c.is_key) {
+                binding.apart.push(rid);
+            }
             format!("SELECT DISTINCT {} FROM {from}{wh}", select.join(", "))
         } else {
             // VALUES and ALL include the blank member.
@@ -4650,12 +4973,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<RowFrame> {
         let t = binding.table.clone();
         // The new frame: outer frame rows joined to the iterated rows.
-        let row_cols: Vec<String> = binding
-            .columns
-            .iter()
-            .map(|(_, n)| n.clone())
-            .chain(binding.related.iter().map(|(_, n)| n.clone()))
-            .collect();
+        let row_cols = binding.names();
         let join = if reach.is_empty() {
             format!("CROSS JOIN {rows_name} AS r")
         } else {
@@ -4695,6 +5013,16 @@ impl<'a> Compiler<'a> {
                 table: t.clone(),
                 column: c.clone(),
             });
+        }
+        // Not a column to filter by, only what tells the frame's rows apart.
+        for n in &binding.apart {
+            if !inner_keys.iter().any(|k| k.name == *n) {
+                inner_keys.push(Key {
+                    name: n.clone(),
+                    table: String::new(),
+                    column: String::new(),
+                });
+            }
         }
         let inner_frame = Frame {
             rel: frame_name.clone(),
@@ -4905,6 +5233,20 @@ impl<'a> Compiler<'a> {
                 self.vars.pop();
                 out
             }
+            Bound::LetTable { name, value, body } => {
+                self.table_vars.push(TableVar {
+                    name: name.clone(),
+                    value: value.clone(),
+                    ctx: ctx.clone(),
+                    frame: frame.clone(),
+                    rows: rows.to_vec(),
+                    vars: self.vars.clone(),
+                    made: Vec::new(),
+                });
+                let out = self.scalar(body, ctx, frame, rows);
+                self.table_vars.pop();
+                out
+            }
             Bound::ConcatX {
                 source,
                 expr,
@@ -4968,7 +5310,7 @@ impl<'a> Compiler<'a> {
             }
             Bound::Calculate { expr, filters } => {
                 let c = self.calculate_ctx(ctx, filters, frame, rows)?;
-                let scalar = self.scalar(expr, &c, frame, rows)?;
+                let scalar = self.scalar(expr, &c, frame, &spent(rows))?;
                 Ok(self.guard_date_gaps(scalar, ctx, &c))
             }
             Bound::Call { func, args } => {
@@ -5010,11 +5352,14 @@ impl<'a> Compiler<'a> {
                     // row, which the context may hide (Sales filtering Product both
                     // ways): that takes the general path below. LOOKUPVALUE checks the
                     // rows: its search may leave none.
+                    // A filter or key the expression added may hide the value too.
+                    let only_visual = ctx.keys.iter().all(|k| self.top_keys.contains(k))
+                        && ctx.filters.iter().all(|f| self.top_filters.contains(f));
                     let own = ctx
                         .keys
                         .iter()
                         .find(|k| k.column == col)
-                        .filter(|_| *func != InfoFunc::Lookup)
+                        .filter(|_| *func != InfoFunc::Lookup && only_visual)
                         .map(|k| k.name.clone());
                     let col_b = Bound::Column {
                         table: table.clone(),
@@ -5222,6 +5567,7 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
         catalog,
         ctes: Vec::new(),
         vars: Vec::new(),
+        table_vars: Vec::new(),
         stack: Vec::new(),
         top_keys: keys.clone(),
         top_filters: Vec::new(),
@@ -5494,6 +5840,7 @@ pub fn calculated_column(
         catalog,
         ctes: Vec::new(),
         vars: Vec::new(),
+        table_vars: Vec::new(),
         stack: Vec::new(),
         top_keys: Vec::new(),
         top_filters: Vec::new(),
@@ -5522,6 +5869,9 @@ pub fn calculated_column(
     let tab = table(model, table_id)?;
     let mut binding = RowBinding {
         table: table_id.to_string(),
+        also: Vec::new(),
+        spent: false,
+        apart: Vec::new(),
         keep: false,
         columns: Vec::new(),
         identity: Vec::new(),
@@ -5563,6 +5913,15 @@ pub fn calculated_column(
             column: col.clone(),
         })
         .collect();
+    let mut keys = keys;
+    if !tab.columns.iter().any(|x| x.is_key) {
+        // Rows alike in every column are still two rows.
+        keys.push(Key {
+            name: "rid".into(),
+            table: String::new(),
+            column: String::new(),
+        });
+    }
     c.ctes.push(CteDef {
         name: "crow".into(),
         sql: format!("SELECT {} FROM {from}", select.join(", ")),
@@ -5612,6 +5971,7 @@ pub fn calculated_table(
         catalog,
         ctes: Vec::new(),
         vars: Vec::new(),
+        table_vars: Vec::new(),
         stack: Vec::new(),
         top_keys: Vec::new(),
         top_filters: Vec::new(),

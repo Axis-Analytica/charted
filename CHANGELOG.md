@@ -34,6 +34,12 @@ afterwards from the Git history and the docs.
   data, refresh, new visual and new measure first, then the report's tools, or the tools
   for the selected visuals (duplicate, order, align, distribute, format painter), then
   the panes. In a narrow window the least used go into a *More* menu; nothing is cut off.
+- Panes go anywhere around the page. Drag one by its header, with a preview of where it
+  lands: to the left, the right or the bottom, before or after another pane, onto another
+  pane to share its place as tabs, or anywhere else to float; Escape cancels. The same
+  moves are in a menu on the handle in each header, for the keyboard, and are said to a
+  screen reader. The agent's layout tools know them too. *Reset pane layout* is in that
+  menu, the *Panes* menu and the *Layout* menu.
 - Refresh data is a command: on the toolbar, in the File menu and in the palette.
 - The top bar has *Export* and *Help* menus. Documentation, *Report a problem* and *Ideas
   and questions* moved from File to Help.
@@ -116,7 +122,8 @@ afterwards from the Git history and the docs.
   older format also bring their custom theme, visual filters, sorting, renamed fields and
   tooltip and drill-through pages. Filters that can't be read are listed in the import
   report; before, they were left out without a word.
-- macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
+- macOS (universal `.dmg`, ad-hoc signed) and Windows (a setup program, and an `.msi`)
+  builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.
 - DAX checked against Power BI with a conformance harness, and more functions: date and
@@ -143,9 +150,27 @@ afterwards from the Git history and the docs.
 - *Open project* (Ctrl+O, ⌘O) and *Open the sample project* work with a project open.
 - The Agent pane says when the agent you chose is signed out while another one is
   ready, and offers that one.
+- Part of a text box's text can have a colour, size and font of its own, written in the
+  text as `[small print]{color=#777777 size=12}`. Headings and notes from Power BI keep
+  theirs, and go back with them.
+- Pictures in tables and matrices: a column or a measure with the data category *Image URL*
+  whose value holds the picture (`data:image/…`, as measures that write SVG do) is drawn as
+  one, at a height set under *Grid*. Measures have a data category in their properties, and
+  keep it on import and export. A picture at a web address isn't fetched; the import report
+  says where that, or a picture outside a table or matrix, shows as text.
+- The axis of a line or area chart has a type: a scale, which goes by its numbers or dates,
+  or categories, which can be sorted.
+- A scatter chart can have several fields under *Values* and drill down them.
+- On a Mac, `.pbix` and `.pbit` files can be opened with charted from the Finder. Power BI,
+  where there is one, stays the default.
 
 ### Changed
 
+- Filters and Visualizations start as tabs in one place, with Fields beside them, so the
+  page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
+  and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
+  whose panes were never touched; the others stay as they were. A closed pane opens where
+  it was last.
 - Slicers with thousands of values are quick: the list draws only the rows in view, so
   5,000 values search, select and clear in well under a second instead of 5 to 13 s.
   The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and
@@ -176,9 +201,36 @@ afterwards from the Git history and the docs.
 - The agent runs in a folder in charted's state folder, not inside the project. An
   agent conversation from 1.7.0 or earlier stays visible, but a follow-up starts a new
   session with the agent.
+- A line or area chart over numbers or dates goes by their order whatever it is sorted by,
+  as in Power BI; sorting it from its menu makes the axis one of categories.
+- An axis of months or years names them so (*Jan 2024*, *2024*), not by their first day.
+- Labels beside a bar chart can take two fifths of its width before they are cut (90 pixels
+  before).
 
 ### Fixed
 
+- A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
+  had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
+  [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
+  `IN` takes a table too, and GENERATE is evaluated. These follow DAX's documentation; they
+  haven't been compared with Power BI yet.
+- In an iterator, the filters of a CALCULATE replace the current row for a measure inside it:
+  `SUMX ( VALUES ( T[c] ), DIVIDE ( [Sales], CALCULATE ( [Sales], ALL ( T[c] ) ) ) )` gave each
+  row's own value instead of the total.
+- Iterating rows that are alike in every column no longer counts them twice in a nested
+  iterator; a column `[x]` is not mistaken for a variable called x; SELECTEDVALUE and
+  HASONEVALUE see filters the measure adds; and a rolling period with no dates in view is
+  empty.
+- Power BI's matrices come in with the rows open that were open there, one by one too, and
+  with as many column levels; they opened collapsed. Scatter charts show the level that was
+  chosen, not a point for each member of every field. Both go back on export.
+- An area chart sorted by value ran backwards along its periods.
+- A heading in a text box was body text in bold in an exported Power BI project.
+- A matrix or table from Power BI without a title no longer gets one from charted, and a
+  shape or picture less than 20 pixels high keeps its height: thin lines were bands.
+- The value axis of a chart with a legend is titled by its value, not by two of its series.
+- CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
+  DAX queries with a recorded Power BI answer now agree (480 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

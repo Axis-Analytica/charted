@@ -64,11 +64,14 @@ jobs:
             triple: aarch64-apple-darwin
             lib: libduckdb.dylib
             target: universal-apple-darwin
-            bundle: universal-apple-darwin/release/bundle/dmg/*.dmg
+            bundle: target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
             triple: x86_64-pc-windows-msvc
             lib: duckdb.dll
-            bundle: release/bundle/msi/*.msi
+            # The .exe is the one to download; the .msi is for IT departments.
+            bundle: |
+              target/release/bundle/nsis/*-setup.exe
+              target/release/bundle/msi/*.msi
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -114,10 +117,53 @@ jobs:
         run: |
           cp src-tauri/lib/duckdb.dll target/release/
           target/release/charted.exe --version
+      # The real thing: install it as a person would, without the clicks, and start it.
+      - name: Install with the setup program, run, uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "expected one setup program, found $($setup.Count)" }
+          $p = Start-Process $setup[0].FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the setup program ended with $($p.ExitCode)" }
+          $dir = Join-Path $env:LOCALAPPDATA 'charted'
+          Get-ChildItem $dir | Format-Table Name, Length
+          foreach ($f in 'charted.exe', 'duckdb.dll', 'uninstall.exe') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f wasn't installed" }
+          }
+          $p = Start-Process (Join-Path $dir 'charted.exe') -ArgumentList '--version' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installed app ended with $($p.ExitCode)" }
+          if (Test-Path 'HKCU:\Software\Classes\.pbip') { throw 'charted took over .pbip files' }
+          # `_?=` keeps the uninstaller where it is instead of working from a copy, so that
+          # it can be waited for and its exit code read; it then can't delete itself.
+          $app = Join-Path $dir 'charted.exe'
+          $p = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
+          "The uninstaller ended with $($p.ExitCode)"
+          foreach ($i in 1..15) { if (-not (Test-Path $app)) { break }; Start-Sleep 1 }
+          if (Test-Path $app) {
+            Get-ChildItem $dir | Format-Table Name, Length
+            Get-Process | Where-Object { $_.Path -like "$dir*" -or $_.Name -match 'charted|uninst|^Un' } | Format-Table Id, Name, Path
+            try { Remove-Item $app -ErrorAction Stop; 'charted.exe could be deleted by hand' } catch { "charted.exe can't be deleted: $_" }
+            throw 'uninstalling left the app behind'
+          }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\charted') { throw 'charted is still listed as installed' }
+          # Again, the way Windows' Settings does it: from the command it was registered with.
+          Start-Process $setup[0].FullName -ArgumentList '/S' -Wait
+          $command = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\charted').UninstallString
+          "Registered: $command"
+          Start-Process $command.Trim('"') -ArgumentList '/S'
+          foreach ($i in 1..60) { if (-not (Test-Path $app)) { "Gone after $i s"; break }; Start-Sleep 1 }
+          if (Test-Path $app) {
+            Get-ChildItem $dir | Format-Table Name, Length
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'charted|~nsu|uninst' } | Format-List ProcessId, Name, CommandLine
+            Get-ChildItem $env:TEMP -Filter '~nsu*' -Recurse -ErrorAction SilentlyContinue | Format-Table FullName, Length
+            throw 'the registered uninstaller left the app behind'
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: installer-${{ matrix.os }}
-          path: target/${{ matrix.bundle }}
+          path: ${{ matrix.bundle }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
@@ -129,8 +175,14 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum charted-*.tar.gz *.dmg *.msi > SHA256SUMS
+        # An artifact with several files keeps their folders.
+        run: cd dist && find . -mindepth 2 -type f \( -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec mv -n {} . \; && sha256sum charted-*.tar.gz *.dmg *.exe *.msi > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
-          files: dist/*
+          files: |
+            dist/*.tar.gz
+            dist/*.dmg
+            dist/*.exe
+            dist/*.msi
+            dist/SHA256SUMS

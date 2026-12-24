@@ -187,9 +187,24 @@ struct Ctx {
 #[derive(Clone, Debug)]
 struct Row {
     table: Id,
+    /// The other tables GENERATE's rows are of.
+    also: Vec<Id>,
     values: HashMap<Id, Value>,
     /// KEEPFILTERS: as a filter it narrows those that are there.
     keep: bool,
+    /// A CALCULATE around this already made it a filter, which its filter arguments may
+    /// have replaced: it can be read, but doesn't become a filter again.
+    spent: bool,
+}
+
+/// The rows as CALCULATE's own expression sees them.
+fn spent(rows: &[Row]) -> Vec<Row> {
+    rows.iter()
+        .map(|r| Row {
+            spent: true,
+            ..r.clone()
+        })
+        .collect()
 }
 
 struct Interp<'a> {
@@ -201,12 +216,28 @@ struct Interp<'a> {
     vars: Vec<(String, Value)>,
     /// Which variables hold dates (by their expression's type), as `vars`.
     dated_vars: Vec<(String, bool)>,
+    /// Table variables in scope that are read in other contexts, innermost last.
+    table_vars: Vec<TableVar>,
     /// Some aggregate of the current visual row saw rows (the row has data).
     touched: bool,
     /// The last table evaluated was a DATEADD or SAMEPERIODLASTYEAR whose visible
     /// dates were not one contiguous block. CALCULATE rejects that filter; iterating
     /// the table does not, matching the SQL, which leaves the set empty.
     shift_gap: bool,
+}
+
+/// A table variable: its definition and the context it was defined in, where it is
+/// evaluated (once, when it is first read).
+#[derive(Clone)]
+struct TableVar {
+    name: String,
+    value: std::sync::Arc<TableExpr>,
+    ctx: Ctx,
+    rows: Vec<Row>,
+    vars: Vec<(String, Value)>,
+    dated_vars: Vec<(String, bool)>,
+    /// Its rows, and whether they came from a date shift over a gap (`shift_gap`).
+    made: Option<(Vec<Row>, bool)>,
 }
 
 /// One hop along a relationship.
@@ -552,6 +583,8 @@ impl<'a> Interp<'a> {
         }
         Ok(Row {
             keep: false,
+            also: Vec::new(),
+            spent: false,
             table: table.to_string(),
             values: map,
         })
@@ -679,6 +712,8 @@ impl<'a> Interp<'a> {
                     }
                     out.push(Row {
                         table: String::new(),
+                        also: Vec::new(),
+                        spent: false,
                         values,
                         keep: false,
                     });
@@ -687,7 +722,7 @@ impl<'a> Interp<'a> {
             }
             TableExpr::CalculateTable { source, filters } => {
                 let c = self.calc_ctx(filters, ctx, rows)?;
-                self.eval_table(source, &c, rows)
+                self.eval_table(source, &c, &spent(rows))
             }
             TableExpr::AddColumns { source, cols } | TableExpr::SelectColumns { source, cols } => {
                 let select = matches!(t, TableExpr::SelectColumns { .. });
@@ -710,6 +745,8 @@ impl<'a> Interp<'a> {
                     }
                     out.push(Row {
                         table: r.table.clone(),
+                        also: r.also.clone(),
+                        spent: false,
                         values,
                         keep: r.keep,
                     });
@@ -737,6 +774,8 @@ impl<'a> Interp<'a> {
                     }
                     out.push(Row {
                         table: r.table.clone(),
+                        also: Vec::new(),
+                        spent: false,
                         values,
                         keep: false,
                     });
@@ -749,6 +788,7 @@ impl<'a> Interp<'a> {
                 cols,
             } => {
                 let c = self.calc_ctx(filters, ctx, rows)?;
+                let rows = &spent(rows);
                 // Each table's visible combinations of its group columns, crossed.
                 let mut tables: Vec<Id> = Vec::new();
                 for (gt, _) in group {
@@ -785,6 +825,8 @@ impl<'a> Interp<'a> {
                 for values in combos {
                     let mut row = Row {
                         keep: false,
+                        also: Vec::new(),
+                        spent: false,
                         table: tables[0].clone(),
                         values,
                     };
@@ -807,6 +849,27 @@ impl<'a> Interp<'a> {
                 }
                 Ok(out)
             }
+            TableExpr::Var { name, .. } => self.table_var(name),
+            TableExpr::Generate { left, right } => {
+                let mut out = Vec::new();
+                for l in self.eval_table(left, ctx, rows)? {
+                    let mut stack = rows.to_vec();
+                    stack.push(l.clone());
+                    for r in self.eval_table(right, ctx, &stack)? {
+                        let mut row = l.clone();
+                        if row.table.is_empty() {
+                            row.table = r.table.clone();
+                        } else if r.table != row.table {
+                            row.also.push(r.table.clone());
+                        }
+                        row.also.extend(r.also);
+                        row.also.retain(|t| !t.is_empty());
+                        row.values.extend(r.values);
+                        out.push(row);
+                    }
+                }
+                Ok(out)
+            }
             TableExpr::Calendar { start, end } => {
                 let day = |v: &Value| match v {
                     Value::Text(s) => cal::parse(s),
@@ -819,6 +882,8 @@ impl<'a> Interp<'a> {
                 Ok((a..=b)
                     .map(|d| Row {
                         keep: false,
+                        also: Vec::new(),
+                        spent: false,
                         table: String::new(),
                         values: HashMap::from([(
                             charted_dax::bind::ext_key("Date"),
@@ -842,6 +907,8 @@ impl<'a> Interp<'a> {
                     .filter(|_| n >= 0.0)
                     .map(|i| Row {
                         keep: false,
+                        also: Vec::new(),
+                        spent: false,
                         table: String::new(),
                         values: HashMap::from([(
                             charted_dax::bind::ext_key("Value"),
@@ -1021,6 +1088,8 @@ impl<'a> Interp<'a> {
                     .into_iter()
                     .map(|d| Row {
                         keep: false,
+                        also: Vec::new(),
+                        spent: false,
                         table: table.clone(),
                         values: HashMap::from([(column.clone(), Value::Text(cal::format(d)))]),
                     })
@@ -1029,10 +1098,56 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// A table variable's rows: its definition's, in the context it was defined in.
+    fn table_var(&mut self, name: &str) -> Result<Vec<Row>> {
+        let i = self
+            .table_vars
+            .iter()
+            .rposition(|v| v.name == name)
+            .ok_or_else(|| format!("unknown table variable {name}"))?;
+        let v = self.table_vars[i].clone();
+        let (rows, gap) = match v.made {
+            Some(made) => made,
+            None => {
+                // What the definition could see: the variables before it.
+                let later = self.table_vars.split_off(i);
+                let vars = std::mem::replace(&mut self.vars, v.vars);
+                let dated = std::mem::replace(&mut self.dated_vars, v.dated_vars);
+                let rows = self.eval_table(&v.value, &v.ctx, &v.rows);
+                self.vars = vars;
+                self.dated_vars = dated;
+                self.table_vars.extend(later);
+                let made = (rows?, self.shift_gap);
+                self.table_vars[i].made = Some(made.clone());
+                made
+            }
+        };
+        self.shift_gap = gap;
+        Ok(rows)
+    }
+
+    /// The table and columns a table filters by: its model columns, which must be of
+    /// one table.
+    fn filter_columns(&self, t: &TableExpr) -> Result<(Id, Vec<Id>)> {
+        let columns = t.filter_columns(self.model);
+        let owner = |c: &Id| self.model.tables.iter().find(|t| t.column(c).is_some());
+        let first = columns
+            .first()
+            .ok_or("a table of only new columns can't filter")?;
+        let table = owner(first).ok_or("missing column")?.id.clone();
+        if columns
+            .iter()
+            .any(|c| owner(c).is_none_or(|t| t.id != table))
+        {
+            return Err("a filter by columns of several tables".into());
+        }
+        Ok((table, columns))
+    }
+
     /// The filter context with the current rows turned into filters.
     fn transition(&self, ctx: &Ctx, rows: &[Row]) -> Ctx {
         let mut c = ctx.clone();
-        for r in rows {
+        for r in rows.iter().filter(|r| !r.spent) {
             // A row of a date table (its date column) replaces every filter on the
             // table, as a CALCULATE filter on the date column does.
             let cols: Vec<Id> = r
@@ -1041,8 +1156,11 @@ impl<'a> Interp<'a> {
                 .filter(|c| !c.starts_with('\u{0}'))
                 .cloned()
                 .collect();
-            if !r.keep && crate::replaces_date_table(self.model, &r.table, &cols) {
-                c.filters.retain(|f| f.table != r.table);
+            let tables = || std::iter::once(&r.table).chain(&r.also);
+            for t in tables() {
+                if !r.keep && crate::replaces_date_table(self.model, t, &cols) {
+                    c.filters.retain(|f| &f.table != t);
+                }
             }
             for (col, v) in &r.values {
                 // Added columns don't filter; carried columns filter their own table.
@@ -1072,7 +1190,7 @@ impl<'a> Interp<'a> {
                 .model
                 .relationships
                 .iter()
-                .filter(|rel| rel.active && rel.from_table == r.table)
+                .filter(|rel| rel.active && tables().any(|t| *t == rel.from_table))
             {
                 let Some(v) = r.values.get(&rel.from_column) else {
                     continue;
@@ -1113,7 +1231,7 @@ impl<'a> Interp<'a> {
         rows: &[Row],
     ) -> Result<Value> {
         let c = self.calc_ctx(filters, ctx, rows)?;
-        self.eval(expr, &c, rows)
+        self.eval(expr, &c, &spent(rows))
     }
 
     /// The context CALCULATE's filters make of `ctx` (with the current rows transitioned).
@@ -1131,11 +1249,7 @@ impl<'a> Interp<'a> {
                 other => (other, false),
             };
             if let FilterArg::Table(t) = inner {
-                let table = t.table().ok_or("a list can't filter")?.clone();
-                let columns: Vec<Id> = match t.columns() {
-                    Some(cs) => cs.to_vec(),
-                    None => self.table(&table)?.columns.clone(),
-                };
+                let (table, columns) = self.filter_columns(t)?;
                 // A filter on a date table's date column replaces all its filters.
                 if !keep && crate::replaces_date_table(self.model, &table, &columns) {
                     date_tables.push(table.clone());
@@ -1220,9 +1334,11 @@ impl<'a> Interp<'a> {
         let b = b.ok_or_else(|| d.first().map(|d| d.message.clone()).unwrap_or_default())?;
         let saved = std::mem::take(&mut self.vars);
         let saved_dated = std::mem::take(&mut self.dated_vars);
+        let saved_tables = std::mem::take(&mut self.table_vars);
         let v = self.calculate(&b, &[], ctx, rows);
         self.vars = saved;
         self.dated_vars = saved_dated;
+        self.table_vars = saved_tables;
         v
     }
 
@@ -1269,7 +1385,7 @@ impl<'a> Interp<'a> {
                 .rev()
                 .find(|(n, _)| n == name)
                 .is_some_and(|(_, d)| *d),
-            Bound::Let { body, .. } => self.dated(body),
+            Bound::Let { body, .. } | Bound::LetTable { body, .. } => self.dated(body),
             Bound::Aggregate {
                 func: AggFunc::Min | AggFunc::Max,
                 arg: Some(a),
@@ -1600,6 +1716,20 @@ impl<'a> Interp<'a> {
                 self.dated_vars.pop();
                 out?
             }
+            Bound::LetTable { name, value, body } => {
+                self.table_vars.push(TableVar {
+                    name: name.clone(),
+                    value: value.clone(),
+                    ctx: ctx.clone(),
+                    rows: rows.to_vec(),
+                    vars: self.vars.clone(),
+                    dated_vars: self.dated_vars.clone(),
+                    made: None,
+                });
+                let out = self.eval(body, ctx, rows);
+                self.table_vars.pop();
+                out?
+            }
             Bound::Aggregate {
                 func,
                 source,
@@ -1613,7 +1743,8 @@ impl<'a> Interp<'a> {
                 order,
             } => {
                 // One text column: storage order, not the text, orders the rows when
-                // there is no order expression and breaks the ties of one when there is.
+                // there is no order expression, and is what an order expression's sort
+                // starts from (`charted_dax::ties`).
                 let dict = source.text_column_dictionary(self.model);
                 let mut parts = Vec::new();
                 for r in self.eval_table(source, ctx, rows)? {
@@ -1640,19 +1771,25 @@ impl<'a> Interp<'a> {
                         .cloned()
                         .unwrap_or(Value::Num(0.0));
                     let asc = order.as_ref().is_none_or(|(_, a)| *a);
-                    // The storage rank is not reversed by a descending order expression.
-                    parts.sort_by(|(oa, ta, ra), (ob, tb, rb)| {
+                    let by_order = |oa: &Value, ob: &Value| {
                         let o = cmp(&coerced(oa, &like), &coerced(ob, &like));
-                        (if asc { o } else { o.reverse() }).then_with(|| {
-                            if storage {
-                                ra.cmp(rb)
-                            } else {
-                                ta.to_lowercase()
-                                    .cmp(&tb.to_lowercase())
-                                    .then_with(|| ta.cmp(tb))
-                            }
-                        })
-                    });
+                        if asc { o } else { o.reverse() }
+                    };
+                    if storage {
+                        // The storage rank is not reversed by a descending order.
+                        parts.sort_by_key(|(_, _, rank)| *rank);
+                        if order.is_some() {
+                            charted_dax::ties::sort_as_power_bi(&mut parts, |a, b| {
+                                by_order(&a.0, &b.0)
+                            });
+                        }
+                    } else {
+                        parts.sort_by(|(oa, ta, _), (ob, tb, _)| {
+                            by_order(oa, ob)
+                                .then_with(|| ta.to_lowercase().cmp(&tb.to_lowercase()))
+                                .then_with(|| ta.cmp(tb))
+                        });
+                    }
                     Value::Text(
                         parts
                             .into_iter()
@@ -3082,6 +3219,7 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
         full,
         vars: Vec::new(),
         dated_vars: Vec::new(),
+        table_vars: Vec::new(),
         touched: false,
         shift_gap: false,
     };
@@ -3308,6 +3446,7 @@ pub fn calculated_column(
         full: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
+        table_vars: Vec::new(),
         touched: false,
         shift_gap: false,
     };
@@ -3331,6 +3470,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
         full: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
+        table_vars: Vec::new(),
         touched: false,
         shift_gap: false,
     };
@@ -3370,6 +3510,7 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
         full: data,
         vars: Vec::new(),
         dated_vars: Vec::new(),
+        table_vars: Vec::new(),
         touched: false,
         shift_gap: false,
     };

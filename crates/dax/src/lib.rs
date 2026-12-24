@@ -10,6 +10,7 @@ pub mod ide;
 pub mod lexer;
 pub mod library;
 pub mod parser;
+pub mod ties;
 mod variation;
 pub mod vars;
 

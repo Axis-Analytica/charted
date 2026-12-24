@@ -3,7 +3,7 @@
 
 charted evaluates DAX by compiling each visual's measures to one SQL query for DuckDB. Every function below is checked against a reference interpreter on a fixture model (golden tests plus thousands of randomly generated measures).
 
-## Evaluated (217 functions)
+## Evaluated (218 functions)
 
 ### Aggregation
 
@@ -231,6 +231,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `ADDCOLUMNS ( Table, Name, Expression, [Name, Expression]… )` | Adds calculated columns to a table. |
 | `CALENDAR ( StartDate, EndDate )` | A table with one column, Date, of every date from the start date to the end date. |
 | `DISTINCT ( ColumnOrTable )` | The distinct values of a column (without the blank row), or the distinct rows of a table. |
+| `GENERATE ( Table1, Table2 )` | The cross join of each row of Table1 with Table2 evaluated in its context. |
 | `GENERATESERIES ( StartValue, EndValue, [IncrementValue] )` | A table with one column, Value, of the numbers from the start value to the end value. |
 | `SELECTCOLUMNS ( Table, Name, Expression, [Name, Expression]… )` | A table with the given columns. |
 | `SUMMARIZE ( Table, GroupByColumn…, [Name, Expression]… )` | A table grouped by columns, with optional expressions. |
@@ -303,13 +304,16 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **FILTER as a CALCULATE filter** may test measures and values from the outer context, as running totals do: `FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= MAX ( 'Date'[Date] ) )`. A filter on the date column of a marked date table (or on a date column used in a relationship) replaces every filter on that table, as in Power BI. As a table, ALLSELECTED returns the rows visible without the visual's own grouping.
 - **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a variable), evaluated in the outer filter context; a blank end of DATESBETWEEN is open. Time-intelligence tables can be iterated (`AVERAGEX ( DATESINPERIOD ( … ), [Sales] )`) as well as used as filters.
 - **RANKX** ranks with blank as zero (or empty text), descending by default; ties share a rank and skip the next ones unless DENSE. The value argument may be left out (`RANKX ( T, e, , ASC )`).
-- **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders descending by default. A blank order value sorts between zero and the negatives, so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of one text column follow that column's storage order, both with no order expression and to break an order expression's ties: a blank stored in the column comes first, then the other values in the order they first appear, and a blank that exists only on the relationship's blank row comes last. Any other source breaks ties by the text.
+- **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders descending by default. A blank order value sorts between zero and the negatives, so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of one text column follow that column's storage order when there is no order expression: a blank stored in the column comes first, then the other values in the order they first appear, and a blank that exists only on the relationship's blank row comes last. With an order expression, up to seven rows keep that order where they tie, and longer lists tie as Power BI's own sort leaves them (checked with up to nine values, descending). Any other source breaks ties by the text.
 - **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated where it is called), ignoring the filter context, and returns the result column's value; several different values are an error unless there is an alternate result. **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context and can be iterated or used as filters.
 - **FIRSTNONBLANK** and **LASTNONBLANK** test their expression for each visible value of the column, in a row context: a measure or CALCULATE sees that value, a plain `SUM` doesn't. They are a table of one row (a filter, or to iterate) or, where a value is needed, that value.
 - **ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE and SUMMARIZECOLUMNS** can be iterated and used as calculated tables; their new columns are named `[Name]` in expressions over them. SUMMARIZE's and SUMMARIZECOLUMNS' new columns are evaluated in each group's filter context; SUMMARIZECOLUMNS crosses the visible values of each table's group columns and leaves out rows whose new columns are all blank. **CALENDAR** and **GENERATESERIES** make a `Date` or `Value` column.
-- **TREATAS** works as a CALCULATE filter whose columns are of one table, from a list or from columns of a model table (`VALUES`, `ALL`); values the columns don't have are dropped.
+- **TREATAS** works as a CALCULATE filter whose columns are of one table, from a list, from columns of a model table (`VALUES`, `ALL`) or from new columns; values the columns don't have are dropped.
 - **PATH** is for calculated columns: a parent that isn't a row heads the path, and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.
-- **Table variables** (`VAR period = DATESINPERIOD ( … )`) can be iterated, counted and used as CALCULATE filters in the context where they're defined.
+- **Table variables** (`VAR top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated in the filter context where they are defined and keep those rows wherever they are used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a CALCULATE filter, inside another CALCULATE or iterator too. There, two kinds can be iterated but are refused as filters: whole rows of a table on the many side of a relationship (Power BI also filters the related tables by them) and tables with columns of several tables. Not checked against Power BI yet.
+- **IN** takes a list of values or a table expression with as many columns as values.
+- **GENERATE** evaluates its second table in the row context of each row of the first, and leaves out rows with nothing in the second. Not checked against Power BI yet.
+- **CALCULATE in a row context** turns the current rows into filters once; its own filters may then replace them, for the measures inside it too (`SUMX ( VALUES ( T[c] ), CALCULATE ( [Sales], ALL ( T[c] ) ) )` adds up the total).
 - **Table constructors** `{ 1, 2, 3 }` (a `Value` column) and `{ ( "a", 1 ), ( "b", 2 ) }` (`Value1`, `Value2`…) can be iterated and used as calculated tables; **NAMEOF** gives a column's or measure's name as `'Table'[Name]`. Together they make field parameters.
 - **SELECTEDMEASURE, SELECTEDMEASURENAME, SELECTEDMEASUREFORMATSTRING and ISSELECTEDMEASURE** work in calculation items, which apply to the measures a visual shows (not to measures those measures use).
 - **FORMAT** follows Power BI's format strings (those of Visual Basic), with one engine behind the SQL and the reference interpreter: the named formats (General Number, Currency, Fixed, Standard, Percent, Scientific, Yes/No, True/False, On/Off, General Date, Long Date, Medium Date, Short Date, Long Time, Medium Time, Short Time), custom number formats (`0 # . , %`, `E+` and `E-`, commas that scale by a thousand, text in quotes or after a backslash, and up to four sections separated by `;`), and custom date and time formats (`d dd ddd dddd ddddd dddddd w ww m mm mmm mmmm q y yy yyyy h hh n nn s ss ttttt c AM/PM am/pm A/P a/p AMPM`; `m` after an hour or before seconds is minutes; codes are read without regard to case). The format string and the locale may be computed. A blank value gives empty text, and text passes through unchanged. The third argument takes en-US (the default), en-GB, en-AU, en-NZ, de-DE, fr-FR, es-ES, it-IT, nl-NL, da-DK and pt-BR. What has not been checked against Power BI yet is listed in KNOWN-LIMITS.md.
@@ -317,8 +321,8 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat blank as zero unless both are blank.
 - A measure that is never blank shows a row only where the visual's tables have data (Power BI shows every combination for some such measures).
 
-## Recognised, not yet evaluated (2)
+## Recognised, not yet evaluated (1)
 
 These parse, autocomplete and show their signatures in the editor; using one in a measure reports that it is not supported yet.
 
-`CROSSFILTER`, `GENERATE`
+`CROSSFILTER`

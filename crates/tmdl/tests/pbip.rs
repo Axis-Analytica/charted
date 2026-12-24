@@ -85,7 +85,11 @@ fn writes_a_power_bi_project() {
                     format_string: Some("\\$#,0".into()),
                     display_folder: Some("Sales".into()),
                     hidden: false,
-                    extras: Default::default(),
+                    extras: [(
+                        "powerbi".to_string(),
+                        serde_json::json!({ "dataCategory": "ImageUrl" }),
+                    )]
+                    .into(),
                 }],
                 hierarchies: Vec::new(),
                 hidden: false,
@@ -348,8 +352,8 @@ fn reported() -> Model {
         (
             "matrix",
             vec![
-                ("rows", vec![c("c-cat")]),
-                ("columns", vec![c("c-year")]),
+                ("rows", vec![c("c-cat"), c("c-day")]),
+                ("columns", vec![c("c-year"), c("c-cat")]),
                 ("values", vec![m.clone()]),
             ],
         ),
@@ -502,6 +506,10 @@ fn reported() -> Model {
                     "title": { "show": true, "text": "It's up", "fontSize": 18, "fontFamily": "Lora", "color": "#112233", "bold": false, "italic": true, "align": "right", "background": "#EEEEEE" },
                     "background": { "show": true, "color": "#FFFFFF", "transparency": 25, "border": true, "borderColor": "#ABCDEF", "radius": 6 },
                     "categoryAxis": { "title": true }, "valueAxis": { "title": false }
+                }))
+                .unwrap(),
+                "matrix" => serde_json::from_value(serde_json::json!({
+                    "expansion": { "rows": [true, false], "toggled": [["Tents"], [null]], "columns": 1 }
                 }))
                 .unwrap(),
                 "card" => serde_json::from_value(

@@ -2,15 +2,19 @@
 // builds React nodes (never HTML strings), so text can't inject markup. The subset:
 // paragraphs and line breaks, # to ### headings, - and 1. lists, **bold**, *italic*
 // (or _italic_), ~~struck~~, `code` and [links](https://…), with \ to escape a marker.
+// In a report's text boxes, [text]{color=#C00000 size=24 font="Georgia"} has a look of its
+// own (sizes in pixels); `crates/tmdl/src/pbir/text.rs` reads and writes the same marks.
 // Links show their address on hover; they don't open (charted opens no web pages but
 // its own).
-import { Fragment, type ReactNode } from "react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { textFont } from "../design/fontNames";
 
 export type Inline =
   | { kind: "text"; text: string }
   | { kind: "code"; text: string }
   | { kind: "bold" | "italic" | "strike"; children: Inline[] }
-  | { kind: "link"; url: string; children: Inline[] };
+  | { kind: "link"; url: string; children: Inline[] }
+  | { kind: "styled"; color?: string; size?: number; font?: string; children: Inline[] };
 
 export type Block =
   | { kind: "paragraph"; lines: Inline[][] }
@@ -25,8 +29,30 @@ const MARKS: { open: string; kind: "bold" | "italic" | "strike" }[] = [
   { open: "_", kind: "italic" },
 ];
 
+/** How deep marks are read inside each other. */
+const DEPTH = 20;
+const STYLE = /^\{((?:color|size|font)=[^}]*)\}/;
+const ATTRIBUTE = /^(?:color=(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3}))|size=(\d+(?:\.\d*)?|\.\d+)|font="([^"]*)")(?: (?=\S)|$)/i;
+
+/** What `{color=… size=… font="…"}` says, or null when that isn't what it is. */
+function styleOf(s: string): { color?: string; size?: number; font?: string } | null {
+  const out: { color?: string; size?: number; font?: string } = {};
+  for (let rest = s; rest; ) {
+    const m = ATTRIBUTE.exec(rest);
+    if (!m) return null;
+    if (m[1]) out.color = m[1];
+    else if (m[2]) {
+      const size = Number(m[2]);
+      if (!(size > 0)) return null;
+      out.size = Math.min(400, Math.max(4, size));
+    } else if (m[3]) out.font = m[3];
+    rest = rest.slice(m[0].length);
+  }
+  return out;
+}
+
 /** Inline markup: emphasis nests; an unclosed marker is plain text. */
-export function parseInline(s: string): Inline[] {
+export function parseInline(s: string, depth = 0): Inline[] {
   const out: Inline[] = [];
   let text = "";
   const flush = () => {
@@ -50,24 +76,32 @@ export function parseInline(s: string): Inline[] {
         continue;
       }
     }
-    if (c === "[") {
-      const close = closing(s, i + 1, "]");
+    if (c === "[" && depth < DEPTH) {
+      const close = closing(s, i + 1);
       const m = close > 0 ? /^\(([^)\s]+)\)/.exec(s.slice(close + 1)) : null;
       if (m) {
         flush();
-        out.push({ kind: "link", url: m[1] ?? "", children: parseInline(s.slice(i + 1, close)) });
+        out.push({ kind: "link", url: m[1] ?? "", children: parseInline(s.slice(i + 1, close), depth + 1) });
         i = close + 1 + m[0].length;
+        continue;
+      }
+      const styled = close > 0 ? STYLE.exec(s.slice(close + 1, close + 401)) : null;
+      const style = styled ? styleOf(styled[1] ?? "") : null;
+      if (styled && style) {
+        flush();
+        out.push({ kind: "styled", ...style, children: parseInline(s.slice(i + 1, close), depth + 1) });
+        i = close + 1 + styled[0].length;
         continue;
       }
     }
     const mark = MARKS.find((m) => s.startsWith(m.open, i));
     // _ inside a word (snake_case) isn't emphasis.
     const wordy = mark?.open[0] === "_" && i > 0 && /\w/.test(s[i - 1] ?? "");
-    if (mark && !wordy && i + mark.open.length < s.length && s[i + mark.open.length] !== " ") {
+    if (mark && depth < DEPTH && !wordy && i + mark.open.length < s.length && s[i + mark.open.length] !== " ") {
       const end = closer(s, i + mark.open.length, mark.open);
       if (end > 0) {
         flush();
-        out.push({ kind: mark.kind, children: parseInline(s.slice(i + mark.open.length, end)) });
+        out.push({ kind: mark.kind, children: parseInline(s.slice(i + mark.open.length, end), depth + 1) });
         i = end + mark.open.length;
         continue;
       }
@@ -79,10 +113,13 @@ export function parseInline(s: string): Inline[] {
   return out;
 }
 
-function closing(s: string, from: number, ch: string): number {
+/** Where the bracket just opened closes, past those inside it. */
+function closing(s: string, from: number): number {
+  let open = 0;
   for (let i = from; i < s.length; i++) {
     if (s[i] === "\\") i++;
-    else if (s[i] === ch) return i;
+    else if (s[i] === "[") open++;
+    else if (s[i] === "]" && open-- === 0) return i;
   }
   return -1;
 }
@@ -149,7 +186,12 @@ export function parseBlocks(src: string): Block[] {
   return blocks;
 }
 
-function inlines(xs: Inline[]): ReactNode {
+/** How much larger than the text the headings of a text box are (as in report.css). */
+const HEADINGS = { 1: 1.75, 2: 1.4, 3: 1.15 };
+
+/** `px` is the size of the text around, when text can have a look of its own. Sizes are
+ * drawn relative to it, so they shrink with a box whose text doesn't fit. */
+function inlines(xs: Inline[], px?: number): ReactNode {
   return xs.map((x, i) => {
     switch (x.kind) {
       case "text":
@@ -157,35 +199,46 @@ function inlines(xs: Inline[]): ReactNode {
       case "code":
         return <code key={i}>{x.text}</code>;
       case "bold":
-        return <strong key={i}>{inlines(x.children)}</strong>;
+        return <strong key={i}>{inlines(x.children, px)}</strong>;
       case "italic":
-        return <em key={i}>{inlines(x.children)}</em>;
+        return <em key={i}>{inlines(x.children, px)}</em>;
       case "strike":
-        return <s key={i}>{inlines(x.children)}</s>;
+        return <s key={i}>{inlines(x.children, px)}</s>;
       case "link":
         return (
           <span key={i} className="md-link" title={x.url}>
-            {inlines(x.children)}
+            {inlines(x.children, px)}
           </span>
         );
+      case "styled": {
+        if (!px) return <Fragment key={i}>{inlines(x.children)}</Fragment>;
+        const style: CSSProperties = { color: x.color, fontFamily: textFont(x.font), fontSize: x.size ? `${x.size / px}em` : undefined };
+        return (
+          <span key={i} className="md-styled" style={style}>
+            {inlines(x.children, x.size ?? px)}
+          </span>
+        );
+      }
     }
   });
 }
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
+/** `size` is the text's own size in pixels: with it, text can say a color, size and font of
+ * its own. */
+export function Markdown({ text, className, size }: { text: string; className?: string; size?: number }) {
   return (
     <div className={className ? `md ${className}` : "md"}>
       {parseBlocks(text).map((b, i) => {
         if (b.kind === "heading") {
           const H = `h${b.level}` as "h1" | "h2" | "h3";
-          return <H key={i}>{inlines(b.children)}</H>;
+          return <H key={i}>{inlines(b.children, size && size * HEADINGS[b.level])}</H>;
         }
         if (b.kind === "list") {
           const L = b.ordered ? "ol" : "ul";
           return (
             <L key={i}>
               {b.items.map((it, j) => (
-                <li key={j}>{inlines(it)}</li>
+                <li key={j}>{inlines(it, size)}</li>
               ))}
             </L>
           );
@@ -195,7 +248,7 @@ export function Markdown({ text, className }: { text: string; className?: string
             {b.lines.map((l, j) => (
               <Fragment key={j}>
                 {j > 0 && <br />}
-                {inlines(l)}
+                {inlines(l, size)}
               </Fragment>
             ))}
           </p>

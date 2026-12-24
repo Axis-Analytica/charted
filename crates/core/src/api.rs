@@ -63,6 +63,22 @@ pub enum Request {
     SetLayout {
         layout: crate::workspace::Layout,
     },
+    /// Moves a report pane to `place`, or beside another pane (`near`, which then says the
+    /// place); a layout change.
+    MovePane {
+        pane: String,
+        place: crate::workspace::Place,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        near: Option<crate::workspace::Near>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        float: Option<crate::workspace::FloatRect>,
+    },
+    /// Opens a pane where it was last, or brings its tab to the front.
+    ShowPane {
+        pane: String,
+    },
     UndoLayout,
     RedoLayout,
     /// Changes the app theme (per user, not the project): "system", "omarchy" or a named
@@ -1046,6 +1062,24 @@ impl App {
             Request::Redo => self.session_mut()?.redo()?,
             Request::SetLayout { layout } => {
                 self.layouts.set(layout, None);
+                self.layouts.workspace.write(&self.state_dir);
+            }
+            Request::MovePane {
+                pane,
+                place,
+                near,
+                float,
+            } => {
+                let l = &self.layouts.workspace.active().layout;
+                let l = crate::workspace::move_pane(l, &pane, place, near.as_ref(), float)
+                    .map_err(CoreError::Invalid)?;
+                self.layouts.set(l, None);
+                self.layouts.workspace.write(&self.state_dir);
+            }
+            Request::ShowPane { pane } => {
+                let l = &self.layouts.workspace.active().layout;
+                let l = crate::workspace::show_pane(l, &pane).map_err(CoreError::Invalid)?;
+                self.layouts.set(l, None);
                 self.layouts.workspace.write(&self.state_dir);
             }
             Request::UndoLayout => {

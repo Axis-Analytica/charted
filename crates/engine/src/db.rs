@@ -1,7 +1,7 @@
 use charted_dax::format::{FormatValue, Formatter};
 use duckdb::Connection;
-use duckdb::arrow::array::{Array, BooleanArray, Float64Array, Int64Array, StringArray};
-use duckdb::arrow::datatypes::DataType;
+use duckdb::arrow::array::{Array, BooleanArray, Float64Array, Int64Array, ListArray, StringArray};
+use duckdb::arrow::datatypes::{DataType, Field};
 use duckdb::arrow::record_batch::RecordBatch;
 use duckdb::vscalar::{ArrowFunctionSignature, VArrowScalar};
 use std::path::{Path, PathBuf};
@@ -217,6 +217,71 @@ impl VArrowScalar for FormatBlank {
     }
 }
 
+/// `dax_concat_sorted ( BIGINT[], VARCHAR[], VARCHAR )`: CONCATENATEX over one text column
+/// with an order expression. For each row, the places its items have in that order
+/// (equal for ties) and their texts, both in storage order, and the delimiter. The
+/// interpreter calls the same sort, `charted_dax::ties`.
+struct ConcatSorted;
+
+impl VArrowScalar for ConcatSorted {
+    type State = ();
+
+    fn invoke(
+        _: &Self::State,
+        input: RecordBatch,
+    ) -> Result<Arc<dyn Array>, Box<dyn std::error::Error>> {
+        let list = |i: usize| {
+            input
+                .column(i)
+                .as_any()
+                .downcast_ref::<ListArray>()
+                .ok_or("dax_concat_sorted expected a list")
+        };
+        let (places, texts) = (list(0)?, list(1)?);
+        let delimiters = input
+            .column(2)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .ok_or("dax_concat_sorted expected VARCHAR")?;
+        let mut out = Vec::with_capacity(input.num_rows());
+        for row in 0..input.num_rows() {
+            // No items at all: blank.
+            if places.is_null(row) || texts.is_null(row) || delimiters.is_null(row) {
+                out.push(None);
+                continue;
+            }
+            let (places, texts) = (places.value(row), texts.value(row));
+            let places = places
+                .as_any()
+                .downcast_ref::<Int64Array>()
+                .ok_or("dax_concat_sorted expected BIGINT[]")?;
+            let texts = texts
+                .as_any()
+                .downcast_ref::<StringArray>()
+                .ok_or("dax_concat_sorted expected VARCHAR[]")?;
+            if places.len() != texts.len() {
+                return Err("dax_concat_sorted expected lists of one length".into());
+            }
+            let mut items: Vec<(i64, &str)> = (0..texts.len())
+                .filter(|i| !texts.is_null(*i))
+                .map(|i| (places.value(i), texts.value(i)))
+                .collect();
+            charted_dax::ties::sort_as_power_bi(&mut items, |a, b| a.0.cmp(&b.0));
+            let texts: Vec<&str> = items.into_iter().map(|(_, t)| t).collect();
+            out.push(Some(texts.join(delimiters.value(row))));
+        }
+        Ok(Arc::new(StringArray::from(out)))
+    }
+
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        let list = |of| DataType::List(Arc::new(Field::new("item", of, true)));
+        vec![ArrowFunctionSignature::exact(
+            vec![list(DataType::Int64), list(DataType::Utf8), DataType::Utf8],
+            DataType::Utf8,
+        )]
+    }
+}
+
 /// The project's analytical database. Cheap to clone; each clone shares the database.
 #[derive(Clone)]
 pub struct Database {
@@ -266,6 +331,7 @@ impl Database {
         conn.register_scalar_function::<FormatDateTime>("dax_format_datetime")?;
         conn.register_scalar_function::<FormatBool>("dax_format_bool")?;
         conn.register_scalar_function::<FormatBlank>("dax_format_blank")?;
+        conn.register_scalar_function::<ConcatSorted>("dax_concat_sorted")?;
         Ok(Self {
             conn: Arc::new(std::sync::Mutex::new(conn)),
         })
@@ -577,6 +643,37 @@ mod tests {
             };
             assert_eq!(sql.as_deref(), want.as_deref(), "{expr}");
         }
+    }
+
+    #[test]
+    fn concat_sorted_reads_many_lists_of_any_length() {
+        let db = Database::open(None, &DbOptions::default()).unwrap();
+        let one = |sql: &str| -> Option<String> {
+            let conn = db.conn.lock().unwrap();
+            conn.query_row(sql, [], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(
+            one("SELECT dax_concat_sorted([2, 1, 2], ['a', '', 'ü'], ' · ')").as_deref(),
+            Some(" · a · ü")
+        );
+        assert_eq!(
+            one("SELECT dax_concat_sorted(NULL::BIGINT[], NULL::VARCHAR[], ',')"),
+            None
+        );
+        // More groups than one of DuckDB's vectors holds, of 0 to 9 items; and long ones.
+        assert_eq!(
+            one("SELECT CAST(count(*) FILTER (WHERE v = w) AS VARCHAR) FROM (\
+                   SELECT dax_concat_sorted(list(-i ORDER BY i), list(CAST(i AS VARCHAR) ORDER BY i), ',') AS v, \
+                          string_agg(CAST(i AS VARCHAR), ',' ORDER BY i DESC) AS w \
+                   FROM (SELECT g, unnest(range(g % 10)) AS i FROM range(5000) t(g)) GROUP BY g)")
+            .as_deref(),
+            Some("4500")
+        );
+        assert_eq!(
+            one("SELECT CAST(length(dax_concat_sorted(list(1), list('x'), '')) AS VARCHAR) FROM range(100000)")
+                .as_deref(),
+            Some("100000")
+        );
     }
 }
 

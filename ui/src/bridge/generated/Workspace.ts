@@ -5,4 +5,8 @@ export type Workspace = { profiles: Array<Profile>,
 /**
  * The profile in use, by id.
  */
-active: string, };
+active: string, 
+/**
+ * What the file was written as ([`VERSION`]; none before there were versions).
+ */
+version: number, };

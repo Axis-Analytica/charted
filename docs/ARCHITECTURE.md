@@ -298,7 +298,7 @@ Do not reopen these without the owner.
 - The agent works only through charted's own tools. It gets no shell and no file
   access. charted never handles an AI provider's credentials.
 - Layouts are per user, as named profiles. There are no per-project layouts. Floating
-  panes stay inside the window.
+  panes stay inside the window. The canvas doesn't move; panes move around it.
 - Linux distribution: GitHub release tarballs, AUR (`charted`, `charted-bin`) and
   omarchy-pkgs. Mac and Windows: a universal `.dmg` and an `.msi` from the release
   workflow.
@@ -470,7 +470,15 @@ checked by `tools/i18n-strings.mjs`), and CI.
 
 - `crates/core/src/workspace.rs`: profiles in `<state dir>/workspace.json`, changed
   through `SetLayout`, `UndoLayout`, `RedoLayout` and the profile requests.
-- `ui/src/report/PaneHost.tsx` docks or floats each pane. The second report view is
+- A pane has a place (left, right, bottom, float, hidden) and a `slot` in it; panes of one
+  place with the same slot are tabs. `move_pane` and `show_pane` do every move, for the UI
+  (`MovePane`, `ShowPane`) and the agent (`set_pane`); the UI only reads slots
+  (`layoutModel.ts`). Which tab is in front is saved, but isn't an undo step. Files from
+  before version 2 are read by `carry`, which spells out what they meant.
+- `ui/src/report/PaneHost.tsx` draws a slot. `paneDrop.ts` is the pure geometry of a drag,
+  `paneDrag.tsx` follows the pointer and draws the preview. In a narrow window the sides
+  become one tabbed column (`columnAt`), which is the window's, not the layout's.
+- The second report view is
   `ReportSlot` 1 (`ui/src/report/slot.ts`) with its own page.
 - Everything hideable is listed in `ui/src/app/commands.ts`. Toolbar buttons and menu
   items carry their id in `data-command`.
@@ -523,7 +531,10 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
   shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
   `bin/pbi` signs in.
-- 3,547 of 3,550 queries agree. The three in `known.json` are CONCATENATEX tie orders.
+- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 480 newer
+  queries have no answer yet.
+- `crates/dax/src/ties.rs`: the order Power BI's sort leaves tied CONCATENATEX rows in,
+  shared by the interpreter and the SQL (`dax_concat_sorted` in `crates/engine/src/db.rs`).
 - `crates/dax/src/library.rs`: one table of plain functions (name, argument kinds,
   return type) shared by the binder, the SQL compiler (`lib_template` in `visual.rs`),
   the interpreter (`lib_fn`) and the Ossie SQL (`lib` in `ossie.rs`).
@@ -535,7 +546,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
 - x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
   the blank row match Power BI. 64-bit integer arithmetic keeps its text.
-- 217 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
+- 218 functions are evaluated and 1 more is recognised ([dax-support.md](dax-support.md)).
 - M11.8: FORMAT is one engine, `charted_dax::format`. The interpreter calls it; SQL
   calls it through four scalars registered in `Database::open` (`dax_format_number`,
   `dax_format_datetime`, `dax_format_bool`, `dax_format_blank`), one per kind of value.

@@ -1,5 +1,5 @@
 // The Fields pane's properties dialog for a measure, a column or a hierarchy: name,
-// description, display folder and hidden for all; format and home table for measures;
+// description, display folder and hidden for all; format, data category and home table for measures;
 // format, sort by, summarization and data category for columns; levels for hierarchies.
 // Everything applies together on OK as one undo step.
 import { ArrowDown, ArrowUp, X } from "lucide-react";
@@ -18,7 +18,17 @@ import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { isNumeric } from "../views/data/DataGrid";
 import { CATEGORIES, FormatPicker, SUMMARIZE } from "../views/data/FormatPicker";
+import { measureCategory } from "./visuals/pictures";
 import { folderPath, folderString, moveMeasure, tableFolders, withoutAutoDates } from "./fieldTree";
+
+/** The measure with this data category (`Measure::set_data_category` in the core). */
+function withCategory(m: Measure, category: string | null): Measure {
+  if (category === measureCategory(m)) return m;
+  const { dataCategory: _, ...powerbi } = (m.extras?.powerbi ?? {}) as Record<string, unknown>;
+  const { powerbi: __, ...extras } = m.extras ?? {};
+  if (category) powerbi.dataCategory = category;
+  return { ...m, extras: Object.keys(powerbi).length ? { ...extras, powerbi } : extras };
+}
 
 export type PropsTarget = { kind: "measure" | "column" | "hierarchy"; table: string; id: string };
 
@@ -131,11 +141,12 @@ function MeasureProps({ model, table, measure, onClose }: { model: Model; table:
   const [c, setC] = useState(() => common(measure));
   const [format, setFormat] = useState(measure.formatString ?? null);
   const [home, setHome] = useState(table.id);
+  const [category, setCategory] = useState(measureCategory(measure));
   const save = () =>
     apply("Change measure properties", (latest) => {
       const m = latest.tables.find((x) => x.id === table.id)?.measures.find((x) => x.id === measure.id);
       if (!m) return null;
-      const next: Measure = { ...m, name: c.name.trim(), description: description(c), formatString: format, displayFolder: folder(c), hidden: c.hidden };
+      const next: Measure = { ...withCategory(m, category), name: c.name.trim(), description: description(c), formatString: format, displayFolder: folder(c), hidden: c.hidden };
       if (home !== table.id) return moveMeasure(latest, m.id, table.id, home, () => next);
       return JSON.stringify(next) === JSON.stringify(m) ? [] : [{ op: "updateMeasure", table: table.id, measure: next }];
     });
@@ -143,6 +154,7 @@ function MeasureProps({ model, table, measure, onClose }: { model: Model; table:
     <PropsDialog title={t("Measure properties")} onClose={onClose} onSave={save} invalid={!c.name.trim()}>
       <CommonFields table={table} value={c} onChange={setC}>
         <FormatPicker dataType="Double" value={format} onChange={setFormat} />
+        <CategoryPicker value={category} onChange={setCategory} />
         <label className="field">
           <span className="field-label">{t("Home table")}</span>
           <select className="select" aria-label={t("Home table")} value={home} onChange={(e) => setHome(e.target.value)}>
@@ -155,6 +167,24 @@ function MeasureProps({ model, table, measure, onClose }: { model: Model; table:
         </label>
       </CommonFields>
     </PropsDialog>
+  );
+}
+
+function CategoryPicker({ value, onChange }: { value: string | null; onChange(v: string | null): void }) {
+  const { t } = useT();
+  return (
+    <label className="field">
+      <span className="field-label">{t("Data category")}</span>
+      <select className="select" aria-label={t("Data category")} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">{t("Uncategorized")}</option>
+        {CATEGORIES.map((x) => (
+          <option key={x.value} value={x.value}>
+            {t(x.label)}
+          </option>
+        ))}
+        {value && !CATEGORIES.some((x) => x.value === value) && <option value={value}>{value}</option>}
+      </select>
+    </label>
   );
 }
 
@@ -220,18 +250,7 @@ function ColumnProps({ table, column, onClose }: { table: Table; column: Column;
             ))}
           </select>
         </label>
-        <label className="field">
-          <span className="field-label">{t("Data category")}</span>
-          <select className="select" aria-label={t("Data category")} value={category ?? ""} onChange={(e) => setCategory(e.target.value || null)}>
-            <option value="">{t("Uncategorized")}</option>
-            {CATEGORIES.map((x) => (
-              <option key={x.value} value={x.value}>
-                {t(x.label)}
-              </option>
-            ))}
-            {category && !CATEGORIES.some((x) => x.value === category) && <option value={category}>{category}</option>}
-          </select>
-        </label>
+        <CategoryPicker value={category} onChange={setCategory} />
       </CommonFields>
     </PropsDialog>
   );
