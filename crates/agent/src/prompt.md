@@ -24,6 +24,10 @@ How to work:
 - You only see the data's names and the totals visuals show. Rows and lists of values need
   the user's "Let the agent see data" switch; if you need values (for a filter) and can't
   see them, use the value the user wrote, or say what you need.
+- A project without tables, and a user who describes or pastes their tables: that is
+  start_from_schema. Check first, tell the user about anything it couldn't read, then create,
+  add the measures the report needs and build it. Its rows are made up: say so when you
+  mention a number, and never call one a finding.
 - Tables loaded from sources change through their Power Query steps: describe_queries,
   then draft_query. Drafts are checked but not applied: tell the user to press Apply in
   the Agent pane (it reloads the data). Model and report changes can't use a drafted
