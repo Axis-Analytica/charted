@@ -2,6 +2,7 @@
 
 use charted_agent::tools::{self, Outcome, Turn};
 use charted_core::api::{App, AppState, Request};
+use charted_model::DataType;
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -886,6 +887,34 @@ fn drafts_cannot_reach_files_or_the_web() {
     // The text stays text: the file's value is nowhere in the rows.
     assert!(rows.contains("x FROM"), "the formula ran");
     assert!(!rows.contains("s3cret-value"), "the file was read");
+}
+
+/// A calculated column has the type its expression gives, so its numbers can be summed.
+#[test]
+fn a_calculated_column_has_the_type_of_its_expression() {
+    let (_dir, app) = sample();
+    let turn = Fake::new("t");
+    for (name, expression, data_type) in [
+        ("Margin", "Sales[Amount] - Sales[Cost]", DataType::Double),
+        ("Big", "Sales[Amount] > 100", DataType::Boolean),
+        ("Code", "\"A\" & Sales[Quantity]", DataType::String),
+    ] {
+        ok(
+            &app,
+            &turn,
+            "column",
+            json!({ "action": "add_calculated", "table": "Sales", "name": name, "expression": expression }),
+        );
+        let m = model(&app);
+        let c = m.table_by_name("Sales").unwrap().column_by_name(name);
+        assert_eq!(c.unwrap().data_type, data_type, "{name}");
+    }
+    ok(
+        &app,
+        &turn,
+        "query_fields",
+        json!({ "values": ["SUM('Sales'[Margin])"], "group_by": ["'Date'[Year]"] }),
+    );
 }
 
 /// "Make it Pine" is the report's theme; the look of charted itself is the app theme,
