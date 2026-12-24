@@ -8,6 +8,14 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- A gallery of sample reports, from the Welcome screen, the File menu and the command
+  palette: an executive summary, sales against target, a budget variance, a support desk and
+  the Harbor & Pine sales page. Each answers one question, and names the idea behind its
+  design and where that idea is from. Every one passes the export check with nothing to say,
+  which a test holds.
+- *Use as a template* puts a sample's page and measures on other tables: *Start from a
+  schema* opens with the sample's tables to change, says which visuals find their fields
+  before anything is created, and keeps the place of those that don't.
 - *Start from a schema* on the Welcome screen, in the File menu and in the command palette:
   paste `CREATE TABLE` statements (PostgreSQL, SQL Server, MySQL, Snowflake) or a plain list
   of tables and columns, check and correct the types and relationships charted read, and
@@ -183,6 +191,8 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- The headline numbers of the Harbor & Pine page are tables of one row instead of cards:
+  Power BI's card has no change beside its value. The export has nothing to say of the page.
 - Filters and Visualizations start as tabs in one place, with Fields beside them, so the
   page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
   and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
@@ -235,6 +245,9 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A number in thousands or millions keeps the dollar sign and the plus of a format like
+  `+\$#,0;-\$#,0`: "+$232K" and not "232K".
+- A bar below zero is round at its own end and has its label past that end, not at zero.
 - A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
   had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
   [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.

@@ -44,7 +44,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), the agents themselves as providers (`provider.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
 | `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `start-from-schema`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
 | `crates/schema` | *Start from a schema*: reads `CREATE TABLE` statements (`token.rs`, `sql.rs`, `sqltypes.rs`) or a plain list of tables and columns (`list.rs`) into a `Schema` with messages naming their lines, marks what it took from names (`guess.rs`), and makes up rows that fit (`rows.rs`, ChaCha8). Runs nothing and opens nothing. |
-| `crates/samplegen` | The deterministic "Harbor & Pine" sample (ChaCha8, seed 42), CC0. |
+| `crates/samplegen` | The deterministic "Harbor & Pine" sample (ChaCha8, seed 42) and the gallery's four companies (`gallery/`), CC0. |
 | `crates/wasm` | A wasm-bindgen wrapper around `crates/dax` for the editor. Built by `bin/wasm` into `ui/src/dax/pkg` (not tracked). |
 | `src-tauri` | The `charted` desktop binary: commands, file pickers (`pick.rs`: the portal on Linux, Tauri's dialog plugin elsewhere), PDF and screenshots on Linux (`pdf.rs`, `screenshot.rs`), the close guard, and per-system bundle settings (`tauri.macos.conf.json`, `tauri.windows.conf.json`). |
 
@@ -70,6 +70,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |
 | `shell.rs` | What the desktop shell decides without a window toolkit, so it is tested where the app can't be built: the native menu bar as data and the smallest update to it, and whether a close or an exit may go ahead (`QuitGuard`). |
 | `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation (the model, and its designed *Sales overview* page). |
+| `gallery/` | The sample gallery: each sample's model and page are built without its data (`draft.rs` is what they are written with), so that `template.rs` can put them on the tables of a schema, by name. What the gallery says of each is `ui/src/gallery/samples.ts`. |
 
 ## The UI (`ui/src`)
 

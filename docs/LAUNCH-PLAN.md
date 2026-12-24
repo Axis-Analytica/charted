@@ -186,7 +186,7 @@ has had a run by hand on Windows** (stage 28).
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
 | 25 Export that survives | The export report and its test are built: 1517 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
 | 26 Draggable panes | Built (branch `panes`), tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
-| 27 Sample gallery | **New** | All of it, after 25 |
+| 27 Sample gallery | Built (branch `gallery`): five reports, each openable and usable as a template | The owner's eye on the pages; the exports opened in Power BI |
 | 28 Deep testing | **New** | All of it |
 
 Twenty-two stages in seven phases, two added since (18a and 19a), and six from
@@ -596,6 +596,9 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 
 **Stage 27. A sample gallery.** *Launch. M. Strong for design. After stage 25.*
 - Four to six designed reports that also serve as templates, using only what an export keeps.
+- Built: executive summary, sales against target, budget variance, support desk, and Harbor &
+  Pine's sales page. Not yet seen in Power BI: the export check, not a comparison, says they
+  come across whole.
 
 **Stage 28. Deep testing.** *Launch. M. Owner and agents.*
 - Agents: Claude Code and Codex each build 5 reports from 5 schemas they haven't seen; the
