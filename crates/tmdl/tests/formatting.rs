@@ -3617,3 +3617,47 @@ fn a_text_box_keeps_the_themes_font_by_name() {
         json!({ "fontFamily": "Heading", "fontSize": "28pt" })
     );
 }
+
+/// A theme can have titles on for tables too, but there is none to show without a text.
+#[test]
+fn a_table_without_a_title_has_none_whatever_the_theme() {
+    let titled = one("title", "text", lit("'Detail'"));
+    let mut g = visuals(vec![
+        ("pivotTable", json!({}), json!({})),
+        ("tableEx", json!({}), one("title", "show", lit("true"))),
+        ("pivotTable", json!({}), titled),
+        ("lineChart", json!({}), json!({})),
+    ]);
+    g.themes = json!({ "customTheme": { "name": "T.json", "type": "RegisteredResources" } });
+    let on = json!({ "*": { "title": [{ "show": true }] } });
+    let theme = json!({ "name": "T", "visualStyles": { "*": on, "pivotTable": on } });
+    g.resources = vec![("RegisteredResources", "T.json", "T.json", theme.to_string())];
+    let (o, _) = g.read();
+    let show = |i: usize| o[i].pointer("/title/show").cloned();
+    assert_eq!([show(0), show(1)], [Some(json!(false)), Some(json!(false))]);
+    assert_eq!([show(2), show(3)], [None, None]);
+}
+
+/// A rectangle two pixels high is a line across the page, and came in as a band.
+#[test]
+fn a_thin_divider_stays_thin() {
+    let files = |ty: &str| {
+        let position = json!({ "x": 5, "y": 6, "width": 900, "height": 1.5 });
+        Files::from([
+            ("definition/report.json".into(), "{}".into()),
+            ("definition/pages/p/page.json".into(), "{}".into()),
+            (
+                "definition/pages/p/visuals/v/visual.json".into(),
+                json!({ "name": "v", "position": position, "visual": { "visualType": ty } })
+                    .to_string(),
+            ),
+        ])
+    };
+    let height = |ty: &str| {
+        let r = charted_tmdl::pbir::read_pbir(&Model::default(), &files(ty), &mut Vec::new());
+        r.unwrap().pages[0].visuals[0].position.height
+    };
+    assert_eq!([height("shape"), height("basicShape")], [1.5, 1.5]);
+    // What is read or clicked keeps a size that can be.
+    assert_eq!(height("slicer"), 20.0);
+}

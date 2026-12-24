@@ -1716,5 +1716,9 @@
   "Subtitle font": "خط العنوان الفرعي",
   "Subtitle size": "حجم العنوان الفرعي",
   "Tiles": "مربعات",
-  "Make a date table in the Model view, and use its year, quarter and month instead.": "أنشئ جدول تاريخ في عرض النموذج، واستخدم السنة والربع والشهر منه بدلًا من ذلك."
+  "Make a date table in the Model view, and use its year, quarter and month instead.": "أنشئ جدول تاريخ في عرض النموذج، واستخدم السنة والربع والشهر منه بدلًا من ذلك.",
+  "Continuous": "متصل",
+  "Categorical": "فئوي",
+  "Image height (px)": "ارتفاع الصورة (بكسل)",
+  "Use the field in a table or a matrix, with the picture itself in its value (data:image/…).": "استخدم الحقل في جدول أو مصفوفة، على أن تكون الصورة نفسها في قيمته (data:image/…)."
 }

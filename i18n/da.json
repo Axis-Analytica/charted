@@ -1676,5 +1676,9 @@
   "Subtitle font": "Undertitlens skrifttype",
   "Subtitle size": "Undertitlens størrelse",
   "Tiles": "Felter",
-  "Make a date table in the Model view, and use its year, quarter and month instead.": "Opret en datotabel i modelvisningen, og brug dens år, kvartal og måned i stedet."
+  "Make a date table in the Model view, and use its year, quarter and month instead.": "Opret en datotabel i modelvisningen, og brug dens år, kvartal og måned i stedet.",
+  "Continuous": "Kontinuerlig",
+  "Categorical": "Kategorisk",
+  "Image height (px)": "Billedhøjde (px)",
+  "Use the field in a table or a matrix, with the picture itself in its value (data:image/…).": "Brug feltet i en tabel eller en matrix, med selve billedet i værdien (data:image/…)."
 }

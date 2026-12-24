@@ -28,11 +28,11 @@ mod fields;
 mod format;
 mod look;
 mod parts;
-
 mod text;
-use look::Look;
 
+use look::Look;
 pub use text::plain_text;
+
 /// (charted role, Power BI role) pairs.
 type Roles = &'static [(&'static str, &'static str)];
 
@@ -913,13 +913,13 @@ struct Reading<'a> {
     notes: format::Notes,
     /// Visuals shown as another type: Power BI's type and charted's → how many.
     shown_as: BTreeMap<(&'static str, &'static str), usize>,
+    /// Fields whose values are pictures → how many visuals show them as text, and whether a
+    /// table or a matrix may have an address where a picture belongs.
+    data_pictures: BTreeMap<String, (usize, bool)>,
     /// How much more picture data the report may take in: one picture can be on many
     /// visuals, and each keeps its own copy.
     pictures: usize,
 }
-    /// Fields whose values are pictures → how many visuals show them as text, and whether a
-    /// table or a matrix may have an address where a picture belongs.
-    data_pictures: BTreeMap<String, (usize, bool)>,
 
 /// Most picture data (as text) in all of a report's visuals.
 const MAX_PICTURES: usize = 96 << 20;
@@ -936,11 +936,11 @@ impl<'a> Reading<'a> {
             files,
             notes: Default::default(),
             shown_as: Default::default(),
+            data_pictures: Default::default(),
             pictures: MAX_PICTURES,
         }
     }
 
-            data_pictures: Default::default(),
     /// The picture an image visual shows as a data URL, from the file's own resources.
     /// Err says why there is none.
     fn picture(&mut self, vis: &Value) -> Result<Option<String>, String> {
@@ -984,10 +984,6 @@ impl<'a> Reading<'a> {
         self.notes.page(lost);
     }
 
-    /// Lists what was counted.
-    fn report(self, skipped: &mut Vec<Skipped>) {
-        for ((theirs, ours), n) in self.shown_as {
-            skipped.push(Skipped {
     /// Counts the fields of a visual that hold pictures. charted draws those of tables and
     /// matrices, when the value holds the picture itself, as measures that write SVG do.
     fn pictures_from_data(
@@ -1008,6 +1004,10 @@ impl<'a> Reading<'a> {
         }
     }
 
+    /// Lists what was counted.
+    fn report(self, skipped: &mut Vec<Skipped>) {
+        for ((theirs, ours), n) in self.shown_as {
+            skipped.push(Skipped {
                 kind: "visual".into(),
                 name: theirs.into(),
                 reason: match n {
@@ -1017,10 +1017,6 @@ impl<'a> Reading<'a> {
                 code: SkipCode::VisualShownAs,
             });
         }
-        self.notes.report(skipped);
-    }
-}
-
         for (name, (text, address)) in self.data_pictures {
             let mut say = |reason: String| {
                 skipped.push(Skipped {
@@ -1043,10 +1039,10 @@ impl<'a> Reading<'a> {
                 );
             }
         }
-/// Visual types that come in as another one, as the import report names both.
-const SHOWN_AS: &[(&str, &str, &str)] = &[
-    ("cardVisual", "New card", "multi-row card"),
-    ("advancedSlicerVisual", "Button slicer", "slicer"),
+        self.notes.report(skipped);
+    }
+}
+
 /// A field whose values are pictures (its data category is an image's address): its name,
 /// and whether the pictures are in the values themselves, as far as its formula says.
 fn picture_field(model: &Model, f: &FieldRef) -> Option<(String, bool)> {
@@ -1067,6 +1063,10 @@ fn picture_field(model: &Model, f: &FieldRef) -> Option<(String, bool)> {
     (category? == "ImageUrl").then_some((name, itself))
 }
 
+/// Visual types that come in as another one, as the import report names both.
+const SHOWN_AS: &[(&str, &str, &str)] = &[
+    ("cardVisual", "New card", "multi-row card"),
+    ("advancedSlicerVisual", "Button slicer", "slicer"),
     ("listSlicer", "List slicer", "slicer"),
 ];
 
@@ -1182,6 +1182,7 @@ fn import_visual(
             code: SkipCode::VisualFields,
         });
     }
+    reading.pictures_from_data(model, ours, &roles);
     let mut objects = serde_json::Map::new();
     format::read(vis, ours, &reading.look, &mut objects);
     let look = std::mem::take(&mut reading.look);
@@ -1198,7 +1199,6 @@ fn import_visual(
             roles.insert("reference".into(), labels);
         }
     }
-    reading.pictures_from_data(model, ours, &roles);
     fields::put(&mut objects, &by_field);
     reading
         .notes
@@ -1294,14 +1294,20 @@ fn import_visual(
             objects.insert("slicer".into(), json!({ "style": "between" }));
         }
     }
+    // A shape a pixel or two high is a line that divides the page.
+    let least = if matches!(ours, "shape" | "image") {
+        1.0
+    } else {
+        20.0
+    };
     Some(Visual {
         id: name,
         visual_type: ours.into(),
         position: Position {
             x: num("x"),
             y: num("y"),
-            width: num("width").max(20.0),
-            height: num("height").max(20.0),
+            width: num("width").max(least),
+            height: num("height").max(least),
             // The layer order; files without one have only a tab order.
             z: pos
                 .get("z")
@@ -1627,13 +1633,13 @@ fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
         "objects": part("objects"),
         "visualContainerObjects": part("vcObjects"),
         "syncGroup": part("syncGroup"),
+        "expansionStates": part("expansionStates"),
     });
     out["isHidden"] =
         json!(single.pointer("/display/mode").and_then(Value::as_str) == Some("hidden"));
     out
 }
 
-        "expansionStates": part("expansionStates"),
 /// `SourceRef: {Source: alias}` → `SourceRef: {Entity: table}`, everywhere in `v`.
 fn resolve_aliases(v: &Value, aliases: &BTreeMap<String, String>) -> Value {
     match v {

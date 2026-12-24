@@ -512,6 +512,7 @@ const ROWS: &[Row] = &[
     row(TABLES, Own, ("grid", "outlineColor"), ("grid", "outlineColor"), Kind::Color),
     row(TABLES, Own, ("grid", "outlineWeight"), ("grid", "outlineWidth"), PIXELS),
     row(TABLES, Own, ("grid", "rowPadding"), ("grid", "rowPadding"), PIXELS),
+    row(TABLES, Own, ("grid", "imageHeight"), ("grid", "imageHeight"), Kind::Number(8.0, 500.0)),
     row(TABLES, Own, ("columnHeaders", "fontColor"), ("headers", "color"), Kind::Color),
     row(TABLES, Own, ("columnHeaders", "backColor"), ("headers", "background"), Kind::Color),
     row(TABLES, Own, ("columnHeaders", "fontSize"), ("headers", "fontSize"), Kind::Size),
@@ -521,7 +522,6 @@ const ROWS: &[Row] = &[
     row(MATRIX, Own, ("columnHeaders", "columnAdjustment"), ("grid", "columns"), Kind::Choice(&[("fixedWidth", "fixed")])),
     row(MATRIX, Own, ("columnHeaders", "defaultColumnWidth"), ("grid", "columnWidth"), Kind::Number(0.0, 2000.0)),
     row(MATRIX, Own, ("rowHeaders", "showExpandCollapseButtons"), ("rowHeaders", "buttons"), Kind::Bool),
-    row(TABLES, Own, ("grid", "imageHeight"), ("grid", "imageHeight"), Kind::Number(8.0, 500.0)),
     row(MATRIX, Own, ("rowHeaders", "expandCollapseButtonsColor"), ("rowHeaders", "buttonColor"), Kind::Color),
     row(MATRIX, Own, ("rowHeaders", "expandCollapseButtonsSize"), ("rowHeaders", "buttonSize"), Kind::Size),
     row(MATRIX, Own, ("rowHeaders", "fontColor"), ("rowHeaders", "color"), Kind::Color),
@@ -891,6 +891,11 @@ pub(super) fn defaults(vis: &Value, pbi: &str, ours: &str, look: &Look, objects:
             }
         }
     }
+    if TABLES.contains(&ours) && property(vis, At::Container, "title", "text").is_none() {
+        // It gives a table no title of its own making, so without a text there is nothing to
+        // show, also where the theme has titles on.
+        set(objects, ("title", "show"), json!(false));
+    }
     // A setting the themes may say, and what Power BI does when they don't.
     let mut unsaid = |ours: (&str, &str), theirs: (&str, &str), kind: Kind, own: Value| {
         if !has(objects, ours) {
@@ -902,15 +907,6 @@ pub(super) fn defaults(vis: &Value, pbi: &str, ours: &str, look: &Look, objects:
         }
     };
     let none = || Value::Null;
-    if TABLES.contains(&ours) && property(vis, At::Container, "title", "text").is_none() {
-        // It gives a table no title of its own making.
-        unsaid(
-            ("title", "show"),
-            ("title", "show"),
-            Kind::Bool,
-            json!(false),
-        );
-    }
     if property(vis, At::Container, "subTitle", "text").is_some() {
         let (show, size) = (("title", "subtitleShow"), ("title", "subtitleFontSize"));
         // Given a text, and nothing says it is off.
@@ -1137,18 +1133,18 @@ pub(super) fn write(
 }
 
 const PARAGRAPHS: (&str, &str) = ("general", "paragraphs");
-const IMAGE_URL: (&str, &str) = ("general", "imageUrl");
-
-fn key(at: At, (object, name): (&str, &str)) -> String {
-    let at = match at {
-        At::Visual | At::Normal => "visual",
-        At::Hover => "hover",
 
 /// A text box's paragraphs.
 pub(super) fn property_of_text(vis: &Value) -> Option<&Value> {
     property(vis, At::Visual, PARAGRAPHS.0, PARAGRAPHS.1)
 }
 
+const IMAGE_URL: (&str, &str) = ("general", "imageUrl");
+
+fn key(at: At, (object, name): (&str, &str)) -> String {
+    let at = match at {
+        At::Visual | At::Normal => "visual",
+        At::Hover => "hover",
         At::Pressed => "pressed",
         At::Subtotals => "subtotals",
         At::Container => "container",
