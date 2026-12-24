@@ -361,12 +361,24 @@ pub fn support_markdown() -> String {
            table's group columns and leaves out rows whose new columns are all blank. \
            **CALENDAR** and **GENERATESERIES** make a `Date` or `Value` column.\n\
          - **TREATAS** works as a CALCULATE filter whose columns are of one table, from a \
-           list or from columns of a model table (`VALUES`, `ALL`); values the columns \
+           list, from columns of a model table (`VALUES`, `ALL`) or from new columns; values the columns \
            don't have are dropped.\n\
          - **PATH** is for calculated columns: a parent that isn't a row heads the path, \
            and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.\n\
-         - **Table variables** (`VAR period = DATESINPERIOD ( … )`) can be iterated, counted \
-           and used as CALCULATE filters in the context where they're defined.\n\
+         - **Table variables** (`VAR top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated \
+           in the filter context where they are defined and keep those rows wherever they are \
+           used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a \
+           CALCULATE filter, inside another CALCULATE or iterator too. There, two kinds can be \
+           iterated but are refused as filters: whole rows of a table on the many side of a \
+           relationship (Power BI also filters the related tables by them) and tables with \
+           columns of several tables. Not checked against Power BI yet.\n\
+         - **IN** takes a list of values or a table expression with as many columns as values.\n\
+         - **GENERATE** evaluates its second table in the row context of each row of the \
+           first, and leaves out rows with nothing in the second. Not checked against Power BI \
+           yet.\n\
+         - **CALCULATE in a row context** turns the current rows into filters once; its own \
+           filters may then replace them, for the measures inside it too \
+           (`SUMX ( VALUES ( T[c] ), CALCULATE ( [Sales], ALL ( T[c] ) ) )` adds up the total).\n\
          - **Table constructors** `{ 1, 2, 3 }` (a `Value` column) and `{ ( \"a\", 1 ), ( \"b\", 2 ) }` \
            (`Value1`, `Value2`…) can be iterated and used as calculated tables; **NAMEOF** gives \
            a column's or measure's name as `'Table'[Name]`. Together they make field parameters.\n\
