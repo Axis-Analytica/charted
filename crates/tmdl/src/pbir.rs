@@ -646,9 +646,14 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         if s.hidden {
             page["visibility"] = json!("HiddenInViewMode");
         }
+        // A filter on a drill-through field is that field's own in Power BI.
+        let of_drill = |f: &&ReportFilter| {
+            f.is_active() && s.drillthrough.iter().any(|d| d.field == f.field.field)
+        };
         let mut filters: Vec<Value> = s
             .filters
             .iter()
+            .filter(|f| !of_drill(f))
             .filter_map(|f| filter_container(model, f, Some("User")))
             .collect();
         if !s.drillthrough.is_empty() {
@@ -657,7 +662,9 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
                 let f = ReportFilter {
                     id: format!("{}-drill{i}", short(&p.id)),
                     field: d.clone(),
-                    filter: FilterKind::All,
+                    filter: (s.filters.iter())
+                        .find(|f| f.is_active() && f.field.field == d.field)
+                        .map_or(FilterKind::All, |f| f.filter.clone()),
                 };
                 if let Some(c) = filter_container(model, &f, Some("Drillthrough")) {
                     params.push(json!({ "name": format!("{}-param{i}", short(&p.id)), "boundFilter": f.id, "fieldExpr": c["field"].clone() }));

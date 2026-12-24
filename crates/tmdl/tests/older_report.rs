@@ -354,6 +354,41 @@ fn pages_and_visuals_that_share_names() {
     assert_eq!(r.pages[1].visuals[0].id, "v-2");
 }
 
+/// A drill-through field with a value filters its page until something is drilled to it.
+/// Exported, it is that one filter again.
+#[test]
+fn a_drill_through_fields_value_is_kept() {
+    let value = json!({ "In": {
+        "Expressions": [aliased("City")],
+        "Values": [[{ "Literal": { "Value": "'Oslo'" } }]]
+    } });
+    let mut city = filter("d", "City", Some(value));
+    city["howCreated"] = json!(5);
+    let mut year = filter("y", "Year", None);
+    year["howCreated"] = json!(5);
+    let mut detail = section("detail", vec![]);
+    detail["filters"] = text(&json!([city, year]));
+    let (r, skipped) = read(&json!({ "sections": [detail] }));
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let s = &r.pages[0].settings;
+    assert_eq!(s.drillthrough.len(), 2);
+    assert_eq!(s.filters.len(), 1);
+    assert_eq!(s.filters[0].field.field, s.drillthrough[0].field);
+    assert_eq!(s.filters[0].filter, basic(&["Oslo"]));
+
+    let mut m = shop();
+    m.report = r;
+    let files = charted_tmdl::pbir::report_files(&m);
+    let (_, page) = (files.iter())
+        .find(|(p, _)| p.ends_with("detail/page.json"))
+        .unwrap();
+    let page: Value = serde_json::from_str(page).unwrap();
+    let filters = page["filterConfig"]["filters"].as_array().unwrap();
+    assert_eq!(filters.len(), 2, "{filters:?}");
+    assert!(filters.iter().all(|f| f["howCreated"] == "Drillthrough"));
+    assert!(filters[0].to_string().contains("'Oslo'"));
+}
+
 #[test]
 fn themes_of_ones_own_and_from_the_gallery() {
     let files: BTreeMap<String, String> = [

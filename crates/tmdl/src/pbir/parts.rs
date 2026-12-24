@@ -219,7 +219,13 @@ pub(super) fn page_filters(
     for (f, drill) in filters(model, list, page, &at, skipped) {
         match (drill, s.tooltip) {
             (true, true) => s.tooltip_fields.push(f.field),
-            (true, false) => s.drillthrough.push(f.field),
+            // The field can have a value: what the page shows until it is drilled to.
+            (true, false) => {
+                s.drillthrough.push(f.field.clone());
+                if f.is_active() {
+                    s.filters.push(f);
+                }
+            }
             (false, _) => s.filters.push(f),
         }
     }
