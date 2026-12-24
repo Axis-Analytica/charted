@@ -1,5 +1,5 @@
-// Clustered, stacked and 100% stacked column and bar charts, line charts, and line and
-// column combo charts (ECharts, canvas). Categories come from the category role; series
+// Clustered, stacked and 100% stacked column and bar charts, line and area charts, and
+// line and column combo charts (ECharts, canvas). Categories come from the category role; series
 // from the legend role (one value pivoted by it) or from each value field; a combo
 // chart's line values are lines over the columns, on a secondary axis. A small
 // multiples field splits the chart into a grid of small charts sharing their axes.
@@ -8,6 +8,7 @@
 import { BarChart, LineChart } from "echarts/charts";
 import { GridComponent, LegendComponent, MarkLineComponent, TitleComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
+import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import type { Model } from "../../bridge/generated/Model";
@@ -20,11 +21,13 @@ import { projectionName } from "../../state/report";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
 import { CanvasScale, ThemeKey } from "../scale";
+import { axisParts, barLabel, gapFor, titleRoom, labelParts, legendParts, onColor } from "./chartParts";
+import { pointColor } from "./points";
 import { axisLabel, type FieldFormat, fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
 import { trend } from "./calc";
 import { additive, type Interact } from "./interact";
 
-echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, TitleComponent, CanvasRenderer]);
+echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, TitleComponent, LabelLayout, CanvasRenderer]);
 
 /** Series beyond this many (by legend value) are left out, as Power BI's top 60. */
 const MAX_SERIES = 60;
@@ -56,13 +59,16 @@ interface Panel {
 /** The chart's variant, from its type. */
 export function variant(kind: string) {
   const combo = kind === "lineClusteredColumnComboChart" || kind === "lineStackedColumnComboChart";
-  const percent = kind === "hundredPercentStackedColumnChart" || kind === "hundredPercentStackedBarChart";
+  const area = kind === "areaChart" || kind === "stackedAreaChart" || kind === "hundredPercentStackedAreaChart";
+  const percent = kind === "hundredPercentStackedAreaChart" || kind === "hundredPercentStackedColumnChart" || kind === "hundredPercentStackedBarChart";
   return {
     combo,
     percent,
-    stacked: percent || kind === "stackedColumnChart" || kind === "stackedBarChart" || kind === "lineStackedColumnComboChart",
+    stacked: percent || kind === "stackedAreaChart" || kind === "stackedColumnChart" || kind === "stackedBarChart" || kind === "lineStackedColumnComboChart",
     horizontal: kind === "barChart" || kind === "stackedBarChart" || kind === "hundredPercentStackedBarChart",
-    isLine: kind === "lineChart",
+    /** Drawn with lines: a line chart, or an area chart (`area`). */
+    isLine: kind === "lineChart" || area,
+    area,
   };
 }
 
@@ -95,7 +101,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
   const mult = visual.roles.smallMultiples?.[0];
   const vals = useMemo(() => visual.roles.values ?? [], [visual.roles.values]);
   const lineVals = useMemo(() => visual.roles.lineValues ?? [], [visual.roles.lineValues]);
-  const { combo, percent, stacked, horizontal, isLine } = variant(kind);
+  const { combo, percent, stacked, horizontal, isLine, area } = variant(kind);
 
   const shaped = useMemo(() => {
     const catVecs = levels.map((i) => data.columns.get(`category:${i}`));
@@ -327,18 +333,28 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     const pf: FieldFormat = { type: "Double", format: "0%" };
     const nSeries = shaped.meta.length + shaped.lineMeta.length;
     const showLegend = prop<boolean>(o, def, "legend", "show") && nSeries > 1;
-    const legendPos = prop<string>(o, def, "legend", "position");
+    const tones = { fg, faint, border, font };
+    const catLook = axisParts(o, def, "categoryAxis", tones, !!mult);
+    const valLook = axisParts(o, def, "valueAxis", tones, !!mult);
+    const secLook = axisParts(o, def, "secondaryAxis", tones);
+    const labelLook = labelParts(o, def, tones);
+    const legendNames = [...shaped.meta.map((s) => s.name), ...shaped.lineMeta.map((s) => s.name)];
+    const legendLook = legendParts(o, def, showLegend, legendNames, el.current.offsetWidth, tones);
+    const room = legendLook.room;
     const labels = prop<boolean>(o, def, "dataLabels", "show");
-    const labelSize = prop<number>(o, def, "dataLabels", "fontSize");
+    const labelSize = labelLook.fontSize;
     const catShow = prop<boolean>(o, def, "categoryAxis", "show");
     const valShow = prop<boolean>(o, def, "valueAxis", "show");
     const valGrid = prop<boolean>(o, def, "valueAxis", "gridlines");
     const catGrid = prop<boolean>(o, def, "categoryAxis", "gridlines");
-    const catTitle = prop<boolean>(o, def, "categoryAxis", "title") && cat ? catFields.map((p) => projectionName(model, p, t)).join(", ") : undefined;
-    const valTitle = prop<boolean>(o, def, "valueAxis", "title") ? shaped.meta.map((s) => s.name).slice(0, 2).join(", ") : undefined;
+    const catTitle = prop<boolean>(o, def, "categoryAxis", "title") && cat ? catLook.title(catFields.map((p) => projectionName(model, p, t)).join(", ")) : undefined;
+    const valTitle = prop<boolean>(o, def, "valueAxis", "title") ? valLook.title(shaped.meta.map((s) => s.name).slice(0, 2).join(", ")) : undefined;
     const secondary = combo && shaped.lineMeta.length > 0 && prop<boolean>(o, def, "secondaryAxis", "show");
-    const secTitle = secondary && prop<boolean>(o, def, "secondaryAxis", "title") ? shaped.lineMeta.map((s) => s.name).slice(0, 2).join(", ") : undefined;
-    const seriesColor = (i: number) => (fill && nSeries === 1 ? fill : (colors[i % colors.length] ?? "#888"));
+    const secTitle = secondary && prop<boolean>(o, def, "secondaryAxis", "title") ? secLook.title(shaped.lineMeta.map((s) => s.name).slice(0, 2).join(", ")) : undefined;
+    const own = (i: number) => (ser && i < shaped.meta.length ? pointColor(visual, shaped.meta[i]!.key) : pointColor(visual, [...vals.slice(0, ser ? 1 : undefined), ...lineVals][ser ? i - shaped.meta.length + 1 : i]));
+    const seriesColor = (i: number) => own(i) ?? (fill && nSeries === 1 ? fill : (colors[i % colors.length] ?? "#888"));
+    // A single series can have a color by category too.
+    const barColor = (si: number, category: number) => (!ser && shaped.meta.length === 1 && pointColor(visual, shaped.keys[category]?.at(-1))) || seriesColor(si);
     const lineColor = (j: number) => seriesColor(shaped.meta.length + j);
     const panels = shaped.panels;
     const multiples = !!mult && panels.length > 0;
@@ -378,17 +394,17 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     // Grids: one, or a grid of small multiples with a title each.
     const cols = multiples ? Math.max(1, Math.min(panels.length, prop<number>(o, def, "smallMultiples", "columns") || 3)) : 1;
     const rows = Math.ceil(panels.length / cols);
-    const top = showLegend && legendPos === "top" ? 32 : 12;
-    const bottom = showLegend && legendPos === "bottom" ? 32 : 8;
+    const top = 12 + room.top;
+    const bottom = room.bottom ? 12 + room.bottom : 8;
     // Small multiples: a cell per panel, its title above its grid (in pixels).
     const W = Math.max(1, el.current.offsetWidth);
     const H = Math.max(1, el.current.offsetHeight);
-    const cellW = W / cols;
+    const cellW = (W - room.left - room.right) / cols;
     const cellH = (H - top - bottom) / rows;
-    const cell = (pi: number) => ({ x: (pi % cols) * cellW, y: top + Math.floor(pi / cols) * cellH });
+    const cell = (pi: number) => ({ x: room.left + (pi % cols) * cellW, y: top + Math.floor(pi / cols) * cellH });
     const grids = panels.map((_, pi) => {
       // Room for the value written past the end of the longest bar.
-      if (!multiples) return { left: 8, right: secondary ? 8 : horizontal && labels && !stacked ? 16 + labelSize * 4 : 16, top, bottom, containLabel: true };
+      if (!multiples) return { left: 8 + room.left + titleRoom(horizontal ? catTitle : valTitle, horizontal ? catLook : valLook), right: room.right + (secondary ? 8 + titleRoom(secTitle, secLook) : horizontal && labels && !stacked && !labelLook.position.startsWith("inside") ? 16 + labelSize * 4 : 16), top, bottom: bottom + titleRoom(horizontal ? valTitle : catTitle, horizontal ? valLook : catLook), containLabel: true };
       const { x, y } = cell(pi);
       return { left: x + 4, width: cellW - 12, top: y + 18, height: Math.max(10, cellH - 26), containLabel: true };
     });
@@ -402,26 +418,29 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
       inverse: horizontal,
       name: multiples ? undefined : catTitle,
       nameLocation: "middle" as const,
-      nameGap: horizontal ? 70 : 28,
-      nameTextStyle: { color: faint, fontFamily: font },
+      // Past the labels, which are cut at 90 pixels where they are beside the axis.
+      nameGap: horizontal ? (catShow ? gapFor(shaped.categories, catLook.size, 24, 90) : 8) : 17 + catLook.size,
+      nameTextStyle: catLook.nameTextStyle,
       axisLine: { lineStyle: { color: border } },
       axisTick: { show: false },
-      splitLine: { show: catGrid, lineStyle: { color: border } },
-      axisLabel: { color: fg, fontFamily: font, fontSize: multiples ? 10 : 11, hideOverlap: true, width: horizontal ? (multiples ? 60 : 90) : undefined, overflow: "truncate" as const },
+      splitLine: { show: catGrid, lineStyle: catLook.grid },
+      axisLabel: { ...catLook.label, hideOverlap: true, width: horizontal ? (multiples ? 60 : 90) : undefined, overflow: "truncate" as const },
     });
-    const valueAxis = (pi: number, f: FieldFormat, name?: string, second = false) => ({
+    // The largest number, as its axis writes it: near enough for the room it takes.
+    const longest = (list: Series[], look: typeof valLook, f: FieldFormat) => look.text(list.flatMap((s) => s.values).reduce<number>((m, v) => Math.max(m, Math.abs(v ?? 0)), 0), f, locale);
+    const valueAxis = (pi: number, f: FieldFormat, name?: string, second = false, look = second ? secLook : valLook) => ({
       type: "value" as const,
       gridIndex: pi,
       show: second ? secondary : valShow,
       name: multiples ? undefined : name,
       nameLocation: "middle" as const,
-      nameGap: horizontal ? 26 : 46,
-      nameTextStyle: { color: faint, fontFamily: font },
+      nameGap: horizontal ? 15 + look.size : gapFor([percent ? "100%" : longest(panels.flatMap((p) => (second ? p.lines : p.series)), look, f)], look.size, 20),
+      nameTextStyle: look.nameTextStyle,
       position: second ? ("right" as const) : undefined,
-      min: percent ? 0 : shared?.min,
-      max: percent ? 1 : shared?.max,
-      splitLine: { show: !second && valGrid, lineStyle: { color: border, opacity: 0.6 } },
-      axisLabel: { color: fg, fontFamily: font, fontSize: multiples ? 10 : 11, formatter: (v: number) => axisLabel(v, percent ? pf : f, locale), hideOverlap: true },
+      min: percent ? 0 : (look.min ?? shared?.min),
+      max: percent ? 1 : (look.max ?? shared?.max),
+      splitLine: { show: !second && valGrid, lineStyle: { ...look.grid, opacity: look.grid.color === border ? 0.6 : 1 } },
+      axisLabel: { ...look.label, formatter: (v: number) => (percent ? axisLabel(v, pf, locale) : look.text(v, f, locale)), hideOverlap: true },
     });
     const xAxes: object[] = [];
     const yAxes: object[] = [];
@@ -438,13 +457,19 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     if (secondary) yAxes.push(valueAxis(0, lf, secTitle, true));
 
     const lineWidth = prop<number>(o, def, "lines", "width");
+    const lineType = prop<"solid" | "dashed" | "dotted">(o, def, "lines", "style");
+    const areaOpacity = area ? 1 - prop<number>(o, def, "area", "transparency") / 100 : 0;
+    const barAt = barLabel(labelLook.position, stacked, horizontal);
     const label = (f: FieldFormat) => ({
       show: labels,
-      position: stacked ? "inside" : horizontal ? "right" : "top",
-      color: stacked ? token("--fg-strong", el.current) : fg,
+      position: isLine ? (labelLook.position === "under" ? "bottom" : "top") : barAt,
+      color: labelLook.color ?? fg,
       fontSize: labelSize,
-      formatter: (p: { value: unknown }) => (p.value === null || p.value === undefined ? "" : axisLabel(Number(p.value), percent ? pf : f, locale)),
+      fontFamily: labelLook.fontFamily,
+      formatter: (p: { value: unknown }) => (p.value === null || p.value === undefined ? "" : percent ? axisLabel(Number(p.value), pf, locale) : labelLook.text(Number(p.value), f, locale)),
     });
+    // A label on a bar is dark or light, as the bar needs.
+    const onBar = (color: string) => (labels && !labelLook.color && barAt.startsWith("inside") ? { label: { color: onColor(color) } } : {});
     // A bar's opacity: faded when another point in this chart is chosen.
     const dim = (category: number, series: number, panel: number) => {
       const pt = point(category, series, panel);
@@ -483,6 +508,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
         const stack = stacked ? `total${pi}` : `s${si}:${pi}`;
         const base = {
           type: "bar" as const,
+          labelLayout: { hideOverlap: true },
           name: shaped.meta[si]?.name ?? "",
           barMaxWidth: multiples ? 24 : 48,
           barGap: "12%",
@@ -496,7 +522,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
               ...base,
               id: `v:${si}:${pi}`,
               stack: stacked ? `total${pi}` : undefined,
-              data: values.map((v, i) => ({ value: v, itemStyle: { color, opacity: dim(i, si, pi), borderRadius: stacked ? 0 : horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] } })),
+              data: values.map((v, i) => ({ value: v, ...onBar(barColor(si, i)), itemStyle: { color: barColor(si, i), opacity: dim(i, si, pi), borderRadius: stacked ? 0 : horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] } })),
               label: label(f),
               markLine: percent ? undefined : analytics(si, s.values, color, f),
             },
@@ -505,12 +531,12 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
         // Highlighted: the highlighted part, then the rest of the bar faded, stacked.
         const hl = s.hl.map((v, i) => shown(pi, v ?? 0, i));
         return [
-          { ...base, id: `h:${si}:${pi}`, stack, data: hl.map((v) => ({ value: v ?? 0, itemStyle: { color } })), label: label(f), markLine: percent ? undefined : analytics(si, s.values, color, f) },
+          { ...base, id: `h:${si}:${pi}`, stack, data: hl.map((v, i) => ({ value: v ?? 0, ...onBar(barColor(si, i)), itemStyle: { color: barColor(si, i) } })), label: label(f), markLine: percent ? undefined : analytics(si, s.values, color, f) },
           {
             ...base,
             id: `r:${si}:${pi}`,
             stack,
-            data: values.map((v, i) => ({ value: v === null ? null : v - (hl[i] ?? 0), itemStyle: { color: fade(color, 0.3) } })),
+            data: values.map((v, i) => ({ value: v === null ? null : v - (hl[i] ?? 0), itemStyle: { color: fade(barColor(si, i), 0.3) } })),
             label: { show: false },
             tooltip: { show: false },
           },
@@ -522,16 +548,22 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
         type: "line" as const,
         id: `v:${si}:${pi}`,
         name: shaped.meta[si]?.name ?? "",
-        data: s.values,
+        data: s.values.map((v, i) => shown(pi, v, i)),
+        stack: stacked ? `total${pi}` : undefined,
+        // A line's place is the sum of those below it, negative values too.
+        stackStrategy: "all" as const,
+        areaStyle: area ? { color: seriesColor(si), opacity: areaOpacity } : undefined,
         color: seriesColor(si),
-        showSymbol: prop<boolean>(o, def, "lines", "markers"),
+        // One point alone has no line to show it.
+        showSymbol: prop<boolean>(o, def, "lines", "markers") || shaped.categories.length === 1,
+        labelLayout: { hideOverlap: true },
         symbolSize: 7,
         smooth: prop<boolean>(o, def, "lines", "smooth"),
-        lineStyle: { width: lineWidth },
+        lineStyle: { width: lineWidth, type: lineType },
         connectNulls: false,
         label: label(shaped.meta[si]?.format ?? vf),
         emphasis: { focus: "series" as const },
-        markLine: analytics(si, s.values, seriesColor(si), shaped.meta[si]?.format ?? vf),
+        markLine: percent ? undefined : analytics(si, s.values, seriesColor(si), shaped.meta[si]?.format ?? vf),
         ...axisIndex(pi),
       })),
     );
@@ -545,15 +577,15 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
           color: lineColor(j),
           yAxisIndex: secondary ? 1 : 0,
           showSymbol: prop<boolean>(o, def, "lines", "markers"),
+          labelLayout: { hideOverlap: true },
           symbolSize: 6,
           smooth: prop<boolean>(o, def, "lines", "smooth"),
-          lineStyle: { width: lineWidth },
+          lineStyle: { width: lineWidth, type: lineType },
           z: 5,
-          label: { ...label(shaped.lineMeta[j]?.format ?? lf), position: "top" },
+          label: { ...label(shaped.lineMeta[j]?.format ?? lf), position: labelLook.position === "under" ? "bottom" : "top" },
           emphasis: { focus: "series" as const },
         }))
       : [];
-    const legendNames = [...shaped.meta.map((s) => s.name), ...shaped.lineMeta.map((s) => s.name)];
     c.setOption(
       {
         animation: document.documentElement.dataset.motion !== "off",
@@ -563,16 +595,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
         title: titles,
         grid: grids,
         legend: {
-          show: showLegend,
-          type: "scroll",
-          orient: legendPos === "right" ? "vertical" : "horizontal",
-          [legendPos === "right" ? "right" : legendPos === "bottom" ? "bottom" : "top"]: 0,
-          left: legendPos === "right" ? undefined : 0,
-          textStyle: { color: fg, fontSize: 11 },
-          icon: "circle",
-          itemWidth: 8,
-          itemHeight: 8,
-          pageTextStyle: { color: fg },
+          ...legendLook.option,
           data: legendNames,
         },
         tooltip: {

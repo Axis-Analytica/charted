@@ -296,6 +296,29 @@ fn groups_give_their_members_places_and_layers() {
     assert!(!page.visuals[1].hidden);
 }
 
+/// Power BI draws equal layers from the top of the page down, then from left to right.
+#[test]
+fn equal_layers_go_by_place() {
+    let placed = |name: &str, x: i32, y: i32, z: i32| {
+        let mut c = chart(name);
+        c["layouts"] = at(x, y, z);
+        container(c, json!([]))
+    };
+    let (r, _) = read(&one_page(vec![
+        placed("over", 0, 0, 1),
+        placed("right", 200, 100, 0),
+        placed("left", 100, 100, 0),
+        placed("panel", 48, 48, 0),
+    ]));
+    let order: Vec<_> = (r.pages[0].visuals.iter())
+        .map(|v| (v.id.as_str(), v.position.z))
+        .collect();
+    assert_eq!(
+        order,
+        [("panel", 0), ("left", 1), ("right", 2), ("over", 3)]
+    );
+}
+
 #[test]
 fn a_group_that_holds_itself_ends() {
     let mut own = json!({ "name": "g", "layouts": at(1, 1, 1), "singleVisualGroup": {}, "parentGroupName": "g" });
@@ -331,6 +354,41 @@ fn pages_and_visuals_that_share_names() {
     assert_eq!(r.pages[1].visuals[0].id, "v-2");
 }
 
+/// A drill-through field with a value filters its page until something is drilled to it.
+/// Exported, it is that one filter again.
+#[test]
+fn a_drill_through_fields_value_is_kept() {
+    let value = json!({ "In": {
+        "Expressions": [aliased("City")],
+        "Values": [[{ "Literal": { "Value": "'Oslo'" } }]]
+    } });
+    let mut city = filter("d", "City", Some(value));
+    city["howCreated"] = json!(5);
+    let mut year = filter("y", "Year", None);
+    year["howCreated"] = json!(5);
+    let mut detail = section("detail", vec![]);
+    detail["filters"] = text(&json!([city, year]));
+    let (r, skipped) = read(&json!({ "sections": [detail] }));
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let s = &r.pages[0].settings;
+    assert_eq!(s.drillthrough.len(), 2);
+    assert_eq!(s.filters.len(), 1);
+    assert_eq!(s.filters[0].field.field, s.drillthrough[0].field);
+    assert_eq!(s.filters[0].filter, basic(&["Oslo"]));
+
+    let mut m = shop();
+    m.report = r;
+    let files = charted_tmdl::pbir::report_files(&m);
+    let (_, page) = (files.iter())
+        .find(|(p, _)| p.ends_with("detail/page.json"))
+        .unwrap();
+    let page: Value = serde_json::from_str(page).unwrap();
+    let filters = page["filterConfig"]["filters"].as_array().unwrap();
+    assert_eq!(filters.len(), 2, "{filters:?}");
+    assert!(filters.iter().all(|f| f["howCreated"] == "Drillthrough"));
+    assert!(filters[0].to_string().contains("'Oslo'"));
+}
+
 #[test]
 fn themes_of_ones_own_and_from_the_gallery() {
     let files: BTreeMap<String, String> = [
@@ -364,7 +422,13 @@ fn themes_of_ones_own_and_from_the_gallery() {
         ("Mine", &json!("#123456"))
     );
     assert_eq!(theme("Night", 2).unwrap().name, "Night");
-    assert_eq!(theme("Gone", 1), None);
+    // A theme that isn't in the file, over a base theme that isn't either: Power BI's own
+    // colours, which the report was drawn in.
+    let gone = theme("Gone", 1).unwrap();
+    assert_eq!(
+        (gone.name.as_str(), &gone.json["dataColors"][0]),
+        ("Power BI", &json!("#118DFF"))
+    );
 }
 
 /// Two bookmarks in a group and one that leaves data alone.

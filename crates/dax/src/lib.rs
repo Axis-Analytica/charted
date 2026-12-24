@@ -10,6 +10,7 @@ pub mod ide;
 pub mod lexer;
 pub mod library;
 pub mod parser;
+mod variation;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -21,6 +22,7 @@ pub use bind::{
 pub use format::{FormatValue, Formatter};
 pub use library::{ArgKind, LibFn, Returns};
 pub use parser::{BinaryOp, Expr, ExprKind, Parsed, UnaryOp, parse};
+pub use variation::parse_for;
 
 /// A byte range in the formula text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -70,7 +72,7 @@ pub fn check_table(
     model: &charted_model::Model,
     src: &str,
 ) -> (Option<TableExpr>, Vec<Diagnostic>) {
-    let parsed = parse(src);
+    let parsed = parse_for(model, src, None);
     if !parsed.diagnostics.is_empty() {
         return (None, parsed.diagnostics);
     }
@@ -79,7 +81,7 @@ pub fn check_table(
 
 /// Parses and binds a calculation item's expression.
 pub fn check_item(model: &charted_model::Model, src: &str) -> Vec<Diagnostic> {
-    let parsed = parse(src);
+    let parsed = parse_for(model, src, None);
     if !parsed.diagnostics.is_empty() {
         return parsed.diagnostics;
     }
@@ -93,7 +95,7 @@ pub fn check_measure(
     src: &str,
     home: Option<&str>,
 ) -> (Option<Bound>, Vec<Diagnostic>) {
-    let parsed = parse(src);
+    let parsed = parse_for(model, src, home);
     if !parsed.diagnostics.is_empty() {
         return (None, parsed.diagnostics);
     }
@@ -120,7 +122,7 @@ pub fn check_in(
     src: &str,
     row_table: Option<&str>,
 ) -> (Option<Bound>, Vec<Diagnostic>) {
-    let parsed = parse(src);
+    let parsed = parse_for(model, src, row_table);
     if !parsed.diagnostics.is_empty() {
         return (None, parsed.diagnostics);
     }

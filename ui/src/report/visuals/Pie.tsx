@@ -15,7 +15,10 @@ import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
 import { CanvasScale, ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
-import { fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
+import { labelParts, legendParts, onColor, textWidth } from "./chartParts";
+import { pieRoom } from "./calc";
+import { pointColor } from "./points";
+import { fade, fmt, numberAt, palette, projectionFormat, token, withUnits } from "./common";
 import { additive, type Interact } from "./interact";
 
 echarts.use([PieChart, TooltipComponent, LegendComponent, CanvasRenderer]);
@@ -123,35 +126,46 @@ export function Pie({ visual, model, data, interact }: { visual: Visual; model: 
     const font = token("--font-ui") || "Inter Variable, sans-serif";
     const vf = val ? projectionFormat(model, val) : { type: "Double" as const, format: null };
     const showLegend = prop<boolean>(o, def, "legend", "show");
-    const legendPos = prop<string>(o, def, "legend", "position");
-    const labels = prop<string>(o, def, "dataLabels", "content");
+    const tones = { fg, faint: fg, border: bg, font };
+    const legendLook = legendParts(o, def, showLegend, slices.out.map((s) => s.name), el.current.offsetWidth, tones);
+    const labels = prop<boolean>(o, def, "dataLabels", "show") ? prop<string>(o, def, "dataLabels", "content") : "none";
+    const labelLook = labelParts(o, def, tones);
+    const inside = labelLook.position === "inside";
+    const units = prop<string>(o, def, "dataLabels", "displayUnits");
+    const amount = (v: number) => withUnits(v, units, vf, locale, prop<string>(o, def, "dataLabels", "decimals"));
     const total = slices.out.reduce((s, x) => s + x.value, 0);
     const pageTips = pageTipsOn;
-    const color = (i: number) => colors[i % colors.length] ?? "#888";
+    const color = (i: number) => pointColor(visual, slices.out[i]?.keys.at(-1)) ?? colors[i % colors.length] ?? "#888";
     // Highlighted: each slice is its highlighted share, then the rest faded.
     const data = slices.out.flatMap((s, i) => {
       const dim = interact.chosen(s.keys) === false;
-      const solid = { name: s.name, value: slices.highlighted ? (s.hl ?? 0) : s.value, slice: i, itemStyle: { color: color(i), opacity: dim ? 0.35 : 1 } };
+      const solid = { name: s.name, value: slices.highlighted ? (s.hl ?? 0) : s.value, slice: i, ...(inside && !labelLook.color ? { label: { color: onColor(color(i)) } } : {}), itemStyle: { color: color(i), opacity: dim ? 0.35 : 1 } };
       if (!slices.highlighted) return [solid];
       return [solid, { name: s.name, value: s.value - (s.hl ?? 0), slice: i, rest: true, itemStyle: { color: fade(color(i), 0.3) }, label: { show: false }, labelLine: { show: false } }];
     });
     const pct = (v: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(total ? v / total : 0);
+    const say = (s: (typeof slices.out)[number]) => {
+      if (labels === "percent") return pct(s.value);
+      if (labels === "value") return amount(s.value);
+      if (labels === "name") return s.name;
+      if (labels === "categoryValue") return `${s.name}\n${amount(s.value)}`;
+      if (labels === "valuePercent") return `${amount(s.value)} (${pct(s.value)})`;
+      if (labels === "all") return `${s.name}\n${amount(s.value)} (${pct(s.value)})`;
+      return `${s.name}\n${pct(s.value)}`;
+    };
+    // Room for the text beside the pie: a small one gets smaller for it, and says nothing
+    // (not a line to nowhere) where that isn't enough.
+    const [w, h] = [el.current.offsetWidth, el.current.offsetHeight];
+    const beside = labels !== "none" && !inside;
+    const widest = beside ? Math.max(0, ...slices.out.flatMap((s) => say(s).split("\n")).map((l) => textWidth(l, labelLook.fontSize, labelLook.fontFamily))) : 0;
+    const pie = pieRoom(w, h, widest, beside);
     c.setOption(
       {
         animation: document.documentElement.dataset.motion !== "off",
         animationDuration: 250,
         textStyle: { fontFamily: font },
         legend: {
-          show: showLegend,
-          type: "scroll",
-          orient: legendPos === "right" ? "vertical" : "horizontal",
-          [legendPos === "right" ? "right" : legendPos === "bottom" ? "bottom" : "top"]: 0,
-          left: legendPos === "right" ? undefined : 0,
-          textStyle: { color: fg, fontSize: 11 },
-          icon: "circle",
-          itemWidth: 8,
-          itemHeight: 8,
-          pageTextStyle: { color: fg },
+          ...legendLook.option,
           data: slices.out.map((s, i) => ({ name: s.name, itemStyle: { color: color(i) } })),
         },
         tooltip: {
@@ -171,23 +185,22 @@ export function Pie({ visual, model, data, interact }: { visual: Visual; model: 
         series: [
           {
             type: "pie",
-            radius: donut ? ["48%", "72%"] : [0, "72%"],
-            center: ["50%", showLegend && legendPos !== "right" ? "54%" : "50%"],
+            radius: donut ? [(pie.radius * 2) / 3, pie.radius] : [0, pie.radius],
+            center: ["50%", showLegend && (legendLook.side === "top" || legendLook.side === "bottom") ? (legendLook.side === "top" ? "54%" : "47%") : "50%"],
             avoidLabelOverlap: true,
             itemStyle: { borderColor: bg, borderWidth: 1 },
             label: {
-              show: labels !== "none",
-              color: fg,
-              fontSize: 11,
+              show: labels !== "none" && pie.labels,
+              position: inside ? "inside" : "outside",
+              color: labelLook.color ?? fg,
+              fontSize: labelLook.fontSize,
+              fontFamily: labelLook.fontFamily,
               formatter: (p: { data: { slice: number } }) => {
                 const s = slices.out[p.data.slice];
-                if (!s) return "";
-                if (labels === "percent") return pct(s.value);
-                if (labels === "value") return fmt(s.value, vf, locale);
-                return `${s.name}\n${pct(s.value)}`;
+                return s ? say(s) : "";
               },
             },
-            labelLine: { lineStyle: { color: token("--border-strong", el.current) } },
+            labelLine: { show: beside && pie.labels, length: pie.line, length2: pie.line, lineStyle: { color: token("--border-strong", el.current) } },
             emphasis: { scale: true, scaleSize: 4 },
             data,
           },

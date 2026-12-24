@@ -1,8 +1,11 @@
 /* v1.2 visuals: the multi-row card, the KPI, conditional formatting, report-page
    tooltips and the conditional formatting dialog. */
 .multi-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); align-content: center; gap: 8px 16px; padding: 8px 12px; height: 100%; overflow: auto; }
-.multi-card-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-inline-start: 10px; }
-.multi-card.has-accent .multi-card-item { border-inline-start: 3px solid var(--chart-1, var(--accent)); }
+.multi-card-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-inline: 10px 6px; }
+.multi-card-reference { display: grid; gap: 2px; margin: 4px 0 0; padding-top: 4px; border-top: 1px solid var(--border); font-size: 12px; color: var(--fg-muted); }
+.multi-card-reference > div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.multi-card-reference dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-card-reference dd { margin: 0; white-space: nowrap; }
 .multi-card-item .card-value { overflow: hidden; text-overflow: ellipsis; }
 
 .kpi-visual { position: relative; height: 100%; overflow: hidden; }

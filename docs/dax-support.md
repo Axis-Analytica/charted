@@ -3,7 +3,7 @@
 
 charted evaluates DAX by compiling each visual's measures to one SQL query for DuckDB. Every function below is checked against a reference interpreter on a fixture model (golden tests plus thousands of randomly generated measures).
 
-## Evaluated (215 functions)
+## Evaluated (217 functions)
 
 ### Aggregation
 
@@ -86,7 +86,9 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `CALCULATETABLE ( Table, [Filter]… )` | Evaluates a table in a filter context changed by the filters. |
 | `EARLIER ( Column, [Number] )` | A column's value in an outer row context. |
 | `FILTER ( Table, FilterExpression )` | The rows of a table for which the expression is TRUE. |
+| `FIRSTNONBLANK ( Column, Expression )` | The first value of a column for which the expression is not blank. |
 | `KEEPFILTERS ( Filter )` | Applies a CALCULATE filter on top of existing filters instead of replacing them. |
+| `LASTNONBLANK ( Column, Expression )` | The last value of a column for which the expression is not blank. |
 | `REMOVEFILTERS ( [TableOrColumn], [Column]… )` | Removes filters from tables or columns (in CALCULATE). |
 | `TREATAS ( Table, Column… )` | Applies the rows of a table as filters on unrelated columns. |
 
@@ -294,7 +296,8 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 
 ## Semantics and limits
 
-- **Filter context.** Visual groupings, slicers and page/report filters, CALCULATE filter arguments (Boolean, table, ALL/REMOVEFILTERS/ALLEXCEPT/ALLSELECTED, KEEPFILTERS, VALUES as a filter) and context transition in iterators behave as in Power BI.
+- **Filter context.** Visual groupings, slicers and page/report filters, CALCULATE filter arguments (Boolean, table, ALL/REMOVEFILTERS/ALLEXCEPT/ALLSELECTED, KEEPFILTERS, VALUES as a filter) and context transition in iterators behave as in Power BI. KEEPFILTERS around an iterated table (`SUMX ( KEEPFILTERS ( ALL ( … ) ), … )`) makes its rows narrow the filters rather than replace them.
+- **Automatic dates.** `Sales[Date].[Month]` (Year, Quarter, QuarterNo, Month, MonthNo, Day, Date, by their names in the file's language) reads the hidden date table a Power BI file has for that column, wherever a column can stand. A column without one says so.
 - **Relationships.** Active many-to-one and one-to-one relationships filter from the one side to the many side; *Both* also filters the other way. USERELATIONSHIP switches an inactive relationship on inside CALCULATE. Changes that would give filters two active paths between tables are refused, as in Power BI. Many-to-many relationships are stored and exported but do not filter yet.
 - **Calculated columns** are evaluated per row of their table with no filters, and stored with the data. They may aggregate: `CALCULATE ( SUM ( Sales[Amount] ) )` and measures transition the row into a filter (on every column the row has), `SUM ( Sales[Amount] )` alone is the grand total, RELATEDTABLE, ALLEXCEPT shares, RANKX, EARLIER and variables work as in Power BI. They are recomputed on load, refresh and edits, as set-based SQL (a 20,000-row EARLIER rank takes about 0.3 s).
 - **FILTER as a CALCULATE filter** may test measures and values from the outer context, as running totals do: `FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= MAX ( 'Date'[Date] ) )`. A filter on the date column of a marked date table (or on a date column used in a relationship) replaces every filter on that table, as in Power BI. As a table, ALLSELECTED returns the rows visible without the visual's own grouping.
@@ -302,6 +305,7 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **RANKX** ranks with blank as zero (or empty text), descending by default; ties share a rank and skip the next ones unless DENSE. The value argument may be left out (`RANKX ( T, e, , ASC )`).
 - **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders descending by default. A blank order value sorts between zero and the negatives, so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of one text column follow that column's storage order, both with no order expression and to break an order expression's ties: a blank stored in the column comes first, then the other values in the order they first appear, and a blank that exists only on the relationship's blank row comes last. Any other source breaks ties by the text.
 - **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated where it is called), ignoring the filter context, and returns the result column's value; several different values are an error unless there is an alternate result. **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context and can be iterated or used as filters.
+- **FIRSTNONBLANK** and **LASTNONBLANK** test their expression for each visible value of the column, in a row context: a measure or CALCULATE sees that value, a plain `SUM` doesn't. They are a table of one row (a filter, or to iterate) or, where a value is needed, that value.
 - **ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE and SUMMARIZECOLUMNS** can be iterated and used as calculated tables; their new columns are named `[Name]` in expressions over them. SUMMARIZE's and SUMMARIZECOLUMNS' new columns are evaluated in each group's filter context; SUMMARIZECOLUMNS crosses the visible values of each table's group columns and leaves out rows whose new columns are all blank. **CALENDAR** and **GENERATESERIES** make a `Date` or `Value` column.
 - **TREATAS** works as a CALCULATE filter whose columns are of one table, from a list or from columns of a model table (`VALUES`, `ALL`); values the columns don't have are dropped.
 - **PATH** is for calculated columns: a parent that isn't a row heads the path, and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.
@@ -313,8 +317,8 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat blank as zero unless both are blank.
 - A measure that is never blank shows a row only where the visual's tables have data (Power BI shows every combination for some such measures).
 
-## Recognised, not yet evaluated (4)
+## Recognised, not yet evaluated (2)
 
 These parse, autocomplete and show their signatures in the editor; using one in a measure reports that it is not supported yet.
 
-`CROSSFILTER`, `FIRSTNONBLANK`, `GENERATE`, `LASTNONBLANK`
+`CROSSFILTER`, `GENERATE`

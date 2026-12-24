@@ -14,6 +14,7 @@ import { Button } from "../kit/Button";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { toast } from "../state/toasts";
+import { PageBackground, wallpaperStyle } from "./backdrop";
 import { usePageTheme } from "./Canvas";
 import { modelSignature } from "./data";
 import { CanvasScale, ThemeKey } from "./scale";
@@ -147,7 +148,8 @@ export function PrintLayout({ model }: { model: Model }) {
             const fit = Math.min(width / p.width, height / p.height);
             return (
               <section key={p.id} className="print-page" style={{ width, height }} aria-label={p.name}>
-                <div className="page" data-themed={theme.tokens ? "" : undefined} style={{ ...theme.style, width: p.width, height: p.height, transform: fit === 1 ? undefined : `scale(${fit})`, transformOrigin: "0 0" }}>
+                <div className="page" data-themed={theme.tokens ? "" : undefined} style={{ ...theme.style, ...wallpaperStyle(p.wallpaper), width: p.width, height: p.height, transform: fit === 1 ? undefined : `scale(${fit})`, transformOrigin: "0 0" }}>
+                  <PageBackground page={p} />
                   {p.visuals
                     .filter((v) => !v.hidden)
                     .map((v) => (

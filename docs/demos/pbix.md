@@ -2,8 +2,8 @@
 
 charted opens `.pbix` files with their data. That was built and checked on Linux: every
 row of eight public samples arrives, and the pages draw. Nothing has been run on a Mac,
-and nothing has been compared with Power BI. This script does the first, and helps with
-the second if you have access to Power BI.
+and nothing has been compared with Power BI. This script does the first, and the second
+if you have access to Power BI (parts 4 and 5).
 
 ## Before you start
 
@@ -85,6 +85,52 @@ Desktop.
 
 15. Compare three cards and one table total per sample. Write down which agree. Keep the
     numbers out of the repository.
+
+## 5. The look, against the Power BI service
+
+The person at the Mac signs in to the service in a browser; don't sign in for them, and
+don't type a password. Upload the three samples to *My workspace*. Open each report in
+*Reading view* beside charted, with charted in reading view too and both pages fitted to
+the window.
+
+**Screenshots of the samples stay out of the repository**, those of Power BI too: keep
+them in `$T`, outside the clone, and don't attach them to a pull request or an issue.
+Describe a difference in words.
+
+16. On every page, look at:
+    - the page's background, and where each visual stands and how large it is;
+    - titles and subtitles: there or not, size, weight, colour, alignment;
+    - text that is cut, scrolls, or is much smaller than in Power BI;
+    - borders, backgrounds and rounded corners;
+    - colours of series, bars and slices; the legend's place;
+    - axes: titles, units, gridlines; data labels: which ones, units;
+    - tables and matrices: lines, headers, totals, column widths. No number may be cut.
+17. *Store Sales*, three pages. Also: the card's bar at the side and the smaller values
+    under it; the gauge's value and ends; the matrix's expand buttons, total row and
+    widths (charted widens a column whose number doesn't fit).
+18. *Corporate Spend*, two pages and a hidden tooltip page. Also: the slicers drawn as
+    buttons; the four cards in a row; the smooth line; the data bars in the matrix.
+19. *Revenue Opportunities*, two pages and a hidden tooltip page. Also: the treemap, the
+    donut and the matrix on the second page.
+20. In each, does a title or subtitle show that Power BI doesn't draw, or the other way
+    round? charted guesses there when the file doesn't say. So it does for a table's title
+    (none), and the size of a matrix's expand buttons.
+
+### Known: don't report these
+
+The import report has the full list for each file (step 2). In short:
+
+| Where | Known difference |
+|---|---|
+| All | Maps, shape maps and decomposition trees are missing. Fonts that the Mac doesn't have are replaced; the browser may have others. Shadows and padding are missing |
+| All | Colours by a rule on bars and columns: charted has the theme's colour. The new card's layout, and cards for each value of a field, differ |
+| All | Tables and matrices: the outline's style, and looks of one level of subtotals |
+| Store Sales | No analytics lines on charts, and no detail in line labels. Line charts by month show one point, because fields of Power BI's automatic date tables get lost; the import report counts them |
+| Corporate Spend | Borders, transparency and labels set for one series; gaps between columns; a title taken from a measure; how many slicer buttons stand in a row |
+| Revenue Opportunities | The number in the middle of the donut; the treemap's layout |
+
+Write down every other difference: sample, page, visual, what Power BI shows, what charted
+shows. If one of the known ones is worse than the table makes it sound, say that too.
 
 ## Afterwards
 

@@ -192,13 +192,25 @@ fn first_line(s: &str) -> String {
 /// Everything that can be asked of the open project: (fine, no rows, failed by reason).
 fn evaluate(app: &App) -> [(usize, usize, BTreeMap<String, usize>); 2] {
     let model = app.session().unwrap().project.model.clone();
+    // Rows, unless the last column (the last of a visual's values) is blank in all.
     let rows = |bytes: Vec<u8>| -> usize {
         let r = arrow_ipc::reader::StreamReader::try_new(bytes.as_slice(), None).unwrap();
-        r.map(|b| b.unwrap().num_rows()).sum()
+        let mut shown = 0;
+        for b in r {
+            let b = b.unwrap();
+            let fields = b.schema();
+            let last = (0..b.num_columns()).rev().find(|i| {
+                let n = fields.field(*i).name();
+                !n.starts_with("key:") && !n.starts_with("level:") && n != "order"
+            });
+            shown += last.map_or(0, |i| b.num_rows() - b.column(i).logical_null_count());
+        }
+        shown
     };
     let mut out: [(usize, usize, BTreeMap<String, usize>); 2] = Default::default();
     let mut count = |to: usize, r: Result<Vec<u8>, charted_core::ApiError>| match r {
-        Ok(b) if rows(b.clone()) == 0 => out[to].1 += 1,
+        // A measure can well be blank over everything.
+        Ok(b) if to == 1 && rows(b.clone()) == 0 => out[to].1 += 1,
         Ok(_) => out[to].0 += 1,
         Err(e) => *out[to].2.entry(first_line(&e.message)).or_default() += 1,
     };
@@ -213,6 +225,10 @@ fn evaluate(app: &App) -> [(usize, usize, BTreeMap<String, usize>); 2] {
     }
     for v in model.report.pages.iter().flat_map(|p| &p.visuals) {
         if v.roles.values().all(|r| r.is_empty()) {
+            let decoration = ["textbox", "shape", "image", "actionButton"];
+            if !decoration.contains(&v.visual_type.as_str()) {
+                println!("  without fields: {} {}", v.visual_type, v.id);
+            }
             continue;
         }
         count(
@@ -253,6 +269,19 @@ fn real_files_keep_every_value() {
         let (dir, report) = charted_core::pbimport::import(&file, &tmp.path().join("out"))
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         let took = start.elapsed().as_secs_f64();
+        let dates = |c: &charted_model::Table| c.name.starts_with("LocalDateTable_");
+        let project = charted_core::project::Project::open(&dir).unwrap();
+        println!(
+            "  {} automatic date tables",
+            project.model.tables.iter().filter(|t| dates(t)).count()
+        );
+        // Fields and filters of the report that didn't come in; where charted's own calculated tables and columns have other values.
+        for s in &report.skipped {
+            use charted_tmdl::read::SkipCode::*;
+            if let StoredDiffers | VisualFields | FilterCondition | AutoDateTable = s.code {
+                println!("  {} {}: {}", s.kind, s.name, s.reason);
+            }
+        }
         let open = |dir: &Path| {
             let mut app = App::new(state.clone());
             app.handle(Request::OpenProject {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Model } from "../bridge/generated/Model";
 import type { Table } from "../bridge/generated/Table";
-import { folderPath, folderTree, hierarchyFields, moveMeasure, tableFolders, uniqueFieldName, withLevel } from "./fieldTree";
+import { autoDatesOf, folderPath, folderTree, hierarchyFields, moveMeasure, tableFolders, uniqueFieldName, withLevel, withoutAutoDates } from "./fieldTree";
 
 const table = {
   id: "t1",
@@ -59,5 +59,22 @@ describe("moving a measure", () => {
     expect(moved.visual.roles.values[0]!.field).toEqual({ ...ref, table: "t2" });
     expect(visual.roles.values[0]!.field.table).toBe("t1");
     expect(moveMeasure(model, "m1", "t1", "t1")).toEqual([]);
+  });
+});
+
+describe("automatic date tables", () => {
+  const dates = { ...table, id: "d1", name: "LocalDateTable_1", calculated: { expression: "CALENDAR ( 1, 2 )" }, extras: { powerbi: { showAsVariationsOnly: true } } } as unknown as Table;
+  const link = { id: "r1", fromTable: "t1", fromColumn: "c1", toTable: "d1", toColumn: "c1" };
+  const model = { tables: [table, dates], relationships: [link] } as unknown as Model;
+  it("are found by their date column", () => {
+    expect(autoDatesOf(model, "c1")).toBe(dates);
+    expect(autoDatesOf(model, "c2")).toBeUndefined();
+  });
+  it("stay out of lists of tables", () => {
+    const shown = withoutAutoDates(model);
+    expect(shown.tables).toEqual([table]);
+    expect(shown.relationships).toEqual([]);
+    const plain = { ...model, tables: [table] };
+    expect(withoutAutoDates(plain)).toBe(plain);
   });
 });

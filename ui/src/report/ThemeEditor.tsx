@@ -207,7 +207,8 @@ export function ThemeEditor({ model }: { model: Model }) {
                       type="number"
                       min={6}
                       max={96}
-                      aria-label={t("Text size")}
+                      aria-label={t("Text size (pt)")}
+                      title={t("Text size (pt)")}
                       placeholder={t("Default")}
                       value={typeof tc.fontSize === "number" ? tc.fontSize : ""}
                       onChange={(e) => update(withTextClass(json, c.name, "fontSize", e.target.value === "" ? undefined : Number(e.target.value)))}
@@ -230,7 +231,7 @@ export function ThemeEditor({ model }: { model: Model }) {
               </select>
             </label>
             <label className="field">
-              <span className="field-label">{t("Title size")}</span>
+              <span className="field-label">{t("Title size (pt)")}</span>
               <input
                 className="input"
                 type="number"
@@ -248,6 +249,7 @@ export function ThemeEditor({ model }: { model: Model }) {
                 <option value="Top">{t("Top")}</option>
                 <option value="Bottom">{t("Bottom")}</option>
                 <option value="Right">{t("Right")}</option>
+                <option value="Left">{t("Left")}</option>
               </select>
             </label>
             <label className="field">

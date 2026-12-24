@@ -3,7 +3,7 @@
 //! the fields picked in it instead (by slicers and filters on the table), or all of them
 //! in order when nothing is picked.
 
-use charted_dax::{ExprKind, parse};
+use charted_dax::{ExprKind, parse_for};
 use charted_model::{ColumnKind, FieldRef, FilterKind, Id, Model, Page, Projection, Table, Visual};
 use std::collections::BTreeMap;
 
@@ -20,7 +20,7 @@ pub struct Item {
 /// A field parameter's choices, in order, or `None` when `table` isn't one.
 pub fn items(model: &Model, table: &Table) -> Option<Vec<Item>> {
     let expression = &table.calculated.as_ref()?.expression;
-    let parsed = parse(expression);
+    let parsed = parse_for(model, expression, None);
     if !parsed.diagnostics.is_empty() {
         return None;
     }

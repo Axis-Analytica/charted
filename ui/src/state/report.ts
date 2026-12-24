@@ -111,7 +111,11 @@ export function aggregationLabel(a: Aggregation): string {
 }
 
 /** A projection's caption: "Sum of Quantity", the field name, or its display name. */
-export function projectionName(model: Model, p: Projection, t: (s: string, ...a: (string | number)[]) => string = (s) => s): string {
+type Fill = (s: string, ...a: (string | number)[]) => string;
+/** The text itself with its values in place, where there is no translation. */
+const english: Fill = (s, ...a) => s.replace(/%(\d)/g, (_, i) => String(a[Number(i) - 1]));
+
+export function projectionName(model: Model, p: Projection, t: Fill = english): string {
   if (p.displayName) return p.displayName;
   const name = fieldName(model, p.field);
   return p.aggregation ? t("%1 of %2", t(AGG_LABEL[p.aggregation]), name) : name;
@@ -126,7 +130,7 @@ export function visualTitle(model: Model, v: Visual, translate?: (s: string, ...
     const own = (v.objects?.[o] as Record<string, unknown> | undefined)?.text;
     if (typeof own === "string" && own.trim()) return own;
   }
-  const t = translate ?? ((s: string, ...a: (string | number)[]) => s.replace(/%(\d)/g, (_, i) => String(a[Number(i) - 1])));
+  const t = translate ?? english;
   const groups: string[] = [];
   const values: string[] = [];
   // A hierarchy is named by the levels shown.

@@ -9,6 +9,9 @@
 use crate::bytes::Bytes;
 use crate::{Error, Result};
 
+/// How the segment list starts.
+const START: &[u8; 6] = b"<1:CP\0";
+
 /// `XMHybridRLECompressionInfo`: runs, with bit-packed stretches in a sub-segment.
 const HYBRID_RLE: u32 = 703_066;
 /// `XM123CompressionInfo`: the ids count up by one. Row number columns only.
@@ -40,9 +43,30 @@ pub(crate) struct SegmentMeta {
     pub packed_rows: Option<u64>,
 }
 
+/// Splits an `.idfx` file into what older files keep in an `.idf` and an `.idfmeta`.
+///
+/// Newer files have one file per column and partition: the ids as in an `.idf`, then the
+/// segment list as in an `.idfmeta`. (What follows the list isn't read, as there.) The ids
+/// are counted lists of 8-byte units one after the other, and the segment list's opening
+/// mark would be an impossible count, so the first mark where a list should start ends
+/// them.
+pub fn split_idfx(data: &[u8]) -> Result<(&[u8], &[u8])> {
+    let mut b = Bytes::new(data, "a combined segment file");
+    let mut at = 0usize;
+    loop {
+        let rest = data.get(at..).unwrap_or_default();
+        if rest.starts_with(START) {
+            return Ok((&data[..at], rest));
+        }
+        let units = b.u64()?;
+        // Bounded by the file: a count past its end is an error.
+        at += 8 + b.items(units, 8)?.len();
+    }
+}
+
 pub(crate) fn parse(data: &[u8]) -> Result<Vec<SegmentMeta>> {
     let mut b = Bytes::new(data, "the segment list");
-    b.tag(b"<1:CP\0")?;
+    b.tag(START)?;
     // The count is only a claim. Each segment takes bytes, so the file bounds the loop.
     let count = b.u64()?;
     let mut segments = Vec::new();

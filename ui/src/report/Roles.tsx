@@ -19,6 +19,7 @@ import { newId } from "../state/report";
 import { useViewAs } from "../state/viewas";
 import { DaxEditor } from "../dax/LazyDaxEditor";
 import { useViewedRoles } from "./data";
+import { withoutAutoDates } from "./fieldTree";
 
 /** Which roles dialog is open. */
 export const useRolesDialog = create<{ open: "manage" | "viewAs" | null; set(open: "manage" | "viewAs" | null): void }>((set) => ({
@@ -148,7 +149,8 @@ function roleChanges(before: Role[], draft: Role[]): Change[] {
 }
 
 /** Manage roles: add, rename and delete roles, filter tables with DAX, list members. */
-export function ManageRolesDialog({ model }: { model: Model }) {
+export function ManageRolesDialog({ model: whole }: { model: Model }) {
+  const model = useMemo(() => withoutAutoDates(whole), [whole]);
   const { t } = useT();
   const open = useRolesDialog((s) => s.open === "manage");
   const setOpen = useRolesDialog((s) => s.set);
@@ -306,7 +308,7 @@ export function ManageRolesDialog({ model }: { model: Model }) {
                     <DaxEditor
                       key={`${role.id}\n${table.id}`}
                       label={t("Role filter")}
-                      model={model}
+                      model={whole}
                       home={table.id}
                       value={expression}
                       onChange={setExpression}

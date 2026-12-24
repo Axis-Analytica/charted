@@ -303,7 +303,13 @@ pub fn support_markdown() -> String {
          ## Semantics and limits\n\n\
          - **Filter context.** Visual groupings, slicers and page/report filters, CALCULATE filter \
            arguments (Boolean, table, ALL/REMOVEFILTERS/ALLEXCEPT/ALLSELECTED, KEEPFILTERS, \
-           VALUES as a filter) and context transition in iterators behave as in Power BI.\n\
+           VALUES as a filter) and context transition in iterators behave as in Power BI. \
+           KEEPFILTERS around an iterated table (`SUMX ( KEEPFILTERS ( ALL ( … ) ), … )`) \
+           makes its rows narrow the filters rather than replace them.\n\
+         - **Automatic dates.** `Sales[Date].[Month]` (Year, Quarter, QuarterNo, Month, \
+           MonthNo, Day, Date, by their names in the file's language) reads the hidden date \
+           table a Power BI file has for that column, wherever a column can stand. A column \
+           without one says so.\n\
          - **Relationships.** Active many-to-one and one-to-one relationships filter from the one \
            side to the many side; *Both* also filters the other way. USERELATIONSHIP switches an \
            inactive relationship on inside CALCULATE. Changes that would give filters two active \
@@ -343,6 +349,10 @@ pub fn support_markdown() -> String {
            several different values are an error unless there is an alternate result. \
            **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context \
            and can be iterated or used as filters.\n\
+         - **FIRSTNONBLANK** and **LASTNONBLANK** test their expression for each visible value \
+           of the column, in a row context: a measure or CALCULATE sees that value, a plain \
+           `SUM` doesn't. They are a table of one row (a filter, or to iterate) or, where a \
+           value is needed, that value.\n\
          - **ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE and SUMMARIZECOLUMNS** can be iterated and \
            used as calculated tables; their new columns are named `[Name]` in expressions \
            over them. SUMMARIZE's and SUMMARIZECOLUMNS' new columns are evaluated in each \

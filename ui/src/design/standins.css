@@ -1,0 +1,12 @@
+/* Stand-ins for fonts reports from Windows name and other systems don't have: a bundled
+   font at the size that gives its letters the missing font's average width (both widths
+   from the fonts' published metrics, weighted by how often letters are used). A face with
+   one weight draws every weight as that one. Letters outside Latin come from the font's
+   own face, next in the list (fontNames.ts). An engine without size-adjust ignores it. */
+@font-face { font-family: "charted Segoe UI"; src: url("@fontsource-variable/open-sans/files/open-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 300 800; font-display: swap; size-adjust: 94.5%; }
+@font-face { font-family: "charted Segoe UI Light"; src: url("@fontsource-variable/open-sans/files/open-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 300; font-display: swap; size-adjust: 93%; }
+@font-face { font-family: "charted Segoe UI Semibold"; src: url("@fontsource-variable/open-sans/files/open-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; size-adjust: 94.2%; }
+@font-face { font-family: "charted Segoe UI Bold"; src: url("@fontsource-variable/open-sans/files/open-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; size-adjust: 94.5%; }
+@font-face { font-family: "charted Tahoma"; src: url("@fontsource-variable/noto-sans/files/noto-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; size-adjust: 94.5%; }
+@font-face { font-family: "charted Georgia"; src: url("@fontsource-variable/merriweather/files/merriweather-latin-wght-normal.woff2") format("woff2"); font-weight: 300 900; font-display: swap; size-adjust: 92%; }
+@font-face { font-family: "charted Times New Roman"; src: url("@fontsource-variable/lora/files/lora-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; size-adjust: 87%; }

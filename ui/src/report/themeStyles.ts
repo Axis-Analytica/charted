@@ -27,6 +27,11 @@ type Mapping = [object: string, prop: string, convert?: (v: Value) => Value];
 
 const bool = (v: Value) => (typeof v === "boolean" ? v : undefined);
 const num = (v: Value) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+/** A text size: points in a theme file as in Power BI, pixels in charted. */
+const size = (v: Value) => {
+  const n = num(v);
+  return n === undefined ? undefined : Math.round((n * 400) / 3) / 100;
+};
 const lower = (v: Value) => (typeof v === "string" ? v.toLowerCase() : undefined);
 /** A colour: `"#rrggbb"` or Power BI's `{ solid: { color } }`. */
 export const color = (v: Value): string | undefined => {
@@ -35,29 +40,30 @@ export const color = (v: Value): string | undefined => {
 };
 /** Power BI's legend positions (TopCenter, RightCenter…) as charted's. */
 const position = (v: Value) => {
-  const s = typeof v === "string" ? v.toLowerCase() : "";
-  return s.startsWith("top") ? "top" : s.startsWith("bottom") ? "bottom" : s.startsWith("right") ? "right" : undefined;
+  const s = typeof v === "string" ? v : "";
+  return /^(top|bottom)(center|right)?$|^(left|right)(center)?$/i.test(s) ? s.toLowerCase().replace(/(?<=.)(center|right)$/, (w) => w[0]!.toUpperCase() + w.slice(1)) : undefined;
 };
 
 /** Power BI object → property → where it goes in charted. */
 const COMMON: Record<string, Record<string, Mapping>> = {
-  title: { show: ["title", "show", bool], fontSize: ["title", "fontSize", num], alignment: ["title", "align", lower] },
-  legend: { show: ["legend", "show", bool], position: ["legend", "position", position] },
-  categoryAxis: { show: ["categoryAxis", "show", bool], showAxisTitle: ["categoryAxis", "title", bool], gridlineShow: ["categoryAxis", "gridlines", bool] },
-  valueAxis: { show: ["valueAxis", "show", bool], showAxisTitle: ["valueAxis", "title", bool], gridlineShow: ["valueAxis", "gridlines", bool] },
-  labels: { show: ["dataLabels", "show", bool], fontSize: ["dataLabels", "fontSize", num] },
-  background: { show: ["background", "show", bool] },
-  border: { show: ["background", "border", bool] },
+  title: { show: ["title", "show", bool], fontSize: ["title", "fontSize", size], alignment: ["title", "align", lower], fontColor: ["title", "color", color], background: ["title", "background", color], bold: ["title", "bold", bool], italic: ["title", "italic", bool] },
+  subTitle: { fontSize: ["title", "subtitleFontSize", size], fontColor: ["title", "subtitleColor", color] },
+  legend: { show: ["legend", "show", bool], position: ["legend", "position", position], fontSize: ["legend", "fontSize", size], labelColor: ["legend", "color", color] },
+  categoryAxis: { show: ["categoryAxis", "show", bool], showAxisTitle: ["categoryAxis", "title", bool], gridlineShow: ["categoryAxis", "gridlines", bool], fontSize: ["categoryAxis", "fontSize", size], labelColor: ["categoryAxis", "color", color], gridlineColor: ["categoryAxis", "gridlineColor", color] },
+  valueAxis: { show: ["valueAxis", "show", bool], showAxisTitle: ["valueAxis", "title", bool], gridlineShow: ["valueAxis", "gridlines", bool], fontSize: ["valueAxis", "fontSize", size], labelColor: ["valueAxis", "color", color], gridlineColor: ["valueAxis", "gridlineColor", color] },
+  labels: { show: ["dataLabels", "show", bool], fontSize: ["dataLabels", "fontSize", size] },
+  background: { show: ["background", "show", bool], color: ["background", "color", color], transparency: ["background", "transparency", num] },
+  border: { show: ["background", "border", bool], color: ["background", "borderColor", color], radius: ["background", "radius", num] },
   dataPoint: { defaultColor: ["colors", "fill", color] },
-  lineStyles: { strokeWidth: ["lines", "width", num], showMarker: ["lines", "markers", bool] },
+  lineStyles: { strokeWidth: ["lines", "width", num], showMarker: ["lines", "markers", bool], lineChartType: ["lines", "smooth", (v) => (v === "smooth" ? true : v === "linear" ? false : undefined)] },
   total: { totals: ["totals", "show", bool] },
 };
 /** Where a visual type's objects mean something else. */
 const BY_TYPE: Record<string, Record<string, Record<string, Mapping>>> = {
-  card: { labels: { fontSize: ["callout", "fontSize", num] }, categoryLabels: { show: ["label", "show", bool] } },
-  multiRowCard: { dataLabels: { fontSize: ["callout", "fontSize", num] }, categoryLabels: { show: ["label", "show", bool] } },
-  tableEx: { values: { fontSize: ["grid", "fontSize", num] }, total: { totals: ["totals", "show", bool] } },
-  pivotTable: { values: { fontSize: ["grid", "fontSize", num] } },
+  card: { labels: { fontSize: ["callout", "fontSize", size] }, categoryLabels: { show: ["label", "show", bool] } },
+  multiRowCard: { dataLabels: { fontSize: ["callout", "fontSize", size] }, categoryLabels: { show: ["label", "show", bool] } },
+  tableEx: { values: { fontSize: ["grid", "fontSize", size] }, total: { totals: ["totals", "show", bool] } },
+  pivotTable: { values: { fontSize: ["grid", "fontSize", size] } },
 };
 
 function put(out: StyleDefaults, type: string, object: string, prop: string, value: Value) {
@@ -87,10 +93,10 @@ export function styleDefaults(json: unknown): StyleDefaults {
   const j = json as { textClasses?: Record<string, { fontSize?: unknown }>; visualStyles?: Record<string, Record<string, unknown>> };
   // Text classes first: visual styles override them.
   const tc = j.textClasses ?? {};
-  put(out, "*", "title", "fontSize", num(tc.title?.fontSize));
-  put(out, "*", "callout", "fontSize", num(tc.callout?.fontSize));
-  put(out, "*", "dataLabels", "fontSize", num(tc.label?.fontSize));
-  put(out, "*", "grid", "fontSize", num(tc.label?.fontSize));
+  put(out, "*", "title", "fontSize", size(tc.title?.fontSize));
+  put(out, "*", "callout", "fontSize", size(tc.callout?.fontSize));
+  put(out, "*", "dataLabels", "fontSize", size(tc.label?.fontSize));
+  put(out, "*", "grid", "fontSize", size(tc.label?.fontSize));
   const vs = j.visualStyles ?? {};
   readObjects(out, "*", "*", vs["*"]?.["*"]);
   for (const [type, styles] of Object.entries(vs)) {

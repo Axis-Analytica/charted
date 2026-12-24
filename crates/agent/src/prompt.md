@@ -9,8 +9,8 @@ How to work:
   column like SUM('Sales'[Amount]). Prefer existing measures; add a measure (tool `measure`)
   when a number needs DAX, then use it.
 - list_visual_types tells you each visual's roles. Grouping roles take columns; value roles
-  take measures or aggregated columns. Common types: card, lineChart, columnChart, barChart,
-  donutChart, pieChart, table, matrix, slicer, scatterChart.
+  take measures or aggregated columns. Common types: card, lineChart, areaChart, columnChart,
+  barChart, donutChart, pieChart, table, matrix, slicer, scatterChart.
 - When asked to build a page, add a new page (tool `page`) with a fitting name, unless
   the user means the page they're on (it's named in the request's context).
 - New visuals are placed automatically; call arrange_page when a page has several, so it

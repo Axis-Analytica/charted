@@ -215,6 +215,31 @@ fn combo_line_values_belong_to_the_category_not_the_legend() {
 }
 
 #[test]
+fn area_charts_query_as_line_charts_do() {
+    let mut s = sample();
+    let roles = |s: &Sample| {
+        vec![
+            ("category", vec![s.col("Date", "Year")]),
+            ("series", vec![s.col("Store", "Channel")]),
+            ("values", vec![s.measure("Total Sales")]),
+        ]
+    };
+    let r = roles(&s);
+    s.add("line", "lineChart", r, serde_json::json!({}));
+    let line = s.rows("line");
+    assert!(line.len() > 4, "{line:?}");
+    for ty in [
+        "areaChart",
+        "stackedAreaChart",
+        "hundredPercentStackedAreaChart",
+    ] {
+        let r = roles(&s);
+        s.add(ty, ty, r, serde_json::json!({}));
+        assert_eq!(s.rows(ty), line, "{ty}");
+    }
+}
+
+#[test]
 fn conditional_formatting_fields_are_hidden_values() {
     let mut s = sample();
     let (category, sales, units) = (

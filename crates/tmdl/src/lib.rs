@@ -13,6 +13,8 @@
 //! <Name>.Report/definition/…            the report as PBIR (see `pbir`)
 //! ```
 
+pub mod autodates;
+pub mod images;
 pub mod kept;
 pub mod mquery;
 pub mod pbir;
@@ -24,8 +26,17 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-/// A file to write: a path relative to the export folder, and its text.
+/// A file to write: a path relative to the export folder, and its text. A picture is a
+/// data URL here, as it is where a report's files are read ([`file_bytes`]).
 pub type File = (String, String);
+
+/// What goes into a file of an export.
+pub fn file_bytes((path, text): &File) -> std::borrow::Cow<'_, [u8]> {
+    match images::is_image_name(path).then(|| images::bytes(text)) {
+        Some(Some(bytes)) => bytes.into(),
+        _ => text.as_bytes().into(),
+    }
+}
 
 /// TMDL names are quoted when they contain anything but letters, digits and `_`.
 pub fn name(n: &str) -> String {
@@ -240,8 +251,27 @@ pub fn broken_references(
 }
 
 /// `queries` are the project's, `named` the same with the names the export gives them.
-fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Query]) -> String {
+/// How a table is hidden among Desktop's automatic date tables: the template of them
+/// belongs to no column.
+fn auto_date_mark(t: &Table) -> Option<(&'static str, &'static str)> {
+    t.is_auto_date().then(|| {
+        if t.name.starts_with(autodates::TEMPLATE) {
+            ("isPrivate", autodates::IS_TEMPLATE)
+        } else {
+            (AUTO_DATE, autodates::IS_LOCAL)
+        }
+    })
+}
+
+fn table_tmdl(
+    model: &Model,
+    t: &Table,
+    query: Option<&Query>,
+    queries: &[Query],
+    named: &[Query],
+) -> String {
     let mut out = String::new();
+    let auto = auto_date_mark(t);
     if let Some(d) = &t.description {
         for l in d.lines() {
             let _ = writeln!(out, "/// {l}");
@@ -254,6 +284,9 @@ fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Quer
     }
     if t.hidden {
         let _ = writeln!(out, "\tisHidden");
+    }
+    if let Some((property, _)) = auto {
+        let _ = writeln!(out, "\t{property}");
     }
     if let Some(g) = &t.calculation_group {
         out.push('\n');
@@ -379,6 +412,18 @@ fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Quer
         {
             prop(&mut out, 2, "sortByColumn", name(&s.name));
         }
+        // A date column's hierarchy is that of its automatic date table.
+        if let Some((dates, _)) = model.auto_date_table(&c.id)
+            && let Some(h) = autodates::hierarchy(dates)
+            && let Some(r) = (model.relationships.iter())
+                .find(|r| r.from_column == c.id && r.to_table == dates.id)
+        {
+            let _ = writeln!(out, "\n\t\tvariation {}", pbir::VARIATION);
+            let _ = writeln!(out, "\t\t\tisDefault");
+            prop(&mut out, 3, "relationship", &r.id);
+            let of = format!("{}.{}", name(&dates.name), name(h));
+            prop(&mut out, 3, "defaultHierarchy", of);
+        }
         out.push('\n');
         // Power BI knows its parameters by this property: a field parameter's label
         // column (rows of NAMEOF), and a what-if parameter's values (GENERATESERIES).
@@ -401,6 +446,9 @@ fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Quer
             }
         }
         let _ = writeln!(out, "\t\tannotation SummarizationSetBy = Automatic");
+        if let Some(id) = auto.and_then(|_| autodates::template_id(c)) {
+            let _ = writeln!(out, "\t\tannotation TemplateId = {id}");
+        }
         // Power BI has one date/time type: keep charted's exact one.
         if c.data_type.is_temporal() {
             let _ = writeln!(
@@ -454,6 +502,9 @@ fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Quer
             );
             prop(&mut out, 3, "column", name(&c.name));
         }
+        if auto.is_some() {
+            let _ = writeln!(out, "\n\t\tannotation TemplateId = DateHierarchy");
+        }
     }
     if t.calculation_group.is_some() {
         out.push('\n');
@@ -496,6 +547,10 @@ fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Quer
             ),
         }
     }
+    if let Some((_, note)) = auto {
+        let _ = writeln!(out, "\n\tannotation {note} = true");
+        let _ = writeln!(out, "\n\tannotation DefaultItem = DateHierarchy");
+    }
     out
 }
 
@@ -520,6 +575,10 @@ fn relationships_tmdl(m: &Model) -> String {
         }
         if r.to_cardinality == Cardinality::Many {
             prop(&mut out, 1, "toCardinality", "many");
+        }
+        // Desktop's own: a time of day still finds its day.
+        if tt.is_auto_date() {
+            prop(&mut out, 1, "joinOnDateBehavior", "datePartOnly");
         }
         prop(
             &mut out,
@@ -650,8 +709,13 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
     }
     model_tmdl
         .push_str("\tdataAccessOptions\n\t\tlegacyRedirects\n\t\treturnErrorValuesAsNull\n\n");
-    // charted has no automatic date tables; Desktop shouldn't add them on opening.
-    model_tmdl.push_str("annotation __PBI_TimeIntelligenceEnabled = 0\n\n");
+    // Desktop shouldn't add automatic date tables on opening to a model without them.
+    let template = autodates::template(model);
+    let _ = writeln!(
+        model_tmdl,
+        "annotation __PBI_TimeIntelligenceEnabled = {}\n",
+        u8::from(template.is_some())
+    );
     // Calculated tables have no query.
     let order: Vec<String> = model
         .tables
@@ -668,7 +732,7 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
         extra(&model.extras, kept::QUERY_GROUPS).unwrap_or_default(),
         queries,
     ));
-    for t in &model.tables {
+    for t in model.tables.iter().chain(&template) {
         let _ = writeln!(model_tmdl, "ref table {}", name(&t.name));
     }
     model_tmdl.push_str("\nref cultureInfo en-US\n");
@@ -734,11 +798,11 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
             role_tmdl(model, r),
         ));
     }
-    for t in &model.tables {
+    for t in model.tables.iter().chain(&template) {
         let q = named.iter().find(|q| !q.no_load && q.table == t.source);
         files.push((
             format!("{def}/tables/{}.tmdl", file_name(&t.name)),
-            table_tmdl(t, q, queries, &named),
+            table_tmdl(model, t, q, queries, &named),
         ));
     }
 

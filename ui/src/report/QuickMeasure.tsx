@@ -9,6 +9,7 @@ import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { newId, useReport } from "../state/report";
+import { withoutAutoDates } from "./fieldTree";
 import { uniqueName } from "./FormulaBar";
 import { CALCS, type Calc, type FieldOption, fieldOptions, type Picks, quickMeasure } from "./quickMeasures";
 
@@ -119,7 +120,7 @@ function QuickMeasure({ model, home }: { model: Model; home: string }) {
           <label className="field">
             <span className="field-label">{t("Table")}</span>
             <select className="select" value={p.table} onChange={pick("table")}>
-              {model.tables.map((x) => (
+              {withoutAutoDates(model).tables.map((x) => (
                 <option key={x.id} value={x.name}>
                   {x.name}
                 </option>

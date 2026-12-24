@@ -5,6 +5,8 @@ import type { Visual } from "../bridge/generated/Visual";
 import { useApp } from "../state/app";
 import { editVisual } from "../state/report";
 import { ConditionalFormattingSection } from "./ConditionalFormatting";
+import { PointColors } from "./PointColors";
+import { TableColumns } from "./TableColumns";
 import { TooltipPagePicker } from "./tooltipPages";
 
 export function FormatEditor({ editor, page, visual }: { editor: string; page: Page; visual: Visual }) {
@@ -12,6 +14,10 @@ export function FormatEditor({ editor, page, visual }: { editor: string; page: P
   const edit = useApp((s) => s.edit);
   if (!model) return null;
   switch (editor) {
+    case "tableColumns":
+      return <TableColumns model={model} page={page} visual={visual} />;
+    case "pointColors":
+      return <PointColors model={model} page={page} visual={visual} />;
     case "conditionalFormatting":
       return <ConditionalFormattingSection model={model} page={page} visual={visual} />;
     case "tooltipPage":

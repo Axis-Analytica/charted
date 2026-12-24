@@ -5,7 +5,7 @@ import type { SkipCode } from "../bridge/generated/SkipCode";
 import { msg } from "../i18n";
 
 export const NEXT_STEP: Record<SkipCode, string> = {
-  autoDateTable: msg("Nothing to do. If time intelligence needs a date table, make one in the Model view."),
+  autoDateTable: msg("Make a date table in the Model view, and use its year, quarter and month instead."),
   queryKept: msg("Nothing to do for Power BI: an export has it unchanged. To load newer data here, get the same data from a file or a database in Transform data."),
   partitionsKept: msg("Nothing to do for Power BI: an export has them unchanged. To load newer data here, add a table with the same data in Transform data."),
   dynamicFormat: msg("The measure shows its static format here. Change that format if it reads wrong."),
@@ -30,6 +30,9 @@ export const NEXT_STEP: Record<SkipCode, string> = {
   embeddedData: msg("Open Transform data and give each empty table a file or a database to load from."),
   valuesNotRead: msg("The rest of the table is there. If you need the column, load the table from its source in Transform data."),
   storedDiffers: msg("Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it."),
+  formatting: msg("Set what you miss in the Format pane. An export from here doesn't have these settings."),
+  imageNotRead: msg("Select the image and choose the picture from a file."),
+  visualShownAs: msg("Check that it reads well, or pick another visual in the Visualizations pane."),
   other: msg("See what comes across from Power BI in the documentation."),
 };
 

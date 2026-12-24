@@ -451,6 +451,25 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
             Ok(vec![Change::RemoveTable { table: id }])
         }
         Change::RemoveTable { table } => {
+            index_of(
+                &model.tables,
+                |t| t.id == table,
+                || ChangeError::UnknownTable { id: table.clone() },
+            )?;
+            // The automatic date tables of its date columns go first; undo brings them
+            // back last.
+            let dates: Vec<Id> = model
+                .relationships
+                .iter()
+                .filter(|r| r.from_table == table && model.is_auto_date(&r.to_table))
+                .map(|r| r.to_table.clone())
+                .collect();
+            let mut after = Vec::new();
+            for d in dates.into_iter().filter(|d| *d != table) {
+                if model.table(&d).is_some() {
+                    after.splice(0..0, apply(model, Change::RemoveTable { table: d })?);
+                }
+            }
             let i = index_of(
                 &model.tables,
                 |t| t.id == table,
@@ -486,6 +505,7 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
                     r.filters.retain(|f| f.table != table);
                 }
             }
+            inverse.extend(after);
             Ok(inverse)
         }
         Change::RenameTable { table, name } => {
@@ -654,10 +674,10 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
             Ok(vec![Change::RemoveColumn { table, column: id }])
         }
         Change::RemoveColumn { table, column } => {
-            let in_relationship = model
-                .relationships
-                .iter()
-                .any(|r| r.from_column == column || r.to_column == column);
+            let in_relationship = model.relationships.iter().any(|r| {
+                (r.from_column == column && !model.is_auto_date(&r.to_table))
+                    || r.to_column == column
+            });
             if in_relationship {
                 return Err(ChangeError::Invalid {
                     message: "remove the relationships that use this column first".into(),
@@ -677,6 +697,12 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
                 |c| c.id == column,
                 || ChangeError::UnknownColumn { id: column.clone() },
             )?;
+            // Its automatic date table goes with it.
+            let mut dates = Vec::new();
+            while let Some(d) = model.auto_date_table(&column).map(|(t, _)| t.id.clone()) {
+                dates.splice(0..0, apply(model, Change::RemoveTable { table: d })?);
+            }
+            let t = table_mut(model, &table)?;
             let c = t.columns.remove(i);
             let mut inverse = vec![Change::AddColumn {
                 table: table.clone(),
@@ -708,6 +734,7 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
                     k += 1;
                 }
             }
+            inverse.extend(dates);
             Ok(inverse)
         }
         Change::AddMeasure {
@@ -821,6 +848,11 @@ pub fn apply(model: &mut Model, change: Change) -> Result<Vec<Change>> {
                     id: relationship.clone(),
                 },
             )?;
+            // An automatic date table is nothing without its column.
+            let to = model.relationships[i].to_table.clone();
+            if model.is_auto_date(&to) {
+                return apply(model, Change::RemoveTable { table: to });
+            }
             let r = model.relationships.remove(i);
             Ok(vec![Change::AddRelationship {
                 relationship: r,

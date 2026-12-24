@@ -63,10 +63,10 @@ pub fn replaces_date_table(model: &Model, table: &str, columns: &[String]) -> bo
                 c.data_type,
                 DataType::Date | DataType::DateTime | DataType::DateTimeTz
             ) && (t.is_date_table
-                || model
-                    .relationships
-                    .iter()
-                    .any(|r| r.from_column == c.id || r.to_column == c.id))
+                || model.relationships.iter().any(|r| {
+                    // Having an automatic date table says nothing of the column.
+                    r.from_column == c.id && !model.is_auto_date(&r.to_table) || r.to_column == c.id
+                }))
         })
 }
 

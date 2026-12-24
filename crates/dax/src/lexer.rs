@@ -24,6 +24,8 @@ pub enum Tok {
     LBrace,
     RBrace,
     Comma,
+    /// Between a date column and a part of its date hierarchy: `Sales[Date].[Month]`.
+    Dot,
     Plus,
     Minus,
     Star,
@@ -230,6 +232,7 @@ fn lex_inner(src: &str, comments: &mut Vec<Span>) -> Vec<Token> {
                     (b'}', _) => (Tok::RBrace, 1),
                     // Some locales separate arguments with semicolons.
                     (b',', _) | (b';', _) => (Tok::Comma, 1),
+                    (b'.', _) => (Tok::Dot, 1),
                     (b'+', _) => (Tok::Plus, 1),
                     (b'-', _) => (Tok::Minus, 1),
                     (b'*', _) => (Tok::Star, 1),

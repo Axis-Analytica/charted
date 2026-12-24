@@ -10,6 +10,7 @@ import { Button, IconButton } from "../kit/Button";
 import { Menu } from "../kit/Menu";
 import { ColumnIcon, MeasureIcon, TableIcon } from "../views/icons";
 import { useApp } from "../state/app";
+import { withoutAutoDates } from "../report/fieldTree";
 import { newId } from "../state/report";
 import { arrow, CARD_W, cardHeight, edge, type Point } from "./geometry";
 import { layout, type LayoutResult } from "./layout";
@@ -56,7 +57,8 @@ export function relationshipLabel(model: Model, r: Relationship): string {
   return `${name(r.fromTable, r.fromColumn)} → ${name(r.toTable, r.toColumn)}`;
 }
 
-export function ModelView({ model }: { model: Model }) {
+export function ModelView({ model: whole }: { model: Model }) {
+  const model = useMemo(() => withoutAutoDates(whole), [whole]);
   const { t, tn } = useT();
   const edit = useApp((s) => s.edit);
   const [auto, setAuto] = useState<LayoutResult | null>(null);

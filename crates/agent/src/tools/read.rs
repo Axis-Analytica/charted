@@ -128,6 +128,18 @@ pub fn describe_model(
         None => m.tables.iter().collect(),
     };
     for t in tables {
+        // Named in short: a line for each date column, and how its parts are written.
+        if let (None, Some((ot, oc))) = (only, m.auto_date_owner(&t.id)) {
+            let dax = format!("{}{}", quote_table(&ot.name), quote_name(&oc.name));
+            let parts: Vec<String> = (t.columns.iter()).map(|c| quote_name(&c.name)).collect();
+            let _ = writeln!(
+                out,
+                "{} hidden, the automatic dates of {dax}. In visuals its columns are fields; in DAX they are {dax}.[…]\n  columns: {}",
+                quote_table(&t.name),
+                parts.join(" | ")
+            );
+            continue;
+        }
         let rows = if s.database().table_exists(&t.source).unwrap_or(false) {
             s.database()
                 .query_u64(&format!(

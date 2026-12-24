@@ -299,6 +299,23 @@ test("import a Power BI project, see what didn't come across, export and import 
   await expect(page.locator(".fields-pane .field-row.is-hierarchy", { hasText: "Category Hierarchy" })).toHaveCount(1);
   await page.locator(".fields-pane").getByLabel("Search fields").fill("");
 
+  // A date column has the date hierarchy of its hidden table, which no list shows.
+  await page.locator(".fields-pane").getByLabel("Search fields").fill("LaunchDate");
+  const dates = page.locator(".fields-pane .field-hierarchy", { hasText: "LaunchDate · Date Hierarchy" });
+  await expect(dates.locator(".field-row.is-level .field-name")).toHaveText(["Year", "Quarter", "Month", "Day"]);
+  await dates.getByRole("checkbox", { name: "Use Year" }).click();
+  await expect(visuals(page)).toHaveCount(5);
+  await expect(visuals(page).last()).toContainText(/20\d\d/);
+  await shot(page, "m6-06b-date-hierarchy");
+  await page.getByRole("button", { name: "Undo Add visual" }).click();
+  await expect(visuals(page)).toHaveCount(4);
+  await page.locator(".fields-pane").getByLabel("Search fields").fill("");
+  await page.getByRole("button", { name: "Model view" }).click();
+  await expect(page.locator(".model-card").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".model-card")).toHaveCount(6);
+  await expect(page.locator(".model-view")).not.toContainText("LocalDateTable");
+  await page.getByRole("button", { name: "Report view" }).click();
+
   // Export for Power BI, and import that: everything comes back.
   await pick(page, `${tmp}/export`);
   await fileMenu(page, "Export Power BI project…");

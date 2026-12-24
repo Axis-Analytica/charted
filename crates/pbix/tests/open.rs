@@ -140,6 +140,40 @@ fn the_newer_report_format() {
 }
 
 #[test]
+fn pictures_are_read_within_bounds() {
+    let layout = wide(LAYOUT);
+    let logo = "Report/StaticResources/RegisteredResources/logo.PNG";
+    let parts: &[(&str, &[u8])] = &[
+        ("Report/Layout", &layout),
+        (logo, &[7; 100]),
+        (
+            "Report/StaticResources/RegisteredResources/other.gif",
+            &[8; 100],
+        ),
+        (
+            "Report/StaticResources/RegisteredResources/large.png",
+            &[9; 101],
+        ),
+        ("Report/StaticResources/RegisteredResources/run.exe", b"MZ"),
+        ("Report/CustomVisuals/x/icon.png", b"x"),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.pbix", &zip_of(parts));
+    let names = |max_images: u64| -> Vec<String> {
+        let limits = charted_pbix::Limits {
+            max_image: 100,
+            max_images,
+            ..Default::default()
+        };
+        let p = charted_pbix::open(&file, dir.path(), &limits).unwrap();
+        p.images.into_keys().collect()
+    };
+    let name = |n: &str| format!("StaticResources/RegisteredResources/{n}");
+    assert_eq!(names(1000), [name("logo.PNG"), name("other.gif")]);
+    assert_eq!(names(150), [name("logo.PNG")]);
+}
+
+#[test]
 fn a_report_without_a_model_says_so() {
     let layout = wide(LAYOUT);
     let parts: &[(&str, &[u8])] = &[("Report/Layout", &layout), ("Connections", b"{}")];

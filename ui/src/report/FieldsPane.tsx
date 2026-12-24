@@ -55,7 +55,7 @@ import { ColumnIcon, MeasureIcon, TableIcon } from "../views/icons";
 import { CalculationGroupDialog } from "./CalculationGroupDialog";
 import { FIELD_MIME } from "./Canvas";
 import { FieldProperties, type PropsTarget } from "./FieldProperties";
-import { type FolderNode, folderString, folderTree, hierarchyFields, newHierarchy, withLevel } from "./fieldTree";
+import { autoDatesOf, type FolderNode, folderString, folderTree, hierarchyFields, isAutoDates, newHierarchy, withLevel } from "./fieldTree";
 import { GroupDialog, type GroupTarget } from "./GroupDialog";
 import { ParameterDialog } from "./ParameterDialog";
 import { groupKind, groupOf } from "./groups";
@@ -67,7 +67,8 @@ const ITEM_MIME = "application/x-charted-model-item";
 type Item =
   | { kind: "measure"; id: string; name: string; displayFolder?: string | null; hidden: boolean; measure: Measure }
   | { kind: "column"; id: string; name: string; displayFolder?: string | null; hidden: boolean; column: Column }
-  | { kind: "hierarchy"; id: string; name: string; displayFolder?: string | null; hidden: boolean; hierarchy: Hierarchy };
+  /** `dates`: the automatic date table it is of, which has a date column of this table. */
+  | { kind: "hierarchy"; id: string; name: string; displayFolder?: string | null; hidden: boolean; hierarchy: Hierarchy; dates?: Table };
 
 /** The change that moves an item into a display folder (null: the table's root). */
 function moveTo(table: string, item: Item, folder: string | null): Change | null {
@@ -82,10 +83,16 @@ function moveTo(table: string, item: Item, folder: string | null): Change | null
   }
 }
 
-function itemsOf(tb: Table): Item[] {
+/** The date hierarchies of a date column: those of the automatic date table behind it. */
+function dateItems(model: Model, c: Column): Item[] {
+  const dates = autoDatesOf(model, c.id);
+  return (dates?.hierarchies ?? []).map((h): Item => ({ kind: "hierarchy", id: h.id, name: `${c.name} · ${h.name}`, displayFolder: c.displayFolder, hidden: c.hidden, hierarchy: h, dates }));
+}
+
+function itemsOf(tb: Table, model?: Model): Item[] {
   return [
     ...tb.measures.map((m): Item => ({ kind: "measure", id: m.id, name: m.name, displayFolder: m.displayFolder, hidden: m.hidden, measure: m })),
-    ...tb.columns.map((c): Item => ({ kind: "column", id: c.id, name: c.name, displayFolder: c.displayFolder, hidden: c.hidden, column: c })),
+    ...tb.columns.map((c): Item => ({ kind: "column", id: c.id, name: c.name, displayFolder: c.displayFolder, hidden: c.hidden, column: c })).flatMap((it) => (model && it.kind === "column" ? [it, ...dateItems(model, it.column)] : [it])),
     ...(tb.hierarchies ?? []).map((h): Item => ({ kind: "hierarchy", id: h.id, name: h.name, displayFolder: h.displayFolder, hidden: h.hidden, hierarchy: h })),
   ];
 }
@@ -154,12 +161,12 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
 
   const q = search.trim().toLowerCase();
   const tables = model.tables
-    .filter((tb) => showHidden || !tb.hidden)
+    .filter((tb) => !isAutoDates(tb) && (showHidden || !tb.hidden))
     .map((tb) => {
       const hit = (it: Item) =>
         !q ||
         [it.name, tb.name, it.displayFolder ?? "", ...(it.kind === "hierarchy" ? it.hierarchy.levels.map((l) => l.name) : [])].some((s) => s.toLowerCase().includes(q));
-      const items = itemsOf(tb).filter((it) => (showHidden || !it.hidden) && hit(it));
+      const items = itemsOf(tb, model).filter((it) => (showHidden || !it.hidden) && hit(it));
       return { table: tb, items, tree: folderTree(items, (it) => it.displayFolder) };
     })
     .filter((x) => !q || x.items.length);
@@ -252,6 +259,8 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
     // Columns from the data are removed in Transform data; calculated ones here.
     const canDelete = !!measure || column?.kind.kind === "calculated";
     const items: (MenuEntry | null)[] = [{ id: "use", label: isUsed ? t("Remove from visual") : visual ? t("Add to visual") : t("Add to a new visual"), icon: <Plus size={13} />, run: () => toggleField(field) }];
+    // A part of a date is only to use, as its hierarchy.
+    if (isAutoDates(tb)) return setMenu({ ...at(e), label: column?.name ?? "", items: [...items, null, ...paneItems()] });
     if (measure) items.push({ id: "edit", label: t("Edit formula"), icon: <SquareFunction size={13} />, run: () => set({ formula: measure.id }) });
     items.push(null, ...newItems(tb));
     if (column) {
@@ -305,7 +314,7 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
     items.push(null, ...paneItems());
     setMenu({ ...at(e), label: column?.name ?? measure?.name ?? "", items });
   };
-  const hierarchyMenu = (tb: Table, h: Hierarchy, e: React.MouseEvent | React.KeyboardEvent) => {
+  const hierarchyMenu = (tb: Table, h: Hierarchy, e: React.MouseEvent | React.KeyboardEvent, dates = false) => {
     e.preventDefault();
     e.stopPropagation();
     const fields = hierarchyFields(tb, h);
@@ -316,16 +325,21 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
       items: [
         { id: "use", label: allUsed ? t("Remove from visual") : visual ? t("Add to visual") : t("Add to a new visual"), icon: <Plus size={13} />, run: () => toggleFields(fields) },
         null,
-        { id: "rename", label: t("Rename"), icon: <Pencil size={13} />, shortcut: "F2", run: () => setRenaming(`h:${h.id}`) },
-        {
-          id: "hide",
-          label: h.hidden ? t("Unhide") : t("Hide"),
-          icon: h.hidden ? <Eye size={13} /> : <EyeOff size={13} />,
-          run: () => change(h.hidden ? "Unhide hierarchy" : "Hide hierarchy", { op: "updateHierarchy", table: tb.id, hierarchy: { ...h, hidden: !h.hidden } }),
-        },
-        { id: "properties", label: t("Properties…"), icon: <Settings2 size={13} />, run: () => setProps({ kind: "hierarchy", table: tb.id, id: h.id }) },
-        { id: "delete", label: t("Delete"), icon: <Trash2 size={13} />, run: () => change("Delete hierarchy", { op: "removeHierarchy", table: tb.id, hierarchy: h.id }) },
-        null,
+        // An automatic date table is Power BI's: its hierarchy is only to use.
+        ...(dates
+          ? []
+          : [
+              { id: "rename", label: t("Rename"), icon: <Pencil size={13} />, shortcut: "F2", run: () => setRenaming(`h:${h.id}`) },
+              {
+                id: "hide",
+                label: h.hidden ? t("Unhide") : t("Hide"),
+                icon: h.hidden ? <Eye size={13} /> : <EyeOff size={13} />,
+                run: () => change(h.hidden ? "Unhide hierarchy" : "Hide hierarchy", { op: "updateHierarchy", table: tb.id, hierarchy: { ...h, hidden: !h.hidden } }),
+              },
+              { id: "properties", label: t("Properties…"), icon: <Settings2 size={13} />, run: () => setProps({ kind: "hierarchy", table: tb.id, id: h.id }) },
+              { id: "delete", label: t("Delete"), icon: <Trash2 size={13} />, run: () => change("Delete hierarchy", { op: "removeHierarchy", table: tb.id, hierarchy: h.id }) },
+              null,
+            ]),
         ...paneItems(),
       ],
     });
@@ -457,8 +471,10 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
     );
   };
 
-  const hierarchyRow = (tb: Table, it: Extract<Item, { kind: "hierarchy" }>, depth: number) => {
+  const hierarchyRow = (of: Table, it: Extract<Item, { kind: "hierarchy" }>, depth: number) => {
     const h = it.hierarchy;
+    // A date column's hierarchy is of the automatic date table behind it.
+    const tb = it.dates ?? of;
     const fields = hierarchyFields(tb, h);
     const isUsed = fields.length > 0 && fields.every((f) => used.has(fieldKey(f)));
     const isOpen = !!q || openHierarchies.has(h.id);
@@ -471,7 +487,7 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
       });
     const title = h.description ?? h.levels.map((l) => l.name).join(" › ");
     return (
-      <li key={`h:${h.id}`} role="treeitem" aria-expanded={isOpen} className="field-hierarchy" onContextMenu={(e) => hierarchyMenu(tb, h, e)}>
+      <li key={`h:${h.id}`} role="treeitem" aria-expanded={isOpen} className="field-hierarchy" onContextMenu={(e) => hierarchyMenu(tb, h, e, !!it.dates)}>
         {renaming === `h:${h.id}` ? (
           <div key="rename" className="field-row is-current" style={indent(depth)}>
             <span className="field-icon">
@@ -495,9 +511,9 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
                 toggleFields(fields);
               } else if (e.key === "F2") {
                 e.preventDefault();
-                setRenaming(`h:${h.id}`);
+                if (!it.dates) setRenaming(`h:${h.id}`);
               } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") toggleOpen();
-              else if (menuKey(e)) hierarchyMenu(tb, h, e);
+              else if (menuKey(e)) hierarchyMenu(tb, h, e, !!it.dates);
             }}
           >
             <ChevronRight size={12} className={`tree-caret field-caret ${isOpen ? "is-open" : ""}`} />
@@ -505,7 +521,7 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
               type="checkbox"
               className="field-check"
               tabIndex={-1}
-              aria-label={t("Use %1", h.name)}
+              aria-label={t("Use %1", it.name)}
               checked={isUsed}
               onChange={() => toggleFields(fields)}
               onClick={(e) => e.stopPropagation()}
@@ -513,11 +529,11 @@ export function FieldsPane({ model, page }: { model: Model; page: Page }) {
             <span className="field-icon">
               <Network size={14} />
             </span>
-            <span className="field-name">{h.name}</span>
+            <span className="field-name">{it.name}</span>
           </div>
         )}
         {isOpen && (
-          <ul role="group" aria-label={h.name}>
+          <ul role="group" aria-label={it.name}>
             {h.levels.map((l) => {
               const c = tb.columns.find((x) => x.id === l.column);
               return c ? fieldRow(tb, { kind: "column", table: tb.id, column: c.id }, l.name, <ColumnIcon column={c} />, depth + 1, { title: c.description ?? c.name, level: true }) : null;

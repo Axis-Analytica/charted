@@ -129,6 +129,36 @@ pub struct PageSettings {
     /// (tooltip and drill-through pages), but still editable.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// What the page is drawn on, instead of the theme's page colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub background: Option<Backdrop>,
+    /// What is around the page, and seen through it where its background is transparent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub wallpaper: Option<Backdrop>,
+}
+
+/// A colour and a picture behind something. Each setting is left out when not chosen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct Backdrop {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<String>,
+    /// A picture as a data URL; an address is never opened.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub image: Option<String>,
+    /// How the picture fits: `contain` (the default), `cover` or `none` (its own size).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fit: Option<String>,
+    /// Of both, 0 to 100 percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub transparency: Option<f64>,
 }
 
 fn yes() -> bool {
@@ -183,6 +213,8 @@ impl PageSettings {
             tooltip: false,
             tooltip_fields: Vec::new(),
             hidden: false,
+            background: None,
+            wallpaper: None,
         }
     }
 }
@@ -257,6 +289,9 @@ pub fn drill_role(visual_type: &str) -> Option<&'static str> {
         | "stackedColumnChart"
         | "stackedBarChart"
         | "lineChart"
+        | "areaChart"
+        | "stackedAreaChart"
+        | "hundredPercentStackedAreaChart"
         | "hundredPercentStackedColumnChart"
         | "hundredPercentStackedBarChart"
         | "lineClusteredColumnComboChart"

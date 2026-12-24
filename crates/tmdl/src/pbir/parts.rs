@@ -40,7 +40,7 @@ fn condition(def: &Value) -> Option<FilterKind> {
         let [e] = i.get("Expressions")?.as_array()?.as_slice() else {
             return None;
         };
-        e.get("Column")?;
+        is_column(e).then_some(())?;
         let rows = i.get("Values")?.as_array()?;
         let values = rows.iter().map(|row| literal_text(row.get(0)?));
         return Some(FilterKind::Basic {
@@ -82,7 +82,7 @@ fn term(c: &Value) -> Option<Condition> {
         .into_iter()
         .find(|k| c.get(k).is_some())?;
     let c = c.get(kind)?;
-    c.get("Left")?.get("Column")?;
+    is_column(c.get("Left")?).then_some(())?;
     let value = literal_text(c.get("Right")?)?;
     let op = match (kind, c.get("ComparisonKind").and_then(Value::as_u64), not) {
         ("Comparison", None | Some(0), false) if value.is_none() => FilterOp::IsBlank,
@@ -110,9 +110,19 @@ fn term(c: &Value) -> Option<Condition> {
 fn property(v: &Value) -> Option<&str> {
     match v {
         Value::Object(o) => o
-            .get("Property")
+            .get("Level")
+            .or(o.get("Property"))
             .and_then(Value::as_str)
             .or_else(|| o.values().find_map(property)),
+        _ => None,
+    }
+}
+
+/// The same in a list of conditions.
+fn property_in(v: &Value) -> Option<&str> {
+    match v {
+        Value::Array(a) => a.iter().find_map(property_in),
+        Value::Object(o) => property(v).or_else(|| o.values().find_map(property_in)),
         _ => None,
     }
 }
@@ -209,15 +219,34 @@ pub(super) fn page_filters(
     for (f, drill) in filters(model, list, page, &at, skipped) {
         match (drill, s.tooltip) {
             (true, true) => s.tooltip_fields.push(f.field),
-            (true, false) => s.drillthrough.push(f.field),
+            // The field can have a value: what the page shows until it is drilled to.
+            (true, false) => {
+                s.drillthrough.push(f.field.clone());
+                if f.is_active() {
+                    s.filters.push(f);
+                }
+            }
             (false, _) => s.filters.push(f),
         }
     }
 }
 
 /// What a slicer's saved state chooses: None when nothing, Err when charted can't say.
-pub(super) fn slicer_choice(objects: Option<&Value>) -> Result<Option<FilterKind>, ()> {
+/// `of` is the column it slices by: with several, a choice can be on another of them.
+pub(super) fn slicer_choice(
+    objects: Option<&Value>,
+    of: Option<&Column>,
+) -> Result<Option<FilterKind>, ()> {
     match objects.and_then(|o| o.pointer("/general/0/properties/filter/filter")) {
+        Some(def)
+            if def.get("Where").is_some()
+                && of.is_some_and(|c| {
+                    let on = def.get("Where").and_then(|w| property_in(w));
+                    on.is_some_and(|n| !n.eq_ignore_ascii_case(&c.name))
+                }) =>
+        {
+            Err(())
+        }
         Some(def) if def.get("Where").is_some() => condition(def).map(Some).ok_or(()),
         _ => Ok(None),
     }
@@ -260,9 +289,14 @@ pub(super) fn ungroup(visuals: Vec<Value>) -> Vec<Value> {
     if groups.is_empty() {
         return visuals;
     }
-    let mut out: Vec<(Vec<f64>, Value)> = Vec::new();
+    // Per level, from the outermost: the layer, then what decides between equal ones.
+    let mut out: Vec<(Vec<[f64; 3]>, Value)> = Vec::new();
     for mut v in visuals.into_iter().filter(|v| !is_group(v)) {
-        let mut layers = vec![layer(&v)];
+        let mut layers = vec![[
+            layer(&v),
+            num(&v, "y").unwrap_or(0.0),
+            num(&v, "x").unwrap_or(0.0),
+        ]];
         let (mut x, mut y) = (0.0, 0.0);
         let mut hide = hidden(&v);
         let mut up = parent(&v);
@@ -270,7 +304,7 @@ pub(super) fn ungroup(visuals: Vec<Value>) -> Vec<Value> {
             if layers.len() > DEEPEST {
                 break;
             }
-            layers.push(g.z);
+            layers.push([g.z, g.y, g.x]);
             x += g.x;
             y += g.y;
             hide |= g.hidden;
@@ -289,7 +323,8 @@ pub(super) fn ungroup(visuals: Vec<Value>) -> Vec<Value> {
         out.push((layers, v));
     }
     out.sort_by(|(a, _), (b, _)| {
-        let first = a.iter().zip(b).map(|(a, b)| a.total_cmp(b));
+        let first = a.iter().flatten().zip(b.iter().flatten());
+        let first = first.map(|(a, b)| a.total_cmp(b));
         first
             .into_iter()
             .find(|o| o.is_ne())
@@ -342,22 +377,96 @@ pub(super) fn page_visuals(
     page_name: &str,
     visuals: Vec<Value>,
     ids: &mut Ids,
+    reading: &mut Reading,
     skipped: &mut Vec<Skipped>,
 ) -> Vec<Visual> {
+    for g in visuals
+        .iter()
+        .filter_map(|v| v.pointer("/visualGroup/objects"))
+    {
+        reading.notes.group(g);
+    }
     let mut out: Vec<Visual> = ungroup(visuals)
         .iter()
         .filter_map(|v| {
-            let mut own = import_visual(model, v, page_name, skipped)?;
+            let mut own = import_visual(model, v, page_name, reading, skipped)?;
             let name = v.get("name").and_then(Value::as_str).unwrap_or(&own.id);
             own.id = ids.claim(page, name, &own.id);
             Some(own)
         })
         .collect();
-    out.sort_by_key(|v| v.position.z);
+    // Power BI draws visuals of the same layer from the top of the page down, then from
+    // left to right, so a panel lies under the text on it. Here each gets a layer of its
+    // own: a saved project keeps no other order.
+    out.sort_by(|a, b| {
+        let (a, b) = (&a.position, &b.position);
+        (a.z.cmp(&b.z))
+            .then(a.y.total_cmp(&b.y))
+            .then(a.x.total_cmp(&b.x))
+    });
+    let mut below: Option<i32> = None;
+    for v in &mut out {
+        if let Some(b) = below
+            && v.position.z <= b
+        {
+            v.position.z = b.saturating_add(1);
+        }
+        below = Some(v.position.z);
+    }
     out
 }
 
 // --- Theme --------------------------------------------------------------------------
+
+/// Whether a resource is one of Power BI's own (a theme from its gallery, a base theme)
+/// rather than one registered with the report. The older format has numbers for them.
+fn is_shared(t: Option<&Value>) -> bool {
+    match t {
+        Some(Value::String(s)) => s == "SharedResources",
+        Some(n) => n.as_u64() == Some(2),
+        None => false,
+    }
+}
+
+/// The items of the report's resource packages, Power BI's own or the report's.
+fn resource_items(packages: Option<&Value>, shared: bool) -> impl Iterator<Item = &Value> {
+    packages
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|p| p.get("resourcePackage").unwrap_or(p))
+        .filter(move |p| is_shared(p.get("type")) == shared)
+        .filter_map(|p| p.get("items")?.as_array())
+        .flatten()
+}
+
+/// The text of a resource the report has with it, by its name.
+pub(super) fn resource<'a>(
+    name: &str,
+    shared: bool,
+    packages: Option<&Value>,
+    files: &'a BTreeMap<String, String>,
+) -> Option<&'a String> {
+    let folder = if shared {
+        "SharedResources"
+    } else {
+        "RegisteredResources"
+    };
+    let path = resource_items(packages, shared)
+        .find(|i| i.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|i| i.get("path")?.as_str())
+        .unwrap_or(name)
+        .replace('\\', "/");
+    [
+        path,
+        name.to_string(),
+        format!("{name}.json"),
+        format!("BaseThemes/{name}.json"),
+        format!("BuiltInThemes/{name}.json"),
+    ]
+    .iter()
+    .find_map(|p| files.get(&format!("StaticResources/{folder}/{p}")))
+}
 
 /// The report's custom theme. `collection` is its `themeCollection`, `packages` its
 /// `resourcePackages`, and `files` the report folder's files.
@@ -368,38 +477,17 @@ pub(super) fn custom_theme(
 ) -> Option<ReportTheme> {
     let custom = collection?.get("customTheme")?;
     let name = custom.get("name")?.as_str()?;
-    // A theme from Power BI's gallery is a shared resource, a file of one's own a
-    // registered one. The older format has numbers for them.
-    let shared = |t: Option<&Value>| match t {
-        Some(Value::String(s)) => s == "SharedResources",
-        Some(n) => n.as_u64() == Some(2),
-        None => false,
-    };
-    let is_shared = shared(custom.get("type"));
-    let folder = if is_shared {
-        "SharedResources"
-    } else {
-        "RegisteredResources"
-    };
-    let path = packages
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|p| p.get("resourcePackage").unwrap_or(p))
-        .filter(|p| shared(p.get("type")) == is_shared)
-        .flat_map(|p| {
-            p.get("items")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
-        .find(|i| i.get("name").and_then(Value::as_str) == Some(name))
-        .and_then(|i| i.get("path")?.as_str())
-        .unwrap_or(name)
-        .replace('\\', "/");
-    let text = [&path, name, &format!("{name}.json")]
-        .into_iter()
-        .find_map(|p| files.get(&format!("StaticResources/{folder}/{p}")))?;
+    theme_file(name, is_shared(custom.get("type")), packages, files)
+}
+
+/// A theme among the report's resources.
+pub(super) fn theme_file(
+    name: &str,
+    shared: bool,
+    packages: Option<&Value>,
+    files: &BTreeMap<String, String>,
+) -> Option<ReportTheme> {
+    let text = resource(name, shared, packages, files)?;
     let json: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     json.is_object().then(|| ReportTheme {
         name: json
@@ -409,6 +497,19 @@ pub(super) fn custom_theme(
             .to_string(),
         json,
     })
+}
+
+/// The base theme among the resources of a report that has no theme collection.
+pub(super) fn base_theme_name(packages: Option<&Value>) -> Option<String> {
+    resource_items(packages, true)
+        .find(|i| match i.get("type") {
+            Some(Value::String(t)) => t == "BaseTheme",
+            _ => i
+                .get("path")
+                .and_then(Value::as_str)
+                .is_some_and(|p| p.starts_with("BaseThemes")),
+        })
+        .and_then(|i| Some(i.get("name")?.as_str()?.to_string()))
 }
 
 // --- Bookmarks ----------------------------------------------------------------------
@@ -506,9 +607,11 @@ pub(super) fn bookmarks(
                     v.id.clone(),
                     VisualState {
                         filters,
-                        selection: slicer_choice(objects).unwrap_or(None),
+                        selection: slicer_choice(objects, first_column(model, v)).unwrap_or(None),
                         sort: sort.or_else(|| v.sort.clone()),
-                        drill: v.drill.clone(),
+                        drill: single
+                            .and_then(|s| drill_of(model, v, s.get("activeProjections")?))
+                            .unwrap_or_else(|| v.drill.clone()),
                     },
                 );
             }
@@ -549,6 +652,31 @@ pub(super) fn bookmarks(
         });
     }
     report.bookmarks = out;
+}
+
+/// The column a slicer slices by.
+fn first_column<'a>(model: &'a Model, v: &Visual) -> Option<&'a Column> {
+    match &v.roles.values().flatten().next()?.field {
+        FieldRef::Column { table, column } => model.table(table)?.column(column),
+        FieldRef::Measure { .. } => None,
+    }
+}
+
+/// How far a bookmark has a visual drilled down: the levels it lists as active, by role.
+fn drill_of(model: &Model, v: &Visual, active: &Value) -> Option<Vec<DrillStep>> {
+    let levels = v.roles.get(drill_role(&v.visual_type)?)?;
+    let on: Vec<Projection> = active
+        .as_object()?
+        .values()
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(|f| projection(model, f, &BTreeMap::new()))
+        .collect();
+    let shown: Vec<bool> = levels
+        .iter()
+        .map(|l| on.iter().any(|p| p.field == l.field))
+        .collect();
+    shown.contains(&true).then(|| drill_to(&shown))
 }
 
 /// Puts a bookmark's filters into the report's: one on the same field takes its place,
