@@ -271,7 +271,9 @@ cannot be asked about with Tauri 2.12 (see GOTCHAS.md, "Platform").
 certificates.*
 - Developer ID signing and notarisation; sign the bundled DuckDB library with the same
   identity, and turn the hardened runtime back on (it is off for the ad-hoc preview).
-- Windows: a signed NSIS installer as the main download, the MSI kept for IT teams.
+- Windows: a signed NSIS installer as the main download, the MSI kept for IT teams. *Built
+  2026-12-25, unsigned: the release workflow installs it, runs it and uninstalls it. charted no
+  longer claims `.pbip` files on Windows, where they belong to Power BI Desktop.*
 - An updater (Tauri's plugin with GitHub Releases); package-manager installs show a
   notice instead.
 - Generate and bundle `THIRD_PARTY_LICENSES` (fonts, DuckDB, crates, npm).
