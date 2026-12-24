@@ -110,7 +110,7 @@ test("reference a query, transform it and apply", async ({ page }) => {
 test("enter data, apply and use the table in a visual", async ({ page }) => {
   await openSample(page);
   await page.keyboard.press("ControlOrMeta+4");
-  await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: "New source" }).click();
   await page.getByRole("menuitem", { name: "Enter data…" }).click();
   const d = page.getByRole("dialog", { name: "Enter data" });
   await d.getByRole("textbox", { name: "Table name" }).fill("Region goals");

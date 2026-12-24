@@ -89,7 +89,7 @@ test("parse a JSON column, expand it, and move a column of lists into its own ta
   await page.getByRole("button", { name: "Transform data" }).click();
   await expect(page.locator(".qe")).toBeVisible();
   await pick(page, file);
-  await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: "New source" }).click();
   await page.getByRole("menuitem", { name: "Text/CSV" }).click();
   await expect(page.locator(".qe-query.is-on")).toContainText(stem);
   await expect(header(page, "details")).toBeVisible();

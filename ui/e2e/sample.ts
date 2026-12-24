@@ -3,7 +3,7 @@
 // server starts reports on their second page (VITE_CHARTED_START_PAGE in
 // playwright.config.ts), so the overview is drawn only by the specs that are about it;
 // `workPage` goes to the work page from wherever a spec is.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const OVERVIEW = "Sales overview";
 
@@ -23,10 +23,35 @@ export async function workPage(page: Page) {
   await expect(work).toHaveAttribute("aria-selected", "true");
 }
 
+/** Shows (or closes) a report pane from the toolbar's Panes menu. */
+export async function showPane(page: Page, name: string, show = true) {
+  await page.getByRole("button", { name: "Panes", exact: true }).click();
+  const item = page.getByRole("menuitemcheckbox", { name, exact: true });
+  await expect(item).toBeVisible();
+  if ((await item.getAttribute("aria-checked")) === String(show)) await page.keyboard.press("Escape");
+  else await item.click();
+  await expect(item).toBeHidden();
+}
+
+/** Closes the panes a test may have opened: the core keeps the layout across tests. */
+export async function closeExtraPanes(page: Page) {
+  if (!(await page.getByRole("button", { name: "Panes", exact: true }).isVisible())) return;
+  for (const name of ["Bookmarks pane", "Selection pane", "Sync slicers pane", "Agent pane"]) await showPane(page, name, false);
+}
+
+/** One of the report's own tools: on the toolbar, or under More while visuals are selected. */
+export async function reportTool(page: Page, button: string, item: string) {
+  await expect(page.locator(".toolbar")).toBeVisible();
+  const onBar = page.locator(".toolbar").getByRole("button", { name: button, exact: true });
+  if (await onBar.count()) return onBar.click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
 /** The theme gallery, opened from the report toolbar. */
 export async function openThemes(page: Page) {
   const gallery = page.getByRole("dialog", { name: "Themes" });
-  if (!(await gallery.isVisible())) await page.getByRole("button", { name: "Themes", exact: true }).click();
+  if (!(await gallery.isVisible())) await reportTool(page, "Themes", "Themes…");
   await expect(gallery).toBeVisible();
   return gallery;
 }
@@ -41,6 +66,15 @@ export async function pickTheme(page: Page, group: "App theme" | "This report", 
   await expect(themeCard(page, group, name)).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await expect(gallery).toBeHidden();
+}
+
+/** Chooses a colour by hex in the colour picker of the setting `name` within `box`. */
+export async function pickColor(page: Page, box: Locator, name: string, hex: string) {
+  await box.getByRole("button", { name: new RegExp(`^${name}: `) }).click();
+  const picker = page.getByRole("dialog", { name, exact: true });
+  await picker.getByRole("textbox", { name: "Hex color" }).fill(hex);
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
 }
 
 const port = Number(process.env.CHARTED_E2E_PORT ?? 7421);

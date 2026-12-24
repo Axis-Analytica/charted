@@ -8,6 +8,39 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- *Export data* writes every row of a visual to CSV, Excel or Parquet, with no row limit,
+  under the filters, slicers, selections and roles that apply to it. Values are written in
+  full, not as displayed; Excel keeps the number formats and goes on to further sheets
+  past 1,048,576 rows. A long export can be cancelled, and leaves no half-written file. In
+  a CSV, text that a spreadsheet would run as a formula gets an apostrophe in front; the
+  dialog says so and can turn it off.
+- Columns of tables and matrices are made wider and narrower by dragging their edge or
+  with the arrow keys, and a double-click fits the content. The widths are saved with the
+  report, undone like any change, and go to Power BI on export. A column of numbers stops
+  at its widest number.
+- *Show SQL* on a visual's right-click menu and in the formula bar: the query behind a
+  visual or a measure, and the value of each `VAR` for the row, cell or point you choose.
+- Right-clicking a cell of a matrix offers drill-through for its row and column.
+- Zoom and pan on the report page: Ctrl/Cmd with +, -, 0 (actual size) and 9 (fit to
+  window), a pinch or Ctrl and the wheel about the pointer, dragging with Space or the
+  middle button, and a control at the end of the page tabs. The zoom is not saved in the
+  report and is not an undo step.
+- Right-click menus on visuals, the empty canvas and page tabs, also with the Menu key and
+  Shift+F10. Page tabs are moved by dragging, or with Alt and the arrow keys, and undone.
+- One colour picker wherever a colour is chosen: the report theme's colours with lighter
+  and darker shades, hex, recent colours, an eyedropper where the web view has one, back to
+  the theme's default, and a warning when a colour is hard to see on its background.
+- A toolbar with words on it in every view, in place of the report's row of icons: get
+  data, refresh, new visual and new measure first, then the report's tools, or the tools
+  for the selected visuals (duplicate, order, align, distribute, format painter), then
+  the panes. In a narrow window the least used go into a *More* menu; nothing is cut off.
+- Refresh data is a command: on the toolbar, in the File menu and in the palette.
+- The top bar has *Export* and *Help* menus. Documentation, *Report a problem* and *Ideas
+  and questions* moved from File to Help.
+- The views on the left have names, panes close from their own header, and the *Panes*
+  menu ticks the ones that are open. Bookmarks, Selection and Sync slicers open there.
+- The Mac's menu bar has *Insert* and *Arrange* menus and everything the toolbars have.
+- The toolbar and the top bar are one Tab stop each, with the arrow keys inside.
 - Area, stacked area and 100% stacked area charts. Power BI's area charts now come in as
   area charts instead of line charts; projects imported before are unchanged.
 - More of a Power BI report's look comes across, and goes back on export: titles (colour,
@@ -71,6 +104,10 @@ afterwards from the Git history and the docs.
   columns, and date hierarchies on axes, in matrices, slicers, filters and bookmarks,
   with drilling, in the file's language. The hidden tables stay out of sight, a date
   column shows its hierarchy in the Fields pane, and all of it goes back on export.
+- AI setup: a card for each agent says whether it is installed and signed in, opens its
+  maker's install page and its own sign-in, and tests it.
+- *About charted*, in the Help menu and the Mac's app menu: the version, and that charted
+  is not affiliated with or endorsed by Microsoft.
 - FIRSTNONBLANK and LASTNONBLANK, and KEEPFILTERS around an iterated table.
 - A measure can name a column of its own table without the table, as in
   `SUM ( [Amount] )`.

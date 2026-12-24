@@ -1,7 +1,7 @@
 // v1.4, the theme editor: data colours and title size change on the canvas while
 // editing, OK keeps them as one step, and undo brings the old theme back.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openThemes, themeCard, workPage } from "./sample";
+import { openThemes, pickColor, themeCard, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -77,7 +77,7 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
   const editor = page.getByRole("dialog", { name: "Customize theme" });
   await expect(editor).toBeVisible();
   await editor.getByRole("textbox", { name: "Theme name" }).fill("Harbor red");
-  await editor.getByLabel("Color 1", { exact: true }).fill("#d01c1c");
+  await pickColor(page, editor, "Color 1", "#d01c1c");
   // The canvas shows it before OK.
   await expect.poll(() => seriesColor(chart)).toBe("#d01c1c");
   await editor.getByRole("spinbutton", { name: "Title size" }).fill("24");
@@ -106,7 +106,7 @@ test("theme editor: live preview of colours and title size, one undo step", asyn
 
   // Cancel drops the changes.
   await (await openThemes(page)).getByRole("button", { name: "Customize current theme…" }).click();
-  await editor.getByLabel("Color 1", { exact: true }).fill("#1c8a1c");
+  await pickColor(page, editor, "Color 1", "#1c8a1c");
   await expect.poll(() => seriesColor(chart)).toBe("#1c8a1c");
   await editor.getByRole("button", { name: "Cancel" }).click();
   await expect.poll(() => seriesColor(chart)).toBe(before);

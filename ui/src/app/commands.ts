@@ -1,9 +1,10 @@
 // The buttons and menu items people can hide (app/layout.ts keeps the hidden ids per
 // profile): the Layout menu lists them, and the agent's list_commands and hide_commands
-// name them by these ids. Hidden ones stay in the command palette (Ctrl+K).
-import type { MenuEntry } from "../kit/Menu";
+// name them by these ids. Hidden ones stay in the command palette (Ctrl+K). Names come
+// from the catalog (app/catalog.ts); menus and groups that are not commands name
+// themselves here.
 import { msg } from "../i18n";
-import { TOOLBAR_COMMANDS } from "../report/toolbar";
+import { type CommandId, COMMANDS } from "./catalog";
 
 export interface Hideable {
   id: string;
@@ -12,54 +13,52 @@ export interface Hideable {
   place: string;
 }
 
-const at = (place: string, items: { id: string; label: string }[]): Hideable[] => items.map((c) => ({ ...c, place }));
+const at = (place: string, items: (CommandId | { id: string; label: string })[]): Hideable[] =>
+  items.map((c) => (typeof c === "object" ? { ...c, place } : { id: COMMANDS[c].hide!, label: COMMANDS[c].label, place }));
 
 export const HIDEABLE: Hideable[] = [
-  ...at(msg("Report toolbar"), [...TOOLBAR_COMMANDS, { id: "theme", label: msg("Theme") }, { id: "security", label: msg("Security") }]),
-  ...at(msg("File menu"), [
-    { id: "file-new", label: msg("New project…") },
-    { id: "file-save-bundle", label: msg("Save as bundle…") },
-    { id: "file-get-data", label: msg("Get data…") },
-    { id: "file-import-pbip", label: msg("Import Power BI project…") },
-    { id: "file-export-pbip", label: msg("Export Power BI project…") },
-    { id: "file-export-ossie", label: msg("Export Apache Ossie model…") },
-    { id: "file-export-pdf", label: msg("Export to PDF…") },
-    { id: "file-import-ossie", label: msg("Import Apache Ossie model…") },
-    { id: "file-docs", label: msg("Documentation") },
-    { id: "file-report-problem", label: msg("Report a problem…") },
-    { id: "file-discussions", label: msg("Ideas and questions…") },
+  ...at(msg("Every toolbar"), [
+    { id: "tool-get-data", label: msg("Get data") },
+    { id: "tool-refresh", label: msg("Refresh data") },
   ]),
-  ...at(msg("Data view toolbar"), [
-    { id: "data-new-column", label: msg("New column") },
-    { id: "data-find", label: msg("Find in table") },
-    { id: "data-stats", label: msg("Column statistics") },
-    { id: "data-props", label: msg("Column properties") },
+  ...at(msg("Report toolbar"), [
+    { id: "new-visual", label: msg("New visual") },
+    "new-measure",
+    "themes",
+    { id: "security", label: msg("Security") },
+    "toolbar-reading-view",
+    "visual-duplicate",
+    "toolbar-format-painter",
+    "toolbar-edit-interactions",
+    "toolbar-bring-front",
+    "toolbar-send-back",
+    "toolbar-align-left",
+    "toolbar-align-center",
+    "toolbar-align-right",
+    "toolbar-align-top",
+    "toolbar-align-middle",
+    "toolbar-align-bottom",
+    "toolbar-distribute-h",
+    "toolbar-distribute-v",
+    "toolbar-pane-filters",
+    "toolbar-pane-visualizations",
+    "toolbar-pane-fields",
+    "toolbar-pane-agent",
+    "toolbar-pane-bookmarks",
+    "toolbar-pane-selection",
+    "toolbar-pane-sync",
   ]),
-  ...at(msg("Model view toolbar"), [
-    { id: "model-new-relationship", label: msg("New relationship") },
-    { id: "model-date-table", label: msg("New date table") },
-    { id: "model-arrange", label: msg("Arrange") },
-    { id: "model-zoom", label: msg("Zoom") },
-    { id: "model-fit", label: msg("Fit diagram") },
-  ]),
+  ...at(msg("Top bar"), [{ id: "export", label: msg("Export") }]),
+  ...at(msg("File menu"), ["new-project", "save-bundle", "get-data", "refresh", "import-pbip", "export-pbip", "export-ossie", "export-pdf", "import-ossie"]),
+  ...at(msg("Help menu"), ["docs", "report-problem", "discussions"]),
+  ...at(msg("Data view toolbar"), ["new-column", "find", "stats", "props", "load-query"]),
+  ...at(msg("Model view toolbar"), ["model-new-relationship", "model-date-table", "model-arrange", { id: "model-zoom", label: msg("Zoom") }, "model-fit"]),
   ...at(msg("Transform data toolbar"), [
     { id: "query-new-source", label: msg("New source") },
     ...["Manage columns", "Reduce rows", "Transform", "Add column", "Combine"].map((g) => ({ id: `query-${g.toLowerCase().replace(/ /g, "-")}`, label: g })),
-    { id: "query-undo", label: msg("Undo in the query editor") },
-    { id: "query-redo", label: msg("Redo in the query editor") },
+    "query-undo",
+    "query-redo",
   ]),
 ];
 
 export const hideable = (id: string) => HIDEABLE.find((c) => c.id === id);
-
-/** A menu's items without the hidden ones (and without separators left doubled or at an end). */
-export function shownItems(items: (MenuEntry | null)[], hidden: string[]): (MenuEntry | null)[] {
-  const out: (MenuEntry | null)[] = [];
-  for (const i of items) {
-    if (i && i.command && hidden.includes(i.command)) continue;
-    if (!i && (!out.length || !out[out.length - 1])) continue;
-    out.push(i);
-  }
-  while (out.length && !out[out.length - 1]) out.pop();
-  return out;
-}

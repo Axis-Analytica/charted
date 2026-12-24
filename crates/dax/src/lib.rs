@@ -12,6 +12,7 @@ pub mod library;
 pub mod parser;
 pub mod ties;
 mod variation;
+pub mod vars;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

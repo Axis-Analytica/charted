@@ -14,6 +14,7 @@ import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { defaultAggregation, editVisual, fieldKey, isGrouping, projectionName } from "../state/report";
+import { ColorPicker } from "./ColorPicker";
 import { CF_ICONS } from "./visuals/CfCell";
 import { type CfBound, type CfIcon, type CfKind, type CfRule, type CfRuleLine, CF_KINDS, cfKey, columnFormatting, defaultRule } from "./visuals/conditional";
 import { palette, token } from "./visuals/common";
@@ -120,7 +121,7 @@ function CfDialog({ model, page, visual, column, kind, onClose }: { model: Model
           <option value="number">{t("Number")}</option>
         </select>
         {b.kind === "number" && <input className="input" type="number" aria-label={t("%1 value", label)} value={b.value} onChange={(e) => onBound({ ...b, value: Number(e.target.value) })} onKeyDown={(e) => e.stopPropagation()} />}
-        {onColor && <input type="color" aria-label={t("%1 color", label)} value={hex(color)} onChange={(e) => onColor(e.target.value)} />}
+        {onColor && <ColorPicker compact label={t("%1 color", label)} value={hex(color)} onChange={onColor} />}
       </div>
     </div>
   );
@@ -147,7 +148,7 @@ function CfDialog({ model, page, visual, column, kind, onClose }: { model: Model
               ))}
             </select>
           )}
-          <input type="color" aria-label={t("Rule %1 color", i + 1)} value={hex(line.color)} onChange={(e) => change({ color: e.target.value })} />
+          <ColorPicker compact label={t("Rule %1 color", i + 1)} value={hex(line.color)} onChange={(c) => change({ color: c })} />
           <button type="button" className="filter-icon" aria-label={t("Remove rule %1", i + 1)} onClick={() => set({ rules: rule.rules.filter((_, j) => j !== i) })}>
             <Trash2 size={13} />
           </button>
@@ -206,14 +207,14 @@ function CfDialog({ model, page, visual, column, kind, onClose }: { model: Model
               {boundRow(t("Maximum"), rule.max, "", (b) => set({ max: b }), null, "highest")}
             </div>
             <div className="adv-row">
-              <label className="field">
+              <div className="field">
                 <span className="field-label">{t("Positive bar")}</span>
-                <input type="color" aria-label={t("Positive bar")} value={hex(rule.positive ?? accent)} onChange={(e) => set({ positive: e.target.value })} />
-              </label>
-              <label className="field">
+                <ColorPicker compact label={t("Positive bar")} value={hex(rule.positive ?? accent)} onChange={(c) => set({ positive: c })} />
+              </div>
+              <div className="field">
                 <span className="field-label">{t("Negative bar")}</span>
-                <input type="color" aria-label={t("Negative bar")} value={hex(rule.negative ?? "#d0453a")} onChange={(e) => set({ negative: e.target.value })} />
-              </label>
+                <ColorPicker compact label={t("Negative bar")} value={hex(rule.negative ?? "#d0453a")} onChange={(c) => set({ negative: c })} />
+              </div>
             </div>
             <label className="check">
               <input type="checkbox" checked={!!rule.barOnly} onChange={(e) => set({ barOnly: e.target.checked })} />

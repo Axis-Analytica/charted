@@ -2,16 +2,13 @@
 // format painter, copy and paste, sync slicers, buttons and page navigators, and the
 // PDF export's print layout.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { closeExtraPanes, workPage, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
 // Pane layout is kept by the core across tests: close the panes a test opened.
 test.afterEach(async ({ page }) => {
-  for (const name of ["Bookmarks pane", "Selection pane", "Sync slicers pane", "Agent pane"]) {
-    const b = page.getByRole("button", { name, exact: true });
-    if ((await b.count()) && (await b.first().getAttribute("aria-pressed")) === "true") await b.first().click();
-  }
+  await closeExtraPanes(page);
 });
 
 async function openSample(page: Page) {
@@ -105,7 +102,7 @@ test("selection pane: layers, hide and show, select hidden visuals, reorder", as
   await addVisual(page, "Text box", { x: 600, y: 100 });
   await addVisual(page, "Shape", { x: 900, y: 300 });
 
-  await page.getByRole("button", { name: "Selection pane" }).click();
+  await showPane(page, "Selection pane");
   const pane = page.locator(".selection-pane");
   await expect(pane).toBeVisible();
   // Top layer first: the visual added last.
@@ -295,7 +292,7 @@ test("sync slicers: one choice filters every synced page, hidden or visible", as
   // Sync the slicer to page B without showing it there.
   await page.getByRole("tab", { name: "Sync A" }).click();
   await slicer.click({ position: { x: 20, y: 6 } });
-  await page.getByRole("button", { name: "Sync slicers pane" }).click();
+  await showPane(page, "Sync slicers pane");
   const pane = page.locator(".sync-pane");
   await expect(pane.getByRole("checkbox", { name: "Sync to Sync A" })).toBeChecked();
   await expect(pane.getByRole("checkbox", { name: "Sync to Sync B" })).not.toBeChecked();

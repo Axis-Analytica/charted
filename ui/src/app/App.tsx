@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { I18nProvider } from "react-aria-components";
+import { AboutDialog } from "./About";
+import { cmd } from "./catalog";
 import { CrashNotice } from "./CrashNotice";
 import { FileDrop } from "./FileDrop";
 import { openDiscussions, openDocs, reportProblem } from "./FileMenu";
@@ -16,6 +19,8 @@ import { useLanguage, useT } from "../i18n";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { Toasts } from "../kit/Toasts";
+import { ExportDialog } from "../report/ExportDialog";
+import { SqlDialog } from "../report/SqlDialog";
 import { AgentSetup } from "../agent/AgentSetup";
 import { useGetData } from "../query/getDataState";
 import { initAgent, useAgent } from "../state/agent";
@@ -83,10 +88,12 @@ function useEnvironment() {
 export function App() {
   useEnvironment();
   const { t } = useT();
+  const language = useLanguage((s) => s.code);
   const state = useApp((s) => s.state);
   const busy = useApp((s) => s.busy);
   const rpc = useApp((s) => s.rpc);
   const [help, setHelp] = useState(false);
+  const [about, setAbout] = useState(false);
   const [palette, setPalette] = useState(false);
   // What to do with unsaved changes is asked before closing the project, replacing it
   // with another, or quitting (leave.ts).
@@ -136,32 +143,34 @@ export function App() {
   });
 
   useShortcut(
-    { id: "help", keys: "?", label: "Show keyboard shortcuts", group: "General", run: () => setHelp(true) },
-    { id: "palette", keys: "Ctrl+K", label: "Command palette", group: "General", run: () => setPalette(true), global: true },
-    { id: "quit", keys: "Ctrl+Q", label: "Quit", group: "General", run: quit, global: true },
+    cmd("help", { run: () => setHelp(true) }),
+    cmd("palette", { run: () => setPalette(true) }),
+    cmd("quit", { run: quit }),
     // One key for "close what is open": the project, or with none open the window
     // (which, with a single window, quits). Under Omarchy the window manager closes
     // windows, so there the key only closes projects.
-    { id: "close", keys: "Ctrl+W", label: state?.project ? "Close project" : "Close window", group: "File", run: () => (useApp.getState().state?.project ? closeProject() : quit()), enabled: () => !!useApp.getState().state?.project || !onOmarchy, global: true },
-    { id: "open", keys: "Ctrl+O", label: "Open project", group: "File", run: openProject, global: true },
-    { id: "open-file", keys: "", label: "Open a bundle or Power BI project…", group: "File", run: openFile },
-    { id: "sample", keys: "", label: "Open the sample project", group: "File", run: openSample },
-    { id: "import-pbip", keys: "", label: "Import Power BI project…", group: "File", run: importPowerBi },
+    cmd("close", { label: state?.project ? "Close project" : "Close window", run: () => (useApp.getState().state?.project ? closeProject() : quit()), enabled: () => !!useApp.getState().state?.project || !onOmarchy }),
+    cmd("open", { run: openProject }),
+    cmd("open-file", { run: openFile }),
+    cmd("sample", { run: openSample }),
+    cmd("import-pbip", { run: importPowerBi }),
     // With no project open, the first file names a new one.
-    { id: "get-data", keys: "", label: "Get data…", group: "File", run: () => useGetData.getState().show() },
-    { id: "docs", keys: "", label: "Documentation", group: "General", run: openDocs },
-    { id: "report-problem", keys: "", label: "Report a problem…", group: "General", run: reportProblem },
-    { id: "discussions", keys: "", label: "Ideas and questions…", group: "General", run: openDiscussions },
-    { id: "ai-setup", keys: "", label: "AI setup…", group: "General", run: () => useAgent.getState().set({ setup: true }) },
-    { id: "new-project", keys: "Ctrl+N", label: "New project…", group: "File", run: newProject, global: true },
-    { id: "themes", keys: "", label: "Themes…", group: "View", run: () => useThemeGallery.getState().set(true), global: true },
+    cmd("get-data", { run: () => useGetData.getState().show() }),
+    cmd("docs", { run: openDocs }),
+    cmd("report-problem", { run: reportProblem }),
+    cmd("discussions", { run: openDiscussions }),
+    cmd("about", { run: () => setAbout(true) }),
+    cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
+    cmd("new-project", { run: newProject }),
+    cmd("themes", { run: () => useThemeGallery.getState().set(true) }),
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
     { id: "kit", keys: "Ctrl+Alt+K", label: "Component kit", group: "View", run: () => setKit((k) => !k), global: true },
     { id: "kit-close", keys: "Escape", label: "", group: "View", run: () => setKit(false), enabled: () => kitOpen.current },
   );
 
   return (
-    <>
+    // Menus open towards the reading direction of the app's language, not the system's.
+    <I18nProvider locale={language}>
       {state === null ? (
         <div className="splash">
           <Spinner size={20} label={t("Starting")} />
@@ -189,6 +198,7 @@ export function App() {
       {hud && <FrameHud />}
       {kit && <KitGallery onClose={() => setKit(false)} />}
       <ShortcutOverlay open={help} onClose={() => setHelp(false)} />
+      <AboutDialog open={about} onClose={() => setAbout(false)} version={state?.version ?? ""} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <ThemeGallery />
       <ConfirmDialog
@@ -204,8 +214,10 @@ export function App() {
         onAlternative={() => void answer("discard")}
         onConfirm={() => void answer("save")}
       />
+      <ExportDialog />
+      <SqlDialog />
       <Toasts />
       {dirty && <span className="visually-hidden">{t("Unsaved changes")}</span>}
-    </>
+    </I18nProvider>
   );
 }

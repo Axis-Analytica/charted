@@ -4,7 +4,7 @@
 import * as echarts from "echarts/core";
 import { useContext, useEffect, useRef } from "react";
 import type { Projection } from "../../bridge/generated/Projection";
-import { CanvasScale } from "../scale";
+import { canvasRatio, CanvasScale, chartMotion } from "../scale";
 import { token } from "./common";
 import { additive, type Interact } from "./interact";
 
@@ -19,7 +19,7 @@ export function useEChart(interact: Interact, pointOf: PointOf) {
   ref.current = { interact, pointOf };
   useEffect(() => {
     if (!el.current) return;
-    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: (window.devicePixelRatio || 1) * Math.max(1, scale) });
+    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: canvasRatio(el.current, scale) });
     chart.current = c;
     (el.current as unknown as { chart: echarts.ECharts }).chart = c;
     const ro = new ResizeObserver(() => c.resize());
@@ -79,6 +79,6 @@ export function chartTheme(el: Element) {
     success: token("--success", el) || "#3a9a5b",
     danger: token("--danger", el) || "#d0453a",
     tooltip: { backgroundColor: token("--bg-overlay"), borderColor: token("--border", el), textStyle: { color: token("--fg"), fontSize: 12, fontFamily: font } },
-    animation: document.documentElement.dataset.motion !== "off",
+    animation: chartMotion(),
   };
 }

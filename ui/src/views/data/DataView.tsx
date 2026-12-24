@@ -1,15 +1,17 @@
 import type { Rectangle } from "@glideapps/glide-data-grid";
-import { ChartNoAxesColumn, ChevronDown, ChevronRight, Code2, FunnelX, PanelRight, Search, SquareFunction, X } from "lucide-react";
+import { copyToClipboard } from "../../kit/copy";
+import { FunnelX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../../bridge";
 import type { Column } from "../../bridge/generated/Column";
 import type { ProjectSnapshot } from "../../bridge/generated/ProjectSnapshot";
 import type { Table } from "../../bridge/generated/Table";
 import type { ViewCount } from "../../bridge/generated/ViewCount";
+import { cmd } from "../../app/catalog";
 import { useShortcut } from "../../app/shortcuts";
 import { formatValue } from "../../format";
 import { formatNumber, useLanguage, useT } from "../../i18n";
-import { Button, IconButton } from "../../kit/Button";
+import { Button } from "../../kit/Button";
 import { Banner, Spinner } from "../../kit/misc";
 import { dataJson, nextSort, useDataView, viewSpec } from "../../state/dataview";
 import { toast } from "../../state/toasts";
@@ -22,33 +24,11 @@ import { FilterMenu } from "./FilterMenu";
 import { FindBar } from "./FindBar";
 import { StatsDrawer } from "./StatsDrawer";
 import "./data.css";
-import { Hideable } from "../../app/Hideable";
 
 const MAX_COPY_ROWS = 1_000_000;
 
 function tsvCell(s: string): string {
   return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-/** Puts text on the clipboard. The text may still be loading: a ClipboardItem holding a
- * promise keeps the keypress's permission to write while the rows arrive. */
-async function copyToClipboard(text: Promise<string>): Promise<void> {
-  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((s) => new Blob([s], { type: "text/plain" })) })]);
-      return;
-    } catch {
-      // Fall through to the plain API (older engines reject promised items).
-    }
-  }
-  const s = await text;
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(s);
-  const area = document.createElement("textarea");
-  area.value = s;
-  document.body.append(area);
-  area.select();
-  document.execCommand("copy");
-  area.remove();
 }
 
 export function DataView({ project, table }: { project: ProjectSnapshot; table: Table }) {
@@ -157,10 +137,11 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
 
   useShortcut(
     { id: "copy", keys: "Ctrl+C", label: "Copy selection as TSV", group: "Edit", run: copy, enabled: () => !window.getSelection()?.toString() },
-    { id: "new-column", keys: "", label: "New column", group: "Edit", run: () => setNewColumn(true) },
-    { id: "stats", keys: "Ctrl+I", label: "Column statistics", group: "View", run: () => store.set({ statsOpen: !useDataView.getState().statsOpen }) },
-    { id: "find", keys: "Ctrl+F", label: "Find in table", group: "Edit", run: () => store.set({ findOpen: true }), global: true },
-    { id: "props", keys: "Ctrl+Alt+Enter", label: "Column properties", group: "View", run: () => store.set({ propsOpen: !useDataView.getState().propsOpen }) },
+    cmd("new-column", { run: () => setNewColumn(true) }),
+    cmd("stats", { run: () => store.set({ statsOpen: !useDataView.getState().statsOpen }), pressed: () => useDataView.getState().statsOpen }),
+    cmd("find", { run: () => store.set({ findOpen: true }) }),
+    cmd("props", { run: () => store.set({ propsOpen: !useDataView.getState().propsOpen }), pressed: () => useDataView.getState().propsOpen }),
+    cmd("load-query", { run: () => setShowSql((s) => !s), enabled: () => !!query, pressed: () => showSql && !!query }),
     {
       id: "column-menu",
       keys: "Alt+ArrowDown",
@@ -195,29 +176,6 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
             )}
             {counting && <Spinner size={11} />}
           </div>
-        </div>
-        <div className="dv-tools">
-          <Hideable id="data-new-column">
-            <Button size="sm" variant="ghost" icon={<SquareFunction size={14} />} onPress={() => setNewColumn(true)}>
-              {t("New column")}
-            </Button>
-          </Hideable>
-          <Hideable id="data-find">
-            <IconButton label={t("Find in table")} shortcut="Ctrl+F" icon={<Search size={15} />} onPress={() => store.set({ findOpen: true })} />
-          </Hideable>
-          <Hideable id="data-stats">
-            <IconButton label={t("Column statistics")} shortcut="Ctrl+I" icon={<ChartNoAxesColumn size={15} />} pressed={store.statsOpen} onPress={() => store.set({ statsOpen: !store.statsOpen })} />
-          </Hideable>
-          <Hideable id="data-props">
-            <IconButton label={t("Column properties")} shortcut="Ctrl+Alt+Enter" icon={<PanelRight size={15} />} pressed={store.propsOpen} onPress={() => store.set({ propsOpen: !store.propsOpen })} />
-          </Hideable>
-          {query && (
-            <button type="button" className="sql-toggle" aria-expanded={showSql} onClick={() => setShowSql((s) => !s)}>
-              <Code2 size={14} />
-              {t("Load query")}
-              {showSql ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            </button>
-          )}
         </div>
       </div>
       {showSql && query && <pre className="sql-panel mono">{query.sql}</pre>}

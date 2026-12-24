@@ -9,6 +9,44 @@ on it.
 For the wider comparison with Power BI see [GAPS.md](GAPS.md). For what users should
 know about import and export see [powerbi.md](powerbi.md).
 
+## The ones to know first
+
+Keep this part short, and written for someone who uses Power BI and has never seen this
+file. The rest of the file is the full list.
+
+### Files
+
+- A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
+- An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
+- One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.
+- Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
+
+### How it looks
+
+- Three Microsoft samples and one real report were compared with the Power BI Service in December 2026. The look comes close; expect differences in fonts, spacing and default colours.
+- Shadows, padding, analytics lines, chart colours that follow a rule and icons in table cells don't come across.
+- Fonts your computer doesn't have are replaced by similar ones.
+
+### Data
+
+- charted only imports data. There is no DirectQuery and no live connection to a published model.
+- Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. PostgreSQL has not been tried against a real server. SQL Server, SharePoint, Snowflake and the rest are not there yet.
+- A table whose Power Query charted can't run arrives with its columns and no rows, or with the rows the `.pbix` held. The query is kept and goes back on export.
+- Nothing refreshes on a schedule, and there is nowhere to publish to: charted is an editor on your computer.
+
+### Model and DAX
+
+- Many-to-many relationships are stored but don't filter, so numbers that cross one are not what Power BI shows.
+- Window functions (`OFFSET`, `INDEX`, `WINDOW`), visual calculations, `DATATABLE`, `CROSSJOIN` and `UNION` are not there yet. A measure that uses one shows an error rather than a wrong number.
+- `IFERROR`, `ISERROR` and most of `FORMAT` follow Microsoft's documentation and have not been compared with Power BI's answers.
+
+### On your computer
+
+- The Mac and Windows installers are not signed yet, so each system asks before the first start.
+- On a Mac and on Windows, PDF export goes through the system's print dialog.
+- charted doesn't check for updates.
+- Of the AI agents, only Claude Code has been used for real work in charted. Codex and the ones that open in a terminal have not been run from start to finish.
+
 ## Data view
 
 - Find compares raw values as text, not formatted text. **(unverified)**
@@ -51,6 +89,34 @@ know about import and export see [powerbi.md](powerbi.md).
 - Area charts filter like line charts and can't show a highlight. A 100% stacked area
   chart cuts negative values off at 0, as the 100% stacked columns do.
 - The Format pane is thin compared with Power BI's (see GAPS.md, "Report formatting").
+
+- *Export data*:
+  - A matrix is written flat: its row and column fields to the last level, one row for
+    each combination, whatever is expanded. Totals and subtotals are left out, of tables
+    too, so that the rows can be summed again.
+  - Values are raw, not formatted. Fields used only for conditional formatting are not in
+    the file. A highlight adds a column for the highlighted part of each value.
+  - CSV is UTF-8 without a byte order mark, with commas and decimal points. Excel on a
+    computer with a decimal comma may need *Data > From Text/CSV*.
+  - The guard against formulas changes text that starts with `=`, `+`, `-`, `@`, a tab or
+    a line break (an apostrophe in front), unless it is a plain number. The message says
+    how many. Without the guard the text is exact.
+  - Excel holds 15 digits and dates from 1900: longer numbers and older dates are written
+    as text and counted in the message. More than 16,384 columns, or a text over 32,767
+    characters, is refused.
+  - The memory used is that of the visual's own query: grouping 10 million rows took 2 GB
+    (see [perf.md](perf.md)).
+- Column widths: a matrix has one width per value, for all its column groups, and one for
+  its row headers. A text column can be made too narrow for its text; a number, date or
+  time can't.
+- *Show SQL*:
+  - A variable inside an iterator or CALCULATE has no single value and is listed as such.
+    A table variable shows its number of rows.
+  - Calculation items change the value but are not applied to the variables; a note says
+    so.
+  - The list of rows and points has the first 200; right-click any other.
+  - The query is the one charted runs on DuckDB. With *View as* it holds the roles'
+    filters, so it shows how a role is defined.
 
 ## Model and DAX
 

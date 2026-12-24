@@ -9,6 +9,8 @@ import { formatValue } from "../format";
 import { useLanguage, useT } from "../i18n";
 import { useApp } from "../state/app";
 import { columnOf, editVisual, projectionName } from "../state/report";
+import { visualSurface } from "./colorChoice";
+import { pageColors } from "./ColorPicker";
 import { Control } from "./VisualizationsPane";
 import { useViewedRoles } from "./data";
 import { cfKey } from "./visuals/conditional";
@@ -54,11 +56,12 @@ export function PointColors({ model, page, visual }: { model: Model; page: Page;
         return { ...v, objects: Object.keys(next).length ? { ...objects, pointColors: next } : objects };
       }),
     );
+  const surface = visualSurface(page, visual, pageColors());
   if (!items.length) return <p className="pane-hint">{t("Nothing here has colors of its own.")}</p>;
   return (
     <div className="format-body" data-testid="point-colors">
       {items.map((i) => (
-        <Control key={i.key} p={{ name: i.key, label: i.name, type: "color", default: "" }} value={set[i.key] ?? ""} onChange={(v) => void change(i.key, v)} />
+        <Control key={i.key} p={{ name: i.key, label: i.name, type: "color", default: "" }} value={set[i.key] ?? ""} onChange={(v) => void change(i.key, v)} check={surface ? { as: "mark", against: surface } : null} />
       ))}
     </div>
   );

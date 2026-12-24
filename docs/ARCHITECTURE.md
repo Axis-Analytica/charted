@@ -165,6 +165,37 @@ handles. A shortcut that is not `global`, pressed in a text field, is left alone
 page and then runs through its menu item on macOS: once, but there it also works while
 typing. ⌘M is *New measure*, so charted's Window > Minimize has no accelerator.
 
+### The canvas's zoom
+
+`state/zoom.ts` holds the size (`"fit"` or a number) of each side of a split window. It is
+a view state: never in the model, never a `Change`. `report/canvasZoom.ts` draws the page
+with a CSS `scale()` in a scroller with half a window of room around it, and scrolls so
+that the point under the pointer (or the middle) stays. Positions, the grid and snapping
+are in page units, so they are the same at every zoom. Charts redraw their canvas for the
+new size when a pinch ends (`chartScale`); until then the old one is stretched. What must
+keep its size on screen uses `--unzoom`.
+
+### Commands, toolbars and menus
+
+What a command is called and looks like (name, short name, icon, key, the id people hide
+it by) is one entry in `ui/src/app/catalog.ts`. What it does and when is registered by
+the component that owns it, `useShortcut(cmd("save", { run, enabled }))`. The toolbars,
+the top bar's menus, the native menu bar, the palette and the `?` overlay read both.
+
+- **Contents.** `app/toolbars.ts` says what each view's toolbar holds and the steps by
+  which it gives way: a group loses its words, folds into one menu, or an item moves to
+  *More*. The report's middle group follows the selection. The query editor builds its
+  own from its transforms.
+- **Fitting.** `app/toolbarModel.ts` places the items at a step (pure; unit tests check
+  that every command is in exactly one place at every step). `kit/useFit.ts` measures
+  the row before paint and picks the first step that fits. `app/Toolbar.tsx` draws it.
+- **Keyboard.** `kit/roving.ts` makes a row one Tab stop; F6 stops at each row.
+- A component that follows the registry (`useCommands`) draws again whenever anything
+  registers, so it must not register commands itself, nor may a child that isn't a
+  `memo`: that loops ("Maximum update depth exceeded").
+- To add a command: a catalog entry, `cmd(…)` in its owner, its place in `toolbars.ts`
+  if it is used often, and a line in `nativeMenu.ts` (a unit test fails without it).
+
 ### The native menu bar (macOS)
 
 The UI builds the menu bar as data (`ui/src/app/nativeMenu.ts`, pure and unit-tested)
@@ -441,8 +472,8 @@ checked by `tools/i18n-strings.mjs`), and CI.
   through `SetLayout`, `UndoLayout`, `RedoLayout` and the profile requests.
 - `ui/src/report/PaneHost.tsx` docks or floats each pane. The second report view is
   `ReportSlot` 1 (`ui/src/report/slot.ts`) with its own page.
-- Everything hideable is listed in `ui/src/app/commands.ts`. Toolbar buttons are
-  wrapped in `[data-command]`.
+- Everything hideable is listed in `ui/src/app/commands.ts`. Toolbar buttons and menu
+  items carry their id in `data-command`.
 - Profiles export and import as `.charted-workspace` files. The agent has layout tools
   (`crates/agent/src/tools/workspace.rs`).
 
@@ -576,6 +607,24 @@ makes is left out and named in the import report.
   a new query. A reference could not see a column the first query then removes.
 - Tests: `crates/core/tests/jsoncolumns.rs`, `ui/src/query/json.test.ts`,
   `ui/e2e/jsoncolumns.spec.ts`. Demo: [demos/json-columns.md](demos/json-columns.md).
+
+### Small wins (launch stage 19, not merged)
+
+- **Export.** `DataRequest::ExportVisual` compiles the visual with no limits
+  (`visualq::export_query`) under the same filters, highlight and roles as the one on
+  screen; an unknown role is refused. `crates/engine/src/export.rs` runs it into a
+  temporary table, writes a `.part` file beside the target and renames it at the end, so a
+  cancelled or failed export leaves nothing. The UI holds no rows
+  (`ui/src/report/ExportDialog.tsx`).
+- **Column widths** are `objects.columnFormats[key].width`, the setting the import of
+  Power BI's `columnWidth` fills. `ui/src/report/visuals/columnWidths.tsx` moves the edge
+  with a style sheet while dragging and commits once at the end.
+- **Show SQL.** `crates/dax/src/vars.rs` turns each `VAR` into a formula of its own, with
+  the variables before it. `crates/core/src/explain.rs` adds these as measures to the
+  visual's own query and picks the chosen point's row out of the result, so ALLSELECTED
+  sees what it does in the visual. `ui/src/report/SqlDialog.tsx` shows them.
+- Tests: `crates/core/tests/interactivity.rs`, `ui/e2e/v19wins.spec.ts`. Demo:
+  [demos/small-wins.md](demos/small-wins.md).
 
 ## Performance numbers
 

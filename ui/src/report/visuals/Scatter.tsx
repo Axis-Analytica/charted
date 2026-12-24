@@ -14,7 +14,7 @@ import { useApp } from "../../state/app";
 import { projectionName } from "../../state/report";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
-import { CanvasScale, ThemeKey } from "../scale";
+import { canvasRatio, CanvasScale, chartMotion, ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
 import { axisParts, gapFor, titleRoom, legendParts } from "./chartParts";
 import { pointColor } from "./points";
@@ -81,7 +81,7 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
 
   useEffect(() => {
     if (!el.current) return;
-    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: (window.devicePixelRatio || 1) * Math.max(1, scale) });
+    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: canvasRatio(el.current, scale) });
     chart.current = c;
     // Tests find points through the chart (`convertToPixel`).
     (el.current as unknown as { chart: echarts.ECharts }).chart = c;
@@ -142,7 +142,7 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
     const size = (v: number | null) => (v === null || !shaped.maxSize ? markerSize : 6 + 34 * Math.sqrt(Math.abs(v) / shaped.maxSize));
     c.setOption(
       {
-        animation: document.documentElement.dataset.motion !== "off",
+        animation: chartMotion(),
         animationDuration: 250,
         textStyle: { fontFamily: font },
         grid: { left: 8 + room.left + (yp && titled ? titleRoom("y", yLook) : 0), right: 16 + room.right, top: room.top ? 12 + room.top : 16, bottom: (room.bottom ? 12 + room.bottom : 8) + (xp && titled ? titleRoom("x", axisParts(o, def, "categoryAxis", tones)) : 0), containLabel: true },

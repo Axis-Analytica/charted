@@ -1,9 +1,11 @@
 // Where a report pane sits: docked left or right (with a resizable edge) or floating over
 // the report (dragged by its header, resized from its corner). Right-clicking a pane's
 // header moves it; the place is kept in the user's layout (app/layout.ts).
+import { X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type { PaneLayout } from "../bridge/generated/PaneLayout";
 import { useT } from "../i18n";
+import { IconButton } from "../kit/Button";
 import { ContextMenu, type ContextMenuState } from "../kit/ContextMenu";
 import { setLayout, withPane } from "../app/layout";
 
@@ -118,6 +120,9 @@ export function PaneHost({ id, label, pane, children }: { id: string; label: str
       }}
     >
       {children}
+      <span className="pane-close">
+        <IconButton label={t("Close %1", label)} icon={<X size={14} />} onPress={() => save({ place: "hidden" })} />
+      </span>
       <div className={`pane-resize ${float ? "is-corner" : ""}`} aria-hidden onPointerDown={startResize} />
       {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
     </div>

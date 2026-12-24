@@ -42,3 +42,14 @@ test("errors stay, and at most four toasts show", () => {
   vi.advanceTimersByTime(10_000);
   expect(shown()).toEqual(["error: 2", "error: 3", "error: 4", "error: 5"]);
 });
+
+test("one that asks to stay stays, and one that can be cancelled is never pushed out", () => {
+  const busy = toast({ kind: "info", title: "Exporting", cancel: () => {} });
+  toast({ kind: "success", title: "Exported", stay: true });
+  for (const title of ["1", "2", "3", "4", "5"]) toast({ kind: "error", title });
+  toast({ kind: "info", title: "Exporting", cancel: () => {} });
+  vi.advanceTimersByTime(10_000);
+  expect(shown().filter((s) => s === "info: Exporting")).toHaveLength(2);
+  useToasts.getState().dismiss(busy);
+  expect(shown().filter((s) => s === "info: Exporting")).toHaveLength(1);
+});

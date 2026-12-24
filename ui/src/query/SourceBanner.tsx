@@ -12,7 +12,7 @@ import { Banner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { clearQueryCache } from "./data";
 import { projectPath } from "./NewSource";
-import { toast } from "../state/toasts";
+import { refreshData } from "./refresh";
 
 const POLL_MS = 3000;
 
@@ -44,12 +44,7 @@ export function SourceBanner({ project }: { project: ProjectSnapshot }) {
   if (!missing.length && !held.length && !changed.length) return null;
 
   const refresh = async () => {
-    clearQueryCache();
-    if (await useApp.getState().rpc({ type: "refresh" }, t("Refreshing…"))) {
-      setStatus([]);
-      const kept = project.queries.map((q) => q.definition).filter((q) => q.source.kind === "powerQuery" && !q.noLoad);
-      if (kept.length) toast({ kind: "info", title: t("Kept as they were, since charted can't run their Power Query: %1", kept.map((q) => q.name).join(", ")) });
-    }
+    if (await refreshData(project)) setStatus([]);
   };
   const locate = async (s: SourceStatus) => {
     const q = project.queries.find((x) => x.id === s.query)?.definition;
