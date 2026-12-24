@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Made by site/build.mjs from site/pages/agents.html. Do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI agents in charted</title>
+<meta name="description" content="How charted works with an AI agent you already have, how to set each one up, and what it can and can't see.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+<a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
+<nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html" aria-current="page">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
+</header>
+<main id="main" class="page-agents">
+<h1>Use the AI agent you already have</h1>
+<p class="lead">charted has no AI of its own and sells none. It starts an agent that you installed and signed in to yourself, and gives it charted's tools: add a page, write a measure, change a filter.</p>
+
+<h2>Set one up</h2>
+<ol>
+<li><strong>Install the agent</strong> from its maker's page, linked in the table below.</li>
+<li><strong>Sign in with the agent's own program.</strong> You do that in its own window or browser page. charted never sees, stores or passes on a password, key or token.</li>
+<li><strong>Open <em>AI setup</em> in charted</strong> <span class="tag next">Next release</span> from the Welcome screen, the Agent pane or ⌘K (Ctrl+K). It shows what is installed and signed in, and <em>Test</em> sends one short request.</li>
+<li><strong>Open the Agent pane</strong> (⌘I, or Ctrl+I) and ask for something: "Build a page with sales by month as a line and a region slicer."</li>
+</ol>
+<p>Using an agent counts towards your own plan or account with its maker, on their terms and at their prices.</p>
+
+<h2>The agents</h2>
+<table role="table">
+<caption>The agents charted can start</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Agent</th><th scope="col" role="columnheader">Where it runs</th><th scope="col" role="columnheader">Its own sign-in command</th><th scope="col" role="columnheader">Its maker's install page</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader">Claude Code</th><td role="cell" data-label="Where it runs">Inside charted, in the Agent pane, with charted's tools</td><td role="cell" data-label="Its own sign-in command"><code>claude auth login</code></td><td role="cell" data-label="Its maker's install page"><a href="https://code.claude.com/docs/en/setup">code.claude.com</a></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Codex</th><td role="cell" data-label="Where it runs">Inside charted, in the Agent pane, with charted's tools</td><td role="cell" data-label="Its own sign-in command"><code>codex login</code></td><td role="cell" data-label="Its maker's install page"><a href="https://developers.openai.com/codex/cli">developers.openai.com</a></td></tr>
+<tr role="row"><th scope="row" role="rowheader">OpenCode</th><td role="cell" data-label="Where it runs">In a terminal, with charted's tools added to its own</td><td role="cell" data-label="Its own sign-in command"><code>opencode auth login</code></td><td role="cell" data-label="Its maker's install page"><a href="https://opencode.ai/docs/">opencode.ai</a></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Cursor CLI</th><td role="cell" data-label="Where it runs">In a terminal, with charted's tools added to its own</td><td role="cell" data-label="Its own sign-in command"><code>cursor-agent login</code></td><td role="cell" data-label="Its maker's install page"><a href="https://cursor.com/cli">cursor.com</a></td></tr>
+<tr role="row"><th scope="row" role="rowheader">GitHub Copilot</th><td role="cell" data-label="Where it runs">In a terminal, with charted's tools added to its own</td><td role="cell" data-label="Its own sign-in command"><code>copilot</code></td><td role="cell" data-label="Its maker's install page"><a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli">docs.github.com</a></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Gemini CLI</th><td role="cell" data-label="Where it runs">In a terminal, with charted's tools added to its own</td><td role="cell" data-label="Its own sign-in command"><code>gemini</code></td><td role="cell" data-label="Its maker's install page"><a href="https://geminicli.com/docs/get-started/installation/">geminicli.com</a></td></tr>
+</tbody></table>
+<div class="note"><p><strong>How far each has been tried.</strong> Claude Code has been used for real work in charted, on Linux. For Codex, only the reading of its output has been tested. The ones that open in a terminal have not been run from start to finish. AI setup has not been tried with every agent, least of all on a Mac or on Windows. If one doesn't work for you, <a href="https://github.com/Axis-Analytica/charted/issues/new/choose">please say so</a>.</p></div>
+
+<h2>What an agent can do</h2>
+<ul>
+<li>Agents in the pane get charted's tools, with no shell and no file tools. The exception is your own Codex settings: MCP servers you added there stay available to Codex.</li>
+<li>Each change shows as it is made, and one Undo takes back the whole request.</li>
+<li>Changes to your queries are drafts until you apply them.</li>
+<li>Agents that open in a terminal have their own tools too, and can do what they allow there.</li>
+</ul>
+
+<h2>What an agent can see</h2>
+<p>The agent sends what it reads to its maker's service. That includes what you type, your table, column and measure names, your report, and the totals it checks with their labels, which can be names from your data.</p>
+<p>It sees rows of your tables and pictures of your pages only when you turn on <em>Let the agent see data</em> for that project. That is off to begin with. The <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md#the-agent">privacy page</a> has the full list.</p>
+
+<h2>Agents outside charted</h2>
+<p>An agent you run elsewhere can use the same tools on a saved project: <code>charted mcp --project &lt;folder&gt;</code> serves them over the Model Context Protocol.</p>
+</main>
+<footer class="site">
+<p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>
+<p>charted is open source, under the <a href="https://github.com/Axis-Analytica/charted/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies, runs no scripts and loads nothing from anywhere else.</p>
+<ul><li><a href="https://github.com/Axis-Analytica/charted">Source</a></li><li><a href="https://github.com/Axis-Analytica/charted/releases">Releases</a></li><li><a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">Privacy</a></li><li><a href="https://github.com/Axis-Analytica/charted/issues/new/choose">Report a problem</a></li></ul>
+</footer>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Made by site/build.mjs from site/pages/install.html. Do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install charted on a Mac, on Windows or on Linux</title>
+<meta name="description" content="How to install charted on each system, and what the system will say because the installers are not signed yet.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+<a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
+<nav aria-label="Pages"><ul><li><a href="install.html" aria-current="page">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
+</header>
+<main id="main" class="page-install">
+<h1>Install charted</h1>
+<p class="lead">Free, with nothing to sign up for. The Mac and Windows installers are not signed yet, so each system asks you before the first start. This page says what you will see.</p>
+<ul class="jump"><li><a href="#mac">Mac</a></li><li><a href="#windows">Windows</a></li><li><a href="#linux">Linux</a></li><li><a href="#check">Check a download</a></li><li><a href="#source">Build it yourself</a></li></ul>
+
+<h2 id="mac">Mac</h2>
+<div class="note"><p><strong>There is no Mac download yet.</strong> The latest release, 1.7.0, is for Linux only. The next one is planned to carry the first Mac app. Until then you can <a href="#source">build it yourself</a>, or watch the <a href="https://github.com/Axis-Analytica/charted/releases">releases page</a>. The steps below are for that first download.</p></div>
+<p>One app for Apple silicon and Intel Macs. It is built for macOS 11 or later.</p>
+<ol>
+<li>Download the <code>.dmg</code> from the <a href="https://github.com/Axis-Analytica/charted/releases">releases page</a>, open it, and drag charted into Applications.</li>
+<li>Open charted. macOS stops it with a message like <em>Apple could not verify "charted" is free of malware</em>, because the app is not signed with an Apple developer certificate yet. Choose <strong>Done</strong>, not <em>Move to Trash</em>.</li>
+<li>Open <strong>System Settings, Privacy &amp; Security</strong>, and scroll down to <em>Security</em>. Next to the line about charted, choose <strong>Open Anyway</strong>, and confirm with your password.</li>
+</ol>
+<p>That approves charted and nothing else. Expect the same question again when you install a new version. On macOS 14 and earlier you can also Control-click the app, choose <strong>Open</strong>, and then <strong>Open</strong> again.</p>
+<p>If macOS says the app <em>is damaged</em>, or there is no <em>Open Anyway</em>, stop there: delete it, download it again and <a href="#check">check the file</a>. If that doesn't help, <a href="https://github.com/Axis-Analytica/charted/issues/new/choose">tell us</a>. A Mac managed by your employer may not allow unsigned apps at all; that is for your IT team to decide.</p>
+
+<h2 id="windows">Windows</h2>
+<div class="note"><p><strong>There is no Windows download yet.</strong> It is planned for the same release as the Mac app. The steps below are for that first download.</p></div>
+<p>For Windows 10 and 11 on 64-bit Intel and AMD computers.</p>
+<ol>
+<li>Download the <code>.msi</code> from the <a href="https://github.com/Axis-Analytica/charted/releases">releases page</a> and open it.</li>
+<li>Windows may show <em>Windows protected your PC</em>, because the installer is not signed yet. Choose <strong>More info</strong>. It names the file and says <em>Unknown publisher</em>. If the file is the one you downloaded, choose <strong>Run anyway</strong>.</li>
+<li>Windows then asks whether the app may make changes, again with an unknown publisher. Choose <strong>Yes</strong> to install.</li>
+</ol>
+<p>Some computers have no <em>Run anyway</em>, because Smart App Control or a rule from your employer blocks every unsigned app. Leave that protection on, and wait for the signed installer.</p>
+
+<h2 id="linux">Linux</h2>
+<p>Released: version 1.7.0, for x86_64 and aarch64. On Arch, Omarchy and other systems with <code>pacman</code>, build the package from the release:</p>
+<pre tabindex="0"><code>mkdir -p ~/src/charted-bin &amp;&amp; cd ~/src/charted-bin
+curl -L -o PKGBUILD https://raw.githubusercontent.com/Axis-Analytica/charted/v1.7.0/pkgbuild/PKGBUILD-bin
+makepkg -si</code></pre>
+<p>charted then shows in your launcher and opens <code>.charted</code>, <code>.chartedz</code> and <code>.pbip</code> files.</p>
+<p>Version 1.7.0 has security problems that are fixed for the next release: a project or bundle made to do harm could read files on your computer. Until then, open only projects from people you trust.</p>
+<p>For other systems there are plain tarballs on the <a href="https://github.com/Axis-Analytica/charted/releases">releases page</a>, laid out as the installed files (<code>usr/bin</code>, <code>usr/lib</code>, <code>usr/share</code>). They need WebKitGTK 4.1 and GTK 3. There is no <code>.deb</code>, AppImage or Flatpak yet.</p>
+
+<h2 id="check">Check a download</h2>
+<p>Each release has a <code>SHA256SUMS</code> file. Work out the same number for your download, and compare it with the line for that file:</p>
+<pre tabindex="0"><code># Mac, in Terminal
+shasum -a 256 ~/Downloads/charted*.dmg
+
+# Windows, in PowerShell
+Get-FileHash (Get-Item ~\Downloads\charted*.msi)
+
+# Linux, in the folder with both files
+sha256sum -c --ignore-missing SHA256SUMS</code></pre>
+<p>A match means you have the file that was put on the releases page. It is not a signature, and doesn't say who made it.</p>
+
+<h2 id="source">Build it yourself</h2>
+<p>On a Mac or on Linux, with Rust, Node.js and pnpm. On a Mac you also need Apple's command line tools (<code>xcode-select --install</code>).</p>
+<pre tabindex="0"><code>git clone https://github.com/Axis-Analytica/charted &amp;&amp; cd charted
+bin/setup    # says what is missing, then fetches the rest
+bin/dev      # builds charted and starts it</code></pre>
+<p>The first build takes a while. On Windows, follow the commands in <a href="https://github.com/Axis-Analytica/charted/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+
+<h2>New versions</h2>
+<p>charted doesn't check for updates. To hear of new versions, choose <em>Watch, Custom, Releases</em> on <a href="https://github.com/Axis-Analytica/charted">GitHub</a>.</p>
+</main>
+<footer class="site">
+<p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>
+<p>charted is open source, under the <a href="https://github.com/Axis-Analytica/charted/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies, runs no scripts and loads nothing from anywhere else.</p>
+<ul><li><a href="https://github.com/Axis-Analytica/charted">Source</a></li><li><a href="https://github.com/Axis-Analytica/charted/releases">Releases</a></li><li><a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">Privacy</a></li><li><a href="https://github.com/Axis-Analytica/charted/issues/new/choose">Report a problem</a></li></ul>
+</footer>
+</body>
+</html>

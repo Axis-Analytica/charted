@@ -1,0 +1,59 @@
+<!--
+title: charted: open and edit Power BI reports on a Mac
+description: A free, open-source editor for Power BI projects on Mac, Windows and Linux. What opens, what doesn't, and how it has been checked.
+-->
+<h1>Open and edit Power BI reports on a Mac</h1>
+<p class="lead">charted is a free, open-source report editor for Mac, Windows and Linux. It opens Power BI files, with a report of what didn't come across, and runs on your own computer.</p>
+<div class="actions"><a class="button main" href="install.html">Install charted</a><a class="button" href="coming-from-power-bi.html">Coming from Power BI</a></div>
+{{#unreleased}}
+<div class="note"><p><strong>The Mac and Windows apps are not released yet.</strong> The latest release, {{version}}, is for Linux. Whatever is marked {{next}} on this site is built and in the source code, and comes with the first Mac and Windows release.</p></div>
+{{/unreleased}}
+
+<figure>
+<!-- RETAKE ON MAC: shots 1 and 2 in docs/demos/launch-video.md -->
+<picture><source srcset="img/report-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/report-light.webp" width="1440" height="900" alt="A sales report open in charted: four headline numbers, a line chart of sales by month against the year before, bars by category and region, and a table of the best-selling products"></picture>
+<figcaption>The sample project that comes with charted, with made-up data. Placeholder picture, taken on Linux: the Mac window has its own title bar and menus.</figcaption>
+</figure>
+
+<h2>What opens, and what doesn't</h2>
+<div class="ledger">
+<div class="in"><h3>Comes across</h3><ul>
+<li>Power BI projects (<code>.pbip</code>)</li>
+<li><code>.pbix</code> and <code>.pbit</code> files, with the data they hold {{next}}</li>
+<li>Tables, relationships, roles, measures</li>
+<li>Pages, visuals, filters and slicers</li>
+<li>The theme and much of the formatting {{next}}</li>
+</ul></div>
+<div class="part"><h3>Comes in part</h3><ul>
+<li>Power Query: charted runs the steps that read files, and keeps the rest unchanged {{next}}</li>
+<li>Bookmarks, without showing and hiding</li>
+<li>Conditional formatting, in tables and matrices only {{next}}</li>
+<li>Fonts you don't have, replaced by similar ones</li>
+</ul></div>
+<div class="out"><h3>Doesn't</h3><ul>
+<li>Saving a <code>.pbix</code>: work goes back as a Power BI project</li>
+<li>Custom visuals, maps, R and Python</li>
+<li>DirectQuery and live connections</li>
+<li>Publishing and scheduled refresh</li>
+</ul></div>
+</div>
+<p>Every import ends with a list of what was left out and what to do about it. The <a href="compatibility.html">full tables</a> have the detail.</p>
+
+<h2>What you can do in it</h2>
+<ul>
+<li><strong>Shape data</strong> from CSV, Excel, JSON, Parquet, SQLite and PostgreSQL in applied steps, and read the Power Query each step stands for.</li>
+<li><strong>Model it</strong> with relationships, hierarchies, roles and date tables, and write <a href="dax.html">measures in DAX</a>.</li>
+<li><strong>Build reports</strong> with charts, tables, matrices and slicers, cross-filtering, drill-through and bookmarks.</li>
+<li><strong>Ask an AI agent</strong> to build a page or change a measure, using <a href="agents.html">an agent you already have</a>. It works through charted's own tools, and one Undo takes back a whole request.</li>
+<li><strong>Take it back</strong> as a Power BI project: text files that show their changes in git.</li>
+</ul>
+
+<h2>How it has been checked</h2>
+<dl class="figures">
+<div><dt>{{agree}} of {{asked}}</dt><dd>DAX queries on a test model give the same answer in charted and in the Power BI Service. Power BI's answers are as of {{recorded}}.</dd></div>
+<div><dt>{{functions}}</dt><dd>DAX functions are evaluated. {{functionsCompared}} of them were in those queries; the <a href="dax.html">DAX page</a> says which were not.</dd></div>
+<div><dt>None</dt><dd>of the imported reports has been put side by side with Power BI yet. Compare a few totals before you rely on one.</dd></div>
+</dl>
+
+<h2>It stays on your computer</h2>
+<p>charted has no account, no telemetry and no server of its own. It uses the network for the web files and databases your project reads, for a database connector once you agree to download it, and for an AI agent if you use one. The <a href="{{repo}}/blob/main/docs/PRIVACY.md">privacy page</a> lists each case.</p>
