@@ -23,6 +23,8 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+mod parts;
+
 /// (charted role, Power BI role) pairs.
 type Roles = &'static [(&'static str, &'static str)];
 
@@ -830,68 +832,6 @@ fn literal_text(v: &Value) -> Option<Option<String>> {
     Some(Some(s.trim_end_matches(['L', 'D', 'M']).to_string()))
 }
 
-/// A Power BI filter container as a charted filter (categorical filters keep their
-/// values; others filter nothing yet).
-fn report_filter(model: &Model, f: &Value) -> Option<ReportFilter> {
-    // PBIR names the field `field`; the older report.json `expression`.
-    let field = projection(
-        model,
-        f.get("field").or(f.get("expression"))?,
-        &BTreeMap::new(),
-    )?;
-    let mut kind = FilterKind::All;
-    if let Some(def) = f.get("filter") {
-        let aliases: BTreeMap<String, String> = def
-            .get("From")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|s| {
-                        Some((
-                            s.get("Name")?.as_str()?.to_string(),
-                            s.get("Entity")?.as_str()?.to_string(),
-                        ))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let _ = aliases;
-        if let Some(cond) = def
-            .get("Where")
-            .and_then(|w| w.get(0))
-            .and_then(|w| w.get("Condition"))
-        {
-            let (inner, exclude) = match cond.get("Not") {
-                Some(n) => (n.get("Expression")?, true),
-                None => (cond, false),
-            };
-            if let Some(values) = inner
-                .get("In")
-                .and_then(|i| i.get("Values"))
-                .and_then(Value::as_array)
-            {
-                let values: Vec<Option<String>> = values
-                    .iter()
-                    .filter_map(|t| t.get(0).and_then(literal_text))
-                    .collect();
-                kind = FilterKind::Basic { values, exclude };
-            }
-        }
-    }
-    Some(ReportFilter {
-        id: f
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_default(),
-        field: Projection {
-            aggregation: None,
-            ..field
-        },
-        filter: kind,
-    })
-}
-
 fn charted_type(pbi: &str) -> Option<&'static str> {
     TYPES
         .iter()
@@ -906,6 +846,26 @@ fn annotation_of<T: serde::de::DeserializeOwned>(v: &Value, name: &str) -> Optio
         .iter()
         .find(|a| a.get("name").and_then(Value::as_str) == Some(name))
         .and_then(|a| serde_json::from_str(a.get("value")?.as_str()?).ok())
+}
+
+/// A sort by one of a visual's own fields.
+fn visual_sort(
+    model: &Model,
+    roles: &BTreeMap<String, Vec<Projection>>,
+    field: &Value,
+    descending: bool,
+) -> Option<VisualSort> {
+    let p = projection(model, field, &BTreeMap::new())?;
+    let (role, index) = roles.iter().find_map(|(r, ps)| {
+        ps.iter()
+            .position(|x| x.field == p.field && x.aggregation == p.aggregation)
+            .map(|i| (r.clone(), i))
+    })?;
+    Some(VisualSort {
+        role,
+        index,
+        descending,
+    })
 }
 
 /// A visual from its PBIR (or older `config`) description.
@@ -1076,23 +1036,34 @@ fn import_visual(
         objects.insert("syncGroup".into(), json!({ "groupName": g }));
     }
     let sort = vis.pointer("/query/sortDefinition/sort/0").and_then(|s| {
-        let p = projection(model, s.get("field")?, &BTreeMap::new())?;
-        let (role, index) = roles.iter().find_map(|(r, ps)| {
-            ps.iter()
-                .position(|x| x.field == p.field && x.aggregation == p.aggregation)
-                .map(|i| (r.clone(), i))
-        })?;
-        Some(VisualSort {
-            role,
-            index,
-            descending: s.get("direction").and_then(Value::as_str) == Some("Descending"),
-        })
+        let descending = s.get("direction").and_then(Value::as_str) == Some("Descending");
+        visual_sort(model, &roles, s.get("field")?, descending)
     });
-    let filters = v
-        .pointer("/filterConfig/filters")
-        .and_then(Value::as_array)
-        .map(|fs| fs.iter().filter_map(|f| report_filter(model, f)).collect())
-        .unwrap_or_default();
+    let at = format!("{page}: {ours}");
+    let filters = parts::plain_filters(
+        model,
+        v.pointer("/filterConfig/filters"),
+        &name,
+        &at,
+        skipped,
+    );
+    let mut selection = None;
+    if ours == "slicer" {
+        match parts::slicer_choice(vis.get("objects")) {
+            Ok(choice) => selection = choice,
+            Err(()) => skipped.push(Skipped {
+                kind: "filter".into(),
+                name: at,
+                reason: "charted doesn't read what this slicer had chosen, so it starts empty"
+                    .into(),
+                code: SkipCode::FilterCondition,
+            }),
+        }
+        // From one value to another: charted's list slicer has no such choice.
+        if matches!(selection, Some(FilterKind::Advanced { .. })) {
+            objects.insert("slicer".into(), json!({ "style": "between" }));
+        }
+    }
     Some(Visual {
         id: name,
         visual_type: ours.into(),
@@ -1112,7 +1083,7 @@ fn import_visual(
         filters,
         sort,
         objects,
-        selection: None,
+        selection,
         drill: Vec::new(),
         hidden: v.get("isHidden").and_then(Value::as_bool).unwrap_or(false),
     })
@@ -1138,30 +1109,21 @@ pub fn read_pbir(
             out.theme = serde_json::from_value(o["theme"].clone()).unwrap_or_default();
         }
         None => {
-            out.filters = report
-                .pointer("/filterConfig/filters")
-                .and_then(Value::as_array)
-                .map(|fs| fs.iter().filter_map(|f| report_filter(model, f)).collect())
-                .unwrap_or_default();
-            // A custom theme file.
-            if let Some(name) = report
-                .pointer("/themeCollection/customTheme/name")
-                .and_then(Value::as_str)
-                && let Some(theme) = files
-                    .get(&format!("StaticResources/RegisteredResources/{name}"))
-                    .and_then(|t| serde_json::from_str::<Value>(t).ok())
-            {
-                out.theme = Some(ReportTheme {
-                    name: theme
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or(name)
-                        .to_string(),
-                    json: theme,
-                });
-            }
+            out.filters = parts::plain_filters(
+                model,
+                report.pointer("/filterConfig/filters"),
+                "report",
+                "All pages",
+                skipped,
+            );
+            out.theme = parts::custom_theme(
+                report.get("themeCollection"),
+                report.get("resourcePackages"),
+                files,
+            );
         }
     }
+    let mut ids = parts::Ids::default();
     let order: Vec<String> = json("definition/pages/pages.json")
         .and_then(|p| p.get("pageOrder").cloned())
         .and_then(|o| serde_json::from_value(o).ok())
@@ -1194,23 +1156,13 @@ pub fn read_pbir(
                 let tooltip = p.get("type").and_then(Value::as_str) == Some("Tooltip")
                     || p.pointer("/pageBinding/type").and_then(Value::as_str) == Some("Tooltip");
                 s.tooltip = tooltip;
-                for f in p
-                    .pointer("/filterConfig/filters")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    let drill = f.get("howCreated").and_then(Value::as_str) == Some("Drillthrough");
-                    if let Some(rf) = report_filter(model, f) {
-                        if drill && tooltip {
-                            s.tooltip_fields.push(rf.field);
-                        } else if drill {
-                            s.drillthrough.push(rf.field);
-                        } else {
-                            s.filters.push(rf);
-                        }
-                    }
-                }
+                parts::page_filters(
+                    model,
+                    p.pointer("/filterConfig/filters"),
+                    &name,
+                    &mut s,
+                    skipped,
+                );
                 if p.pointer("/pageBinding/acceptsFilterContext")
                     .and_then(Value::as_str)
                     == Some("None")
@@ -1222,51 +1174,78 @@ pub fn read_pbir(
             }
         };
         let prefix = format!("definition/pages/{name}/visuals/");
-        let mut visuals: Vec<Visual> = files
-            .iter()
-            .filter(|(k, _)| k.starts_with(&prefix) && k.ends_with("/visual.json"))
-            .filter_map(|(_, t)| {
-                serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok()
-            })
-            .filter_map(|v| import_visual(model, &v, &settings.name, skipped))
+        let visuals = files
+            .range(prefix.clone()..)
+            .take_while(|(k, _)| k.starts_with(&prefix))
+            .filter(|(k, _)| k.ends_with("/visual.json"))
+            .filter_map(|(_, t)| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
             .collect();
-        visuals.sort_by_key(|v| v.position.z);
+        let visuals = parts::page_visuals(model, &name, &settings.name, visuals, &mut ids, skipped);
         out.pages.push(Page {
             id: name,
             settings,
             visuals,
         });
     }
+    if own.is_none() {
+        // The list has names, in groups or not; each bookmark is a file of its own.
+        let list = json("definition/bookmarks/bookmarks.json");
+        let list = parts::flatten_names(list.as_ref().and_then(|l| l.get("items")));
+        let list: Vec<Value> = list
+            .iter()
+            .filter_map(|n| json(&format!("definition/bookmarks/{n}.bookmark.json")))
+            .collect();
+        parts::bookmarks(model, &list, &ids, &mut out, skipped);
+    }
     Ok(out)
 }
 
-/// Reads an older report (`report.json` with sections and visual containers whose
-/// `config` is JSON in a string).
+/// Reads an older report (`report.json`, or a `.pbix` file's `Layout`: sections and
+/// visual containers whose `config` is JSON in a string). `files` are the report
+/// folder's resources by their path in it, for the theme.
 pub fn read_legacy(
     model: &Model,
     text: &str,
+    files: &BTreeMap<String, String>,
     skipped: &mut Vec<Skipped>,
 ) -> Result<Report, String> {
     let r: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|e| format!("report.json isn't valid JSON: {e}"))?;
-    let mut out = Report::default();
     let parse = |v: Option<&Value>| -> Value {
         v.and_then(Value::as_str)
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default()
     };
-    for f in parse(r.get("filters")).as_array().into_iter().flatten() {
-        if let Some(rf) = report_filter(model, f) {
-            out.filters.push(rf);
-        }
-    }
-    for (i, s) in r
+    let config = parse(r.get("config"));
+    let mut out = Report {
+        filters: parts::plain_filters(
+            model,
+            Some(&parse(r.get("filters"))),
+            "report",
+            "All pages",
+            skipped,
+        ),
+        theme: parts::custom_theme(
+            config.get("themeCollection"),
+            r.get("resourcePackages"),
+            files,
+        ),
+        ..Default::default()
+    };
+    let mut ids = parts::Ids::default();
+    let mut sections: Vec<(usize, &Value)> = r
         .get("sections")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .enumerate()
-    {
+        .collect();
+    sections.sort_by_key(|(i, s)| {
+        s.get("ordinal")
+            .and_then(Value::as_u64)
+            .unwrap_or(*i as u64)
+    });
+    for (i, s) in sections {
         let name = s
             .get("name")
             .and_then(Value::as_str)
@@ -1277,93 +1256,122 @@ pub fn read_legacy(
                 .and_then(Value::as_str)
                 .unwrap_or(&name),
         );
+        let config = parse(s.get("config"));
+        let number = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64);
         settings.width = s.get("width").and_then(Value::as_f64).unwrap_or(1280.0) as u32;
         settings.height = s.get("height").and_then(Value::as_f64).unwrap_or(720.0) as u32;
-        settings.hidden = s.get("visibility").and_then(Value::as_u64) == Some(1);
-        for f in parse(s.get("filters")).as_array().into_iter().flatten() {
-            if let Some(rf) = report_filter(model, f) {
-                settings.filters.push(rf);
-            }
-        }
-        let mut visuals = Vec::new();
-        for c in s
+        settings.hidden =
+            number(s, "visibility") == Some(1) || number(&config, "visibility") == Some(1);
+        settings.tooltip = number(&config, "type") == Some(1);
+        parts::page_filters(
+            model,
+            Some(&parse(s.get("filters"))),
+            &name,
+            &mut settings,
+            skipped,
+        );
+        let visuals = s
             .get("visualContainers")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-        {
-            let config = parse(c.get("config"));
-            let single = config.get("singleVisual").cloned().unwrap_or_default();
-            // The prototype query names each field (`queryRef`) and its table alias.
-            let proto = single.get("prototypeQuery").cloned().unwrap_or_default();
-            let aliases: BTreeMap<String, String> = proto
-                .get("From")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|s| {
-                            Some((
-                                s.get("Name")?.as_str()?.to_string(),
-                                s.get("Entity")?.as_str()?.to_string(),
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let mut select: BTreeMap<String, Value> = BTreeMap::new();
-            for sel in proto
-                .get("Select")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(n) = sel.get("Name").and_then(Value::as_str) {
-                    // Resolve aliases to entities, as PBIR writes them.
-                    let resolved = resolve_aliases(sel, &aliases);
-                    select.insert(n.to_string(), resolved);
-                }
-            }
-            let mut query_state = serde_json::Map::new();
-            for (role, ps) in single
-                .get("projections")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
-                let projections: Vec<Value> = ps
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|p| {
-                        let q = p.get("queryRef")?.as_str()?;
-                        let mut field = select.get(q)?.clone();
-                        if let Some(o) = field.as_object_mut() {
-                            o.remove("Name");
-                            o.remove("NativeReferenceName");
-                        }
-                        Some(json!({ "field": field, "queryRef": q }))
-                    })
-                    .collect();
-                query_state.insert(role.clone(), json!({ "projections": projections }));
-            }
-            let layout = config.pointer("/layouts/0/position").cloned().unwrap_or_else(|| json!({ "x": c.get("x"), "y": c.get("y"), "z": c.get("z"), "width": c.get("width"), "height": c.get("height") }));
-            let v = json!({
-                "name": config.get("name").cloned().unwrap_or(json!(format!("visual{}", visuals.len()))),
-                "position": layout,
-                "visual": { "visualType": single.get("visualType").cloned().unwrap_or(json!("")), "query": { "queryState": query_state }, "objects": single.get("objects").cloned().unwrap_or_default(), "visualContainerObjects": single.get("vcObjects").cloned().unwrap_or_default(), "syncGroup": single.get("syncGroup").cloned().unwrap_or_default() },
-                "isHidden": single.pointer("/display/mode").and_then(Value::as_str) == Some("hidden"),
-            });
-            if let Some(vis) = import_visual(model, &v, &settings.name, skipped) {
-                visuals.push(vis);
-            }
-        }
+            .enumerate()
+            .map(|(i, c)| legacy_visual(i, c, &parse(c.get("config")), parse(c.get("filters"))))
+            .collect();
+        let visuals = parts::page_visuals(model, &name, &settings.name, visuals, &mut ids, skipped);
         out.pages.push(Page {
             id: name,
             settings,
             visuals,
         });
     }
+    let list = parts::flatten(config.get("bookmarks"));
+    parts::bookmarks(model, &list, &ids, &mut out, skipped);
     Ok(out)
+}
+
+/// An older report's visual container in PBIR's shape. `config` and `filters` are its
+/// parts of that name, parsed.
+fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
+    let name = config
+        .get("name")
+        .cloned()
+        .unwrap_or_else(|| json!(format!("visual{i}")));
+    let position = config
+        .pointer("/layouts/0/position")
+        .cloned()
+        .unwrap_or_else(|| {
+            json!({ "x": c.get("x"), "y": c.get("y"), "z": c.get("z"), "width": c.get("width"), "height": c.get("height") })
+        });
+    let mut out = json!({
+        "name": name,
+        "position": position,
+        "parentGroupName": config.get("parentGroupName"),
+        "filterConfig": { "filters": filters },
+    });
+    if let Some(g) = config.get("singleVisualGroup").filter(|g| g.is_object()) {
+        out["visualGroup"] = json!({ "displayName": g.get("displayName") });
+        out["isHidden"] = json!(g.get("isHidden").and_then(Value::as_bool) == Some(true));
+        return out;
+    }
+    let single = config.get("singleVisual").cloned().unwrap_or_default();
+    // The prototype query names each field (`queryRef`) and its table alias.
+    let proto = single.get("prototypeQuery").cloned().unwrap_or_default();
+    let aliases = parts::query_aliases(&proto);
+    let list = |k: &str| proto.get(k).and_then(Value::as_array).into_iter().flatten();
+    let mut select: BTreeMap<&str, Value> = BTreeMap::new();
+    for sel in list("Select") {
+        if let Some(n) = sel.get("Name").and_then(Value::as_str) {
+            // Resolve aliases to entities, as PBIR writes them.
+            select.insert(n, resolve_aliases(sel, &aliases));
+        }
+    }
+    let mut query_state = serde_json::Map::new();
+    for (role, ps) in single
+        .get("projections")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let projections: Vec<Value> = ps
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| {
+                let q = p.get("queryRef")?.as_str()?;
+                let mut field = select.get(q)?.clone();
+                if let Some(o) = field.as_object_mut() {
+                    o.remove("Name");
+                    o.remove("NativeReferenceName");
+                }
+                let shown = single
+                    .get("columnProperties")
+                    .and_then(|c| c.get(q)?.get("displayName"));
+                Some(json!({ "field": field, "queryRef": q, "displayName": shown }))
+            })
+            .collect();
+        query_state.insert(role.clone(), json!({ "projections": projections }));
+    }
+    let sort: Vec<Value> = list("OrderBy")
+        .filter_map(|o| {
+            let down = o.get("Direction").and_then(Value::as_u64) == Some(2);
+            Some(json!({
+                "field": resolve_aliases(o.get("Expression")?, &aliases),
+                "direction": if down { "Descending" } else { "Ascending" },
+            }))
+        })
+        .collect();
+    let part = |k: &str| single.get(k).cloned().unwrap_or_default();
+    out["visual"] = json!({
+        "visualType": single.get("visualType").cloned().unwrap_or(json!("")),
+        "query": { "queryState": query_state, "sortDefinition": { "sort": sort } },
+        "objects": part("objects"),
+        "visualContainerObjects": part("vcObjects"),
+        "syncGroup": part("syncGroup"),
+    });
+    out["isHidden"] =
+        json!(single.pointer("/display/mode").and_then(Value::as_str) == Some("hidden"));
+    out
 }
 
 /// `SourceRef: {Source: alias}` → `SourceRef: {Entity: table}`, everywhere in `v`.

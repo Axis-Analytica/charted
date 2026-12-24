@@ -62,12 +62,16 @@ struct Diag {
 }
 
 /// Problems in a formula: parse errors and unknown or misused names. `home` is a
-/// calculated column's table (row context); omit it for measures.
+/// calculated column's table (row context); omit it for measures, whose table is
+/// `measure_of`.
 #[wasm_bindgen]
-pub fn diagnostics(text: &str, home: Option<String>) -> String {
+pub fn diagnostics(text: &str, home: Option<String>, measure_of: Option<String>) -> String {
     MODEL.with(|cell| {
         let model = cell.borrow();
-        let (_, diags) = charted_dax::check_in(&model, text, home.as_deref());
+        let (_, diags) = match &measure_of {
+            Some(t) => charted_dax::check_measure(&model, text, Some(t)),
+            None => charted_dax::check_in(&model, text, home.as_deref()),
+        };
         let out: Vec<Diag> = diags
             .into_iter()
             .map(|d| Diag {

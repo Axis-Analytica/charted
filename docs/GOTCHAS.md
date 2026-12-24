@@ -214,6 +214,57 @@ section for the area you are about to change. The layout of the code is in
 - **A date table's date column must be `isKey` in the export,** or Power BI ignores
   the marking.
 
+## Power BI files
+
+- TMDL expressions are read as raw lines. The text after `… =` is everything indented two
+  levels deeper than the object, or between ``` lines; `///`, `annotation` and the like
+  inside it are M or DAX, not TMDL. `parse_tree` used to trim every line, which changed
+  M with spaces that matter.
+- An expression on the `=` line can be mistaken for the start of a longer one when it
+  ends in `=` or in ```. `kept::expression` puts those on lines of their own.
+- M can end in a `//` comment, so whatever wraps it (`let Source = (…)`) closes on a new
+  line.
+- `Source::PowerQuery` holds M that can't be loaded again. Refresh and Apply must not
+  replace its table's rows; `load_into_model` skips it, and `query_sql` treats a missing
+  snapshot as no rows so that a project still opens.
+- Power BI knows a table's query by the table's name. Anything that names queries in an
+  export goes through `charted_tmdl::exported_names`.
+- Kept queries carry no `chartedQuery` annotation in an export: their M is the truth.
+  When a query charted runs reads one, `chartedQueryId` keeps the link.
+- **Read `.pbix` files through `charted-pbix` only.** It checks every size, count and
+  offset from the file against `Limits`. Never open `SecurityBindings` or the Power Query
+  package's permission bindings, and never put a path from the backup's log in an error or
+  a log line: it has the author's Windows user name.
+- **Never query the metadata database by a name from the file without
+  `Metadata::has`.** Only plain tables count. A view or a virtual table would run what the
+  file says. `DataSource` is left out on purpose: it can hold credentials.
+- **The unpacked model has no name on disk where the system allows it**, so nothing stays
+  behind after a crash. It goes to the projects folder, not `/tmp`, which is often memory.
+- **A `.pbix` read by hand: names repeat.** A copied page keeps its visuals' names, so the
+  same id is on several pages. `parts::Ids` gives each its own; look visuals up through it
+  when reading bookmarks.
+- **Never touch a network path an imported file names.** On Windows even `exists()` on
+  `\\server\share` contacts the server and offers it the user's sign-in. `sources::is_held`
+  says which queries wait: a path `steps::is_network_path` recognises that
+  `sources::Network` doesn't allow for the project. Import, `Session::open`, the source
+  watcher, previews and `charted check` skip those; Locate or Refresh allows them. New
+  code that opens a query's file by itself must ask `is_held` first.
+- **Nothing in a project's folder is evidence of what the user did here**, `.cache`
+  included: it can come from someone else. That is why `Network` lives in the state folder,
+  and why `open_cache` throws away a database that holds a view or a macro.
+- **Snapshots are read from the project's folder only.** `steps::is_project_path` refuses
+  anything but a plain relative path, on every system alike, and `sources::has_snapshot`
+  also follows links. Don't pass a snapshot to `resolve_path`.
+- **`Manifest.stored` says whose rows a table has.** While a table is in it, its rows are
+  the `.pbix`'s; `stored::stand_in` gives the queries to read meanwhile. A load that
+  succeeds removes the entry. Marks (DuckDB comments) on the table and its calculated
+  columns tell a cache with stored values from one with newer ones.
+- **DuckDB has no table without columns, and Power BI does** (for measures). Load queries
+  through `session::fill`, which gives such a table the column `__no_columns`.
+- **Positions inside a visual group are relative to the group**, in both report formats.
+- **Never commit a sample or anything from one.** Tests make their files in code
+  (`crates/pbix/tests/common`).
+
 ## UI and React
 
 - **A visual's query stops when nobody waits for it.** Results are shared by key

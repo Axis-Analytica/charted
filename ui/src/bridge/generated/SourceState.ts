@@ -3,4 +3,4 @@
 /**
  * A source's state compared with when it was last loaded.
  */
-export type SourceState = "current" | "changed" | "missing";
+export type SourceState = "current" | "changed" | "missing" | "held";

@@ -734,6 +734,7 @@ pub fn bind_table(model: &Model, expr: &Expr) -> (Option<TableExpr>, Vec<Diagnos
         exts: Vec::new(),
         carried: Vec::new(),
         item: false,
+        home: None,
     };
     let bound = b.table_expr(expr, &[]);
     let ok = b.diags.is_empty();
@@ -746,6 +747,24 @@ pub fn bind_in(
     expr: &Expr,
     row_table: Option<&str>,
 ) -> (Option<Bound>, Vec<Diagnostic>) {
+    bind_at(model, expr, row_table, row_table)
+}
+
+/// Binds a measure of the table `home`.
+pub fn bind_measure(
+    model: &Model,
+    expr: &Expr,
+    home: Option<&str>,
+) -> (Option<Bound>, Vec<Diagnostic>) {
+    bind_at(model, expr, None, home)
+}
+
+fn bind_at(
+    model: &Model,
+    expr: &Expr,
+    row_table: Option<&str>,
+    home: Option<&str>,
+) -> (Option<Bound>, Vec<Diagnostic>) {
     let mut b = Binder {
         model,
         diags: Vec::new(),
@@ -754,6 +773,7 @@ pub fn bind_in(
         exts: Vec::new(),
         carried: Vec::new(),
         item: false,
+        home: home.and_then(|t| model.table(t)),
     };
     let rows: Vec<&Table> = row_table.and_then(|t| model.table(t)).into_iter().collect();
     let bound = b.expr(expr, &rows);
@@ -772,6 +792,7 @@ pub fn bind_item(model: &Model, expr: &Expr) -> (Option<Bound>, Vec<Diagnostic>)
         exts: Vec::new(),
         carried: Vec::new(),
         item: true,
+        home: None,
     };
     let bound = b.expr(expr, &[]);
     let ok = b.diags.is_empty();
@@ -792,6 +813,8 @@ struct Binder<'a> {
     carried: Vec<Id>,
     /// Binding a calculation item's expression (SELECTEDMEASURE () is allowed).
     item: bool,
+    /// The table the formula belongs to: columns written without a table are its.
+    home: Option<&'a Table>,
 }
 
 /// A variable in scope: its definition, and the context depth it was defined at (its
@@ -1118,6 +1141,7 @@ impl<'a> Binder<'a> {
                     .iter()
                     .rev()
                     .find_map(|t| t.column_by_name(name).map(|c| (*t, c)))
+                    .or_else(|| self.home_column(name))
                 {
                     Some(tc) => tc,
                     None => return self.err(span, format!("there's no measure named [{name}]")),
@@ -1188,6 +1212,12 @@ impl<'a> Binder<'a> {
         }
     }
 
+    /// The column that `[name]` without a table means in this formula.
+    fn home_column(&self, name: &str) -> Option<(&'a Table, &'a charted_model::Column)> {
+        let t = self.home?;
+        Some((t, t.column_by_name(name)?))
+    }
+
     /// A `Table[Column]` argument, by name, without row-context checks.
     fn column_arg(&mut self, e: &Expr) -> Option<(&'a Table, &'a charted_model::Column)> {
         let ExprKind::Ref { table, name } = &e.kind else {
@@ -1196,6 +1226,9 @@ impl<'a> Binder<'a> {
                 .and(None);
         };
         let Some(tn) = table else {
+            if let Some(found) = self.home_column(name) {
+                return Some(found);
+            }
             return self
                 .err(
                     e.span,
@@ -1842,7 +1875,13 @@ impl<'a> Binder<'a> {
         }
         // A boolean condition over columns of one table: FILTER ( ALL ( columns ), condition ).
         let mut cols: Vec<(Id, Id)> = Vec::new();
-        collect_refs(self.model, e, &mut cols);
+        let short = |name: &str| {
+            let other = self.exts.iter().any(|x| x.eq_ignore_ascii_case(name))
+                || self.measure_named(name).is_some();
+            let (t, c) = self.home_column(name).filter(|_| !other)?;
+            Some((t.id.clone(), c.id.clone()))
+        };
+        collect_refs(self.model, &short, e, &mut cols);
         let Some((table, _)) = cols.first().cloned() else {
             return self
                 .err(
@@ -2595,7 +2634,13 @@ impl<'a> Binder<'a> {
 }
 
 /// Column references (`Table[Column]`, by id) that appear in an expression.
-fn collect_refs(model: &Model, e: &Expr, out: &mut Vec<(Id, Id)>) {
+/// `short` finds the column of one written without its table, if it is a column.
+fn collect_refs(
+    model: &Model,
+    short: &dyn Fn(&str) -> Option<(Id, Id)>,
+    e: &Expr,
+    out: &mut Vec<(Id, Id)>,
+) {
     match &e.kind {
         ExprKind::Ref {
             table: Some(tn),
@@ -2607,18 +2652,19 @@ fn collect_refs(model: &Model, e: &Expr, out: &mut Vec<(Id, Id)>) {
                 out.push((t.id.clone(), c.id.clone()));
             }
         }
-        ExprKind::Call { args, .. } => args.iter().for_each(|a| collect_refs(model, a, out)),
-        ExprKind::List(items) | ExprKind::Tuple(items) => {
-            items.iter().for_each(|a| collect_refs(model, a, out))
-        }
-        ExprKind::Unary { expr, .. } => collect_refs(model, expr, out),
+        ExprKind::Ref { table: None, name } => out.extend(short(name)),
+        ExprKind::Call { args, .. } => args.iter().for_each(|a| collect_refs(model, short, a, out)),
+        ExprKind::List(items) | ExprKind::Tuple(items) => items
+            .iter()
+            .for_each(|a| collect_refs(model, short, a, out)),
+        ExprKind::Unary { expr, .. } => collect_refs(model, short, expr, out),
         ExprKind::Binary { left, right, .. } => {
-            collect_refs(model, left, out);
-            collect_refs(model, right, out);
+            collect_refs(model, short, left, out);
+            collect_refs(model, short, right, out);
         }
         ExprKind::Var { value, body, .. } => {
-            collect_refs(model, value, out);
-            collect_refs(model, body, out);
+            collect_refs(model, short, value, out);
+            collect_refs(model, short, body, out);
         }
         _ => {}
     }

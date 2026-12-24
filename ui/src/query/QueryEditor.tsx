@@ -1,7 +1,7 @@
 // Transform data (Power Query's editor): the queries, a step's preview with column
 // profiles, the applied steps, transforms from the toolbar or a column's menu, and Close
 // & Apply, which loads the changed queries and updates the model.
-import { Check, ChevronDown, Copy, Database, FileSpreadsheet, FileText, FolderOpen, GripVertical, Link2, Pencil, Plus, Redo2, Settings2, Table2, Trash2, Undo2, X } from "lucide-react";
+import { Archive, Check, ChevronDown, Copy, Database, FileSpreadsheet, FileText, FolderOpen, GripVertical, Link2, Pencil, Plus, Redo2, Settings2, Table2, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { DataType } from "../bridge/generated/DataType";
@@ -20,7 +20,7 @@ import { toast } from "../state/toasts";
 import { analyze, useProfile, usePreview, useQueryInfo } from "./data";
 import { ConsentDialog, newQuery, PasswordDialog, pickSource, projectPath, SourceDialog, type SourceDialogState, type SourceKind } from "./NewSource";
 import { PreviewTable } from "./PreviewTable";
-import { insertStep, isDirty, moveStep, removeStep, uniqueQueryName, uptoOf, useQueryDraft } from "./state";
+import { insertStep, isDirty, keptQuery, moveStep, removeStep, uniqueQueryName, uptoOf, useQueryDraft } from "./state";
 import { CsvOptions } from "./CsvOptions";
 import { EnterDataDialog } from "./EnterData";
 import { StepDialog } from "./StepDialog";
@@ -89,6 +89,11 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
 
   const query = queries.find((q) => q.id === selected) ?? queries[0] ?? null;
   const upto = query ? uptoOf(query, uptoMap) : 0;
+  // Power Query charted can't run: shown and exported as it is.
+  const kept = keptQuery(query);
+  const canStep = !kept || kept.steps;
+  // Without rows no SQL reads anything, so its M is what there is to see.
+  const tab = kept && !kept.rows && code === "sql" ? "m" : code;
   const info = useQueryInfo(query, queries, upto);
   const preview = usePreview(query, queries, upto);
   const profile = useProfile(query, queries, upto, full);
@@ -118,7 +123,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
   });
   /** Adds a step after the selected one (Power Query inserts there too). */
   const addStep = (s: Step, label = "Add step") => {
-    if (!query) return;
+    if (!query || !canStep) return;
     const at = upto;
     setQuery(label, insertStep(query, at, s), at + 1 === query.steps.length + 1 ? undefined : at + 1);
   };
@@ -215,7 +220,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
           <Menu
             label={t(g)}
             trigger={<span className="qe-ribbon-btn">{t(g)} <ChevronDown size={12} /></span>}
-            items={TRANSFORMS.filter((x) => x.group === g && !x.hidden).map((x) => ({ id: x.id, label: x.direct ? t(x.label) : `${t(x.label)}…`, disabled: !query || (!columns.length && x.id !== "promoteHeaders"), run: () => run(x, null) }))}
+            items={TRANSFORMS.filter((x) => x.group === g && !x.hidden).map((x) => ({ id: x.id, label: x.direct ? t(x.label) : `${t(x.label)}…`, disabled: !query || !canStep || (!columns.length && x.id !== "promoteHeaders"), run: () => run(x, null) }))}
           />
           </Hideable>
         ))}
@@ -242,7 +247,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
           <ul role="listbox" aria-label={t("Queries")}>
             {queries.map((q) => (
               <li key={q.id} role="option" aria-selected={q.id === query?.id} className={`qe-query ${q.id === query?.id ? "is-on" : ""} ${q.noLoad ? "is-noload" : ""}`} onClick={() => draft.select(q.id)}>
-                {q.source.kind === "reference" ? <Link2 size={13} /> : q.source.kind === "table" ? <Table2 size={13} /> : <FileText size={13} />}
+                {q.source.kind === "reference" ? <Link2 size={13} /> : q.source.kind === "table" ? <Table2 size={13} /> : q.source.kind === "powerQuery" ? <Archive size={13} aria-label={t("Kept for Power BI")} /> : <FileText size={13} />}
                 <span className="qe-query-name">{q.name}</span>
                 <Menu
                   label={t("Options for %1", q.name)}
@@ -252,6 +257,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                       id: "duplicate",
                       label: t("Duplicate"),
                       icon: <Copy size={13} />,
+                      disabled: keptQuery(q)?.rows === false,
                       run: () => {
                         const copy = newQuery(q.name, q.source, queries);
                         draft.change("Duplicate query", [...queries, { ...copy, steps: q.steps, stepNames: q.stepNames }], { query: copy.id });
@@ -261,6 +267,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                       id: "reference",
                       label: t("Reference"),
                       icon: <Link2 size={13} />,
+                      disabled: keptQuery(q)?.rows === false,
                       run: () => {
                         // A new query starting from this one's result, as Power Query's Reference.
                         const ref = newQuery(q.name, { kind: "reference", query: q.id }, queries);
@@ -270,6 +277,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                     {
                       id: "load",
                       label: q.noLoad ? t("Enable load") : t("Disable load (only feeds other queries)"),
+                      disabled: keptQuery(q)?.rows === false,
                       run: () => draft.change("Change load", queries.map((x) => (x.id === q.id ? { ...x, noLoad: !x.noLoad } : x))),
                     },
                     {
@@ -294,6 +302,20 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
             <div className="main-empty">{t("No queries yet. Get data with New source.")}</div>
           ) : (
             <>
+              {kept && (
+                <Banner tone="info">
+                  {kept.partitions > 0
+                    ? t("charted can't load this table's Power BI partitions. It keeps them as they are and gives them back when you export to Power BI.")
+                    : t("charted can't run this Power Query. It keeps it as it is and gives it back when you export to Power BI.")}{" "}
+                  {kept.steps
+                    ? t("Its rows are those Power BI last loaded: Refresh keeps them, and steps you add work on them.")
+                    : kept.rows
+                      ? t("Its rows are those Power BI last loaded, and Refresh keeps them. Steps can't be added.")
+                      : query.noLoad
+                        ? t("Queries that use it by name need it to keep that name.")
+                        : t("The table has no rows here, so steps can't be added.")}
+                </Banner>
+              )}
               {error && (
                 <Banner
                   tone="danger"
@@ -318,23 +340,23 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
               )}
               <div className="qe-code">
                 <div className="qe-code-tabs" role="tablist">
-                  <button type="button" role="tab" aria-selected={code === "sql"} onClick={() => setCode(code === "sql" ? null : "sql")}>
+                  <button type="button" role="tab" aria-selected={tab === "sql"} disabled={!!kept && !kept.rows} onClick={() => setCode(code === "sql" ? null : "sql")}>
                     SQL
                   </button>
-                  <button type="button" role="tab" aria-selected={code === "m"} onClick={() => setCode(code === "m" ? null : "m")}>
+                  <button type="button" role="tab" aria-selected={tab === "m"} onClick={() => setCode(tab === "m" ? null : "m")}>
                     M
                   </button>
-                  <span className="qe-code-note">{code === "sql" ? t("What DuckDB runs for this step (read only)") : code === "m" ? t("The query in Power Query's M, as exported to Power BI") : ""}</span>
+                  <span className="qe-code-note">{tab === "sql" ? t("What DuckDB runs for this step (read only)") : tab === "m" ? kept && !query.steps.length ? t("Power BI's own Power Query, exported unchanged (read only)") : t("The query in Power Query's M, as exported to Power BI") : ""}</span>
                 </div>
-                {code && info.data && (
-                  <pre className="qe-code-text" aria-label={code === "sql" ? t("SQL") : t("M")}>
-                    {code === "sql" ? info.data.sql : info.data.m}
+                {tab && info.data && (
+                  <pre className="qe-code-text" aria-label={tab === "sql" ? t("SQL") : t("M")}>
+                    {tab === "sql" ? info.data.sql : info.data.m}
                   </pre>
                 )}
               </div>
               <div className="qe-grid">
-                {preview.data ? (
-                  <PreviewTable preview={preview.data} columns={info.data?.columns} profile={profile.data?.columns ?? null} menu={columnMenu} onType={changeType} />
+                {kept && !kept.columns ? null : preview.data ? (
+                  <PreviewTable preview={preview.data} columns={info.data?.columns} profile={kept && !kept.rows ? null : (profile.data?.columns ?? null)} menu={canStep ? columnMenu : undefined} onType={canStep ? changeType : undefined} />
                 ) : preview.loading ? (
                   <div className="main-empty">
                     <Spinner />
@@ -342,7 +364,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                 ) : null}
               </div>
               <div className="qe-status">
-                <span>{t("%1 columns, %2 rows", columns.length, preview.data ? (preview.data.rows >= 1000 ? "1,000+" : preview.data.rows) : "…")}</span>
+                <span>{kept && !kept.columns ? "" : t("%1 columns, %2 rows", columns.length, preview.data ? (preview.data.rows >= 1000 ? "1,000+" : preview.data.rows) : "…")}</span>
                 <span className="status-fill" />
                 <button type="button" className="link-btn" onClick={() => setFull((f) => !f)}>
                   {full ? t("Column profiling based on the entire data set") : t("Column profiling based on the first 1,000 rows")}
@@ -376,7 +398,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                 />
               </label>
               <label className="check">
-                <input type="checkbox" checked={!query.noLoad} onChange={(e) => setQuery("Change load", { ...query, noLoad: !e.target.checked })} />
+                <input type="checkbox" checked={!query.noLoad} disabled={kept?.rows === false} onChange={(e) => setQuery("Change load", { ...query, noLoad: !e.target.checked })} />
                 {t("Load to report")}
               </label>
               <div className="field-label qe-steps-head">{t("Applied steps")}</div>
@@ -470,7 +492,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                           </button>
                         </span>
                       )}
-                      {i === 0 && query.source.kind !== "postgres" && query.source.kind !== "calendar" && query.source.kind !== "reference" && (
+                      {i === 0 && query.source.kind !== "postgres" && query.source.kind !== "calendar" && query.source.kind !== "reference" && !kept && (
                         <span className="qe-step-tools">
                           <button
                             type="button"

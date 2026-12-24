@@ -72,6 +72,7 @@ fn queries(f: &Fixture) -> Vec<Query> {
                 steps: Vec::new(),
                 step_names: Default::default(),
                 no_load: false,
+                power_bi: None,
             }
         })
         .collect()

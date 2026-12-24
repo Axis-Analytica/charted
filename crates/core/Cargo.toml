@@ -12,6 +12,8 @@ charted-ossie = { workspace = true, features = ["schema"] }
 charted-compiler.workspace = true
 charted-dax.workspace = true
 charted-tmdl.workspace = true
+charted-pbix.workspace = true
+charted-vertipaq.workspace = true
 charted-engine.workspace = true
 charted-samplegen.workspace = true
 serde.workspace = true
@@ -56,3 +58,6 @@ insta.workspace = true
 notify.workspace = true
 tempfile = "3"
 rust_xlsxwriter = { version = "0.101", default-features = false }
+# The made-up .pbix files of charted-pbix's own tests.
+ripbi-xpress9 = { version = "0.18", features = ["encoder"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "serialize"] }

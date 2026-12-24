@@ -152,13 +152,57 @@ Where the documentation is silent charted made these choices. **(all unverified)
 ## Power BI import and export
 
 - Perspectives, translations, measures' dynamic format strings and M beyond the file
-  shapes in `crates/tmdl/src/mquery.rs` are reported, not imported. A table whose M is
-  not understood comes in with its columns and no data.
+  shapes in `crates/tmdl/src/mquery.rs` are reported, not imported. A table whose M
+  charted can't run comes in with its columns and no data; the M is kept and exported
+  unchanged.
+- Kept Power Query is checked by reading charted's own export back. No export with it
+  has been opened or refreshed in Power BI Desktop. **(unverified)**
+- M that charted runs is exported as charted writes it, not as it was.
+- From a `model.bim`, partitions that aren't M, data sources and refresh policies are
+  turned into TMDL from its documentation: no sample project has them. **(unverified)**
+  A setting that is a list of objects (other than annotations) isn't kept; the report
+  names it.
+- Kept M whose first line is just ``` doesn't survive an export (it isn't valid M).
+- A query that kept M uses can't be renamed or removed. charted looks at the names in
+  the M and, when unsure, counts one as used. Names built as text
+  (`Expression.Evaluate`, `#shared`) aren't seen.
 - Visual formatting from Power BI is limited to titles and text boxes.
 - PBIR export writes `themeCollection: {}` unless the report has a custom theme.
-- `.pbix` and `.pbit` files are not read. Opening one says so and explains how to save
-  it as a Power BI project in Power BI Desktop. What reading them would take is in
-  [pbix-spike.md](pbix-spike.md).
+- **Opening a `.pbix` is a one-way import**, and it has not been checked against Power BI
+  itself. The data was checked against the file's own statistics and for being complete,
+  on eight public samples; totals and visuals were not compared with Power BI's. Encrypted
+  files, reports connected to a model elsewhere, models compressed by several threads and
+  models with metadata from before 2018 are refused, with what to do instead. Dynamic
+  format strings, linguistic schemas and custom visuals' code are not read.
+  [pbix-spike.md](pbix-spike.md) has the format.
+- The data of a `.pbix` is a copy, as of the file's last refresh in Power BI (some files
+  don't say when that was). It has every row, whatever the security roles say. A
+  *Refresh* that finds the table's source replaces them, and so does editing the query.
+- Binary columns of a `.pbix` stay empty, and so does a column whose values can't be read
+  or don't agree with the file's statistics. The import report names each.
+- Calculated columns and tables of a `.pbix` keep Power BI's stored values until their
+  formula, or something it reads, is edited or refreshed. The import report lists those
+  where charted's own result differs. Dates are kept to the microsecond, so a formula
+  that turns a time into milliseconds can differ in the third decimal. A formula charted
+  can't compute keeps its stored values only until then. The comparison stops after a
+  minute, and a formula it didn't reach isn't listed.
+- Visuals that use Power BI's automatic date tables lose that field on import; a line
+  chart by such a date has one point, and no line. Put the date column on the axis.
+- Importing a `.pbix` shows no progress and can't be cancelled. The largest sample (1.3
+  million rows) takes about two seconds. An import stops with a message at a thousand
+  million rows or 32 GB on disk.
+- Rows replaced by a refresh leave their Parquet file in the project's `data` folder.
+- A data file on a network path (`\\server\share`) isn't loaded by an import or by opening
+  a project, until you have used *Locate…* or *Refresh* for it in that project on this
+  computer. Moving the project's folder asks again. A mapped drive letter looks like any other
+  folder and is read.
+- charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
+- Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two
+  conditions with and/or are read. Top N, relative dates and conditions on totals come in
+  as filters that don't filter yet, and the import report lists each.
+- Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
+  visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
+- Visual groups are taken apart: members keep their places, layers and visibility.
 - charted's exports have not been opened in Power BI Desktop. They are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.

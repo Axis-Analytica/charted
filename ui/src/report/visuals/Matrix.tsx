@@ -2,6 +2,7 @@
 // hierarchy, with totals. The core sends every level at once (`level:rows`,
 // `level:columns`), so expanding and collapsing is instant. Rows start collapsed to the
 // first level, as in Power BI; Expand all and Collapse all are in the visual's menu.
+import { columnPaths } from "./calc";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -158,7 +159,7 @@ export function Matrix({ visual, model, data, interact }: { visual: Visual; mode
     }
   };
   walk(shaped.root);
-  const colPaths = [...shaped.columns.map((c) => c.path), ...(colTotals ? [""] : [])];
+  const colPaths = columnPaths(shaped.columns, cols.length > 0, colTotals);
   const valueHeads = values.map((p) => projectionName(model, p, t));
   // The number a kind is based on in a cell, and the range over the cells shown (values
   // only, not totals, as Power BI applies it by default).

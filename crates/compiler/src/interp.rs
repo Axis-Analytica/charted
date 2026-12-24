@@ -1201,7 +1201,7 @@ impl<'a> Interp<'a> {
             .flat_map(|t| &t.measures)
             .find(|m| m.id == id)
             .ok_or("missing measure")?;
-        let (b, d) = charted_dax::check(self.model, &m.expression);
+        let (b, d) = charted_dax::check_model_measure(self.model, m);
         let b = b.ok_or_else(|| d.first().map(|d| d.message.clone()).unwrap_or_default())?;
         let saved = std::mem::take(&mut self.vars);
         let saved_dated = std::mem::take(&mut self.dated_vars);
@@ -1246,7 +1246,7 @@ impl<'a> Interp<'a> {
                 .iter()
                 .flat_map(|t| &t.measures)
                 .find(|m| &m.id == measure)
-                .and_then(|m| charted_dax::check(self.model, &m.expression).0)
+                .and_then(|m| charted_dax::check_model_measure(self.model, m).0)
                 .is_some_and(|b| self.dated(&b)),
             Bound::Var(name) => self
                 .dated_vars

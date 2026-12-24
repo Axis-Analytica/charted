@@ -307,13 +307,16 @@ test("import a Power BI project, see what didn't come across, export and import 
   await exporting.getByRole("textbox", { name: "Folder Power BI reads the data from" }).fill("C:\\Users\\analyst\\Contoso\\");
   await exporting.getByRole("button", { name: "Export" }).click();
   await expect(page.locator(".toast", { hasText: "Exported a Power BI project" })).toBeVisible();
-  expect(readFileSync(`${tmp}/export/Contoso.SemanticModel/definition/expressions.tmdl`, "utf8")).toContain('expression SourceFolder = "C:\\Users\\analyst\\Contoso\\"');
+  expect(readFileSync(`${tmp}/export/Contoso.SemanticModel/definition/tables/Targets.tmdl`, "utf8")).toContain('Source = Sql.Database("sql.contoso.example", "Planning"),');
+  expect(readFileSync(`${tmp}/export/Contoso.SemanticModel/definition/expressions.tmdl`, "utf8")).toContain("expression 'SourceFolder 2' = \"C:\\Users\\analyst\\Contoso\\\"");
   await pick(page, `${tmp}/export/Contoso.pbip`);
   await fileMenu(page, "Import Power BI project…");
   const again = page.getByRole("dialog", { name: "Imported Contoso.pbip" });
   await expect(again).toBeVisible({ timeout: 30_000 });
   // Only the role's dynamic filter is noted again (it comes in, but View as can't apply it).
   await expect(again).toContainText("Not imported, or only partly (1)");
+  // Targets' query, which charted can't run, comes back with its Power Query.
+  await expect(again).toContainText("Kept for Power BI, but not run here (1)");
   await expect(again).toContainText("Regional managers: Orders");
   await again.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("tab", { name: "Trend" })).toBeVisible();
@@ -328,6 +331,30 @@ test("import a Power BI project, see what didn't come across, export and import 
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(visuals(page)).toHaveCount(4);
+});
+
+test("Power Query charted can't run is shown, kept and safe from edits", async ({ page }) => {
+  await openSample(page);
+  await pick(page, contoso);
+  await fileMenu(page, "Import Power BI project…");
+  const report = page.getByRole("dialog", { name: "Imported Contoso.pbip" });
+  await expect(report).toContainText("Kept for Power BI, but not run here (1)", { timeout: 30_000 });
+  await report.getByRole("button", { name: "Open Transform data" }).click();
+  const editor = page.locator(".qe");
+  await editor.getByRole("option", { name: /Targets/ }).click();
+  await expect(editor.locator(".banner", { hasText: "charted can't run this Power Query" })).toContainText("The table has no rows here, so steps can't be added.");
+  // Its own M, in place of SQL that reads nothing; its columns, without transforms.
+  await expect(editor.locator(".qe-code-text")).toContainText('Sql.Database("sql.contoso.example", "Planning")');
+  await expect(editor.getByRole("tab", { name: "SQL" })).toBeDisabled();
+  await expect(editor.locator(".qe-preview th", { hasText: "Region" })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Column options for Region" })).toHaveCount(0);
+  await expect(editor.locator(".banner-danger")).toHaveCount(0);
+  await shot(page, "m6-07-kept-query");
+  // A query charted runs has its transforms as before.
+  await editor.getByRole("option", { name: /Orders/ }).click();
+  await expect(editor.locator(".banner", { hasText: "charted can't run this Power Query" })).toHaveCount(0);
+  await expect(editor.getByRole("tab", { name: "SQL" })).toHaveAttribute("aria-selected", "true");
+  await expect(editor.getByRole("button", { name: /^Column options for/ }).first()).toBeVisible();
 });
 
 test("a new project from scratch: name it, get data, build a visual", async ({ page }) => {

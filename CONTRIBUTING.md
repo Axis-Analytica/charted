@@ -57,6 +57,8 @@ Focused runs:
 | `crates/engine` | The DuckDB wrapper |
 | `conformance/` | DAX checked against Power BI's own answers |
 | `crates/tmdl`, `crates/ossie` | Power BI (TMDL, PBIR) and Apache Ossie formats |
+| `crates/vertipaq` | The data inside a `.pbix`: the column store, decoded |
+| `crates/xpress9` | The decoder for the data in `.pbix` files, ported from Microsoft's |
 | `crates/agent` | The in-app agent's tools, control socket and runner |
 | `crates/cli` | The command line, `charted mcp` and the development server |
 | `src-tauri` | The desktop shell |

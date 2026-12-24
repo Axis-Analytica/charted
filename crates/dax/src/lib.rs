@@ -86,6 +86,34 @@ pub fn check_item(model: &charted_model::Model, src: &str) -> Vec<Diagnostic> {
     bind::bind_item(model, &parsed.expr).1
 }
 
+/// Parses and binds a measure of the table `home`: a column written without its table, as
+/// in `SUM ( [Amount] )`, is one of that table's.
+pub fn check_measure(
+    model: &charted_model::Model,
+    src: &str,
+    home: Option<&str>,
+) -> (Option<Bound>, Vec<Diagnostic>) {
+    let parsed = parse(src);
+    if !parsed.diagnostics.is_empty() {
+        return (None, parsed.diagnostics);
+    }
+    bind::bind_measure(model, &parsed.expr, home)
+}
+
+/// Parses and binds a measure the model has.
+pub fn check_model_measure(
+    model: &charted_model::Model,
+    m: &charted_model::Measure,
+) -> (Option<Bound>, Vec<Diagnostic>) {
+    check_measure(model, &m.expression, home_of(model, &m.id))
+}
+
+/// The table a measure belongs to.
+pub fn home_of<'a>(model: &'a charted_model::Model, measure: &str) -> Option<&'a str> {
+    let holds = |t: &&charted_model::Table| t.measures.iter().any(|m| m.id == measure);
+    model.tables.iter().find(holds).map(|t| t.id.as_str())
+}
+
 /// Parses and binds a formula evaluated per row of `row_table` (a calculated column).
 pub fn check_in(
     model: &charted_model::Model,

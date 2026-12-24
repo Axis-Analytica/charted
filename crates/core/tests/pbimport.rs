@@ -236,9 +236,10 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
     );
     assert_eq!(back.model.report, m.report);
     // Nothing else is reported this time: every measure that came across evaluates
-    // (the role's dynamic filter is noted again).
+    // (the role's dynamic filter and the query charted only keeps are noted again).
     assert!(
-        report2.skipped.iter().all(|s| s.kind == "role"),
+        report2.skipped.iter().all(|s| s.kind == "role"
+            || s.name == "Targets" && s.code == charted_tmdl::read::SkipCode::QueryKept),
         "{:#?}",
         report2.skipped
     );
@@ -324,37 +325,4 @@ fn import_stays_inside_what_it_was_given() {
     .unwrap();
     let e = charted_core::pbimport::import(&p, &tmp.path().join("out")).unwrap_err();
     assert!(e.to_string().contains("absolute path"), "{e}");
-}
-
-#[test]
-fn a_pbix_is_answered_with_how_to_save_a_project() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (dir, _) =
-        charted_core::pbimport::import(&fixture().join("Contoso.pbip"), tmp.path()).unwrap();
-    let mut app = App::new(tmp.path().join("state"));
-    app.handle(Request::OpenProject {
-        path: dir.display().to_string(),
-    })
-    .unwrap();
-    // Not real ones: the answer goes by the name, before anything is read.
-    for (name, kind) in [("Sales.pbix", "pbix"), ("Template.PBIT", "pbit")] {
-        let file = tmp.path().join(name);
-        std::fs::write(&file, b"PK\x03\x04").unwrap();
-        let path = file.display().to_string();
-        for request in [
-            Request::OpenProject { path: path.clone() },
-            Request::ImportPowerBi {
-                path: path.clone(),
-                dir: None,
-            },
-        ] {
-            let e = app.handle(request).unwrap_err();
-            assert_eq!(e.code, "powerBiDesktopFile");
-            assert_eq!(e.detail.as_deref(), Some(kind));
-            assert!(e.message.contains(".pbip"), "{}", e.message);
-        }
-    }
-    // The project that was open still is.
-    let state = app.handle(Request::State).unwrap();
-    assert_eq!(state.project.unwrap().name, "Contoso");
 }

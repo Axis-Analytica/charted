@@ -7,7 +7,10 @@ export type DropKind = "data" | "project" | "other";
 /** The data files Get data reads from one file (`sources::DROP_EXTENSIONS` in the core). */
 export const DATA_EXTENSIONS = ["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods", "json", "jsonl", "ndjson", "parquet"];
 /** Files that are, or stand for, a whole project. */
-export const PROJECT_EXTENSIONS = ["pbip", "bim", "charted", "chartedz"];
+export const PROJECT_EXTENSIONS = ["pbip", "bim", "pbix", "pbit", "charted", "chartedz"];
+/** Those of them that are whole in one file and become a project of their own, so their
+ * bytes are enough to open them. */
+export const REPORT_EXTENSIONS = ["pbix", "pbit"];
 /** The most a dropped file may hold (`sources::DROP_MAX` in the core). */
 export const DROP_MAX = 256 * 1024 * 1024;
 

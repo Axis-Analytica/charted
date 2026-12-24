@@ -136,7 +136,8 @@ pub fn check_dax(
     expression: &str,
     measure: Option<&str>,
 ) -> DaxCheck {
-    let (bound, diagnostics) = charted_dax::check(model, expression);
+    let home = measure.and_then(|m| charted_dax::home_of(model, m));
+    let (bound, diagnostics) = charted_dax::check_measure(model, expression, home);
     if bound.is_none() {
         return DaxCheck {
             diagnostics,

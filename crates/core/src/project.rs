@@ -58,6 +58,10 @@ pub struct Manifest {
     /// Increases on every save; the recovery file records which save it extends.
     pub generation: u64,
     pub app_version: String,
+    /// The tables whose rows still are what a `.pbix` held (see [`crate::stored`]), by
+    /// their name in DuckDB.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub stored: crate::stored::StoredTables,
 }
 
 #[derive(Debug, Clone)]
@@ -233,7 +237,8 @@ fn query_file_stem(table: &str) -> String {
             }
         })
         .collect();
-    let s = s.trim_start_matches('.').to_string();
+    // A file system takes some 255 bytes of name.
+    let s: String = s.trim_start_matches('.').chars().take(60).collect();
     if s.is_empty() { "query".into() } else { s }
 }
 
@@ -323,6 +328,7 @@ pub fn new_project(dir: &Path, name: &str, model: Model, queries: Vec<Query>) ->
             name: name.to_string(),
             generation: 0,
             app_version: env!("CARGO_PKG_VERSION").into(),
+            stored: Default::default(),
         },
         model,
         queries,
@@ -381,6 +387,7 @@ mod tests {
             steps: vec![],
             step_names: Default::default(),
             no_load: true,
+            power_bi: None,
         };
         p.queries = vec![
             query("../../escaped"),

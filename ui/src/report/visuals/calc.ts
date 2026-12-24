@@ -107,3 +107,8 @@ export function kpiState(values: (number | null)[], goals: (number | null)[], hi
   const distance = value === null || goal === null || goal === 0 ? null : (value - goal) / Math.abs(goal);
   return { value, goal, good, distance };
 }
+
+/** The column members the cells are under, "" for a row's total. Without column fields
+ * that total is the only column of values. */
+export const columnPaths = (columns: { path: string }[], hasFields: boolean, totals: boolean): string[] =>
+  hasFields ? [...columns.map((c) => c.path), ...(totals ? [""] : [])] : [""];

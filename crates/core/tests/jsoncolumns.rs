@@ -176,6 +176,7 @@ fn query(id: &str, name: &str, source: Source, steps: Vec<Step>) -> Query {
         steps,
         step_names: BTreeMap::new(),
         no_load: false,
+        power_bi: None,
     }
 }
 

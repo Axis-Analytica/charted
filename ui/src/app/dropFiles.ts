@@ -9,6 +9,8 @@
 // - A data file (CSV, Excel, JSON, Parquet) is read in the page and sent to the core in
 //   parts, which keeps a copy in the project's `data` folder (`sources::put_file`), and
 //   Get data opens on that copy.
+// - A Power BI Desktop file (.pbix, .pbit) is sent the same way, to charted's own folder,
+//   and imported from there. The import deletes the copy.
 // - A Power BI project, a charted project or a bundle is opened from where it is, and a
 //   `.pbip` is one small file of a whole folder. Without a path that cannot be done, so
 //   the app says so and offers the file dialog.
@@ -22,12 +24,13 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
-import { transport } from "../bridge";
+import { errorMessage, transport } from "../bridge";
 import { t } from "../i18n";
 import { useGetData } from "../query/getDataState";
+import { useApp } from "../state/app";
 import { toast } from "../state/toasts";
-import { DROP_MAX, dropPlan } from "./dropKinds";
-import { pbixGuideFor } from "./pbixGuide";
+import { DROP_MAX, dropPlan, extension, REPORT_EXTENSIONS } from "./dropKinds";
+import { beforeSwitch, replaceProject } from "./leave";
 import { openPath } from "./projects";
 
 export * from "./dropKinds";
@@ -38,7 +41,8 @@ const PART = 3 * 1024 * 1024;
 interface FileDrop {
   /** Files are being dragged over the window. */
   over: boolean;
-  /** A project file was dropped without its path: the app asks to choose it. */
+  /** A project file was dropped without its path (or a report too large to send): the
+   * app asks to choose it. */
   locate: string | null;
 }
 
@@ -51,7 +55,8 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** Copies a dropped file into the open project's `data` folder and returns the copy's
- * project-relative path. Throws what the core answers (a file too large, a full disk). */
+ * project-relative path; a Power BI Desktop file goes to charted's own folder, and its
+ * whole path comes back. Throws what the core answers (a file too large, a full disk). */
 export async function copyIntoProject(file: File, onProgress?: (done: number) => void): Promise<string> {
   if (file.size > DROP_MAX) throw { code: "invalid", message: t("%1 is larger than %2 MB. Choose it with Browse instead, and charted reads it where it is.", file.name, DROP_MAX / (1024 * 1024)) };
   const upload = crypto.randomUUID();
@@ -71,14 +76,31 @@ const others = (left: number) => {
 };
 
 const refuse = (name: string | undefined) =>
-  toast({ kind: "error", ...(pbixGuideFor(name) ?? { title: name ? t("charted can't open %1", name) : t("charted can't open that"), detail: t("Drop a CSV, Excel, JSON or Parquet file, or a Power BI project (.pbip).") }) });
+  toast({ kind: "error", title: name ? t("charted can't open %1", name) : t("charted can't open that"), detail: t("Drop a CSV, Excel, JSON or Parquet file, or a Power BI file (.pbix) or project (.pbip).") });
+
+/** Imports a Power BI Desktop file from its bytes. */
+const importDropped = (file: File) =>
+  beforeSwitch(async () => {
+    let path: string;
+    useApp.setState({ busy: t("Opening…") });
+    try {
+      path = await copyIntoProject(file);
+    } catch (e) {
+      return void toast({ kind: "error", title: errorMessage(e) });
+    } finally {
+      useApp.setState({ busy: null });
+    }
+    await replaceProject({ type: "openProject", path }, t("Importing…"));
+  });
 
 /** Files dropped on the page: no paths. */
 function dropped(files: File[]) {
   const plan = dropPlan(files.map((f) => f.name));
   if (plan.take === "none") return refuse(files[0]?.name);
   const file = files[plan.index]!;
-  if (plan.take === "project") useFileDrop.setState({ locate: file.name });
+  // One too large to send is chosen again in the file dialog, which gives its path.
+  if (REPORT_EXTENSIONS.includes(extension(file.name)) && file.size <= DROP_MAX) importDropped(file);
+  else if (plan.take === "project") useFileDrop.setState({ locate: file.name });
   else useGetData.getState().show({ file });
   others(plan.left);
 }

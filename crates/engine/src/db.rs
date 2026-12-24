@@ -313,6 +313,43 @@ impl Database {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Like `json_rows`, or None if it takes longer than `limit`.
+    pub fn json_rows_within(
+        &self,
+        sql: &str,
+        limit: std::time::Duration,
+    ) -> Result<Option<Vec<String>>, DbError> {
+        let conn = self.connection()?;
+        let handle = conn.interrupt_handle();
+        let late = std::sync::atomic::AtomicBool::new(false);
+        let (done, waiting) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let waiting = waiting;
+                let mut wait = limit;
+                // Again and again: an interrupt before the statement starts is forgotten.
+                while waiting.recv_timeout(wait) == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                {
+                    late.store(true, std::sync::atomic::Ordering::Relaxed);
+                    handle.interrupt();
+                    wait = std::time::Duration::from_millis(50);
+                }
+            });
+            let run = || {
+                let mut stmt =
+                    conn.prepare(&format!("SELECT to_json(q)::VARCHAR FROM ({sql}) AS q"))?;
+                let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+                Ok::<_, DbError>(rows.collect::<Result<Vec<_>, _>>()?)
+            };
+            let result = run();
+            drop(done);
+            match result {
+                Err(_) if late.load(std::sync::atomic::Ordering::Relaxed) => Ok(None),
+                r => r.map(Some),
+            }
+        })
+    }
+
     /// Runs `sql` and returns the result as CSV text with a header row.
     pub fn csv(&self, sql: &str) -> Result<String, DbError> {
         let dir = std::env::temp_dir().join(format!("charted-{}", std::process::id()));
@@ -365,6 +402,22 @@ impl Database {
         let t = sql::ident(table);
         self.execute(&format!("CREATE OR REPLACE TABLE {t} AS {select_sql}"))?;
         self.query_u64(&format!("SELECT count(*) FROM {t}"))
+    }
+
+    /// Adds batches to the end of a table, in order, until `next` has no more. The columns
+    /// must be the table's, in its order. Rows go to the database as they come, so only a
+    /// batch at a time is held.
+    pub fn append<E: From<DbError>>(
+        &self,
+        table: &str,
+        mut next: impl FnMut() -> Result<Option<RecordBatch>, E>,
+    ) -> Result<(), E> {
+        let conn = self.connection()?;
+        let mut appender = conn.appender(table).map_err(DbError::from)?;
+        while let Some(batch) = next()? {
+            appender.append_record_batch(batch).map_err(DbError::from)?;
+        }
+        Ok(appender.flush().map_err(DbError::from)?)
     }
 
     pub fn interrupt_handle(&self) -> Arc<InterruptHandle> {

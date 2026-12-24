@@ -21,7 +21,7 @@ fn expand(model: &Model, id: &str, stack: &mut Vec<Id>) -> Option<String> {
         .iter()
         .flat_map(|t| &t.measures)
         .find(|m| m.id == id)?;
-    let (bound, _) = charted_dax::check(model, &m.expression);
+    let (bound, _) = charted_dax::check_model_measure(model, m);
     stack.push(id.to_string());
     let out = sql(model, &bound?, stack);
     stack.pop();

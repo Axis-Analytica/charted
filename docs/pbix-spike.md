@@ -13,8 +13,8 @@ at all.
   every query) and the data itself were all decoded from nine public sample files
   saved between 2018 and 2026.
 - **The report and the model are close to free.** A `.pbix` holds the same two things
-  a Power BI project does, in other wrapping, and charted already imports both. A Rust
-  prototype in `tools/pbix-spike` (about 1,150 lines) takes a `.pbix` through charted's
+  a Power BI project does, in other wrapping, and charted already imports both. The
+  Rust prototype (about 1,150 lines; now `crates/pbix`) takes a `.pbix` through charted's
   existing importers in a tenth of a second.
 - **The embedded data is the real work, and it is what makes the feature worth
   having.** "Reload from sources" gives almost nothing for a file someone else made:
@@ -145,7 +145,7 @@ the code, untested) and an uncompressed one. All eight samples are single-stream
   input that made Microsoft's decoder loop forever. The prototype uses this crate.
 - The decoder is about 2,500 lines of C (`Xpress9DecLz77.c`, `Xpress9DecHuffman.c`,
   `Xpress9Lz77Dec.i`, `Xpress9Misc.c`). A pure Rust port is possible and was not
-  attempted.
+  attempted in this spike. It has been made since: `crates/xpress9`.
 
 **The metadata.** `metadata.sqlitedb` is an ordinary SQLite database with one table
 per kind of object: `Table`, `Column`, `Measure`, `Relationship`, `Hierarchy`,
@@ -279,6 +279,10 @@ and the project would not refresh in Power BI. Keeping unread M verbatim for exp
 needed for the headline ("edit Power BI projects on a Mac") whether or not `.pbix`
 import is built.
 
+**Done since.** Unread M is kept as `Source::PowerQuery` and exported unchanged
+([powerbi.md](powerbi.md#power-query-charted-cant-run)). Its `snapshot` is the place for
+a `.pbix` table's rows: a Parquet file under the project's `data` folder.
+
 ### 5. Other parts
 
 - **Themes and images** (`Report/StaticResources`): plain files. PBIR import reads a
@@ -406,20 +410,21 @@ projects in Power BI Desktop first".
 
 ## What was built
 
-- **The message** (`crates/core/src/pbix.rs`, `ui/src/app/pbixGuide.ts`): the core
-  refuses `.pbix` and `.pbit` in `Request::OpenProject`, `Request::ImportPowerBi` and
-  `charted import-pbip`, with error code `powerBiDesktopFile` and the kind as its
-  detail. The UI shows a translated title and the steps. Both file dialogs now let the
-  files be picked, so that picking one gets the answer.
-- **The prototype** (`tools/pbix-spike`): a separate crate with its own lockfile,
-  outside the shipped workspace. `container.rs` (the zip and its kinds), `abf.rs`
-  (XPress9 and the backup's directory), `tom.rs` (SQLite to TMSL), `mashup.rs`
-  (`DataMashup`), `main.rs` (runs a file through charted's importers and prints what
-  came across).
+- **The message** (`crates/core/src/pbix.rs`, `ui/src/app/pbixGuide.ts`), at first for
+  every `.pbix` and `.pbit`. It is now only for the files that can't be opened.
+- **The prototype**, which took a file through charted's importers. It became the crate
+  `charted-pbix` (`crates/pbix`) and is gone; the Git history has it.
+
+Built since, from tier 2: step 1 (the crate, with limits and tests that damage files at
+every layer), step 2 (in Rust, `crates/xpress9`), step 3 (`crates/vertipaq`, and
+`crates/core/src/stored.rs` for the Parquet files), step 4 (the older report format),
+step 5 and step 7. Left is step 6, the check against Power BI. The samples have their own
+tests; the first prints the counts to compare with the tables above, the second compares
+every column's rows, blanks and total, and evaluates every measure and visual:
 
 ```sh
-cd tools/pbix-spike
-../../bin/heavy cargo run -- path/to/file.pbix      # add --tmsl to print the model
+CHARTED_PBIX_SAMPLES=/folder bin/heavy cargo test -p charted-pbix --test samples -- --ignored --nocapture
+CHARTED_PBIX_SAMPLES=/folder CHARTED_VERTIPAQ_SAMPLES=/unpacked bin/heavy cargo test -p charted-core --test samples -- --ignored --nocapture
 ```
 
 - **Not committed:** the samples, anything extracted from them, and the Python

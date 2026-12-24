@@ -34,6 +34,48 @@ pub struct Query {
     /// A query that only feeds others (merges, appends) and loads no table.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_load: bool,
+    /// What Power BI has about an imported query besides its M.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub power_bi: Option<PowerBiParts>,
+}
+
+/// What Power BI has about a query besides its M: charted has no use for it, and keeps it
+/// as TMDL so that an export gives it back.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PowerBiParts {
+    /// The table's partition, when it isn't named like the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub description: Option<String>,
+    /// Properties and annotations, as TMDL lines without the object's own indentation
+    /// (`mode: import`, `queryGroup: Staging`, `annotation PBI_ResultType = Table`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub properties: String,
+}
+
+/// One of a table's Power BI partitions, kept as it was.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PowerBiPartition {
+    pub name: String,
+    /// `m`, `entity`, `policyRange`, `query`…
+    pub kind: String,
+    /// The M of an `m` partition. Other kinds have their source in `properties`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub m: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub description: Option<String>,
+    /// As in `PowerBiParts`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub properties: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -117,6 +159,22 @@ pub enum Source {
     Table {
         columns: Vec<(String, DataType)>,
         rows: Vec<Vec<Option<String>>>,
+    },
+    /// Power Query that charted can't run: kept word for word and given back to Power BI
+    /// unchanged. Also a function or a parameter, and a table with several partitions or
+    /// with one that isn't M (`partitions`; `m` is then empty).
+    PowerQuery {
+        m: String,
+        /// The table's rows as Power BI last loaded them: a Parquet file, relative to the
+        /// project folder. Without it the table is empty.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        snapshot: Option<String>,
+        /// The columns the query gives and their types, as far as the model says.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        columns: Vec<(String, DataType)>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        partitions: Vec<PowerBiPartition>,
     },
 }
 
@@ -453,6 +511,7 @@ impl Source {
                 database,
                 ..
             } => format!("postgresql://{host}:{port}/{database}"),
+            Source::PowerQuery { snapshot, .. } => snapshot.clone().unwrap_or_default(),
             Source::Calendar { .. } | Source::Reference { .. } | Source::Table { .. } => {
                 String::new()
             }
@@ -467,7 +526,14 @@ impl Source {
                 | Source::Calendar { .. }
                 | Source::Reference { .. }
                 | Source::Table { .. }
+                // Its data only came with the import: no file of the user's to watch.
+                | Source::PowerQuery { .. }
         ) && !self.is_web()
+    }
+
+    /// Power Query that charted keeps but can't run.
+    pub fn is_kept(&self) -> bool {
+        matches!(self, Source::PowerQuery { .. })
     }
 
     /// A file read from the web (an https:// path).
@@ -548,11 +614,19 @@ impl Query {
     /// The sources the query reads data from: its own, and those of the queries it
     /// reads, through theirs (each once, loops ignored).
     pub fn sources_read<'a>(&'a self, queries: &'a [Query]) -> Vec<&'a Source> {
+        self.queries_read(queries)
+            .into_iter()
+            .map(|q| &q.source)
+            .collect()
+    }
+
+    /// This query and every one it starts from, merges or appends, however far.
+    pub fn queries_read<'a>(&'a self, queries: &'a [Query]) -> Vec<&'a Query> {
         let mut seen = vec![self.id.as_str()];
         let mut todo = vec![self];
         let mut out = Vec::new();
         while let Some(q) = todo.pop() {
-            out.push(&q.source);
+            out.push(q);
             for r in q.references() {
                 if !seen.contains(&r)
                     && let Some(other) = queries.iter().find(|x| x.id == r)
@@ -563,6 +637,31 @@ impl Query {
             }
         }
         out
+    }
+
+    /// Why steps can't be added to a query whose Power Query charted only keeps: they
+    /// need rows to work on, and one piece of M to follow in Power BI.
+    pub fn steps_refused(&self) -> Option<&'static str> {
+        match &self.source {
+            Source::PowerQuery { partitions, .. } if !partitions.is_empty() => Some(
+                "its data comes from Power BI partitions that charted keeps as they are, so steps can't be added to it",
+            ),
+            Source::PowerQuery { snapshot: None, .. } => Some(
+                "charted can't run its Power Query and has no data for it, so steps can't be added to it",
+            ),
+            _ => None,
+        }
+    }
+
+    /// The pieces of M a kept query holds (none for one charted runs).
+    pub fn kept_m(&self) -> Vec<&str> {
+        match &self.source {
+            Source::PowerQuery { m, partitions, .. } => std::iter::once(m.as_str())
+                .chain(partitions.iter().map(|p| p.m.as_str()))
+                .filter(|m| !m.is_empty())
+                .collect(),
+            _ => vec![],
+        }
     }
 
     /// Display names of the source and each step, unique as Power Query makes them
@@ -684,6 +783,30 @@ pub fn is_absolute_path(path: &str) -> bool {
             && matches!(b[2], b'/' | b'\\'))
 }
 
+/// A path that opening may contact another computer or a device for, going by its text
+/// alone: `\\server\share`, `//server/share`, `\\?\UNC\…`, `\\.\…` and `\??\…`, in any mix
+/// of slashes and on any system, and `/net/server`, where macOS and Linux can mount
+/// servers as they are asked for. `\\?\C:\…` counts too: nobody writes it by hand.
+pub fn is_network_path(path: &str) -> bool {
+    let slash = |b: Option<&u8>| matches!(b, Some(b'/' | b'\\'));
+    let b = path.as_bytes();
+    slash(b.first())
+        && (slash(b.get(1))
+            || (b.starts_with(b"\\??") || b.starts_with(b"/??")) && slash(b.get(3))
+            || path.starts_with("/net/"))
+}
+
+/// Whether a path names a file inside the project folder, going by its text alone and the
+/// same way on every system: relative, with no `..`, no drive, server or URL, and nothing
+/// DuckDB would read as a pattern. A project's snapshots must be such paths, because the
+/// project may be someone else's.
+pub fn is_project_path(path: &str) -> bool {
+    !path.contains(|c: char| c.is_control() || matches!(c, ':' | '*' | '?' | '[' | ']' | '{' | '}'))
+        && path
+            .split(['/', '\\'])
+            .all(|part| !part.is_empty() && !matches!(part.trim_end_matches([' ', '.']), ""))
+}
+
 /// Resolves a source path against the project folder (both as plain strings).
 pub fn resolve_path(project_dir: &str, path: &str) -> String {
     if is_absolute_path(path) || is_url(path) {
@@ -803,6 +926,27 @@ fn source_sql(source: &Source, ctx: &Ctx) -> Result<String, StepError> {
             )
         }
         Source::Table { columns, rows } => table_sql(columns, rows)?,
+        Source::PowerQuery {
+            snapshot: Some(path),
+            columns,
+            ..
+        } => {
+            if !is_project_path(path) {
+                return Err(StepError::Invalid(format!(
+                    "\"{path}\" isn't a file in the project folder"
+                )));
+            }
+            format!(
+                "SELECT {} FROM read_parquet({})",
+                kept_columns(columns, true).unwrap_or_else(|| "*".into()),
+                file(path)
+            )
+        }
+        // No rows, but the columns the model and the report use.
+        Source::PowerQuery { columns, .. } => format!(
+            "SELECT {} WHERE false",
+            kept_columns(columns, false).unwrap_or_else(|| "CAST(NULL AS VARCHAR) AS \"_\"".into())
+        ),
         // Compiled with the query it references (see `sql_upto`).
         Source::Reference { query } => return Err(StepError::UnknownQuery(query.clone())),
         Source::Parquet { path } => format!("SELECT * FROM read_parquet({})", file(path)),
@@ -855,6 +999,22 @@ fn source_sql(source: &Source, ctx: &Ctx) -> Result<String, StepError> {
             quote::ident(table)
         ),
     })
+}
+
+/// The columns of a kept query, each in its type: read from its data, or null.
+fn kept_columns(columns: &[(String, DataType)], read: bool) -> Option<String> {
+    let list: Vec<String> = columns
+        .iter()
+        .map(|(name, t)| {
+            let name = quote::ident(name);
+            match (read, t) {
+                (true, DataType::Unknown) => name,
+                (true, t) => format!("TRY_CAST({name} AS {}) AS {name}", duckdb_type(*t)),
+                (false, t) => format!("CAST(NULL AS {}) AS {name}", duckdb_type(*t)),
+            }
+        })
+        .collect();
+    (!list.is_empty()).then(|| list.join(", "))
 }
 
 /// A typed-in table as SQL: its text values in a VALUES list, each column converted to
@@ -1504,10 +1664,26 @@ fn check_json_fields(fields: &[JsonField]) -> Result<(), StepError> {
 }
 
 fn lookup<'a>(ctx: &'a Ctx, id: &str) -> Result<&'a Query, StepError> {
-    ctx.queries
+    let q = ctx
+        .queries
         .iter()
         .find(|q| q.id == id)
-        .ok_or_else(|| StepError::UnknownQuery(id.to_string()))
+        .ok_or_else(|| StepError::UnknownQuery(id.to_string()))?;
+    // A function, a parameter or a staging query: nothing to start from.
+    if let Source::PowerQuery {
+        snapshot: None,
+        columns,
+        ..
+    } = &q.source
+        && columns.is_empty()
+        && q.no_load
+    {
+        return Err(StepError::Invalid(format!(
+            "charted keeps the Power Query of \"{}\" but can't run it, so nothing can be built on it here",
+            q.name
+        )));
+    }
+    Ok(q)
 }
 
 fn query_sql(query: &Query, ctx: &Ctx, seen: &mut Vec<String>) -> Result<String, StepError> {
@@ -1662,18 +1838,31 @@ fn m_agg(a: &Aggregate) -> String {
     format!("{{{}, each {f}}}", m_string(&a.name))
 }
 
+/// The name of the M parameter for the folder that queries read files from: `SourceFolder`,
+/// unless one of the queries (a parameter kept from Power BI, say) has that name.
+pub fn folder_parameter(queries: &[Query]) -> String {
+    let mut name = "SourceFolder".to_string();
+    let mut k = 2;
+    while queries.iter().any(|q| q.name == name) {
+        name = format!("SourceFolder {k}");
+        k += 1;
+    }
+    name
+}
+
 /// The query's M steps: (step name, expression), the source steps first. Files are
 /// read relative to the `SourceFolder` parameter unless absolute; other queries are
 /// referred to by name.
 pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
     let mut steps: Vec<(String, String)> = Vec::new();
+    let folder = m_ident(&folder_parameter(queries));
     let file = |p: &str| {
         if is_url(p) {
             format!("Web.Contents({})", m_string(p))
         } else if is_absolute_path(p) {
             format!("File.Contents({})", m_string(p))
         } else {
-            format!("File.Contents(SourceFolder & {})", m_string(p))
+            format!("File.Contents({folder} & {})", m_string(p))
         }
     };
     let promote = |prev: &str| {
@@ -1807,7 +1996,7 @@ pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
             let folder = if is_absolute_path(path) {
                 m_string(path)
             } else {
-                format!("SourceFolder & {}", m_string(path))
+                format!("{folder} & {}", m_string(path))
             };
             let ext = pattern.trim_start_matches('*');
             steps.push(("Source".into(), format!("Folder.Files({folder})")));
@@ -1840,7 +2029,7 @@ pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
                     if is_absolute_path(path) {
                         m_string(path)
                     } else {
-                        format!("SourceFolder & {}", m_string(path))
+                        format!("{folder} & {}", m_string(path))
                     }
                 ),
             ));
@@ -1874,6 +2063,8 @@ pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
                 ),
             ));
         }
+        // The original stays whole; on lines of its own, since it can end in a comment.
+        Source::PowerQuery { m, .. } => steps.push(("Source".into(), format!("(\n{m}\n)"))),
         Source::Reference { .. } | Source::Table { .. } => {}
     }
     let name_of = |id: &str| {
@@ -2410,8 +2601,23 @@ pub fn table_rows_from_m(text: &str) -> Result<Vec<Vec<Option<String>>>, String>
         .collect())
 }
 
-/// The query as an M `let … in` expression.
+/// The query as an M `let … in` expression. M that charted only keeps is given as it is.
 pub fn to_m(q: &Query, queries: &[Query]) -> String {
+    if let Source::PowerQuery { m, partitions, .. } = &q.source {
+        if !partitions.is_empty() {
+            return partitions
+                .iter()
+                .map(|p| {
+                    let body = if p.m.is_empty() { &p.properties } else { &p.m };
+                    format!("// Partition {} ({})\n{body}", m_string(&p.name), p.kind)
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n");
+        }
+        if q.steps.is_empty() {
+            return m.clone();
+        }
+    }
     m_document(&m_steps(q, queries))
 }
 
@@ -2452,6 +2658,106 @@ mod tests {
         );
     }
 
+    /// A snapshot is a file of the project, whatever system reads the project.
+    #[test]
+    fn snapshots_are_paths_in_the_project() {
+        for p in [
+            "data/a.parquet",
+            "x.parquet",
+            "data\\a.parquet",
+            "data/..a",
+            "data/Smør_2.parquet",
+        ] {
+            assert!(is_project_path(p), "{p}");
+        }
+        for p in [
+            "",
+            "/etc/x",
+            "\\x",
+            "../x",
+            "data/../../x",
+            "data\\..\\..\\x",
+            "..",
+            "a/..",
+            "data/.. /x",
+            "data/.../x",
+            "./x",
+            "C:\\x",
+            "C:x",
+            "c:/x",
+            "\\\\server\\share\\x",
+            "//server/share/x",
+            "\\\\?\\C:\\x",
+            "https://example.com/x",
+            "s3://b/x",
+            "file:x",
+            "x.parquet:stream",
+            "data/*.parquet",
+            "data/a?.parquet",
+            "data/[a].parquet",
+            "a\0b",
+            "a\nb",
+            "a//b",
+            "a/",
+        ] {
+            assert!(!is_project_path(p), "{p}");
+            let q = Query {
+                id: "q".into(),
+                name: "Q".into(),
+                table: "q".into(),
+                source: Source::PowerQuery {
+                    m: "x".into(),
+                    snapshot: Some(p.into()),
+                    columns: vec![("A".into(), DataType::Int64)],
+                    partitions: vec![],
+                },
+                steps: vec![],
+                step_names: Default::default(),
+                no_load: false,
+                power_bi: None,
+            };
+            let ctx = Ctx {
+                project_dir: "/p",
+                queries: std::slice::from_ref(&q),
+                sheets: &Default::default(),
+            };
+            let e = to_sql(&q, &ctx).unwrap_err().to_string();
+            assert!(e.contains("isn't a file in the project"), "{p}: {e}");
+        }
+    }
+
+    #[test]
+    fn network_and_device_paths_by_their_text() {
+        for p in [
+            r"\\server\share\a.csv",
+            "//server/share/a.csv",
+            r"\/server\share\a.csv",
+            r"/\server/share/a.csv",
+            r"\\?\UNC\server\share\a.csv",
+            "//?/UNC/server/share/a.csv",
+            r"\\?\C:\data\a.csv",
+            r"\\.\pipe\x",
+            "//./PhysicalDrive0",
+            r"\??\UNC\server\share\a.csv",
+            "/net/server/a.csv",
+        ] {
+            assert!(is_network_path(p), "{p}");
+        }
+        for p in [
+            "",
+            "/",
+            "/data/a.csv",
+            r"\data\a.csv",
+            r"C:\data\\a.csv",
+            "C:/data/a.csv",
+            "data//a.csv",
+            "/network/a.csv",
+            "https://example.com/a.csv",
+        ] {
+            assert!(!is_network_path(p), "{p}");
+        }
+    }
+
     fn q(steps: Vec<Step>) -> Query {
         Query {
             id: "q1".into(),
@@ -2467,6 +2773,7 @@ mod tests {
             steps,
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         }
     }
 

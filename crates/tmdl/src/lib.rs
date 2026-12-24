@@ -13,6 +13,7 @@
 //! <Name>.Report/definition/…            the report as PBIR (see `pbir`)
 //! ```
 
+pub mod kept;
 pub mod mquery;
 pub mod pbir;
 pub mod read;
@@ -20,6 +21,7 @@ pub mod read;
 use charted_compiler::steps::{Query, Source};
 use charted_model::*;
 use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 /// A file to write: a path relative to the export folder, and its text.
@@ -33,7 +35,8 @@ pub fn name(n: &str) -> String {
     {
         n.to_string()
     } else {
-        format!("'{}'", n.replace('\'', "''"))
+        // A name is one line: a line break in it would start another object.
+        format!("'{}'", n.replace(char::is_control, " ").replace('\'', "''"))
     }
 }
 
@@ -90,6 +93,9 @@ use charted_compiler::steps::{m_document, m_steps, m_string, m_type};
 /// The M query that loads a table, reading files relative to the `SourceFolder`
 /// parameter. `queries` are the project's queries (merges and appends name them).
 pub fn m_query(q: &Query, table: Option<&Table>, queries: &[Query]) -> String {
+    if q.source.is_kept() {
+        return charted_compiler::steps::to_m(q, queries);
+    }
     let mut steps = m_steps(q, queries);
     // Text sources need their column types set, unless the query already does it last;
     // typed sources (Parquet, databases) carry them.
@@ -140,7 +146,101 @@ pub fn m_query(q: &Query, table: Option<&Table>, queries: &[Query]) -> String {
     m_document(&steps)
 }
 
-fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query]) -> String {
+/// charted's own annotations on a query. M that charted only keeps speaks for itself; its
+/// id is noted when another query reads it, which `chartedQuery` says by id.
+fn own_annotations(q: &Query, queries: &[Query]) -> Vec<String> {
+    if !q.source.is_kept() {
+        let mut q = q.clone();
+        if let Some(original) = queries.iter().find(|x| x.id == q.id) {
+            q.name.clone_from(&original.name);
+        }
+        return vec![format!(
+            "annotation chartedQuery = {}",
+            serde_json::to_string(&q).unwrap_or_default()
+        )];
+    }
+    queries
+        .iter()
+        .any(|x| !x.source.is_kept() && x.references().iter().any(|r| *r == q.id))
+        .then(|| format!("annotation chartedQueryId = {}", q.id))
+        .into_iter()
+        .collect()
+}
+
+/// Text kept in an object's `powerbi` extras.
+fn extra<'a>(extras: &'a Extras, key: &str) -> Option<&'a str> {
+    extras.get("powerbi")?.get(key)?.as_str()
+}
+
+/// The name each query has in an export, with its id: M refers to queries by these. Power
+/// BI knows a query that loads a table by the table's name.
+pub fn exported_names<'a>(model: &'a Model, queries: &'a [Query]) -> Vec<(&'a str, &'a str)> {
+    queries
+        .iter()
+        .filter(|q| exported(model, q))
+        .map(|q| {
+            let name = loaded_table(model, q).map_or(&q.name, |t| &t.name);
+            (name.as_str(), q.id.as_str())
+        })
+        .collect()
+}
+
+/// Whether an export has the query. A table's partitions go with the table.
+fn exported(model: &Model, q: &Query) -> bool {
+    loaded_table(model, q).is_some()
+        || !matches!(&q.source, Source::PowerQuery { partitions, .. } if !partitions.is_empty())
+}
+
+/// The model table a query loads.
+fn loaded_table<'a>(model: &'a Model, q: &Query) -> Option<&'a Table> {
+    model
+        .tables
+        .iter()
+        .find(|t| !q.no_load && t.source == q.table && t.calculated.is_none())
+}
+
+/// Names of queries that M charted keeps as it is refers to, and which a change from one
+/// set of tables and queries to another would leave without the query they name now:
+/// (what refers to it, the name).
+pub fn broken_references(
+    before: (&Model, &[Query]),
+    after: (&Model, &[Query]),
+) -> Option<(String, String)> {
+    let ids = |(model, queries): (&Model, &[Query])| {
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (name, id) in exported_names(model, queries) {
+            out.entry(name.into()).or_default().insert(id.into());
+        }
+        out
+    };
+    let (old, new) = (ids(before), ids(after));
+    if old == new {
+        return None;
+    }
+    let (model, queries) = after;
+    let kept = queries.iter().flat_map(|q| {
+        q.kept_m()
+            .into_iter()
+            .map(|m| (q.name.clone(), m.to_string()))
+    });
+    let policies = model.tables.iter().filter_map(|t| {
+        let policy = extra(&t.extras, kept::REFRESH_POLICY)?;
+        // The M is indented as part of the TMDL; the names in it are the same.
+        Some((
+            t.name.clone(),
+            policy.split_once("sourceExpression")?.1.into(),
+        ))
+    });
+    kept.chain(policies).find_map(|(by, m): (String, String)| {
+        charted_compiler::mrefs::references(&m)
+            .into_iter()
+            .find(|n| old.contains_key(n) && old.get(n) != new.get(n))
+            .map(|n| (by, n))
+    })
+}
+
+/// `queries` are the project's, `named` the same with the names the export gives them.
+fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query], named: &[Query]) -> String {
     let mut out = String::new();
     if let Some(d) = &t.description {
         for l in d.lines() {
@@ -366,19 +466,34 @@ fn table_tmdl(t: &Table, query: Option<&Query>, queries: &[Query]) -> String {
         let _ = write!(out, "\t\tsource =");
         expression(&mut out, &calc.expression, 2);
     } else if let Some(q) = query {
-        out.push('\n');
         // charted's own query, so importing this file brings it back exactly.
-        let _ = writeln!(
-            out,
-            "\tannotation chartedQuery = {}",
-            serde_json::to_string(q).unwrap_or_default()
-        );
-        out.push('\n');
-        let _ = writeln!(out, "\tpartition {} = m", name(&t.name));
-        prop(&mut out, 2, "mode", "import");
-        let _ = writeln!(out, "\t\tsource =");
-        for l in m_query(q, Some(t), queries).lines() {
-            let _ = writeln!(out, "\t\t\t\t{l}");
+        for a in own_annotations(q, queries) {
+            let _ = writeln!(out, "\n\t{a}");
+        }
+        if let Some(policy) = extra(&t.extras, kept::REFRESH_POLICY) {
+            out.push('\n');
+            kept::lines(&mut out, policy, 1);
+        }
+        match &q.source {
+            Source::PowerQuery { partitions, .. } if !partitions.is_empty() => {
+                for p in partitions {
+                    kept::partition(&mut out, p);
+                }
+            }
+            // A file can't be read in the DirectQuery mode the table had before its
+            // source was changed.
+            s if s.is_file() && q.power_bi.is_some() => {
+                let mut parts = q.power_bi.clone().unwrap_or_default();
+                parts.properties = kept::import_mode(&parts.properties);
+                let m = m_query(q, Some(t), named);
+                kept::m_partition(&mut out, &t.name, &m, Some(&parts));
+            }
+            _ => kept::m_partition(
+                &mut out,
+                &t.name,
+                &m_query(q, Some(t), named),
+                q.power_bi.as_ref(),
+            ),
         }
     }
     out
@@ -482,6 +597,16 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
     let rp = format!("{project}.Report");
     let def = format!("{sm}/definition");
     let mut files: Vec<File> = Vec::new();
+    let powerbi = |key: &str| model.extras.get("powerbi").and_then(|p| p.get(key));
+    let table_of = |q: &Query| loaded_table(model, q);
+    let named: Vec<Query> = exported_names(model, queries)
+        .into_iter()
+        .zip(queries.iter().filter(|q| exported(model, q)))
+        .map(|((name, _), q)| Query {
+            name: name.into(),
+            ..q.clone()
+        })
+        .collect();
 
     files.push((
         format!("{project}.pbip"),
@@ -502,7 +627,13 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
     ));
     files.push((
         format!("{def}/database.tmdl"),
-        "database\n\tcompatibilityLevel: 1567\n".into(),
+        format!(
+            "database\n\tcompatibilityLevel: {}\n",
+            powerbi(kept::COMPATIBILITY)
+                .and_then(|v| v.as_u64())
+                .unwrap_or_default()
+                .max(kept::COMPATIBILITY_LEVEL)
+        ),
     ));
 
     let mut model_tmdl = String::from(
@@ -511,6 +642,11 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
     // Power BI requires it of models with calculation groups.
     if model.tables.iter().any(|t| t.calculation_group.is_some()) {
         model_tmdl.push_str("\tdiscourageImplicitMeasures\n");
+    }
+    for key in kept::MODEL_PROPERTIES {
+        if let Some(v) = powerbi(key).and_then(|v| v.as_str()) {
+            prop(&mut model_tmdl, 1, key, v);
+        }
     }
     model_tmdl
         .push_str("\tdataAccessOptions\n\t\tlegacyRedirects\n\t\treturnErrorValuesAsNull\n\n");
@@ -528,6 +664,10 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
         "annotation PBI_QueryOrder = {}\n",
         serde_json::to_string(&order).unwrap_or_default()
     );
+    model_tmdl.push_str(&kept::query_groups(
+        extra(&model.extras, kept::QUERY_GROUPS).unwrap_or_default(),
+        queries,
+    ));
     for t in &model.tables {
         let _ = writeln!(model_tmdl, "ref table {}", name(&t.name));
     }
@@ -562,24 +702,26 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
         format!("{source_folder}/")
     };
     let mut expressions = format!(
-        "/// The folder the data files are read from. Change it where the files live.\nexpression SourceFolder = {} meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]\n\tlineageTag: {}\n",
+        "/// The folder the data files are read from. Change it where the files live.\nexpression {} = {} meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]\n\tlineageTag: {}\n",
+        name(&charted_compiler::steps::folder_parameter(&named)),
         m_string(&folder),
-        "6f1d3c2a-8b8e-4f3c-9a51-50757263654f"
+        kept::FOLDER_TAG
     );
-    // Queries that only feed merges and appends are shared expressions.
-    for q in queries.iter().filter(|q| q.no_load) {
-        let _ = writeln!(expressions, "\nexpression {} =", name(&q.name));
-        for l in m_query(q, None, queries).lines() {
-            let _ = writeln!(expressions, "\t\t{l}");
-        }
-        let _ = writeln!(expressions, "\tannotation PBI_ResultType = Table");
-        let _ = writeln!(
-            expressions,
-            "\tannotation chartedQuery = {}",
-            serde_json::to_string(q).unwrap_or_default()
+    // Queries that load no table are shared expressions: those that only feed others,
+    // and those whose table was removed.
+    for q in named.iter().filter(|q| q.no_load || table_of(q).is_none()) {
+        kept::shared(
+            &mut expressions,
+            &q.name,
+            &m_query(q, None, &named),
+            q.power_bi.as_ref(),
+            &own_annotations(q, queries),
         );
     }
     files.push((format!("{def}/expressions.tmdl"), expressions));
+    if let Some(d) = extra(&model.extras, kept::DATA_SOURCES) {
+        files.push((format!("{def}/dataSources.tmdl"), format!("{d}\n")));
+    }
     if !model.relationships.is_empty() {
         files.push((
             format!("{def}/relationships.tmdl"),
@@ -593,10 +735,10 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
         ));
     }
     for t in &model.tables {
-        let q = queries.iter().find(|q| q.table == t.source);
+        let q = named.iter().find(|q| !q.no_load && q.table == t.source);
         files.push((
             format!("{def}/tables/{}.tmdl", file_name(&t.name)),
-            table_tmdl(t, q, queries),
+            table_tmdl(t, q, queries, &named),
         ));
     }
 

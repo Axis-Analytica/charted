@@ -3,6 +3,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { crc32 } from "node:zlib";
 import { coreRpc } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
@@ -164,6 +165,74 @@ test("a CSV dropped on the window reaches a chart in three steps, and fields sti
   await expect(locate).toBeVisible();
   await locate.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator(".topbar")).toContainText(STEM);
+});
+
+test("a .pbix dropped with no project open is read from its bytes, and one that can't be read says so", async ({ page }) => {
+  await welcome(page);
+  await drop(page, "Broken.pbix", "not a report");
+  await expect(page.locator(".toast", { hasText: "charted couldn't read this Power BI file" })).toContainText("Save as");
+  await expect(page.getByRole("button", { name: "Open a Power BI project…" })).toBeVisible();
+});
+
+/** A zip of these parts, stored uncompressed. */
+function zip(parts: Record<string, Buffer>): Buffer {
+  const files: Buffer[] = [];
+  const list: Buffer[] = [];
+  let at = 0;
+  for (const [name, body] of Object.entries(parts)) {
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt32LE(crc32(body), 10);
+    common.writeUInt32LE(body.length, 14);
+    common.writeUInt32LE(body.length, 18);
+    common.writeUInt16LE(name.length, 22);
+    files.push(Buffer.from("PK\x03\x04", "latin1"), common, Buffer.from(name), body);
+    const rest = Buffer.alloc(14);
+    rest.writeUInt32LE(at, 10);
+    list.push(Buffer.from("PK\x01\x02\x14\x00", "latin1"), common, rest, Buffer.from(name));
+    at += 30 + name.length + body.length;
+  }
+  const directory = Buffer.concat(list);
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", "latin1");
+  end.writeUInt16LE(Object.keys(parts).length, 8);
+  end.writeUInt16LE(Object.keys(parts).length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...files, directory, end]);
+}
+
+test("a Power BI template dropped on the window becomes a project, and a network path in it waits", async ({ page }) => {
+  const name = `${STEM}-far.pbit`;
+  const m = 'let\n    Source = Csv.Document(File.Contents("\\\\no-such-server.invalid\\share\\far.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),\n    #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])\nin\n    #"Promoted Headers"';
+  const model = { model: { tables: [{ name: "Far", columns: [{ name: "a", dataType: "int64", sourceColumn: "a" }], partitions: [{ name: "p", mode: "import", source: { type: "m", expression: m } }] }] } };
+  const layout = { config: "{}", sections: [{ name: "p1", displayName: "Overview", width: 1280, height: 720, visualContainers: [] }] };
+  const wide = (x: unknown) => Buffer.from(JSON.stringify(x), "utf16le");
+  const bytes = zip({ DataModelSchema: wide(model), "Report/Layout": wide(layout) }).toString("base64");
+  await welcome(page);
+  const dataTransfer = await page.evaluateHandle(([name, b]) => {
+    const d = new DataTransfer();
+    d.items.add(new File([Uint8Array.from(atob(b!), (c) => c.charCodeAt(0))], name!));
+    return d;
+  }, [name, bytes]);
+  await page.dispatchEvent("body", "dragenter", { dataTransfer });
+  await page.dispatchEvent("body", "drop", { dataTransfer });
+  const report = page.getByRole("dialog", { name: `Imported ${name}` });
+  await expect(report).toBeVisible({ timeout: 30_000 });
+  await expect(report).toContainText("1 tables (0 with data)");
+  await expect(report).toContainText("is on a network");
+  await report.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible();
+  // The banner asks before anything looks for the file.
+  const banner = page.locator(".banner", { hasText: "Far reads a network location" });
+  await expect(banner.getByRole("button", { name: "Refresh" })).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Locate…" })).toBeVisible();
+  const file = `${tmpdir()}/ffm-far-${Date.now()}.csv`;
+  writeFileSync(file, "a\n1\n2\n");
+  await pick(page, file);
+  await banner.getByRole("button", { name: "Locate…" }).click();
+  await expect(banner).toHaveCount(0, { timeout: 30_000 });
+  await coreRpc(page, { type: "discardAndClose" });
 });
 
 test("Get data from a chosen file: preview, then Transform first opens the query editor on it", async ({ page }) => {

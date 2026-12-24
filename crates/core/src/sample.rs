@@ -53,6 +53,7 @@ pub fn create(dir: &Path, scale: Scale) -> Result<Project, CoreError> {
                 steps: vec![],
                 step_names: Default::default(),
                 no_load: false,
+                power_bi: None,
             }
         })
         .collect();

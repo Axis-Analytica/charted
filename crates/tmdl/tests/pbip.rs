@@ -172,6 +172,7 @@ fn writes_a_power_bi_project() {
             }],
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         },
         Query {
             id: "q2".into(),
@@ -187,6 +188,7 @@ fn writes_a_power_bi_project() {
             steps: vec![],
             step_names: Default::default(),
             no_load: false,
+            power_bi: None,
         },
     ];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/home/me/Shop");
@@ -664,6 +666,7 @@ fn the_project_comes_back_from_its_export() {
         ],
         step_names: Default::default(),
         no_load: false,
+        power_bi: None,
     }];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/data");
     let def: std::collections::BTreeMap<String, String> = files
@@ -915,6 +918,7 @@ fn power_query_sources_come_back_from_their_m() {
         steps,
         step_names: Default::default(),
         no_load: false,
+        power_bi: None,
     };
     let model = Model {
         name: "Shop".into(),

@@ -20,8 +20,20 @@ afterwards from the Git history and the docs.
   dropped file without its folder).
 - The import report says what to do next for every line, and offers to open Transform
   data when the next step is there.
-- Opening, importing or dropping a `.pbix` or `.pbit` says how to save it as a Power BI
-  project in Power BI Desktop, in place of a generic error.
+- `.pbix` and `.pbit` files open as charted projects, with their pages, visuals, measures,
+  tables, relationships and the data the `.pbix` holds, as of its last refresh in Power
+  BI. The rows stay until a refresh or an edited query loads newer ones, and calculated
+  columns and tables keep Power BI's values until something they read changes. The import
+  is one way (charted doesn't write `.pbix` files) and has not been checked against Power
+  BI itself. A file that can't be opened (encrypted, connected to a model elsewhere, or of
+  an unsupported kind) says why and what to do.
+- A measure can name a column of its own table without the table, as in
+  `SUM ( [Amount] )`.
+- Power BI imports bring bookmarks (page, filters, slicer choices, sorting), slicer
+  choices, more kinds of filter conditions, and visuals inside groups. Reports in the
+  older format also bring their custom theme, visual filters, sorting, renamed fields and
+  tooltip and drill-through pages. Filters that can't be read are listed in the import
+  report; before, they were left out without a word.
 - macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.
@@ -85,16 +97,36 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Importing a Power BI project and exporting it again no longer loses queries. Power
+  Query charted can't run is kept word for word and exported unchanged, and so are a
+  table's partitions when it has several or one that isn't M, functions, parameters,
+  staging queries, query groups, data sources and refresh policies. The import report
+  lists them as kept, Transform data shows their M, and a query they use by name can't
+  be renamed or removed. Nobody has opened such an export in Power BI Desktop yet.
 - macOS: ⌘Q from the DAX editor, from a text field in the Format pane, or from the menu
   quit without asking about unsaved changes, and ⌘W from a text field asked about
   quitting instead of closing the project.
 - Several results now match Power BI, such as TOPN ordering, gapped DATEADD and 64-bit
   integer text.
+- Projects with a table that has only measures (no columns) can be refreshed, and such a
+  table imports.
+- A matrix without column fields showed no values.
+- A calculated column that subtracts dates was blank when its type was a number.
 - A visual's query that was cancelled or replaced just as it started could run to its end
   in the background. It now always stops.
 
 ### Security
 
+- Importing a Power BI project or file no longer looks for data files on network paths it
+  names (`\\server\share`): on Windows, looking is enough to contact that server and offer
+  it your sign-in. The tables come in empty until you locate the file or refresh. Opening
+  a project waits in the same way until you have done so for that project on this
+  computer. That is kept outside the project, so a project someone sends can't claim it.
+  Projects that already load files from a network path ask for one *Refresh* after the
+  update.
+- Data that came with a Power BI import is only read from the project's own folder.
+  Cached data that holds views or macros, which charted never makes, is thrown away and
+  loaded again.
 - A crafted custom column formula could run SQL, including reading files, from a project
   or from an agent's draft that had not been applied. 1.7.0 and earlier are affected.
 - A `.chartedz` bundle could plant a data cache, an agent conversation, the data access

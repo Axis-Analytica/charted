@@ -1,0 +1,13 @@
+[package]
+name = "charted-vertipaq"
+description = "Reads the column store embedded in a Power BI file, in safe Rust"
+version.workspace = true
+edition.workspace = true
+# Parts are ported from MIT-licensed code: see LICENSE-PBIXRAY.
+license = "Apache-2.0 AND MIT"
+repository.workspace = true
+
+[dev-dependencies]
+# Reads the metadata of real files in tests/samples.rs, with the queries of
+# src/metadata.rs. The crate itself needs no SQLite. MIT, and SQLite is public domain.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }

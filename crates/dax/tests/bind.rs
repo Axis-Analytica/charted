@@ -406,3 +406,39 @@ fn calculation_items() {
         "\"#,0\" & \"\"\"SELECTEDMEASURE ()\""
     );
 }
+
+/// Power BI takes `[Column]` in a measure as a column of the measure's own table.
+#[test]
+fn a_measure_can_leave_out_its_own_table() {
+    let mut m = model();
+    let of = |m: &Model, src: &str| charted_dax::check_measure(m, src, Some("t-s"));
+    for (short, long) in [
+        ("SUM ( [Amount] )", "SUM ( 'Sales Lines'[Amount] )"),
+        (
+            "CALCULATE ( [Total], [Channel] = \"Web\" )",
+            "CALCULATE ( [Total], 'Sales Lines'[Channel] = \"Web\" )",
+        ),
+        (
+            "SUMX ( 'Sales Lines', [Qty] * [Amount] )",
+            "SUMX ( 'Sales Lines', 'Sales Lines'[Qty] * 'Sales Lines'[Amount] )",
+        ),
+    ] {
+        let (b, d) = of(&m, short);
+        assert!(d.is_empty(), "{short}: {d:?}");
+        assert_eq!(b, Some(ok(long)), "{short}");
+        // Without a table there is nothing to look in.
+        if short.starts_with("SUM ") {
+            assert!(err(short).contains("name the table of [Amount]"));
+        }
+    }
+    // It still isn't a single value, and another table's column still needs its table.
+    assert!(of(&m, "[Amount] + 1").1[0].message.contains("aggregation"));
+    assert!(
+        of(&m, "MAX ( [Category] )").1[0]
+            .message
+            .contains("name the table")
+    );
+    // Measures come first where a value is meant.
+    m.tables[0].columns[1].name = "Total".into();
+    assert!(matches!(of(&m, "[Total]").0, Some(Bound::Measure { .. })));
+}

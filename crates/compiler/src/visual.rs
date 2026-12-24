@@ -152,7 +152,7 @@ pub enum ValueType {
 }
 
 impl ValueType {
-    fn of(t: DataType) -> Self {
+    pub fn of(t: DataType) -> Self {
         match t {
             DataType::String | DataType::Binary | DataType::Unknown => ValueType::Text,
             DataType::Boolean => ValueType::Bool,
@@ -622,6 +622,25 @@ fn micros_sql(x: &(String, ValueType)) -> String {
             "CAST(round(CAST({} AS DOUBLE) * 86400000000) AS BIGINT)",
             x.0
         )
+    }
+}
+
+/// A formula's value as its column stores it. DAX turns a date into a number and back
+/// (`[End] - [Start]` is a date, in a column of days), which DuckDB's casts don't.
+pub fn store_as(value: &str, from: ValueType, to: DataType) -> String {
+    let x = (value.to_string(), from);
+    let number = matches!(from, ValueType::Number | ValueType::Integer);
+    let value = match to {
+        DataType::Int64 | DataType::Double | DataType::Decimal if from.is_date() => serial_sql(&x),
+        DataType::Date | DataType::DateTime if number => format!(
+            "(TIMESTAMP '1899-12-30 00:00:00' + to_microseconds({}))",
+            micros_sql(&x)
+        ),
+        _ => x.0,
+    };
+    match crate::sqltype(to) {
+        Some(ty) => format!("TRY_CAST({value} AS {ty})"),
+        None => value,
     }
 }
 
@@ -3429,7 +3448,7 @@ impl<'a> Compiler<'a> {
         if self.stack.iter().any(|s| s == id) {
             return Err(CompileError::Circular(m.name.clone()));
         }
-        let (bound, diags) = charted_dax::check(self.model, &m.expression);
+        let (bound, diags) = charted_dax::check_model_measure(self.model, m);
         let bound = bound.ok_or_else(|| CompileError::Measure {
             measure: m.name.clone(),
             message: diags

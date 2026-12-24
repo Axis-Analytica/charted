@@ -1,31 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { pbixGuide, pbixGuideFor } from "./pbixGuide";
+import { pbixGuide } from "./pbixGuide";
 
-describe("opening a Power BI Desktop file", () => {
+describe("a Power BI Desktop file that can't be opened", () => {
   const refused = (detail: string) => ({ code: "powerBiDesktopFile", message: "from the core", detail });
-  it("explains how to save a .pbix or .pbit as a project", () => {
-    const pbix = pbixGuide(refused("pbix"));
-    expect(pbix?.title).toContain(".pbix");
-    expect(pbix?.detail).toContain("Save as");
-    expect(pbix?.detail).toContain(".pbip");
-    expect(pbixGuide(refused("pbit"))?.title).toContain(".pbit");
+  it("explains how to save it as a project when that helps", () => {
+    for (const kind of ["unsupported", "unreadable"]) {
+      const guide = pbixGuide(refused(kind));
+      expect(guide?.detail, kind).toContain("Save as");
+      expect(guide?.detail, kind).toContain(".pbip");
+    }
   });
-  it("says a protected file can't be opened", () => {
-    const guide = pbixGuide(refused("protected"));
-    expect(guide?.title).toContain("sensitivity label");
-    expect(guide?.detail).not.toContain("File > Save as");
+  it("says why a protected or connected one can't be, where saving it wouldn't help", () => {
+    expect(pbixGuide(refused("protected"))?.title).toContain("sensitivity label");
+    expect(pbixGuide(refused("connected"))?.title).toContain("model");
+    for (const kind of ["protected", "connected"]) expect(pbixGuide(refused(kind))?.detail, kind).not.toContain("File > Save as");
   });
   it("leaves every other error alone", () => {
     expect(pbixGuide({ code: "invalid", message: "no" })).toBeNull();
     expect(pbixGuide(new Error("no"))).toBeNull();
-  });
-});
-
-describe("a dropped Power BI Desktop file", () => {
-  it("gets the guide by its name alone", () => {
-    expect(pbixGuideFor("Sales Report.PBIX")?.title).toContain(".pbix");
-    expect(pbixGuideFor("template.pbit")?.title).toContain(".pbit");
-    expect(pbixGuideFor("sales.pbip")).toBeNull();
-    expect(pbixGuideFor(undefined)).toBeNull();
   });
 });

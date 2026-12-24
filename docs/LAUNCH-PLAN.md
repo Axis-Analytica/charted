@@ -369,12 +369,15 @@ L. Strong for the mapping, standard for settings.*
 
 **Stage 17. The `.pbix` question.** *Launch for the minimum. Strong for the spike.*
 - Minimum: opening a `.pbix` gives a clear message and a short guide to saving as PBIP.
-  Built: the core refuses `.pbix` and `.pbit` with the guide (`crates/core/src/pbix.rs`).
+  Built, and since then only for files that can't be opened (`crates/core/src/pbix.rs`).
 - Spike (two days): what can be read from a `.pbix` without Microsoft's engine. Done:
   [pbix-spike.md](pbix-spike.md). The report, the model and the embedded data can all
   be read with code charted may ship. The report and model reuse the PBIP importers;
   the embedded data is the large part, and reloading from sources is no substitute for
   it. The owner decides between the tiers proposed there.
+- Tier 2. Built: `.pbix` and `.pbit` open with their report, model and data (`crates/pbix`,
+  `crates/xpress9`, `crates/vertipaq`). Left: the check against Power BI itself, and a run
+  on a Mac ([demos/pbix.md](demos/pbix.md)).
 
 **Stage 18. Data sources.** *After launch, unless testers hit it. L. Standard.*
 - PostgreSQL checked against a real server; MySQL; SQL Server through a Rust driver.
