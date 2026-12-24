@@ -141,6 +141,10 @@ fn a_project_starts_from_a_schema_and_stays_marked() {
         assert_eq!(orphans, 0, "{}", from.name);
     }
 
+    // Working hours in UTC, whatever this computer's time zone.
+    let odd = "SELECT count(*) FROM order_lines WHERE extract(hour FROM stamp AT TIME ZONE 'UTC') NOT BETWEEN 8 AND 19";
+    assert_eq!(db.query_u64(odd).unwrap(), 0);
+
     // Saved, closed and opened again without its cache, all of it is still so.
     let lines = table("order_lines").id.clone();
     a.handle(Request::CloseProject).unwrap();

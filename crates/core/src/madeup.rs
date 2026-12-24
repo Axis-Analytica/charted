@@ -386,8 +386,9 @@ fn literal(c: &Cell) -> String {
         Cell::Bool(b) => b.to_string(),
         Cell::Text(t) => sql::string(t),
         Cell::Day(d) => sql::string(&day(*d)),
+        // In UTC, whatever the computer's own time zone.
         Cell::Moment(s) => sql::string(&format!(
-            "{} {}",
+            "{} {}+00",
             day(s.div_euclid(86_400)),
             clock(s.rem_euclid(86_400))
         )),

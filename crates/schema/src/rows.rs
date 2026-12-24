@@ -171,6 +171,9 @@ impl<'a> Maker<'a> {
                     return days;
                 }
                 let about = words::about(&t.name);
+                let known = [PEOPLE, COMPANIES, PLACES, PRODUCTS]
+                    .iter()
+                    .any(|k| about.iter().any(|w| k.contains(&w.as_str())));
                 let referred = !self.targets[i].is_empty();
                 let dated = t.columns.iter().any(|c| c.data_type.is_temporal())
                     || self.links[i].iter().any(|l| self.dates[l.to]);
@@ -180,7 +183,7 @@ impl<'a> Maker<'a> {
                         && !self.links[i].iter().any(|l| l.column == k)
                 });
                 match (self.links[i].len(), referred) {
-                    (0, true) if names_of(&about).is_some() || t.columns.len() <= 2 => {
+                    (0, true) if names_of(&about).is_some() || t.columns.len() <= 2 && !known => {
                         names_of(&about).map_or(LOOKUP, |v| v.len().min(48))
                     }
                     (0, true) if is_party(&about) => PARTY,
@@ -943,7 +946,8 @@ impl Row {
             price: price.max(1.0),
             quantity: [1, 1, 1, 2, 2, 3, 4, 5, 6, 10][r.random_range(0..10)],
             discount: [0.0, 0.0, 0.0, 0.0, 0.05, 0.1, 0.15, 0.25][r.random_range(0..8)],
-            kind: r.random_range(0..1_000),
+            // Each category in turn, so that a short table has all of them.
+            kind: index % CATEGORIES.len() + CATEGORIES.len() * r.random_range(0..200),
             word: r.random_range(0..1_000),
         }
     }

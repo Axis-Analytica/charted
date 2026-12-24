@@ -117,7 +117,11 @@ test("a pasted star schema becomes a project whose chart draws on made-up rows",
       { timeout: 30_000 },
     )
     .toBeGreaterThan(3);
-  if (shots) await page.screenshot({ path: `${shots}/ss-03-chart.png` });
+  if (shots) {
+    // The bars grow into place.
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${shots}/ss-03-chart.png` });
+  }
 
   // The mark is there in every view, and after saving and opening again.
   await page.keyboard.press("ControlOrMeta+3");
