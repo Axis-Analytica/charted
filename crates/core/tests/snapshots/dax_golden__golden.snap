@@ -3243,3 +3243,182 @@ error: alternate failed
 
 ## Error Uncaught In Alternate — by category
 error: alternate failed
+
+## Var Filter — card
+193
+
+## Var Filter — by category
+∅ | 193
+"Apparel" | 193
+"Camping" | 193
+"Footwear" | 193
+
+## Var Filter Per Region — card
+266
+
+## Var Filter Per Region — by category
+∅ | 266
+"Apparel" | 266
+"Camping" | 266
+"Footwear" | 266
+
+## Var Filter Replaces — card
+269
+
+## Var Filter Replaces — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## Var Filter Narrows — card
+82
+
+## Var Filter Narrows — by category
+"Camping" | 82
+
+## Var Top — card
+119
+
+## Var Top — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## Var Top Per Region — card
+119
+
+## Var Top Per Region — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## Var Kept Rows — card
+9
+
+## Var Kept Rows — by category
+∅ | 1
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 2
+
+## Var In Calculatetable — card
+9
+
+## Var In Calculatetable — by category
+∅ | 1
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 2
+
+## Var Filtered Later — card
+7
+
+## Var Filtered Later — by category
+"Apparel" | 3
+"Camping" | 2
+"Footwear" | 2
+
+## Var Added Column — card
+46
+
+## Var Added Column — by category
+∅ | 1
+"Apparel" | 6
+"Camping" | 6
+"Footwear" | 3
+
+## Var Of A Var — card
+266
+
+## Var Of A Var — by category
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## Var Of Sales Rows — card
+38
+
+## Var Of Sales Rows — by category
+"Apparel" | 16
+"Camping" | 10
+"Footwear" | 12
+
+## Var Alike Rows — card
+2145
+
+## Var Alike Rows — by category
+∅ | 2145
+"Apparel" | 2145
+"Camping" | 2145
+"Footwear" | 2145
+
+## Var Dates — card
+18
+
+## Var Dates — by category
+"Apparel" | 10
+"Camping" | 4
+"Footwear" | 4
+
+## Var In — card
+193
+
+## Var In — by category
+∅ | 193
+"Apparel" | 193
+"Camping" | 193
+"Footwear" | 193
+
+## Var Treatas — card
+193
+
+## Var Treatas — by category
+∅ | 193
+"Apparel" | 193
+"Camping" | 193
+"Footwear" | 193
+
+## Generate Top — card
+131
+
+## Generate Top — by category
+∅ | 3
+"Apparel" | 58
+"Camping" | 37
+"Footwear" | 33
+
+## Generate Rows — card
+9
+
+## Generate Rows — by category
+∅ | 1
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 2
+
+## Row Then All — card
+1
+
+## Row Then All — by category
+∅ | 0.0112
+"Apparel" | 0.4126
+"Camping" | 0.3048
+"Footwear" | 0.2714
+
+## Row Then Values — card
+772
+
+## Row Then Values — by category
+"Apparel" | 111
+"Camping" | 82
+
+## Row Then Sales Rows — card
+170
+
+## Row Then Sales Rows — by category
+"Apparel" | 69
+"Camping" | 47
+"Footwear" | 54

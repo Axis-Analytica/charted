@@ -169,6 +169,17 @@ section for the area you are about to change. The layout of the code is in
 - **A SQL date set is computed even in SWITCH or IF branches that aren't taken.** An
   error that belongs to a date shift (a gapped DATEADD) is therefore raised by the
   CALCULATE that uses the shift, so an untaken branch stays quiet.
+- **Table variables** are bound again as their definition where the context is the one that
+  defines them (`Binder::table_var`), which keeps the simpler SQL, and are read by name
+  (`Bound::LetTable`, `TableExpr::Var`) in any other. Anything that binds an expression in a
+  changed context must go through `Binder::nested`, or a variable in it is evaluated in the
+  wrong one.
+- **A frame's keys must tell its rows apart.** Aggregates over an inner frame are grouped by
+  them. Rows without a key column, of only new columns, or alike in every column need
+  `RowBinding::apart`; without it their totals double.
+- **CALCULATE uses its rows up.** Its expression can read the current rows (`spent`) but they
+  don't become filters again, or `CALCULATE ( [m], ALL ( T[c] ) )` in a row would give the
+  row's value.
 - **What Power BI does, and charted matches.** Probe before assuming otherwise:
   - Result rows are every combination of the grouped columns' values (existing ones
     within a table, crossed between tables), minus rows where every value is blank.
@@ -349,6 +360,10 @@ section for the area you are about to change. The layout of the code is in
   field or the editor needs it (Ctrl+Z, Ctrl+A, Enter, Escape, arrows).
 - **Keyboard handlers that `preventDefault` on plain arrows** swallow global shortcuts
   such as `Alt+ArrowDown`. Let modified keys through.
+- **A spread `DOMRect` is empty.** Its numbers are getters on the prototype, so
+  `{ ...el.getBoundingClientRect(), left: 0 }` has only `left`. Copy the fields.
+- **A pane can be open and hidden**, behind another tab. All tabs of a place stay mounted
+  so that searches, drafts and scrolling survive. Ask `paneInView`, not the pane's place.
 - **Pointer drags on canvases must `preventDefault` on pointerdown,** and the area
   needs `user-select: none`. Otherwise a text selection left by an earlier drag turns
   the next drag into a native drag, which fires `pointercancel`.
@@ -403,7 +418,8 @@ section for the area you are about to change. The layout of the code is in
 - **The specs share one sample project and one server.** A spec that changes the
   project must undo the change, or later specs must avoid what it touches. Don't assume
   page names: earlier specs rename and add pages. The layout persists too, so specs
-  that open panes close them in `afterEach`.
+  that open panes close them in `afterEach`. Filters starts behind the Visualizations
+  tab: `paneTab` (`e2e/sample.ts`) brings it forward, and Visualizations back after.
 - **Wait for the data, never retry on Linux.** Flakes have always been a read before
   the data arrived: wait for the chart's data, the table's numbers or the slicer's
   results. On CI's slower macOS and Windows machines a failing test gets one retry
@@ -443,7 +459,7 @@ section for the area you are about to change. The layout of the code is in
   the core change after a round trip: use `click()`, not `check()`.
 - **Shortcuts in specs use `ControlOrMeta`,** so they press ⌘ on macOS. Read files
   allowing for Windows line endings.
-- **A spec that runs before `m0`** (`jsoncolumns.spec.ts`, by name order) makes its own
+- **A spec that runs before `m0`** (`fromschema.spec.ts`, `jsoncolumns.spec.ts`, by name order) makes its own
   project, then closes and forgets it.
 - **Kill a stray server with `fuser -k 7420/tcp`** (the development port; Playwright
   uses 7421 and 1421) before opening the same project in the desktop app.

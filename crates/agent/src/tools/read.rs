@@ -123,6 +123,10 @@ pub fn describe_model(
     only: Option<&str>,
 ) -> Res<String> {
     let mut out = String::new();
+    let made_up = charted_core::madeup::tables(m, &s.project.queries);
+    if !made_up.is_empty() {
+        out.push_str("The rows of tables marked \"made-up rows\" are invented; their numbers say nothing about the real data.\n");
+    }
     let tables: Vec<_> = match only {
         Some(t) => vec![names::find_table(m, t)?],
         None => m.tables.iter().collect(),
@@ -151,6 +155,9 @@ pub fn describe_model(
             0
         };
         let mut head = format!("{} ({rows} rows)", quote_table(&t.name));
+        if made_up.iter().any(|x| x.table == t.id) {
+            head.push_str(" made-up rows");
+        }
         if t.hidden {
             head.push_str(" hidden");
         }

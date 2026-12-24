@@ -3,6 +3,8 @@
 //! and makes DAX's structure explicit: table expressions, CALCULATE filter arguments,
 //! row contexts. Both the SQL compiler and the reference interpreter consume it.
 
+use std::sync::Arc;
+
 use charted_model::{Cardinality, DataType, Id, Model, Table};
 
 use crate::library::LibFn;
@@ -249,6 +251,15 @@ pub enum TableExpr {
     /// KEEPFILTERS around an iterated table: its rows narrow the filters that are there
     /// when they become filters (context transition), rather than replace them.
     Keep { source: Box<TableExpr> },
+    /// A table variable read in another context than the one it was defined in (inside
+    /// a CALCULATE or an iterator): the rows `Bound::LetTable` gave it. `value` is its
+    /// definition, for its shape only.
+    Var { name: String, value: Arc<TableExpr> },
+    /// GENERATE: each row of `left` with every row `right` has in that row's context.
+    Generate {
+        left: Box<TableExpr>,
+        right: Box<TableExpr>,
+    },
 }
 
 impl TableExpr {
@@ -267,6 +278,8 @@ impl TableExpr {
             | TableExpr::AddColumns { source, .. }
             | TableExpr::SelectColumns { source, .. }
             | TableExpr::Summarize { source, .. } => source.table(),
+            TableExpr::Var { value, .. } => value.table(),
+            TableExpr::Generate { left, right } => left.table().or_else(|| right.table()),
             TableExpr::SummarizeColumns { group, .. } => group.first().map(|(t, _)| t),
             TableExpr::List(_) | TableExpr::Calendar { .. } | TableExpr::GenerateSeries { .. } => {
                 None
@@ -294,7 +307,9 @@ impl TableExpr {
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. } => source.columns(),
+            TableExpr::Var { value, .. } => value.columns(),
             TableExpr::SelectColumns { .. }
+            | TableExpr::Generate { .. }
             | TableExpr::Summarize { .. }
             | TableExpr::SummarizeColumns { .. }
             | TableExpr::List(_)
@@ -309,6 +324,7 @@ impl TableExpr {
         let mut cur = self;
         loop {
             match cur {
+                TableExpr::Var { value, .. } => cur = value.as_ref(),
                 TableExpr::Filter { source, .. }
                 | TableExpr::Keep { source }
                 | TableExpr::CalculateTable { source, .. } => {
@@ -323,6 +339,55 @@ impl TableExpr {
                 }
                 _ => return None,
             }
+        }
+    }
+
+    /// Whether every row is one the filter context of this expression shows, so that as a
+    /// filter it can only narrow that context.
+    pub fn narrows(&self) -> bool {
+        match self {
+            TableExpr::Table(_) | TableExpr::Values { .. } => true,
+            TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
+            | TableExpr::TopN { source, .. }
+            | TableExpr::AddColumns { source, .. }
+            | TableExpr::SelectColumns { source, .. }
+            | TableExpr::Summarize { source, .. } => source.narrows(),
+            _ => false,
+        }
+    }
+
+    /// Whether no two rows are alike, by construction.
+    fn distinct(&self) -> bool {
+        match self {
+            TableExpr::Values { .. }
+            | TableExpr::AllSelected { .. }
+            | TableExpr::Dates { .. }
+            | TableExpr::Summarize { .. }
+            | TableExpr::SummarizeColumns { .. }
+            | TableExpr::Calendar { .. }
+            | TableExpr::GenerateSeries { .. } => true,
+            TableExpr::All { columns, .. } => !columns.is_empty(),
+            TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
+            | TableExpr::TopN { source, .. }
+            | TableExpr::CalculateTable { source, .. }
+            | TableExpr::AddColumns { source, .. } => source.distinct(),
+            TableExpr::Var { value, .. } => value.distinct(),
+            _ => false,
+        }
+    }
+
+    /// Whether its rows come from a table variable read outside its own context.
+    fn reads_var(&self) -> bool {
+        match self {
+            TableExpr::Var { .. } => true,
+            TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
+            | TableExpr::TopN { source, .. }
+            | TableExpr::CalculateTable { source, .. }
+            | TableExpr::AddColumns { source, .. } => source.reads_var(),
+            _ => false,
         }
     }
 
@@ -397,6 +462,12 @@ impl TableExpr {
             | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. } => source.shape(model),
+            TableExpr::Var { value, .. } => value.shape(model),
+            TableExpr::Generate { left, right } => {
+                let mut s = left.shape(model);
+                s.extend(right.shape(model));
+                s
+            }
             TableExpr::AddColumns { source, cols } => {
                 let mut s = source.shape(model);
                 s.extend(ext(cols));
@@ -427,6 +498,12 @@ impl TableExpr {
             | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. } => source.ext_names(),
+            TableExpr::Var { value, .. } => value.ext_names(),
+            TableExpr::Generate { left, right } => {
+                let mut s = left.ext_names();
+                s.extend(right.ext_names());
+                s
+            }
             TableExpr::AddColumns { source, cols } => {
                 let mut s = source.ext_names();
                 s.extend(cols.iter().map(|(n, _)| n.clone()));
@@ -442,14 +519,53 @@ impl TableExpr {
         }
     }
 
-    /// Model columns of other tables the rows carry (SUMMARIZE's group columns).
-    pub fn carried(&self) -> Vec<Id> {
+    /// The model columns these rows filter by, as a CALCULATE filter: those they have,
+    /// and those SELECTCOLUMNS gave a new name.
+    pub fn filter_columns(&self, model: &Model) -> Vec<Id> {
         match self {
             TableExpr::Filter { source, .. }
             | TableExpr::Keep { source }
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. }
-            | TableExpr::AddColumns { source, .. } => source.carried(),
+            | TableExpr::AddColumns { source, .. } => source.filter_columns(model),
+            TableExpr::Var { value, .. } => value.filter_columns(model),
+            TableExpr::Generate { left, right } => {
+                let mut columns = left.filter_columns(model);
+                columns.extend(right.filter_columns(model));
+                columns
+            }
+            TableExpr::SelectColumns { cols, .. } => cols
+                .iter()
+                .filter_map(|(_, x)| match x {
+                    Bound::Column { column, .. } => Some(column.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => self
+                .shape(model)
+                .into_iter()
+                .map(|(key, _)| key)
+                .filter(|key| !key.starts_with('\u{0}'))
+                .collect(),
+        }
+    }
+
+    /// Model columns of other tables the rows carry (SUMMARIZE's group columns, and
+    /// those of GENERATE's two tables).
+    pub fn carried(&self, model: &Model) -> Vec<Id> {
+        match self {
+            TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
+            | TableExpr::TopN { source, .. }
+            | TableExpr::CalculateTable { source, .. }
+            | TableExpr::AddColumns { source, .. } => source.carried(model),
+            TableExpr::Var { value, .. } => value.carried(model),
+            TableExpr::Generate { .. } => self
+                .shape(model)
+                .into_iter()
+                .map(|(key, _)| key)
+                .filter(|key| !key.starts_with('\u{0}'))
+                .collect(),
             TableExpr::Summarize { group, .. } | TableExpr::SummarizeColumns { group, .. } => {
                 group.iter().map(|(_, c)| c.clone()).collect()
             }
@@ -528,6 +644,13 @@ pub enum Bound {
         value: Box<Bound>,
         body: Box<Bound>,
     },
+    /// A table variable `body` reads in other contexts (`TableExpr::Var`): its rows are
+    /// those `value` has here.
+    LetTable {
+        name: String,
+        value: Arc<TableExpr>,
+        body: Box<Bound>,
+    },
     /// An aggregate over the rows of `source` (in the filter context). `arg` is
     /// evaluated per row; COUNTROWS has none.
     Aggregate {
@@ -591,7 +714,7 @@ pub enum Bound {
 }
 
 /// DAX functions charted knows of but cannot evaluate yet, so their message can say so.
-pub const KNOWN: &[&str] = &["CROSSFILTER", "GENERATE"];
+pub const KNOWN: &[&str] = &["CROSSFILTER"];
 
 /// Whether charted evaluates the function `name` (in capitals).
 pub fn supported(name: &str) -> bool {
@@ -666,6 +789,7 @@ pub const SUPPORTED: &[&str] = &[
     "FIRSTDATE",
     "FIRSTNONBLANK",
     "FORMAT",
+    "GENERATE",
     "GENERATESERIES",
     "HASONEVALUE",
     "IF",
@@ -747,6 +871,7 @@ pub fn bind_table(model: &Model, expr: &Expr) -> (Option<TableExpr>, Vec<Diagnos
         carried: Vec::new(),
         item: false,
         home: None,
+        found: 0,
     };
     let bound = b.table_expr(expr, &[]);
     let ok = b.diags.is_empty();
@@ -786,6 +911,7 @@ fn bind_at(
         carried: Vec::new(),
         item: false,
         home: home.and_then(|t| model.table(t)),
+        found: 0,
     };
     let rows: Vec<&Table> = row_table.and_then(|t| model.table(t)).into_iter().collect();
     let bound = b.expr(expr, &rows);
@@ -805,6 +931,7 @@ pub fn bind_item(model: &Model, expr: &Expr) -> (Option<Bound>, Vec<Diagnostic>)
         carried: Vec::new(),
         item: true,
         home: None,
+        found: 0,
     };
     let bound = b.expr(expr, &[]);
     let ok = b.diags.is_empty();
@@ -827,6 +954,8 @@ struct Binder<'a> {
     item: bool,
     /// The table the formula belongs to: columns written without a table are its.
     home: Option<&'a Table>,
+    /// How many searches (`found_in`) were bound, to name their variables.
+    found: usize,
 }
 
 /// A variable in scope: its definition, and the context depth it was defined at (its
@@ -835,8 +964,10 @@ struct Var {
     name: String,
     value: Expr,
     depth: usize,
-    /// A table (`VAR period = DATESINPERIOD ( … )`): bound where it's used as one.
-    table: bool,
+    /// A table (`VAR period = DATESINPERIOD ( … )`), as bound where it's defined.
+    table: Option<Arc<TableExpr>>,
+    /// Whether the table is read in another context, by name (`TableExpr::Var`).
+    by_name: bool,
 }
 
 /// Functions that return tables (for telling a table variable from a scalar one).
@@ -854,6 +985,7 @@ const TABLE_FUNCTIONS: &[&str] = &[
     "SUMMARIZE",
     "SUMMARIZECOLUMNS",
     "CALENDAR",
+    "GENERATE",
     "GENERATESERIES",
     "SAMEPERIODLASTYEAR",
     "DATEADD",
@@ -970,7 +1102,7 @@ impl<'a> Binder<'a> {
     fn with_row<T>(&mut self, source: &TableExpr, f: impl FnOnce(&mut Self) -> T) -> T {
         let (ne, nc) = (self.exts.len(), self.carried.len());
         self.exts.extend(source.ext_names());
-        self.carried.extend(source.carried());
+        self.carried.extend(source.carried(self.model));
         let out = self.nested(f);
         self.exts.truncate(ne);
         self.carried.truncate(nc);
@@ -1014,7 +1146,7 @@ impl<'a> Binder<'a> {
                     .rev()
                     .find(|v| v.name.eq_ignore_ascii_case(name))
                 {
-                    if v.table {
+                    if v.table.is_some() {
                         let n = v.name.clone();
                         return self.err(
                             e.span,
@@ -1041,25 +1173,36 @@ impl<'a> Binder<'a> {
             ExprKind::Var {
                 name, value, body, ..
             } => {
-                // A table variable is bound where it's used (checked here once).
+                // A table variable stands for its definition where the context is the
+                // one it was defined in, and is read by name anywhere else.
                 if self.is_table(value) {
-                    self.table_expr(value, rows)?;
+                    let table = Arc::new(self.table_expr(value, rows)?);
                     self.vars.push(Var {
                         name: name.clone(),
                         value: (**value).clone(),
                         depth: self.depth,
-                        table: true,
+                        table: Some(table.clone()),
+                        by_name: false,
                     });
                     let b = self.expr(body, rows);
-                    self.vars.pop();
-                    return b;
+                    let by_name = self.vars.pop().is_some_and(|v| v.by_name);
+                    return Some(if by_name {
+                        Bound::LetTable {
+                            name: name.clone(),
+                            value: table,
+                            body: Box::new(b?),
+                        }
+                    } else {
+                        b?
+                    });
                 }
                 let v = self.expr(value, rows);
                 self.vars.push(Var {
                     name: name.clone(),
                     value: (**value).clone(),
                     depth: self.depth,
-                    table: false,
+                    table: None,
+                    by_name: false,
                 });
                 let b = self.expr(body, rows);
                 self.vars.pop();
@@ -1081,6 +1224,23 @@ impl<'a> Binder<'a> {
                 left,
                 right,
             } => {
+                if !matches!(right.kind, ExprKind::List(_)) && self.is_table(right) {
+                    let parts = match &left.kind {
+                        ExprKind::Tuple(parts) => parts.as_slice(),
+                        _ => std::slice::from_ref(&**left),
+                    };
+                    let values: Vec<Option<Bound>> =
+                        parts.iter().map(|p| self.expr(p, rows)).collect();
+                    let t = self.table_expr(right, rows)?;
+                    let values = values.into_iter().collect::<Option<Vec<_>>>()?;
+                    let n = values.len();
+                    return self.found_in(values, t, BinaryOp::Eq).or_else(|| {
+                        self.err(
+                            right.span,
+                            format!("IN needs a table with as many columns as values ({n})"),
+                        )
+                    });
+                }
                 let v = self.expr(left, rows);
                 let ExprKind::List(items) = &right.kind else {
                     return self.err(
@@ -1516,7 +1676,8 @@ impl<'a> Binder<'a> {
                 _ => {}
             }
         }
-        if let ExprKind::Table(name) | ExprKind::Ref { table: None, name } = &e.kind {
+        // `[name]` is a measure or a column, never a variable.
+        if let ExprKind::Table(name) = &e.kind {
             let found = self.vars[..scope]
                 .iter()
                 .rposition(|v| v.name.eq_ignore_ascii_case(name));
@@ -1557,42 +1718,43 @@ impl<'a> Binder<'a> {
             ExprKind::Call { name, .. } => {
                 TABLE_FUNCTIONS.contains(&name.to_ascii_uppercase().as_str())
             }
-            ExprKind::Table(name) | ExprKind::Ref { table: None, name } => {
+            ExprKind::List(_) => true,
+            ExprKind::Table(name) => {
                 match self
                     .vars
                     .iter()
                     .rev()
                     .find(|v| v.name.eq_ignore_ascii_case(name))
                 {
-                    Some(v) => v.table,
-                    None => {
-                        matches!(e.kind, ExprKind::Table(_))
-                            && self.model.table_by_name(name).is_some()
-                    }
+                    Some(v) => v.table.is_some(),
+                    None => self.model.table_by_name(name).is_some(),
                 }
             }
             _ => false,
         }
     }
 
-    /// A table variable used as a table: its definition, bound here (with the variables
-    /// it could see), when this is the context it was defined in.
-    fn table_var(
-        &mut self,
-        name: &str,
-        span: Span,
-        rows: Rows<'a, '_>,
-    ) -> Option<Option<TableExpr>> {
+    /// A table variable used as a table. In the context it was defined in it is its
+    /// definition, bound again (with the variables it could see). In any other its rows
+    /// are the ones it had there, read by name.
+    fn table_var(&mut self, name: &str, rows: Rows<'a, '_>) -> Option<Option<TableExpr>> {
         let i = self
             .vars
             .iter()
             .rposition(|v| v.name.eq_ignore_ascii_case(name))?;
-        if !self.vars[i].table {
-            return None;
-        }
-        if self.vars[i].depth != self.depth {
-            self.err(span, format!("charted can only use the table variable {name} where it's defined, not inside another CALCULATE or iterator"));
-            return Some(None);
+        let table = self.vars[i].table.clone()?;
+        // A later variable that hides one the definition may read would change it.
+        let hidden = self.vars[i + 1..].iter().any(|later| {
+            self.vars[..i]
+                .iter()
+                .any(|v| v.name.eq_ignore_ascii_case(&later.name))
+        });
+        if self.vars[i].depth != self.depth || hidden {
+            self.vars[i].by_name = true;
+            return Some(Some(TableExpr::Var {
+                name: self.vars[i].name.clone(),
+                value: table,
+            }));
         }
         let value = self.vars[i].value.clone();
         let later = self.vars.split_off(i);
@@ -1601,9 +1763,97 @@ impl<'a> Binder<'a> {
         Some(t)
     }
 
+    /// Whether some row of `source` holds `values`, one for each of its columns (`IN`,
+    /// TREATAS); `None` when it has another number of columns. The values are variables,
+    /// so that the rows being searched don't hide the columns they read.
+    fn found_in(&mut self, values: Vec<Bound>, source: TableExpr, op: BinaryOp) -> Option<Bound> {
+        let shape = source.shape(self.model);
+        if shape.len() != values.len() {
+            return None;
+        }
+        let mut lets = Vec::new();
+        let mut condition: Option<Bound> = None;
+        for (value, (key, name)) in values.into_iter().zip(shape) {
+            let own = if key.starts_with('\u{0}') {
+                Bound::Ext { name }
+            } else {
+                let t = self
+                    .model
+                    .tables
+                    .iter()
+                    .find(|t| t.column(&key).is_some())?;
+                Bound::Column {
+                    table: t.id.clone(),
+                    column: key,
+                }
+            };
+            self.found += 1;
+            let var = format!("__found{}", self.found);
+            lets.push((var.clone(), value));
+            let same = Bound::Binary {
+                op,
+                left: Box::new(own),
+                right: Box::new(Bound::Var(var)),
+            };
+            condition = Some(match condition {
+                None => same,
+                Some(c) => Bound::Binary {
+                    op: BinaryOp::And,
+                    left: Box::new(c),
+                    right: Box::new(same),
+                },
+            });
+        }
+        let mut out = Bound::Binary {
+            op: BinaryOp::Gt,
+            left: Box::new(Bound::Aggregate {
+                func: AggFunc::CountRows,
+                source: TableExpr::Filter {
+                    source: Box::new(source),
+                    condition: Box::new(condition?),
+                },
+                arg: None,
+                param: None,
+            }),
+            right: Box::new(Bound::Number(0.0)),
+        };
+        for (name, value) in lets.into_iter().rev() {
+            out = Bound::Let {
+                name,
+                value: Box::new(value),
+                body: Box::new(out),
+            };
+        }
+        Some(out)
+    }
+
+    /// A table as a CALCULATE filter. A variable that holds whole rows of a table on the
+    /// many side of a relationship also filters the tables it relates to (its expanded
+    /// table), which matters once the context isn't the one it was made in. charted
+    /// doesn't do that, so it says so rather than give a wrong number.
+    fn as_filter(&mut self, t: TableExpr, span: Span) -> Option<FilterArg> {
+        let whole = t.columns().is_none();
+        if t.reads_var()
+            && whole
+            && let Some(name) = t.table().and_then(|id| self.model.table(id)).filter(|x| {
+                self.model
+                    .tables
+                    .iter()
+                    .any(|other| other.id != x.id && reaches(self.model, &x.id, &other.id))
+            })
+        {
+            let message = format!(
+                "charted can't yet filter by a table variable that holds whole rows of '{}' inside another CALCULATE or iterator; use the columns you need, such as SUMMARIZE ( … ) or VALUES ( … )",
+                name.name
+            );
+            return self.err(span, message).and(None);
+        }
+        Some(FilterArg::Table(t))
+    }
+
     fn table_expr(&mut self, e: &Expr, rows: Rows<'a, '_>) -> Option<TableExpr> {
-        if let ExprKind::Table(name) | ExprKind::Ref { table: None, name } = &e.kind
-            && let Some(t) = self.table_var(name, e.span, rows)
+        if let ExprKind::Table(name) = &e.kind
+            && let Some(t) = self.table_var(name, rows)
         {
             return t;
         }
@@ -1645,6 +1895,17 @@ impl<'a> Binder<'a> {
                         // VALUES ( table ) has the blank row a table on the one side of a
                         // relationship gets for unmatched keys; DISTINCT ( table ) and the
                         // table itself don't (as in Power BI).
+                        let table = matches!(&args[0].kind, ExprKind::Table(n) if !self.vars.iter().any(|v| v.name.eq_ignore_ascii_case(n)));
+                        if !table && self.is_table(&args[0]) {
+                            if upper == "VALUES" {
+                                return self.err(args[0].span, "VALUES takes a column or a table's name; use DISTINCT for a table expression").and(None);
+                            }
+                            let t = self.table_expr(&args[0], rows)?;
+                            if !t.distinct() {
+                                return self.err(args[0].span, "charted can't yet remove the duplicate rows of this table").and(None);
+                            }
+                            return Some(t);
+                        }
                         if let ExprKind::Table(tn) = &args[0].kind {
                             let t = self.table(tn, args[0].span)?;
                             if upper == "DISTINCT" {
@@ -1732,6 +1993,19 @@ impl<'a> Binder<'a> {
                         let cols = self.pairs(&args[first..], &shape, rows)?;
                         Some(TableExpr::SummarizeColumns { group, filters, cols })
                     }
+                    "GENERATE" => {
+                        if !self.arity(&upper, args, e.span, 2, 2) {
+                            return None;
+                        }
+                        let left = self.table_expr(&args[0], rows)?;
+                        let inner = self.inner_rows(&left, rows, args[0].span, &upper)?;
+                        let right = self.with_row(&left, |b| b.table_expr(&args[1], &inner))?;
+                        let (l, r) = (left.shape(self.model), right.shape(self.model));
+                        if let Some((_, n)) = r.iter().find(|c| l.contains(c)) {
+                            return self.err(e.span, format!("GENERATE's tables both have the column [{n}]; rename one with SELECTCOLUMNS")).and(None);
+                        }
+                        Some(TableExpr::Generate { left: Box::new(left), right: Box::new(right) })
+                    }
                     "CALENDAR" => {
                         if !self.arity(&upper, args, e.span, 2, 2) {
                             return None;
@@ -1757,7 +2031,9 @@ impl<'a> Binder<'a> {
                         if !self.arity(&upper, args, e.span, 1, max) {
                             return None;
                         }
-                        let source = self.table_expr(&args[0], rows)?;
+                        // Its table is read in the context its filters make: a variable
+                        // in it keeps the rows it has here.
+                        let source = self.nested(|b| b.table_expr(&args[0], rows))?;
                         let filters: Vec<Option<FilterArg>> = args[1..].iter().map(|a| self.filter_arg(a, rows)).collect();
                         Some(TableExpr::CalculateTable {
                             source: Box::new(source),
@@ -1869,10 +2145,10 @@ impl<'a> Binder<'a> {
 
     /// A CALCULATE filter argument.
     fn filter_arg(&mut self, e: &Expr, rows: Rows<'a, '_>) -> Option<FilterArg> {
-        if let ExprKind::Table(name) | ExprKind::Ref { table: None, name } = &e.kind
-            && let Some(t) = self.table_var(name, e.span, rows)
+        if let ExprKind::Table(name) = &e.kind
+            && let Some(t) = self.table_var(name, rows)
         {
-            return Some(FilterArg::Table(t?));
+            return self.as_filter(t?, e.span);
         }
         if let ExprKind::Call { name, args } = &e.kind {
             let upper = name.to_ascii_uppercase();
@@ -1938,11 +2214,14 @@ impl<'a> Binder<'a> {
                 }
                 "TREATAS" => return self.treatas(args, e.span, rows),
                 "FILTER" | "VALUES" | "DISTINCT" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE"
-                | "FIRSTNONBLANK" | "LASTNONBLANK" | "SAMEPERIODLASTYEAR" | "DATEADD"
-                | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD"
-                | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER"
-                | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
-                    return Some(FilterArg::Table(self.table_expr(e, rows)?));
+                | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS"
+                | "GENERATE" | "FIRSTNONBLANK" | "LASTNONBLANK" | "SAMEPERIODLASTYEAR"
+                | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD"
+                | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH"
+                | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER"
+                | "NEXTYEAR" => {
+                    let t = self.table_expr(e, rows)?;
+                    return self.as_filter(t, e.span);
                 }
                 _ => {}
             }
@@ -2028,6 +2307,22 @@ impl<'a> Binder<'a> {
                 Bound::In {
                     value: Box::new(column(&columns[0])),
                     list: items.iter().map(|r| r[0].clone()).collect(),
+                }
+            }
+            // New columns, and the columns' own values: the row's must not be read as the
+            // source's.
+            _ if source
+                .columns()
+                .is_some_and(|s| s.is_empty() || s.iter().any(|c| columns.contains(c))) =>
+            {
+                let values = columns.iter().map(column).collect();
+                match self.found_in(values, source.clone(), BinaryOp::StrictEq) {
+                    Some(found) => found,
+                    None => {
+                        return self
+                            .err(span, "TREATAS needs as many columns as its table has")
+                            .and(None);
+                    }
                 }
             }
             _ => {
@@ -2667,7 +2962,7 @@ impl<'a> Binder<'a> {
                     param: None,
                 })
             }
-            "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
+            "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATE" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
             | "USERELATIONSHIP" | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => self.err(
                 span,
                 format!("{upper} returns a table; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS"),
@@ -2790,6 +3085,10 @@ pub fn walk(b: &Bound, f: &mut dyn FnMut(&Bound)) {
             walk(value, f);
             walk(body, f);
         }
+        Bound::LetTable { value, body, .. } => {
+            walk_table(value, f);
+            walk(body, f);
+        }
         Bound::Aggregate {
             source, arg, param, ..
         } => {
@@ -2909,6 +3208,10 @@ fn walk_table(t: &TableExpr, f: &mut dyn FnMut(&Bound)) {
         TableExpr::SummarizeColumns { filters, cols, .. } => {
             filters.iter().for_each(|fa| walk_filter(fa, f));
             cols.iter().for_each(|(_, x)| walk(x, f));
+        }
+        TableExpr::Generate { left, right } => {
+            walk_table(left, f);
+            walk_table(right, f);
         }
         TableExpr::Calendar { start, end } => {
             walk(start, f);

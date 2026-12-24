@@ -41,6 +41,11 @@
 .agent-composer > .agent-chip { align-self: flex-start; }
 .agent-input { width: 100%; min-height: 64px; max-height: 200px; resize: vertical; line-height: 1.4; }
 .agent-composer-actions { display: flex; align-items: center; gap: 6px; }
+/* Along the bottom there is width to spare and little height: the composer is one row. */
+.pane-host.is-bottom .agent-composer { flex-flow: row wrap; align-items: flex-end; }
+.pane-host.is-bottom .agent-composer > .agent-chip { align-self: center; }
+.pane-host.is-bottom .agent-composer-actions { min-height: 36px; }
+.pane-host.is-bottom .agent-input { flex: 1 1 240px; width: auto; height: 36px; min-height: 36px; }
 .agent-consent ul { margin: 6px 0 10px; padding-inline-start: 20px; line-height: 1.5; }
 .agent-consent p { margin: 0 0 8px; line-height: 1.5; }
 

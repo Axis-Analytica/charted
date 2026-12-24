@@ -1,0 +1,15 @@
+[package]
+name = "charted-schema"
+description = "Reads a pasted database schema and makes up rows that fit it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+charted-model.workspace = true
+charted-samplegen.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+serde.workspace = true
+ts-rs.workspace = true

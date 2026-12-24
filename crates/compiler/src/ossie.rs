@@ -127,6 +127,7 @@ fn sql(model: &Model, b: &Bound, stack: &mut Vec<Id>) -> Option<String> {
         Bound::Related { .. }
         | Bound::Var(_)
         | Bound::Let { .. }
+        | Bound::LetTable { .. }
         | Bound::Aggregate { .. }
         | Bound::Rank { .. }
         | Bound::ConcatX { .. }

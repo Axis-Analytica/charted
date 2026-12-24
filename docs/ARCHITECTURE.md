@@ -42,7 +42,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `crates/vertipaq` | Decodes the column store inside a `.pbix`: dictionaries and segments to batches of values, checked against the file's own statistics. Reads slices, opens nothing. |
 | `crates/core` | Everything with state. The project folder format (`project.rs`, `reportfile.rs`, `atomic.rs`), `Session` (history, recovery, lock, apply and refresh), the `App` and its request API (`api.rs`), and the feature modules listed below. |
 | `crates/agent` | The in-app agent: its tools (`tools/`), field-name parsing (`names.rs`), page layout (`layout.rs`), the visual catalog (`catalog.rs`, `catalog.json`), dialog builders (`builders.rs`), the control socket and runner (`host.rs`, `transport.rs`), the agents themselves as providers (`provider.rs`), output parsing for Claude Code and Codex (`stream.rs`), chat history (`transcript.rs`), per-project instructions (`settings.rs`) and the system prompt (`prompt.md`). |
-| `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
+| `crates/cli` | The `charted-headless` binary: `check`, `query`, `export`, `import`, `import-pbip`, `start-from-schema`, `sample`, `skill`, `serve` (the development WebSocket server, `devserver.rs`) and `mcp` (`mcp.rs`). |
+| `crates/schema` | *Start from a schema*: reads `CREATE TABLE` statements (`token.rs`, `sql.rs`, `sqltypes.rs`) or a plain list of tables and columns (`list.rs`) into a `Schema` with messages naming their lines, marks what it took from names (`guess.rs`), and makes up rows that fit (`rows.rs`, ChaCha8). Runs nothing and opens nothing. |
 | `crates/samplegen` | The deterministic "Harbor & Pine" sample (ChaCha8, seed 42), CC0. |
 | `crates/wasm` | A wasm-bindgen wrapper around `crates/dax` for the editor. Built by `bin/wasm` into `ui/src/dax/pkg` (not tracked). |
 | `src-tauri` | The `charted` desktop binary: commands, file pickers (`pick.rs`: the portal on Linux, Tauri's dialog plugin elsewhere), PDF and screenshots on Linux (`pdf.rs`, `screenshot.rs`), the close guard, and per-system bundle settings (`tauri.macos.conf.json`, `tauri.windows.conf.json`). |
@@ -57,6 +58,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `visualq.rs` | A report visual to a query: roles to groups and values, filters from the report, page, visual and slicers, highlight, matrix levels, drill. |
 | `queryedit.rs` | Query editor previews, step info (SQL and M), profiles, and analyses (first row, split parts, types, JSON structure). |
 | `sources.rs` | Excel to cached CSV, CSV detection, extension consent, PostgreSQL passwords in the system keyring, source stamps. |
+| `madeup.rs` | A schema to tables with made-up rows: writes them as Parquet, says which tables have such rows now and where each table is in its database. |
 | `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
 | `pbit.rs` | The experimental `.pbit` export: which rows it holds, and the choice between those and the real source. |
 | `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project or a `.pbix` (both read into one `Content`, then one path makes the project); `.chartedz` bundles. |
@@ -80,6 +82,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `report/` | The report view: canvas (Moveable and Selecto), `VisualContainer`, the visual registry (`registry.ts`, `moreVisuals.ts`), the Fields, Visualizations, Filters, Bookmarks, Selection and Sync slicers panes, `PaneHost`, the formula bar, quick measures, themes and the theme editor, conditional formatting, parameters, calculation groups, roles, and `visuals/`. |
 | `report/visuals/` | Card, multi-row card, Cartesian charts (ECharts), pie, scatter, waterfall, funnel, treemap, gauge, KPI, table, matrix, slicer, buttons, and text box, image and shape (`Decor.tsx`). |
 | `model/` | The model view: pan and zoom canvas, elkjs layout in a worker, relationship and date table dialogs. |
+| `schema/` | *Start from a schema*: the dialog, corrections kept apart from what was read (`edits.ts`), and the reader's messages for translation (`messages.ts`). |
 | `query/` | The query editor: `QueryEditor`, `transforms.ts` (every transform's fields and step), `StepDialog`, `PreviewTable`, Get Data (`NewSource.tsx`), *Enter data*, CSV options, JSON columns (`json.ts`), the source banner. |
 | `dax/` | The Monaco DAX editor and the wasm language service in a worker. Loaded lazily. |
 | `agent/` | The Agent pane, consent, AI setup, and the off-screen page snapshot. |
@@ -135,6 +138,11 @@ A project is a plain folder:
 - `queries/`: one load query per table (source and steps).
 - `report/`: `report.json`, then `pages/<id>/page.json` and `visuals/<id>.json`, so
   changes diff well in git. A save writes only the files whose contents changed.
+- `data/made-up/`: rows charted made up from a schema. A table counts as made up for as
+  long as its query reads a file there, itself or through another query
+  (`madeup::tables`, `ProjectSnapshot.madeUp`), so replacing the source takes the mark
+  off and nothing else has to. Where the table is in its own database is on the table,
+  as `charted.origin` in its extras (`madeup::origin`), and stays when the source changes.
 - `fonts/`: the user's fonts the report uses.
 - `agent.md`: the project's instructions for the agent.
 - The agent does not run in the project: its working folders are under
@@ -299,7 +307,7 @@ Do not reopen these without the owner.
 - The agent works only through charted's own tools. It gets no shell and no file
   access. charted never handles an AI provider's credentials.
 - Layouts are per user, as named profiles. There are no per-project layouts. Floating
-  panes stay inside the window.
+  panes stay inside the window. The canvas doesn't move; panes move around it.
 - Linux distribution: GitHub release tarballs, AUR (`charted`, `charted-bin`) and
   omarchy-pkgs. Mac and Windows: a universal `.dmg` and an `.msi` from the release
   workflow.
@@ -471,7 +479,15 @@ checked by `tools/i18n-strings.mjs`), and CI.
 
 - `crates/core/src/workspace.rs`: profiles in `<state dir>/workspace.json`, changed
   through `SetLayout`, `UndoLayout`, `RedoLayout` and the profile requests.
-- `ui/src/report/PaneHost.tsx` docks or floats each pane. The second report view is
+- A pane has a place (left, right, bottom, float, hidden) and a `slot` in it; panes of one
+  place with the same slot are tabs. `move_pane` and `show_pane` do every move, for the UI
+  (`MovePane`, `ShowPane`) and the agent (`set_pane`); the UI only reads slots
+  (`layoutModel.ts`). Which tab is in front is saved, but isn't an undo step. Files from
+  before version 2 are read by `carry`, which spells out what they meant.
+- `ui/src/report/PaneHost.tsx` draws a slot. `paneDrop.ts` is the pure geometry of a drag,
+  `paneDrag.tsx` follows the pointer and draws the preview. In a narrow window the sides
+  become one tabbed column (`columnAt`), which is the window's, not the layout's.
+- The second report view is
   `ReportSlot` 1 (`ui/src/report/slot.ts`) with its own page.
 - Everything hideable is listed in `ui/src/app/commands.ts`. Toolbar buttons and menu
   items carry their id in `data-command`.
@@ -524,7 +540,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
   shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
   `bin/pbi` signs in.
-- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 270 newer
+- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 480 newer
   queries have no answer yet.
 - `crates/dax/src/ties.rs`: the order Power BI's sort leaves tied CONCATENATEX rows in,
   shared by the interpreter and the SQL (`dax_concat_sorted` in `crates/engine/src/db.rs`).
@@ -539,7 +555,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `Table.Sort`, `Table.Distinct` with columns and `Table.Group` read from M.
 - x/0 follows IEEE as Power BI does. LOOKUPVALUE, expanded-table context transition and
   the blank row match Power BI. 64-bit integer arithmetic keeps its text.
-- 217 functions are evaluated and 4 more are recognised ([dax-support.md](dax-support.md)).
+- 218 functions are evaluated and 1 more is recognised ([dax-support.md](dax-support.md)).
 - M11.8: FORMAT is one engine, `charted_dax::format`. The interpreter calls it; SQL
   calls it through four scalars registered in `Database::open` (`dax_format_number`,
   `dax_format_datetime`, `dax_format_bool`, `dax_format_blank`), one per kind of value.

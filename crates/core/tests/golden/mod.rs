@@ -1475,6 +1475,93 @@ pub const MEASURES: &[(&str, &str)] = &[
         "Error Uncaught In Alternate",
         "IFERROR ( VALUE ( \"x\" ), ERROR ( \"alternate failed\" ) )",
     ),
+    // Table variables, read in the context that defines them wherever they are used, and
+    // GENERATE.
+    (
+        "Var Filter",
+        "VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN CALCULATE ( [Quantity], big )",
+    ),
+    (
+        "Var Filter Per Region",
+        "VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 30 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], big ) )",
+    ),
+    (
+        "Var Filter Replaces",
+        "VAR here = VALUES ( Product[Category] ) RETURN CALCULATE ( CALCULATE ( [Quantity], here ), Product[Category] = \"Camping\" )",
+    ),
+    (
+        "Var Filter Narrows",
+        "VAR here = VALUES ( Product[Category] ) RETURN CALCULATE ( CALCULATE ( [Quantity], KEEPFILTERS ( here ) ), Product[Category] = \"Camping\" )",
+    ),
+    (
+        "Var Top",
+        "VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( top, [Quantity] )",
+    ),
+    (
+        "Var Top Per Region",
+        "VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], top ) )",
+    ),
+    (
+        "Var Kept Rows",
+        "VAR here = VALUES ( Product[Product] ) RETURN CALCULATE ( COUNTROWS ( here ), ALL ( Product ), Date[Year] = 2025 )",
+    ),
+    (
+        "Var In Calculatetable",
+        "VAR here = VALUES ( Product[Product] ) RETURN COUNTROWS ( CALCULATETABLE ( here, ALL ( Product ) ) )",
+    ),
+    (
+        "Var Filtered Later",
+        "VAR here = VALUES ( Product[Product] ) RETURN CALCULATE ( COUNTROWS ( FILTER ( here, [Quantity] > 10 ) ), Date[Year] = 2025 )",
+    ),
+    (
+        "Var Added Column",
+        "VAR q = ADDCOLUMNS ( VALUES ( Product[Product] ), \"q\", [Quantity] ) RETURN SUMX ( q, VAR own = [q] RETURN COUNTROWS ( FILTER ( q, [q] >= own ) ) )",
+    ),
+    (
+        "Var Of A Var",
+        "VAR q = ADDCOLUMNS ( VALUES ( Product[Product] ), \"q\", [Quantity] ) VAR big = FILTER ( q, [q] > 20 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], big ) )",
+    ),
+    (
+        "Var Of Sales Rows",
+        "VAR big = FILTER ( Sales, Sales[Qty] > 3 ) RETURN SUMX ( VALUES ( Product[Category] ), COUNTROWS ( FILTER ( big, RELATED ( Product[Category] ) = Product[Category] ) ) )",
+    ),
+    (
+        "Var Alike Rows",
+        "VAR here = Targets RETURN SUMX ( here, COUNTROWS ( FILTER ( here, Targets[Target] > 1200 ) ) )",
+    ),
+    (
+        "Var Dates",
+        "VAR period = DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -3, MONTH ) RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], period ) )",
+    ),
+    (
+        "Var In",
+        "VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN CALCULATE ( [Quantity], Product[Category] IN big )",
+    ),
+    (
+        "Var Treatas",
+        "VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN CALCULATE ( [Quantity], TREATAS ( big, Product[Category] ) )",
+    ),
+    (
+        "Generate Top",
+        "SUMX ( GENERATE ( VALUES ( Product[Category] ), TOPN ( 1, VALUES ( Store[Region] ), [Quantity] ) ), [Quantity] )",
+    ),
+    (
+        "Generate Rows",
+        "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), CALCULATETABLE ( VALUES ( Product[Product] ) ) ) )",
+    ),
+    // CALCULATE in a row: its filters replace the row's, for a measure inside it too.
+    (
+        "Row Then All",
+        "SUMX ( VALUES ( Product[Category] ), DIVIDE ( [Quantity], CALCULATE ( [Quantity], ALL ( Product[Category] ) ) ) )",
+    ),
+    (
+        "Row Then Values",
+        "SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], FILTER ( VALUES ( Product[Category] ), [Quantity] > 80 ) ) )",
+    ),
+    (
+        "Row Then Sales Rows",
+        "SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], FILTER ( Sales, Sales[Qty] > 3 ) ) )",
+    ),
 ];
 
 /// The visual shapes every measure is evaluated in.

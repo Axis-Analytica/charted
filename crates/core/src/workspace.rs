@@ -1,6 +1,6 @@
 //! How charted itself is laid out, per user: named profiles (Standard, Report + model,
 //! Two report pages, and the user's own), each a [`Layout`] of where the panes go (docked
-//! left or right, floating, or hidden), an optional second view beside the first, and the
+//! left, right or along the bottom, floating, or hidden), an optional second view beside the first, and the
 //! commands hidden from toolbars and menus. Kept in `<state dir>/workspace.json`, with its
 //! own undo (layout isn't the project's), and changed by the user or their agent.
 
@@ -15,6 +15,8 @@ use ts_rs::TS;
 pub enum Place {
     Left,
     Right,
+    /// Along the bottom, under the page and between the panes on the sides.
+    Bottom,
     Float,
     Hidden,
 }
@@ -35,10 +37,27 @@ pub struct FloatRect {
 #[ts(export)]
 pub struct PaneLayout {
     pub place: Place,
-    /// A docked pane's width, when the user resized it.
+    /// Where a hidden pane shows when it is opened again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub home: Option<Place>,
+    /// Which spot it has in its place, in reading order. Panes of one place with the same
+    /// number share the spot, as tabs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub slot: Option<u32>,
+    /// The tab in front, where panes share a spot (the first when none says so).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub front: Option<bool>,
+    /// A pane's width at a side, when the user resized it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub width: Option<f64>,
+    /// Its share of the bottom edge against the panes beside it there (1 when not set).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub share: Option<f64>,
     /// Where it floats (kept while docked, so floating again puts it back).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -73,6 +92,10 @@ pub struct Layout {
     /// not listed takes its default place.
     #[serde(default)]
     pub panes: BTreeMap<String, PaneLayout>,
+    /// How high the panes along the bottom are, when the user resized them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bottom_height: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub split: Option<Split>,
@@ -101,7 +124,14 @@ pub struct Workspace {
     pub profiles: Vec<Profile>,
     /// The profile in use, by id.
     pub active: String,
+    /// What the file was written as ([`VERSION`]; none before there were versions).
+    #[serde(default)]
+    pub version: u32,
 }
+
+/// The layouts' version. 2: the bottom edge, tabs and an order, and a default with fewer
+/// panes beside each other. A layout from before that stays as its user had it ([`carry`]).
+const VERSION: u32 = 2;
 
 /// A command the user can hide, as the UI lists it (for the agent's `list_commands`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -127,12 +157,246 @@ pub const PANES: &[&str] = &[
     "agent",
 ];
 
-/// A pane's place when the layout doesn't say.
-pub fn default_place(pane: &str) -> Place {
-    match pane {
-        "filters" | "visualizations" | "fields" => Place::Right,
-        _ => Place::Hidden,
+/// A pane when the layout doesn't say: Filters and Visualizations share a spot on the
+/// right, as tabs, with Fields beside them. The rest are closed, and open on the left (as
+/// tabs) or, for the agent, along the bottom, where a 16:9 page leaves room.
+pub fn default_pane(pane: &str) -> PaneLayout {
+    let (place, home, slot) = match pane {
+        "filters" | "visualizations" => (Place::Right, None, 0),
+        "fields" => (Place::Right, None, 1),
+        "agent" => (Place::Hidden, Some(Place::Bottom), 0),
+        _ => (Place::Hidden, Some(Place::Left), 0),
+    };
+    PaneLayout {
+        place,
+        home,
+        slot: Some(slot),
+        front: (pane == "visualizations").then_some(true),
+        width: None,
+        share: None,
+        float: None,
     }
+}
+
+/// `pane` as the layout has it, its spot included.
+pub fn pane_of(l: &Layout, pane: &str) -> PaneLayout {
+    let default = default_pane(pane);
+    match l.panes.get(pane) {
+        None => default,
+        Some(p) => PaneLayout {
+            slot: p.slot.or(default.slot),
+            ..p.clone()
+        },
+    }
+}
+
+/// The place a pane has, or goes back to when it is opened.
+fn home(pane: &str, p: &PaneLayout) -> Place {
+    match (p.place, p.home) {
+        (Place::Hidden, Some(h)) if h != Place::Hidden => h,
+        (Place::Hidden, _) => default_pane(pane).home.unwrap_or(Place::Right),
+        (place, _) => place,
+    }
+}
+
+/// The spots of a place in reading order, each with the panes that share it. Hidden panes
+/// keep theirs, so that they open where they were.
+fn spots(l: &Layout, place: Place) -> Vec<Vec<&'static str>> {
+    let mut by: BTreeMap<u32, Vec<&'static str>> = BTreeMap::new();
+    for pane in PANES {
+        let p = pane_of(l, pane);
+        if home(pane, &p) == place {
+            by.entry(p.slot.unwrap_or(0)).or_default().push(pane);
+        }
+    }
+    by.into_values().collect()
+}
+
+/// The panes that show where `pane` does (itself included), and the one in front.
+pub fn tabs_of(l: &Layout, pane: &str) -> (Vec<&'static str>, Option<&'static str>) {
+    let place = pane_of(l, pane).place;
+    let shown: Vec<_> = spots(l, place)
+        .into_iter()
+        .find(|s| s.contains(&pane))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| pane_of(l, p).place != Place::Hidden)
+        .collect();
+    let front = shown
+        .iter()
+        .find(|p| pane_of(l, p).front == Some(true))
+        .or(shown.first())
+        .copied();
+    (shown, front)
+}
+
+/// Where a pane goes beside another one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Beside {
+    Before,
+    After,
+    /// In the same spot, as tabs.
+    Tabs,
+}
+
+/// The pane another one is put beside.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Near {
+    pub pane: String,
+    pub how: Beside,
+}
+
+fn known(pane: &str) -> Result<&'static str, String> {
+    PANES
+        .iter()
+        .find(|p| **p == pane)
+        .copied()
+        .ok_or_else(|| format!("there's no pane {pane}; panes: {}", PANES.join(", ")))
+}
+
+/// `l` with `pane` moved. With `near`, beside that pane, wherever it is; otherwise to
+/// `place`: next to the page at a side, last along the bottom.
+pub fn move_pane(
+    l: &Layout,
+    pane: &str,
+    place: Place,
+    near: Option<&Near>,
+    float: Option<FloatRect>,
+) -> Result<Layout, String> {
+    let pane = known(pane)?;
+    let mut out = l.clone();
+    let mut p = pane_of(l, pane);
+    if place == Place::Hidden {
+        p.home = Some(home(pane, &p));
+        p.place = Place::Hidden;
+        out.panes.insert(pane.into(), p);
+        return Ok(out);
+    }
+    let near = match near {
+        None => None,
+        Some(n) => {
+            let other = known(&n.pane)?;
+            if other == pane {
+                return Err(format!("{pane} can't go beside itself"));
+            }
+            let at = pane_of(l, other);
+            if at.place == Place::Hidden {
+                return Err(format!("the {other} pane is hidden; show it first"));
+            }
+            Some((other, n.how, at))
+        }
+    };
+    let place = near.as_ref().map_or(place, |(_, _, at)| at.place);
+    let mut row = spots(l, place);
+    for s in &mut row {
+        s.retain(|x| *x != pane);
+    }
+    row.retain(|s| !s.is_empty());
+    p.place = place;
+    p.home = None;
+    p.front = Some(true);
+    if let Some(f) = float {
+        p.float = Some(f);
+    }
+    match &near {
+        Some((other, how, at)) => {
+            let i = row.iter().position(|s| s.contains(other)).unwrap_or(0);
+            match how {
+                Beside::Before => row.insert(i, vec![pane]),
+                Beside::After => row.insert(i + 1, vec![pane]),
+                Beside::Tabs => {
+                    p.width = at.width;
+                    p.share = at.share;
+                    if place == Place::Float {
+                        p.float = at.float;
+                    }
+                    row[i].push(pane);
+                }
+            }
+        }
+        None if place == Place::Right => row.insert(0, vec![pane]),
+        None => row.push(vec![pane]),
+    }
+    if place == Place::Float && p.float.is_none() {
+        p.float = Some(DEFAULT_FLOAT);
+    }
+    out.panes.insert(pane.into(), p);
+    for (i, spot) in row.iter().enumerate() {
+        for x in spot {
+            let mut q = pane_of(&out, x);
+            q.slot = Some(i as u32);
+            if *x != pane && spot.contains(&pane) {
+                q.front = None;
+            }
+            out.panes.insert((*x).into(), q);
+        }
+    }
+    Ok(out)
+}
+
+/// `l` with `pane` open where it was last, and in front of the tabs it shares a spot with.
+pub fn show_pane(l: &Layout, pane: &str) -> Result<Layout, String> {
+    let pane = known(pane)?;
+    let mut out = l.clone();
+    let mut p = pane_of(l, pane);
+    p.place = home(pane, &p);
+    p.home = None;
+    p.front = Some(true);
+    if p.place == Place::Float && p.float.is_none() {
+        p.float = Some(DEFAULT_FLOAT);
+    }
+    let place = p.place;
+    out.panes.insert(pane.into(), p);
+    for x in spots(l, place)
+        .into_iter()
+        .find(|s| s.contains(&pane))
+        .unwrap_or_default()
+    {
+        let mut q = pane_of(&out, x);
+        if x != pane && q.front.is_some() {
+            q.front = None;
+            out.panes.insert(x.into(), q);
+        }
+    }
+    Ok(out)
+}
+
+/// Where a pane floats the first time.
+pub const DEFAULT_FLOAT: FloatRect = FloatRect {
+    x: 24.0,
+    y: 24.0,
+    width: 300.0,
+    height: 460.0,
+};
+
+/// A layout from before version 2, saying what it meant then: each pane in a spot of its
+/// own, in the order they docked, with Filters, Visualizations and Fields on the right
+/// when it didn't say.
+fn carry(mut l: Layout) -> Layout {
+    for (i, pane) in PANES.iter().enumerate() {
+        let shown = matches!(*pane, "filters" | "visualizations" | "fields");
+        let p = l.panes.entry((*pane).into()).or_insert(PaneLayout {
+            place: if shown { Place::Right } else { Place::Hidden },
+            ..default_pane(pane)
+        });
+        p.slot = Some(i as u32);
+        p.front = None;
+        p.home = (p.place == Place::Hidden).then_some(Place::Right);
+    }
+    l
+}
+
+/// Whether nobody arranged the panes of a layout from before version 2: each is where it
+/// was put to begin with, and as wide.
+fn untouched(l: &Layout) -> bool {
+    l.panes.iter().all(|(pane, p)| {
+        let shown = matches!(pane.as_str(), "filters" | "visualizations" | "fields");
+        p.place == if shown { Place::Right } else { Place::Hidden } && p.width.is_none()
+    })
 }
 
 /// The built-in profiles: (id, name, layout).
@@ -172,6 +436,7 @@ impl Default for Workspace {
                 })
                 .collect(),
             active: "standard".into(),
+            version: VERSION,
         }
     }
 }
@@ -186,6 +451,18 @@ impl Workspace {
             .unwrap_or_default();
         if w.profiles.is_empty() {
             w = Workspace::default();
+        }
+        if w.version < VERSION {
+            for p in &mut w.profiles {
+                // A built-in nobody arranged gets the new default; what someone saved under
+                // a name stays as it looked.
+                if p.builtin.is_some() && untouched(&p.layout) {
+                    p.layout.panes.clear();
+                } else {
+                    p.layout = carry(std::mem::take(&mut p.layout));
+                }
+            }
+            w.version = VERSION;
         }
         if !w.profiles.iter().any(|p| p.id == w.active) {
             w.active = w.profiles[0].id.clone();
@@ -232,6 +509,10 @@ pub fn clean(mut l: Layout) -> Layout {
     l.panes.retain(|k, _| PANES.contains(&k.as_str()));
     for p in l.panes.values_mut() {
         p.width = p.width.map(|w| w.clamp(180.0, 640.0));
+        p.share = p
+            .share
+            .filter(|s| s.is_finite())
+            .map(|s| s.clamp(0.1, 10.0));
         if let Some(f) = &mut p.float {
             f.width = f.width.clamp(180.0, 1600.0);
             f.height = f.height.clamp(120.0, 1400.0);
@@ -239,6 +520,7 @@ pub fn clean(mut l: Layout) -> Layout {
             f.y = f.y.max(0.0);
         }
     }
+    l.bottom_height = l.bottom_height.map(|h| h.clamp(120.0, 900.0));
     if let Some(s) = &mut l.split {
         s.ratio = if s.ratio.is_finite() {
             s.ratio.clamp(0.2, 0.8)
@@ -249,6 +531,22 @@ pub fn clean(mut l: Layout) -> Layout {
     l.hidden.sort();
     l.hidden.dedup();
     l
+}
+
+/// Whether two layouts differ only in which tabs are in front.
+fn same_but_tabs(a: &Layout, b: &Layout) -> bool {
+    let bare = |l: &Layout| {
+        let mut l = l.clone();
+        for pane in PANES {
+            let p = PaneLayout {
+                front: None,
+                ..pane_of(&l, pane)
+            };
+            l.panes.insert((*pane).into(), p);
+        }
+        l
+    };
+    bare(a) == bare(b)
 }
 
 /// The workspace and its undo: each entry is the active profile's layout before a change,
@@ -286,6 +584,11 @@ impl Layouts {
         let active = self.workspace.active.clone();
         let p = self.workspace.active_mut();
         if p.layout == layout {
+            return;
+        }
+        // Looking at another tab isn't a change to undo.
+        if same_but_tabs(&p.layout, &layout) {
+            p.layout = layout;
             return;
         }
         let old = std::mem::replace(&mut p.layout, layout);
@@ -456,7 +759,7 @@ impl Layouts {
             .ok_or_else(|| format!("there's no profile \"{key}\""))?;
         let file = ProfileFile {
             format: PROFILE_FORMAT.into(),
-            version: 1,
+            version: VERSION,
             name: p.name.clone(),
             layout: p.layout.clone(),
         };
@@ -475,7 +778,7 @@ impl Layouts {
         if file.format != PROFILE_FORMAT {
             return Err(format!("{} isn't a layout profile", path.display()));
         }
-        if file.version > 1 {
+        if file.version > VERSION {
             return Err(
                 "this layout profile is from a newer charted; update charted to open it".into(),
             );
@@ -501,7 +804,11 @@ impl Layouts {
             id: id.clone(),
             name,
             builtin: None,
-            layout: clean(file.layout),
+            layout: clean(if file.version < VERSION {
+                carry(file.layout)
+            } else {
+                file.layout
+            }),
         });
         self.workspace.active = id.clone();
         Ok(id)
@@ -518,7 +825,11 @@ mod tests {
             pane.into(),
             PaneLayout {
                 place: Place::Float,
+                home: None,
+                slot: Some(0),
+                front: None,
                 width: None,
+                share: None,
                 float: Some(FloatRect {
                     x: 10.0,
                     y: 10.0,
@@ -572,6 +883,158 @@ mod tests {
         l.delete("Wide").unwrap();
         assert_eq!(l.workspace.profiles.len(), 3);
         assert!(l.reset("Nope").is_err());
+    }
+
+    /// The shown panes of a place, spot by spot, the tab in front first.
+    fn shown(l: &Layout, place: Place) -> Vec<Vec<&'static str>> {
+        spots(l, place)
+            .into_iter()
+            .map(|s| {
+                let mut s: Vec<_> = s
+                    .into_iter()
+                    .filter(|p| pane_of(l, p).place == place)
+                    .collect();
+                if let Some(first) = s.first() {
+                    let front = tabs_of(l, first).1;
+                    s.sort_by_key(|p| Some(*p) != front);
+                }
+                s
+            })
+            .filter(|s| !s.is_empty())
+            .collect()
+    }
+
+    fn near(pane: &str, how: Beside) -> Option<Near> {
+        Some(Near {
+            pane: pane.into(),
+            how,
+        })
+    }
+
+    #[test]
+    fn panes_move_to_a_place_beside_each_other_and_into_tabs() {
+        let l = Layout::default();
+        assert_eq!(
+            shown(&l, Place::Right),
+            [vec!["visualizations", "filters"], vec!["fields"]]
+        );
+        // Next to the page at a side, last along the bottom.
+        let l = move_pane(&l, "filters", Place::Right, None, None).unwrap();
+        assert_eq!(
+            shown(&l, Place::Right),
+            [["filters"], ["visualizations"], ["fields"]]
+        );
+        let l = move_pane(&l, "filters", Place::Bottom, None, None).unwrap();
+        let l = move_pane(&l, "agent", Place::Bottom, None, None).unwrap();
+        assert_eq!(shown(&l, Place::Bottom), [["filters"], ["agent"]]);
+        // Beside another pane, wherever it is.
+        let after = near("fields", Beside::After);
+        let l = move_pane(&l, "agent", Place::Left, after.as_ref(), None).unwrap();
+        assert_eq!(
+            shown(&l, Place::Right),
+            [["visualizations"], ["fields"], ["agent"]]
+        );
+        // As tabs, taking the width of the spot, with the moved pane in front.
+        let mut l = l;
+        let mut fields = pane_of(&l, "fields");
+        fields.width = Some(333.0);
+        l.panes.insert("fields".into(), fields);
+        let tabs = near("fields", Beside::Tabs);
+        let l = move_pane(&l, "filters", Place::Hidden, None, None).unwrap();
+        let l = show_pane(&l, "filters").unwrap();
+        assert_eq!(
+            shown(&l, Place::Bottom),
+            [["filters"]],
+            "opens where it was"
+        );
+        let l = move_pane(&l, "filters", Place::Left, tabs.as_ref(), None).unwrap();
+        assert_eq!(
+            shown(&l, Place::Right),
+            [
+                vec!["visualizations"],
+                vec!["filters", "fields"],
+                vec!["agent"]
+            ]
+        );
+        assert_eq!(pane_of(&l, "filters").width, Some(333.0));
+        assert!(move_pane(&l, "fields", Place::Left, tabs.as_ref(), None).is_err());
+        assert!(move_pane(&l, "nope", Place::Left, None, None).is_err());
+        assert!(
+            move_pane(
+                &l,
+                "fields",
+                Place::Left,
+                near("sync", Beside::Tabs).as_ref(),
+                None
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn another_tab_in_front_is_not_an_undo_step() {
+        let mut l = Layouts::default();
+        let to = |l: &Layouts, pane| show_pane(&l.workspace.active().layout, pane).unwrap();
+        l.set(to(&l, "filters"), None);
+        assert_eq!(
+            shown(&l.workspace.active().layout, Place::Right)[0],
+            ["filters", "visualizations"]
+        );
+        assert!(!l.can_undo());
+        l.set(to(&l, "bookmarks"), None);
+        l.set(to(&l, "selection"), None);
+        assert_eq!(
+            shown(&l.workspace.active().layout, Place::Left),
+            [["selection", "bookmarks"]]
+        );
+        assert!(l.can_undo());
+    }
+
+    #[test]
+    fn layouts_from_before_tabs_stay_as_they_were() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(
+            d.path().join(FILE),
+            r#"{"active":"mine","profiles":[
+              {"id":"standard","name":"Standard","builtin":"standard","layout":{"panes":{"agent":{"place":"hidden"},"fields":{"place":"right"}},"hidden":["align-left"]}},
+              {"id":"report-model","name":"Report + model","builtin":"report-model","layout":{"panes":{"agent":{"place":"right","width":300}},"split":{"view":"model","ratio":0.4},"hidden":[]}},
+              {"id":"mine","name":"Mine","layout":{"panes":{"filters":{"place":"left"},"selection":{"place":"float","float":{"x":9,"y":9,"width":300,"height":300}}},"hidden":[]}}]}"#,
+        )
+        .unwrap();
+        let w = Workspace::read(d.path());
+        assert_eq!(w.active, "mine");
+        // Untouched panes: the new default, and what else was set stays.
+        assert!(w.profiles[0].layout.panes.is_empty());
+        assert_eq!(w.profiles[0].layout.hidden, ["align-left"]);
+        let l = &w.profiles[1].layout;
+        assert_eq!(
+            shown(l, Place::Right),
+            [["filters"], ["visualizations"], ["fields"], ["agent"]]
+        );
+        assert_eq!(pane_of(l, "agent").width, Some(300.0));
+        assert_eq!(l.split.unwrap().view, ViewKind::Model);
+        let l = &w.profiles[2].layout;
+        assert_eq!(shown(l, Place::Left), [["filters"]]);
+        assert_eq!(shown(l, Place::Right), [["visualizations"], ["fields"]]);
+        assert_eq!(shown(l, Place::Float), [["selection"]]);
+        // Panes that were closed open on the right, where they did.
+        let l = show_pane(l, "bookmarks").unwrap();
+        assert_eq!(pane_of(&l, "bookmarks").place, Place::Right);
+        // Once written it is read as it is, and an exported old profile stays as it was too.
+        w.write(d.path());
+        assert_eq!(Workspace::read(d.path()), w);
+        let path = d.path().join("old.charted-workspace");
+        std::fs::write(
+            &path,
+            r#"{"format":"charted-workspace","version":1,"name":"Old","layout":{}}"#,
+        )
+        .unwrap();
+        let mut l = Layouts::default();
+        l.import(&path).unwrap();
+        assert_eq!(
+            shown(&l.workspace.active().layout, Place::Right),
+            [["filters"], ["visualizations"], ["fields"]]
+        );
     }
 
     #[test]

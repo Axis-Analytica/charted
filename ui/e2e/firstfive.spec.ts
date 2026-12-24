@@ -72,12 +72,20 @@ test.afterEach(async ({ page }) => {
   for (const r of state.recent.filter((r) => r.name.startsWith(STEM))) await coreRpc(page, { type: "forgetRecent", path: r.path });
 });
 
-test("the Welcome screen: open a Power BI project first, the sample drawn, the guide and Get data", async ({ page, context }) => {
+test("the Welcome screen: three equal ways in, the sample drawn, the guide and Get data", async ({ page, context }) => {
   await welcome(page);
   await expect(page.getByRole("heading", { name: "charted" })).toBeVisible();
-  // One main action, and it asks for a Power BI project.
-  await expect(page.locator(".welcome .btn-primary")).toHaveCount(1);
-  await expect(page.locator(".welcome .btn-primary")).toHaveText("Open a Power BI project…");
+  // Three ways in that weigh the same: as wide and as high as each other, none filled in.
+  const cards = page.locator(".welcome-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.locator(".btn")).toHaveText(["Start from a schema…", "Get data…", "Open a Power BI project…"]);
+  await expect(page.locator(".welcome .btn-primary")).toHaveCount(0);
+  const sizes = await cards.evaluateAll((els) => els.map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
+  expect(new Set(sizes).size).toBe(1);
+  // In a laptop's window the recent projects are on the first screen.
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await expect(page.locator(".welcome-none")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await pick(page, null);
   await page.getByRole("button", { name: "Open a Power BI project…" }).click();
   await expect.poll(() => picked(page)).toHaveLength(1);
@@ -88,7 +96,7 @@ test("the Welcome screen: open a Power BI project first, the sample drawn, the g
   for (const name of ["Open project…", "New project…", "Explore the sample", "Open a bundle or Power BI project…", "Get data…"]) await expect(page.getByRole("button", { name })).toBeVisible();
   await expect(page.locator(".welcome-sample .sample-preview")).toBeVisible();
   const art = (await page.locator(".sample-preview").boundingBox())!;
-  expect(art.width).toBeGreaterThan(300);
+  expect(art.width).toBeGreaterThan(120);
   if (shots) await page.screenshot({ path: `${shots}/ffm-01-welcome.png` });
 
   // The guide is charted's own page on GitHub.

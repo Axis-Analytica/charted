@@ -16,6 +16,15 @@ afterwards from the Git history and the docs.
   it, and what makes Power BI refuse the model, such as a measure with the name of a column
   of its table. `charted export pbip` prints the same, and `--check` prints it without
   writing. A test tries every setting of every visual: each is carried or named.
+- *Start from a schema* on the Welcome screen, in the File menu and in the command palette:
+  paste `CREATE TABLE` statements (PostgreSQL, SQL Server, MySQL, Snowflake) or a plain list
+  of tables and columns, check and correct the types and relationships charted read, and
+  start a project whose tables hold made-up rows that fit. What can't be read is named with
+  its line, and nothing is run. The rows are marked as made up in every view for as long as
+  they are. Agents have it as the tool `start_from_schema`, and the command line as
+  `charted start-from-schema`.
+- The Welcome screen has three equal ways in, starting without data, from a file or from
+  Power BI, and shows the recent projects without scrolling in a laptop's window.
 - *Export data* writes every row of a visual to CSV, Excel or Parquet, with no row limit,
   under the filters, slicers, selections and roles that apply to it. Values are written in
   full, not as displayed; Excel keeps the number formats and goes on to further sheets
@@ -42,6 +51,12 @@ afterwards from the Git history and the docs.
   data, refresh, new visual and new measure first, then the report's tools, or the tools
   for the selected visuals (duplicate, order, align, distribute, format painter), then
   the panes. In a narrow window the least used go into a *More* menu; nothing is cut off.
+- Panes go anywhere around the page. Drag one by its header, with a preview of where it
+  lands: to the left, the right or the bottom, before or after another pane, onto another
+  pane to share its place as tabs, or anywhere else to float; Escape cancels. The same
+  moves are in a menu on the handle in each header, for the keyboard, and are said to a
+  screen reader. The agent's layout tools know them too. *Reset pane layout* is in that
+  menu, the *Panes* menu and the *Layout* menu.
 - Refresh data is a command: on the toolbar, in the File menu and in the palette.
 - The top bar has *Export* and *Help* menus. Documentation, *Report a problem* and *Ideas
   and questions* moved from File to Help.
@@ -177,6 +192,11 @@ afterwards from the Git history and the docs.
   average, min, max, constant and trend lines; the settings of KPIs and page navigators; a
   gauge's limits; the columns of small multiples; a scatter chart's axis titles and
   gridlines; how a slicer selects; a picture's description.
+- Filters and Visualizations start as tabs in one place, with Fields beside them, so the
+  page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
+  and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
+  whose panes were never touched; the others stay as they were. A closed pane opens where
+  it was last.
 - Slicers with thousands of values are quick: the list draws only the rows in view, so
   5,000 values search, select and clear in well under a second instead of 5 to 13 s.
   The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and
@@ -221,6 +241,18 @@ afterwards from the Git history and the docs.
 - Power BI import: a picture set to stretch comes in stretched, not fitted, and a page
   background "Normal" comes in fitted, as Power BI draws it. Edited interactions and
   bookmarks' filters that have names come across.
+- A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
+  had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
+  [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
+  `IN` takes a table too, and GENERATE is evaluated. These follow DAX's documentation; they
+  haven't been compared with Power BI yet.
+- In an iterator, the filters of a CALCULATE replace the current row for a measure inside it:
+  `SUMX ( VALUES ( T[c] ), DIVIDE ( [Sales], CALCULATE ( [Sales], ALL ( T[c] ) ) ) )` gave each
+  row's own value instead of the total.
+- Iterating rows that are alike in every column no longer counts them twice in a nested
+  iterator; a column `[x]` is not mistaken for a variable called x; SELECTEDVALUE and
+  HASONEVALUE see filters the measure adds; and a rolling period with no dates in view is
+  empty.
 - Power BI's matrices come in with the rows open that were open there, one by one too, and
   with as many column levels; they opened collapsed. Scatter charts show the level that was
   chosen, not a point for each member of every field. Both go back on export.
@@ -230,7 +262,7 @@ afterwards from the Git history and the docs.
   shape or picture less than 20 pixels high keeps its height: thin lines were bands.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
 - CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (270 newer ones have none yet).
+  DAX queries with a recorded Power BI answer now agree (480 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

@@ -27,12 +27,12 @@ writes Power BI projects (PBIP, TMDL, PBIR).
     `hardenedRuntime: false` (see GOTCHAS.md, "Platform").
   - **Most of M11, DAX checked against Power BI.** M11.0 to M11.6: the conformance
     harness, a shared library-function table, DateTime, statistical aggregates, and
-    batches of math, text, date and time, information and bit functions. 212 functions
+    batches of math, text, date and time, information and bit functions. 218 functions
     are evaluated ([dax-support.md](dax-support.md)).
   - **JSON columns in the query editor.** *Parse JSON*, expand to columns or rows,
     extract to a new table, with M both ways.
 - **Conformance.** All 3,550 queries with a recorded answer agree with the Power BI
-  Service (`conformance/expected.json`), and `conformance/known.json` is empty. 270 newer
+  Service (`conformance/expected.json`), and `conformance/known.json` is empty. 480 newer
   queries have no answer yet (below).
 - **Tests.** 54 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
@@ -47,8 +47,10 @@ in Power BI for everything that waits for it, then the new stages 23 to 28.
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
 - M11.7 (IFERROR, ISERROR, ERROR) and M11.8 (one FORMAT engine in Rust) are built and
-  wait for a conformance run in Power BI: 270 queries in `conformance/queries.json`
+  wait for a conformance run in Power BI: 270 of the 480 queries in `conformance/queries.json`
   have no answers yet. KNOWN-LIMITS.md lists what is most likely to differ.
+- Table variables read in another context, GENERATE, and CALCULATE filters that replace
+  the row of an iterator are built and wait for the same run (the other 210 queries).
 - M11.9: dynamic format strings.
 - M11.10: DATATABLE and CROSSJOIN.
 - M12: formatting depth, both ways through PBIR.

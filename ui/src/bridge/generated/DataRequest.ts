@@ -6,6 +6,7 @@ import type { MeasureDraft } from "./MeasureDraft";
 import type { Projection } from "./Projection";
 import type { Query } from "./Query";
 import type { QueryFilter } from "./QueryFilter";
+import type { Schema } from "./Schema";
 import type { ViewSpec } from "./ViewSpec";
 import type { VisualQuery } from "./VisualQuery";
 
@@ -59,7 +60,7 @@ point: ExplainPoint | null,
 /**
  * As for `DataRequest::ReportVisual`.
  */
-filters: Array<QueryFilter>, highlight: Array<QueryFilter>, roles: Array<string>, } | { "type": "cancel", tags: Array<string>, } | { "type": "fieldValues", field: Projection, filters: Array<QueryFilter>, search: string | null, limit: number, 
+filters: Array<QueryFilter>, highlight: Array<QueryFilter>, roles: Array<string>, } | { "type": "readSchema", text: string, } | { "type": "checkSchema", schema: Schema, } | { "type": "cancel", tags: Array<string>, } | { "type": "fieldValues", field: Projection, filters: Array<QueryFilter>, search: string | null, limit: number, 
 /**
  * The roles the report is viewed as.
  */

@@ -7,7 +7,11 @@ export type Layout = {
  * By pane: bookmarks, selection, sync, filters, visualizations, fields, agent. A pane
  * not listed takes its default place.
  */
-panes: { [key in string]: PaneLayout }, split?: Split, 
+panes: { [key in string]: PaneLayout }, 
+/**
+ * How high the panes along the bottom are, when the user resized them.
+ */
+bottomHeight?: number, split?: Split, 
 /**
  * Commands left out of toolbars and menus (still in the command palette).
  */

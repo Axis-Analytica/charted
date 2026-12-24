@@ -63,6 +63,7 @@ import {
   Presentation,
   Redo2,
   RefreshCw,
+  RotateCcw,
   Save,
   Scissors,
   Search,
@@ -74,6 +75,7 @@ import {
   SquareDashedMousePointer,
   SquareFunction,
   StickyNote,
+  TableProperties,
   Trash2,
   Undo2,
   Workflow,
@@ -107,6 +109,7 @@ const defs = <T extends Record<string, CommandDef>>(d: T): Record<keyof T, Comma
 export const COMMANDS = defs({
   // The app
   "new-project": { label: "New project…", icon: FilePlus2, keys: "Ctrl+N", group: "File", global: true, hide: "file-new" },
+  "start-from-schema": { label: "Start from a schema…", icon: TableProperties, group: "File", hide: "file-start-from-schema" },
   open: { label: "Open project", menu: msg("Open project…"), icon: FolderOpen, keys: "Ctrl+O", group: "File", global: true },
   "open-file": { label: "Open a bundle or Power BI project…", group: "File" },
   sample: { label: "Open the sample project", group: "File" },
@@ -193,6 +196,7 @@ export const COMMANDS = defs({
   "toolbar-pane-sync": { label: "Sync slicers pane", short: msg("Sync slicers"), icon: ListFilter, group: "View", hide: "pane-sync" },
   // Its key is agent-pane's, which also puts the keyboard in the pane.
   "toolbar-pane-agent": { label: "Agent pane", short: msg("Agent"), icon: Sparkles, group: "View", hide: "pane-agent" },
+  "reset-panes": { label: "Reset pane layout", icon: RotateCcw, group: "View" },
   // The data view
   "new-column": { label: "New column", icon: SquareFunction, group: "Edit", hide: "data-new-column" },
   find: { label: "Find in table", icon: Search, keys: "Ctrl+F", group: "Edit", global: true, hide: "data-find" },

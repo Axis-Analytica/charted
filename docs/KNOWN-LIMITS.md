@@ -145,7 +145,7 @@ file. The rest of the file is the full list.
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
-- CROSSFILTER and GENERATE are recognised but not evaluated. DATATABLE,
+- CROSSFILTER is recognised but not evaluated. DATATABLE,
   CROSSJOIN, ROW, UNION, CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
   NETWORKDAYS takes no holidays table.
 - FIRSTNONBLANK and LASTNONBLANK of a column with blanks, or whose table has the blank
@@ -160,10 +160,32 @@ file. The rest of the file is the full list.
   recorded answer, which cover lists of up to nine values, descending. For longer lists
   and ascending order the same rule is assumed.
 
+### Table variables and GENERATE, not yet checked in Power BI
+
+These follow the documented semantics: a variable is evaluated once, where it is defined.
+210 queries in `conformance/queries.json` wait for Power BI's answers. **(all unverified)**
+
+- Inside another CALCULATE or iterator, a variable holding whole rows of a table on the many
+  side of a relationship (`FILTER ( Sales, … )`) can be iterated but not used as a filter:
+  the measure says so. Power BI filters by the expanded table, which would replace filters on
+  the related tables as well. An automatic date table counts as a related table.
+- A table with columns of several tables (`SUMMARIZE ( Sales, Product[Category],
+  'Date'[Year] )`) can be iterated but not used as a filter; the measure says so.
+- In the context that defines them, whole rows of a fact table as a filter
+  (`CALCULATE ( [Sales], FILTER ( Sales, … ) )`) narrow the related tables' filters. In a row
+  context Power BI is expected to replace those (the golden measure *Row Then Sales Rows*
+  asks it).
+- A current row becomes a filter once: the filters of a CALCULATE replace it for the
+  measures inside too. The recorded answers neither confirm nor contradict this.
+- `IN` a table compares as `IN` a list does (blank equals 0 and ""); TREATAS is strict.
+- DISTINCT of a table expression that may repeat rows is refused.
+- A date shift over a selection with gaps inside an iterator is an error even in an IF branch
+  that isn't taken.
+
 ### FORMAT and errors, not yet checked in Power BI
 
 FORMAT, IFERROR, ISERROR and ERROR follow Microsoft's documentation and have not been
-through the conformance run (270 queries in `conformance/queries.json` wait for it).
+through the conformance run (270 of the queries in `conformance/queries.json` wait for it).
 Where the documentation is silent charted made these choices. **(all unverified)**
 
 - A value that rounds to zero under its format uses the zero section, or the first
@@ -329,6 +351,20 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - One of charted's exports has been opened in Power BI Desktop, without its data. They are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
+
+## Start from a schema
+
+- It always makes a new project; tables can't be added to an open one from the window. The
+  agent's tool works only in a project without tables, because loading clears undo.
+- A relationship has one column, so a foreign key of several columns is left out, and so is
+  one to its own table. The reader names each.
+- Only a schema that gives no relationships at all gets suggestions from the names.
+- A one-to-one relationship is switched off when another relationship meets it, because
+  the ambiguity check (`charted_compiler::graph`) takes the way back through it for a
+  second way.
+- Made-up rows ignore defaults, computed columns and checks other than a list of values.
+- *Export Power BI project* writes made-up rows as ordinary data. The export dialog says
+  so; the exported files don't. Nor does a page exported to PDF.
 
 ## Agent
 

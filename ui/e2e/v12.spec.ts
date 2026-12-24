@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { paneTab, workPage } from "./sample";
 
 // v1.2: the new visual types, Top N filters at every level, conditional formatting,
 // analytics lines, small multiples and report-page tooltips, built from the sample.
@@ -255,6 +255,7 @@ test("Top N on a page and conditional formatting in a table", async ({ page }) =
   await page.locator(".report-center").click({ position: { x: 10, y: 10 } });
   await expandTable(page, "Product");
   const pageFilters = page.getByRole("group", { name: "Filters on this page" });
+  await paneTab(page, "Filters");
   await fieldRow(page, "Product", "Category").dragTo(pageFilters.locator(".filter-drop"));
   const card = pageFilters.locator(".filter-card", { hasText: "Category" });
   await card.locator(".filter-card-toggle").click();
@@ -265,6 +266,7 @@ test("Top N on a page and conditional formatting in a table", async ({ page }) =
   await expect(card.locator(".filter-card-summary")).toHaveText("Top 3");
   await expect.poll(async () => [...(await categories(col))].sort().join()).toBe(top3.join());
   await shot(page, "v12-06-top-n");
+  await paneTab(page, "Visualizations");
 
   // Conditional formatting: a background gradient and data bars on Total Sales, and
   // icons based on Units (a measure not in the table).
@@ -311,8 +313,10 @@ test("analytics lines, small multiples and a report-page tooltip", async ({ page
   const whole = await tipCard.locator(".card-value").textContent();
   await page.locator(".report-center").click({ position: { x: 10, y: 10 } });
   await expandTable(page, "Product");
+  await paneTab(page, "Filters");
   await fieldRow(page, "Product", "Category").dragTo(page.getByRole("group", { name: "Tooltip fields" }).locator(".filter-drop"));
   await expect(page.getByRole("group", { name: "Tooltip fields" }).locator(".filter-card-name")).toHaveText("Category");
+  await paneTab(page, "Visualizations");
 
   await newPage(page, "Analytics");
   const col = await addVisual(page, "Clustered column chart", { x: 300, y: 200 });
