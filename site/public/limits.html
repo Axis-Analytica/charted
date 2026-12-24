@@ -50,8 +50,8 @@
 <section>
 <h2>Model and DAX</h2>
 <ul>
-<li>Many-to-many relationships are stored but don't filter, so numbers that cross one are not what Power BI shows.</li>
-<li>Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations, <code>DATATABLE</code>, <code>CROSSJOIN</code> and <code>UNION</code> are not there yet. A measure that uses one shows an error rather than a wrong number.</li>
+<li>Many-to-many and one-to-one relationships filter as Microsoft's documentation says, but the numbers have not been compared with Power BI's.</li>
+<li>Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations and <code>UNION</code> are not there yet. A measure that uses one shows an error rather than a wrong number.</li>
 <li><code>IFERROR</code>, <code>ISERROR</code> and most of <code>FORMAT</code> follow Microsoft's documentation and have not been compared with Power BI's answers.</li>
 </ul>
 </section>

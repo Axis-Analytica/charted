@@ -1222,6 +1222,57 @@ table Sales
 	measure 'Row Then Sales Rows' = SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], FILTER ( Sales, Sales[Qty] > 3 ) ) )
 		lineageTag: m:Row Then Sales Rows
 
+	measure 'Is Cross Filtered' = IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Sales ), 1, 0 ) + 4 * IF ( ISCROSSFILTERED ( Date ), 1, 0 )
+		lineageTag: m:Is Cross Filtered
+
+	measure 'Is Filtered' = IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISFILTERED ( Product ), 1, 0 ) + 4 * IF ( ISFILTERED ( Sales ), 1, 0 )
+		lineageTag: m:Is Filtered
+
+	measure 'Filtered By Rows' = CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 ) + 4 * IF ( ISCROSSFILTERED ( Sales[Qty] ), 1, 0 ), FILTER ( Product, Product[ListPrice] > 50 ) )
+		lineageTag: m:Filtered By Rows
+
+	measure 'Filtered By A Row' = SUMX ( TOPN ( 1, Sales, Sales[OrderId] ), CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 ) ) )
+		lineageTag: m:Filtered By A Row
+
+	measure 'Filter Rows Then Row' = CALCULATE ( SUMX ( VALUES ( Product[Category] ), [Quantity] ), FILTER ( Product, Product[ListPrice] > 50 ) )
+		lineageTag: m:Filter Rows Then Row
+
+	measure 'Filter All Rows' = CALCULATE ( [Quantity], FILTER ( ALL ( Product ), Product[ListPrice] > 50 ) )
+		lineageTag: m:Filter All Rows
+
+	measure 'Filter Values Then All' = CALCULATE ( CALCULATE ( [Quantity], ALL ( Product[Category] ) ), FILTER ( VALUES ( Product[Category] ), Product[Category] <> "Camping" ) )
+		lineageTag: m:Filter Values Then All
+
+	measure 'Filter Months Then Row' = CALCULATE ( SUMX ( VALUES ( 'Date'[MonthNumber] ), [Quantity] ), FILTER ( ALL ( 'Date'[Year], 'Date'[MonthNumber] ), 'Date'[Year] * 100 + 'Date'[MonthNumber] >= 202503 ) )
+		lineageTag: m:Filter Months Then Row
+
+	measure 'Crossjoin Squares' = SUMX ( CROSSJOIN ( VALUES ( Product[Category] ), VALUES ( Store[Region] ) ), [Quantity] ^ 2 )
+		lineageTag: m:Crossjoin Squares
+
+	measure 'Crossjoin Filter' = CALCULATE ( [Quantity], CROSSJOIN ( TOPN ( 1, ALL ( Product[Category] ), [Quantity] ), FILTER ( ALL ( Store[Region] ), Store[Region] <> "North" ) ) )
+		lineageTag: m:Crossjoin Filter
+
+	measure 'Filter By Two Tables' = CALCULATE ( [Quantity], FILTER ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), [Quantity] > 25 ) )
+		lineageTag: m:Filter By Two Tables
+
+	measure 'Var By Two Tables' = VAR big = FILTER ( CROSSJOIN ( ALL ( Product[Category] ), ALL ( 'Date'[Year] ) ), [Quantity] > 40 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], big ) )
+		lineageTag: m:Var By Two Tables
+
+	measure 'Two Tables Then All' = CALCULATE ( CALCULATE ( [Quantity], ALL ( Product ) ), SUMMARIZE ( FILTER ( Sales, Sales[Qty] > 4 ), Product[Category], 'Date'[MonthNumber] ) )
+		lineageTag: m:Two Tables Then All
+
+	measure 'Row Table' = SUMX ( ROW ( "a", [Quantity], "b", 2 ), [a] * [b] )
+		lineageTag: m:Row Table
+
+	measure 'Data Table Bands' = VAR bands = DATATABLE ( "Band", STRING, "From", INTEGER, "To", INTEGER, { { "small", 0, 30 }, { "big", 31, 1000 } } ) RETURN CONCATENATEX ( VALUES ( Product[Category] ), VAR q = [Quantity] RETURN MAXX ( FILTER ( bands, [From] <= q && q <= [To] ), [Band] ), ",", Product[Category] )
+		lineageTag: m:Data Table Bands
+
+	measure 'Data Table Types' = CONCATENATEX ( DATATABLE ( "D", DATETIME, "B", BOOLEAN, "N", DOUBLE, { { "2025-01-31", TRUE, 1.5 }, { "2024-02-29 10:30:00", FALSE, BLANK () } } ), FORMAT ( [D], "yyyy-mm-dd hh:nn" ) & IF ( [B], "y", "n" ) & [N], ";", [D] )
+		lineageTag: m:Data Table Types
+
+	measure 'Untaken Shift In Rows' = IF ( [Quantity] > 1000000, SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], SAMEPERIODLASTYEAR ( 'Date'[Date] ) ) ), [Quantity] )
+		lineageTag: m:Untaken Shift In Rows
+
 	column OrderId
 		dataType: int64
 		lineageTag: Sales.OrderId

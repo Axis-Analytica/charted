@@ -3,7 +3,7 @@
 
 charted evaluates DAX by compiling each visual's measures to one SQL query for DuckDB. Every function below is checked against a reference interpreter on a fixture model (golden tests plus thousands of randomly generated measures).
 
-## Evaluated (218 functions)
+## Evaluated (222 functions)
 
 ### Aggregation
 
@@ -100,6 +100,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `ERROR ( ErrorText )` | Raises an error with the given message. |
 | `HASONEVALUE ( Column )` | TRUE when the filter context leaves exactly one value of the column. |
 | `ISBLANK ( Value )` | TRUE when the value is blank. |
+| `ISCROSSFILTERED ( TableOrColumn )` | TRUE when the column's table, or a table that filters it, is filtered. |
 | `ISEMPTY ( Table )` | Whether a table has no rows. |
 | `ISERROR ( Value )` | TRUE when the value is an error. |
 | `ISEVEN ( Number )` | Whether a number, rounded, is even. |
@@ -230,9 +231,12 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 |---|---|
 | `ADDCOLUMNS ( Table, Name, Expression, [Name, Expression]… )` | Adds calculated columns to a table. |
 | `CALENDAR ( StartDate, EndDate )` | A table with one column, Date, of every date from the start date to the end date. |
+| `CROSSJOIN ( Table1, Table2, [Table3…] )` | Every row of one table with every row of the others. |
+| `DATATABLE ( ColumnName, DataType, [ColumnName, DataType…], Data )` | A table written out as constants: { { value, … }, … }. |
 | `DISTINCT ( ColumnOrTable )` | The distinct values of a column (without the blank row), or the distinct rows of a table. |
 | `GENERATE ( Table1, Table2 )` | The cross join of each row of Table1 with Table2 evaluated in its context. |
 | `GENERATESERIES ( StartValue, EndValue, [IncrementValue] )` | A table with one column, Value, of the numbers from the start value to the end value. |
+| `ROW ( Name, Expression, [Name, Expression…] )` | A table of one row. |
 | `SELECTCOLUMNS ( Table, Name, Expression, [Name, Expression]… )` | A table with the given columns. |
 | `SUMMARIZE ( Table, GroupByColumn…, [Name, Expression]… )` | A table grouped by columns, with optional expressions. |
 | `SUMMARIZECOLUMNS ( GroupByColumn…, [Filter]…, [Name, Expression]… )` | A table grouped by columns with expressions, as visuals use. |
@@ -299,7 +303,7 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 
 - **Filter context.** Visual groupings, slicers and page/report filters, CALCULATE filter arguments (Boolean, table, ALL/REMOVEFILTERS/ALLEXCEPT/ALLSELECTED, KEEPFILTERS, VALUES as a filter) and context transition in iterators behave as in Power BI. KEEPFILTERS around an iterated table (`SUMX ( KEEPFILTERS ( ALL ( … ) ), … )`) makes its rows narrow the filters rather than replace them.
 - **Automatic dates.** `Sales[Date].[Month]` (Year, Quarter, QuarterNo, Month, MonthNo, Day, Date, by their names in the file's language) reads the hidden date table a Power BI file has for that column, wherever a column can stand. A column without one says so.
-- **Relationships.** Active many-to-one and one-to-one relationships filter from the one side to the many side; *Both* also filters the other way. USERELATIONSHIP switches an inactive relationship on inside CALCULATE. Changes that would give filters two active paths between tables are refused, as in Power BI. Many-to-many relationships are stored and exported but do not filter yet.
+- **Relationships.** Active many-to-one and one-to-one relationships filter from the one side to the many side; *Both* also filters the other way. USERELATIONSHIP switches an inactive relationship on inside CALCULATE. Changes that would give filters two active paths between tables are refused, as in Power BI. A many-to-many relationship filters by its keys, from its *to* table to its *from* table or both ways: a row counts once however many rows match it, rows that match none are left out of any filter through it (there is no blank row), and RELATED, SUMMARIZE and ALL of the table don't follow it. Not checked against Power BI yet.
 - **Calculated columns** are evaluated per row of their table with no filters, and stored with the data. They may aggregate: `CALCULATE ( SUM ( Sales[Amount] ) )` and measures transition the row into a filter (on every column the row has), `SUM ( Sales[Amount] )` alone is the grand total, RELATEDTABLE, ALLEXCEPT shares, RANKX, EARLIER and variables work as in Power BI. They are recomputed on load, refresh and edits, as set-based SQL (a 20,000-row EARLIER rank takes about 0.3 s).
 - **FILTER as a CALCULATE filter** may test measures and values from the outer context, as running totals do: `FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= MAX ( 'Date'[Date] ) )`. A filter on the date column of a marked date table (or on a date column used in a relationship) replaces every filter on that table, as in Power BI. As a table, ALLSELECTED returns the rows visible without the visual's own grouping.
 - **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a variable), evaluated in the outer filter context; a blank end of DATESBETWEEN is open. Time-intelligence tables can be iterated (`AVERAGEX ( DATESINPERIOD ( … ), [Sales] )`) as well as used as filters.
@@ -310,9 +314,12 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE and SUMMARIZECOLUMNS** can be iterated and used as calculated tables; their new columns are named `[Name]` in expressions over them. SUMMARIZE's and SUMMARIZECOLUMNS' new columns are evaluated in each group's filter context; SUMMARIZECOLUMNS crosses the visible values of each table's group columns and leaves out rows whose new columns are all blank. **CALENDAR** and **GENERATESERIES** make a `Date` or `Value` column.
 - **TREATAS** works as a CALCULATE filter whose columns are of one table, from a list, from columns of a model table (`VALUES`, `ALL`) or from new columns; values the columns don't have are dropped.
 - **PATH** is for calculated columns: a parent that isn't a row heads the path, and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.
-- **Table variables** (`VAR top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated in the filter context where they are defined and keep those rows wherever they are used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a CALCULATE filter, inside another CALCULATE or iterator too. There, two kinds can be iterated but are refused as filters: whole rows of a table on the many side of a relationship (Power BI also filters the related tables by them) and tables with columns of several tables. Not checked against Power BI yet.
+- **Table variables** (`VAR top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated in the filter context where they are defined and keep those rows wherever they are used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a CALCULATE filter, inside another CALCULATE or iterator too. There, whole rows of a table on the many side of a relationship can be iterated but are refused as a filter (Power BI also filters the related tables by them). Not checked against Power BI yet.
 - **IN** takes a list of values or a table expression with as many columns as values.
-- **GENERATE** evaluates its second table in the row context of each row of the first, and leaves out rows with nothing in the second. Not checked against Power BI yet.
+- **GENERATE** evaluates its second table in the row context of each row of the first, and leaves out rows with nothing in the second. **CROSSJOIN** has every combination of its tables' rows. Not checked against Power BI yet.
+- **DATATABLE** takes constants of its column types; dates are written `"2025-01-31"` or `"2025-01-31 10:30:00"`. **ROW** is a table of one row.
+- **Filters over several columns**, of one table or more (`FILTER ( Product, … )`, `SUMMARIZE ( Sales, Product[Category], 'Date'[Year] )`), lose only the columns a later filter or row replaces, and keep the values the others have.
+- **ISFILTERED** is about filters on the column itself (or any column of the table), **ISCROSSFILTERED** also about those on the rest of its table and on tables that filter it. After context transition only the key column of a related table counts as filtered. Not checked against Power BI yet.
 - **CALCULATE in a row context** turns the current rows into filters once; its own filters may then replace them, for the measures inside it too (`SUMX ( VALUES ( T[c] ), CALCULATE ( [Sales], ALL ( T[c] ) ) )` adds up the total).
 - **Table constructors** `{ 1, 2, 3 }` (a `Value` column) and `{ ( "a", 1 ), ( "b", 2 ) }` (`Value1`, `Value2`…) can be iterated and used as calculated tables; **NAMEOF** gives a column's or measure's name as `'Table'[Name]`. Together they make field parameters.
 - **SELECTEDMEASURE, SELECTEDMEASURENAME, SELECTEDMEASUREFORMATSTRING and ISSELECTEDMEASURE** work in calculation items, which apply to the measures a visual shows (not to measures those measures use).

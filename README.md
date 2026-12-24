@@ -84,8 +84,8 @@ Tarballs for other systems are on the
 ## How far to trust it
 
 - **DAX:** all 3,550 test queries with a recorded answer from the Power BI Service agree with it
-  ([how](conformance/README.md)). charted evaluates [218 DAX functions](docs/dax-support.md);
-  another 480 queries, for newer ones such as `FORMAT` and table variables, still wait for Power BI's answers.
+  ([how](conformance/README.md)). charted evaluates [222 DAX functions](docs/dax-support.md);
+  another 650 queries, for newer ones such as `FORMAT` and table variables, still wait for Power BI's answers.
 - **Importing:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.
@@ -96,8 +96,8 @@ Tarballs for other systems are on the
 Compare a few totals before you rely on them, and keep your original file.
 
 **Not there yet:** saving a `.pbix`, custom visuals, maps, R and Python visuals, DirectQuery and
-live connections, publishing, and many-to-many relationships, which are kept but don't filter. A
-table from a source charted can't read, such as SQL Server, has rows only if the `.pbix` held
+live connections, and publishing. Many-to-many relationships filter, but that hasn't been compared
+with Power BI yet. A table from a source charted can't read, such as SQL Server, has rows only if the `.pbix` held
 them. More in [what comes across](docs/powerbi.md) and [known limits](docs/KNOWN-LIMITS.md).
 
 ## Contributing

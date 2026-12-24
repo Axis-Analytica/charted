@@ -113,7 +113,7 @@ fn a_project_starts_from_a_schema_and_stays_marked() {
     assert_eq!(
         rels,
         [
-            ("customer_note.customer_id".to_string(), false, One, Both),
+            ("customer_note.customer_id".to_string(), true, One, Both),
             ("orders.customer_id".into(), true, Many, Single),
             ("orders.order_date_key".into(), true, Many, Single),
             ("orders.ship_date_key".into(), false, Many, Single),

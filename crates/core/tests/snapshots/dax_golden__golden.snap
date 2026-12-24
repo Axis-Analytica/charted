@@ -3422,3 +3422,153 @@ error: alternate failed
 "Apparel" | 69
 "Camping" | 47
 "Footwear" | 54
+
+## Is Cross Filtered — card
+0
+
+## Is Cross Filtered — by category
+∅ | 3
+"Apparel" | 3
+"Camping" | 3
+"Footwear" | 3
+
+## Is Filtered — card
+0
+
+## Is Filtered — by category
+∅ | 2
+"Apparel" | 2
+"Camping" | 2
+"Footwear" | 2
+
+## Filtered By Rows — card
+7
+
+## Filtered By Rows — by category
+∅ | 7
+"Apparel" | 7
+"Camping" | 7
+"Footwear" | 7
+
+## Filtered By A Row — card
+2
+
+## Filtered By A Row — by category
+∅ | 2
+"Apparel" | 2
+"Camping" | 2
+"Footwear" | 2
+
+## Filter Rows Then Row — card
+158
+
+## Filter Rows Then Row — by category
+"Apparel" | 30
+"Camping" | 55
+"Footwear" | 73
+
+## Filter All Rows — card
+158
+
+## Filter All Rows — by category
+∅ | 158
+"Apparel" | 158
+"Camping" | 158
+"Footwear" | 158
+
+## Filter Values Then All — card
+269
+
+## Filter Values Then All — by category
+∅ | 269
+"Apparel" | 269
+"Camping" | 269
+"Footwear" | 269
+
+## Filter Months Then Row — card
+151
+
+## Filter Months Then Row — by category
+∅ | 3
+"Apparel" | 61
+"Camping" | 49
+"Footwear" | 38
+
+## Crossjoin Squares — card
+9071
+
+## Crossjoin Squares — by category
+∅ | 9
+"Apparel" | 4769
+"Camping" | 2386
+"Footwear" | 1907
+
+## Crossjoin Filter — card
+84
+
+## Crossjoin Filter — by category
+∅ | 84
+"Apparel" | 84
+"Camping" | 84
+"Footwear" | 84
+
+## Filter By Two Tables — card
+181
+
+## Filter By Two Tables — by category
+"Apparel" | 111
+"Camping" | 37
+"Footwear" | 33
+
+## Var By Two Tables — card
+184
+
+## Var By Two Tables — by category
+∅ | 184
+"Apparel" | 184
+"Camping" | 184
+"Footwear" | 184
+
+## Two Tables Then All — card
+248
+
+## Two Tables Then All — by category
+"Apparel" | 129
+"Camping" | 173
+"Footwear" | 137
+
+## Row Table — card
+538
+
+## Row Table — by category
+∅ | 6
+"Apparel" | 222
+"Camping" | 164
+"Footwear" | 146
+
+## Data Table Bands — card
+"small,big,big,big"
+
+## Data Table Bands — by category
+∅ | "small"
+"Apparel" | "big"
+"Camping" | "big"
+"Footwear" | "big"
+
+## Data Table Types — card
+"2024-02-29 10:30n;2025-01-31 00:00y1.5"
+
+## Data Table Types — by category
+∅ | "2024-02-29 10:30n;2025-01-31 00:00y1.5"
+"Apparel" | "2024-02-29 10:30n;2025-01-31 00:00y1.5"
+"Camping" | "2024-02-29 10:30n;2025-01-31 00:00y1.5"
+"Footwear" | "2024-02-29 10:30n;2025-01-31 00:00y1.5"
+
+## Untaken Shift In Rows — card
+269
+
+## Untaken Shift In Rows — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
