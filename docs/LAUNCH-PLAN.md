@@ -394,12 +394,12 @@ Conformance runs need the owner's Power BI sign-in.*
 - M11.7: IFERROR, ISERROR, ERROR. **Built, not yet checked in Power BI.** The SQL
   catches errors in the value's own expression, not ones raised while an iterator or
   aggregate inside it reads its rows (those fail the visual; KNOWN-LIMITS.md).
-- Both wait for one conformance run: 200 new queries (20 measures) are in
+- Both wait for one conformance run: 270 new queries are in
   `conformance/queries.json` without answers. The points most likely to differ are
   listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
-- The three known differences are the order of tied items in CONCATENATEX. The cause is
-  found: Power BI's order comes from one sorting algorithm (a quicksort that gathers equal
-  items), and it reproduces all 42 recorded answers for the test measure. Being built.
+- **Done 2026-12-25:** the last three known differences, the order of tied items in
+  CONCATENATEX. Power BI's order comes from one sorting algorithm, which charted now uses
+  (`crates/dax/src/ties.rs`). It is checked for lists of up to nine items.
 - Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
   filtering, or a clear warning where it is ignored.
 
