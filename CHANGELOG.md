@@ -8,6 +8,13 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- *Start from a schema* on the Welcome screen, in the File menu and in the command palette:
+  paste `CREATE TABLE` statements (PostgreSQL, SQL Server, MySQL, Snowflake) or a plain list
+  of tables and columns, check and correct the types and relationships charted read, and
+  start a project whose tables hold made-up rows that fit. What can't be read is named with
+  its line, and nothing is run. The rows are marked as made up in every view for as long as
+  they are. Agents have it as the tool `start_from_schema`, and the command line as
+  `charted start-from-schema`.
 - *Export data* writes every row of a visual to CSV, Excel or Parquet, with no row limit,
   under the filters, slicers, selections and roles that apply to it. Values are written in
   full, not as displayed; Excel keeps the number formats and goes on to further sheets
