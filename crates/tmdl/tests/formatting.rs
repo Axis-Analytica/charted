@@ -2827,13 +2827,13 @@ fn a_text_box_takes_the_style_of_most_of_its_text() {
     let (o, skipped) = g.read();
     assert_eq!(
         o[0]["text"],
-        json!({ "content": "A long line of text\n**note**", "fontSize": 24.0, "color": "#112233", "fontFamily": "Georgia", "align": "center", "fit": true })
+        json!({ "content": "A long line of text\n[**note**]{color=#999999 size=12 font=\"Body\"}", "fontSize": 24.0, "color": "#112233", "fontFamily": "Georgia", "align": "center", "fit": true })
     );
     assert_eq!(
         o[1]["text"],
         json!({ "content": "Same all over", "fontSize": 24.0, "color": "#112233", "fontFamily": "Georgia", "fit": true })
     );
-    // The one with two sizes is told of; the other is whole.
+    // Two alignments are one too many for a box, which is told; the other is whole.
     assert_eq!(
         formatting(&skipped),
         [("Text box text", "1 setting on 1 visual not brought in")]
@@ -3333,7 +3333,7 @@ fn hostile_values_are_left_out_or_kept_within_bounds() {
     assert!(o["text"]["content"].as_str().unwrap().len() <= 100_000);
 }
 
-/// Runs that differ in color alone were `**a****b**`, whose marks showed in the text.
+/// Bold runs that touch were `**a****b**`, whose marks showed in the text.
 #[test]
 fn neighbouring_runs_of_one_emphasis_are_joined() {
     let run = |text: &str, style: Value| json!({ "value": text, "textStyle": style });
@@ -3341,7 +3341,8 @@ fn neighbouring_runs_of_one_emphasis_are_joined() {
     let o = read_one(
         "textbox",
         json!({ "general": props(json!({ "paragraphs": [{ "textRuns": [
-            run("Sales ", bold("#ffffff")),
+            run("Sa", bold("#ffffff")),
+            run("les ", bold("#ffffff")),
             run("fell", bold("#ff0000")),
             run(", then rose.", bold("#ffffff")),
             run(" See ", json!({})),
@@ -3351,24 +3352,98 @@ fn neighbouring_runs_of_one_emphasis_are_joined() {
     );
     assert_eq!(
         o["text"]["content"],
-        json!("**Sales fell, then rose.** See *why*")
+        json!("**Sales** [**fell**]{color=#ff0000}**, then rose.** [See *why*]{color=#252423}")
     );
 }
 
+/// A heading beside smaller text of another colour: each keeps its own.
 #[test]
-fn sizes_mixed_on_a_line_keep_its_length() {
-    let run = |text: &str, size: Value| json!({ "value": text, "textStyle": size });
+fn a_text_box_keeps_each_runs_color_size_and_font() {
     let g = visuals(vec![(
         "textbox",
         json!({ "general": props(json!({ "paragraphs": [
-            { "textRuns": [run("LARGE", json!({ "fontSize": "24pt" })), run("small", json!({ "fontSize": "12pt" }))] },
-            { "textRuns": [run("tiny", json!({ "fontSize": "6pt" }))] },
+            { "textRuns": [
+                run("Spend [2026] ", json!({ "fontSize": "24pt", "fontWeight": "bold", "fontFamily": "Segoe (Bold)" })),
+                run("by area", json!({ "fontSize": "12pt", "color": { "expr": { "ThemeDataColor": { "ColorId": 0, "Percent": -0.5 } } } })),
+            ] },
+            { "textRuns": [run("Everything else on the page is written like this", json!({}))] },
+            { "textRuns": [json!({ "value": "the notes", "url": "https://x.org", "textStyle": { "color": "#0000ff" } })] },
         ] })) }),
         json!({}),
     )]);
-    for (r, _) in [g.pbir(), g.legacy()] {
-        let size = &r.pages[0].visuals[0].objects["text"]["fontSize"];
-        assert_eq!(size.as_f64(), Some(24.0));
+    let want = concat!(
+        "[**Spend \\[2026\\]**]{size=32 font=\"Segoe (Bold)\"} [by area]{color=#808080}\n",
+        "Everything else on the page is written like this\n",
+        "[[the notes](https://x.org)]{color=#0000ff}",
+    );
+    let (o, skipped) = g.read();
+    assert_eq!(o[0]["text"], json!({ "content": want, "fit": true }));
+    assert_eq!(formatting(&skipped), []);
+    // To Power BI and back, as another program would have written it.
+    let (visual, back) = exported("textbox", o[0].clone(), without_annotations);
+    let runs = &visual["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"];
+    assert_eq!(
+        runs[0],
+        run(
+            "Spend [2026]",
+            json!({ "fontWeight": "bold", "fontFamily": "Segoe (Bold)", "fontSize": "24pt" })
+        )
+    );
+    assert_eq!(runs[2], run("by area", json!({ "color": "#808080" })));
+    assert_eq!(back["text"]["content"], json!(want));
+}
+
+/// Power BI has no headings, so one is larger there, as it is in charted.
+#[test]
+fn a_heading_keeps_its_size_in_power_bi() {
+    let text = json!({ "text": { "content": "# Sales\n## By store\n### Notes\nplain and [big]{size=40}", "fontSize": 20.0 } });
+    let (visual, back) = exported("textbox", text, without_annotations);
+    let ps = &visual["objects"]["general"][0]["properties"]["paragraphs"];
+    let size = |p: usize, r: usize| ps[p]["textRuns"][r]["textStyle"]["fontSize"].clone();
+    assert_eq!(
+        [size(0, 0), size(1, 0), size(2, 0), size(3, 0), size(3, 1)],
+        ["26.25pt", "21pt", "17.25pt", "15pt", "30pt"].map(|s| json!(s))
+    );
+    let again = json!({ "text": back["text"].clone() });
+    assert_eq!(
+        back["text"]["content"],
+        json!(
+            "[**Sales**]{size=35}\n[**By store**]{size=28}\n[**Notes**]{size=23}\nplain and [big]{size=40}"
+        )
+    );
+    // And no size drifts on the way round again.
+    let (twice, same) = exported("textbox", again, without_annotations);
+    assert_eq!(
+        &twice["objects"]["general"][0]["properties"]["paragraphs"],
+        ps
+    );
+    assert_eq!(same["text"], back["text"]);
+}
+
+/// Text that looks like marks stays text, there and back.
+#[test]
+fn marks_in_the_text_itself_are_kept() {
+    for text in [
+        "2 * 3 * 4",
+        "a_b_c `d` ~~e~~",
+        "[x](y) and [z]{size=20}",
+        "C:\\*.csv \\",
+        "[open",
+        "{size=20}",
+    ] {
+        for style in [
+            json!({}),
+            json!({ "color": "#ff0000", "fontWeight": "bold" }),
+        ] {
+            let ps = json!([{ "textRuns": [run(text, style.clone())] }, { "textRuns": [run("much more text than that has, all of it plain", json!({}))] }]);
+            let o = read_one("textbox", text_of(ps), json!({}));
+            let (visual, _) = exported("textbox", o.clone(), without_annotations);
+            let runs = &visual["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"];
+            let all: String = (runs.as_array().unwrap().iter())
+                .map(|r| r["value"].as_str().unwrap())
+                .collect();
+            assert_eq!(all, text, "{o}");
+        }
     }
 }
 
@@ -3541,4 +3616,48 @@ fn a_text_box_keeps_the_themes_font_by_name() {
         style["textStyle"],
         json!({ "fontFamily": "Heading", "fontSize": "28pt" })
     );
+}
+
+/// A theme can have titles on for tables too, but there is none to show without a text.
+#[test]
+fn a_table_without_a_title_has_none_whatever_the_theme() {
+    let titled = one("title", "text", lit("'Detail'"));
+    let mut g = visuals(vec![
+        ("pivotTable", json!({}), json!({})),
+        ("tableEx", json!({}), one("title", "show", lit("true"))),
+        ("pivotTable", json!({}), titled),
+        ("lineChart", json!({}), json!({})),
+    ]);
+    g.themes = json!({ "customTheme": { "name": "T.json", "type": "RegisteredResources" } });
+    let on = json!({ "*": { "title": [{ "show": true }] } });
+    let theme = json!({ "name": "T", "visualStyles": { "*": on, "pivotTable": on } });
+    g.resources = vec![("RegisteredResources", "T.json", "T.json", theme.to_string())];
+    let (o, _) = g.read();
+    let show = |i: usize| o[i].pointer("/title/show").cloned();
+    assert_eq!([show(0), show(1)], [Some(json!(false)), Some(json!(false))]);
+    assert_eq!([show(2), show(3)], [None, None]);
+}
+
+/// A rectangle two pixels high is a line across the page, and came in as a band.
+#[test]
+fn a_thin_divider_stays_thin() {
+    let files = |ty: &str| {
+        let position = json!({ "x": 5, "y": 6, "width": 900, "height": 1.5 });
+        Files::from([
+            ("definition/report.json".into(), "{}".into()),
+            ("definition/pages/p/page.json".into(), "{}".into()),
+            (
+                "definition/pages/p/visuals/v/visual.json".into(),
+                json!({ "name": "v", "position": position, "visual": { "visualType": ty } })
+                    .to_string(),
+            ),
+        ])
+    };
+    let height = |ty: &str| {
+        let r = charted_tmdl::pbir::read_pbir(&Model::default(), &files(ty), &mut Vec::new());
+        r.unwrap().pages[0].visuals[0].position.height
+    };
+    assert_eq!([height("shape"), height("basicShape")], [1.5, 1.5]);
+    // What is read or clicked keeps a size that can be.
+    assert_eq!(height("slicer"), 20.0);
 }

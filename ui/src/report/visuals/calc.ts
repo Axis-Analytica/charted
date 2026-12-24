@@ -125,3 +125,40 @@ export function pieRoom(width: number, height: number, widest: number, beside: b
   const labels = room - radius >= Math.min(widest, 28);
   return { radius: labels ? radius : usual, labels, line };
 }
+
+/** Dates (as keys) as an axis of them names them: by month and year when all are the first
+ * of a month, by year when all are the first of January. Null for others. */
+export function periodLabels(keys: (string | null)[], locale: string): string[] | null {
+  const days = keys.map((k) => /^(\d{4})-(\d\d)-01(?:[ T]00:00:00(?:\.0+)?)?$/.exec(k ?? ""));
+  if (days.length < 2 || days.some((d) => !d)) return null;
+  const years = days.every((d) => d![2] === "01");
+  const f = new Intl.DateTimeFormat(locale, { year: "numeric", ...(years ? {} : { month: "short" }), timeZone: "UTC" });
+  return days.map((d) => f.format(new Date(Date.UTC(Number(d![1]), Number(d![2]) - 1, 1))));
+}
+
+/** What is open in a matrix as it is saved: by level whether its members are, the members
+ * that are the other way round, and how many column fields show. */
+export interface SavedExpansion {
+  rows?: boolean[];
+  toggled?: (string | null)[][];
+  columns?: number;
+}
+
+/** What the reader opened and closed since: from the saved state, or from everything open
+ * or closed (`all`), the members that are the other way round. */
+export interface View {
+  all: boolean | null;
+  flipped: Set<string>;
+}
+
+/** A matrix member, by its values from the top level down. */
+export const pathOf = (keys: (string | null)[]) => JSON.stringify(keys);
+
+/** Whether a row is open, by its path and level (from 1). */
+export function opener(saved: SavedExpansion | undefined, view: View | undefined): (path: string, depth: number) => boolean {
+  const toggled = new Set((saved?.toggled ?? []).map((keys) => pathOf(keys)));
+  return (path, depth) => {
+    const start = view?.all ?? (!!saved?.rows?.[depth - 1] !== toggled.has(path));
+    return start !== !!view?.flipped.has(path);
+  };
+}

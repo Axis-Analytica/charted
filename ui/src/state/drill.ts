@@ -4,10 +4,11 @@
 // view state.
 import { create } from "zustand";
 import type { DrillStep } from "../bridge/generated/DrillStep";
+import type { Model } from "../bridge/generated/Model";
 import type { Projection } from "../bridge/generated/Projection";
 import type { Visual } from "../bridge/generated/Visual";
 import { useApp } from "./app";
-import { editVisual } from "./report";
+import { columnOf, editVisual } from "./report";
 
 /** The role whose fields form a visual type's hierarchy (as `drill_role` in Rust). */
 export function drillRole(visualType: string): string | null {
@@ -15,6 +16,7 @@ export function drillRole(visualType: string): string | null {
   if ([...category, "lineClusteredColumnComboChart", "lineStackedColumnComboChart", "waterfallChart", "funnel"].includes(visualType)) return "category";
   if (visualType === "pieChart" || visualType === "donutChart") return "legend";
   if (visualType === "treemap") return "group";
+  if (visualType === "scatterChart") return "details";
   return null;
 }
 
@@ -44,6 +46,18 @@ export function hierarchy(visual: Visual): Hierarchy | null {
   const depth = steps.length;
   const shown = Array.from({ length: depth - start + 1 }, (_, i) => start + i);
   return { role, fields, start, depth, shown, canUp: depth > 0, canDown: depth < fields.length - 1 };
+}
+
+const SCALED = ["lineChart", "areaChart", "stackedAreaChart", "hundredPercentStackedAreaChart"];
+
+/** Whether a line or area chart's axis is a scale of numbers or dates (`is_continuous` in
+ * the core): it goes in the order of its values, whatever the visual is sorted by. */
+export function continuousAxis(visual: Visual, model: Model): boolean {
+  if (!SCALED.includes(visual.visualType) || visual.objects?.categoryAxis?.type === "categorical") return false;
+  const h = hierarchy(visual);
+  const only = h?.shown.length === 1 ? h.fields[h.start] : undefined;
+  const type = only && columnOf(model, only.field)?.dataType;
+  return !!type && ["Int64", "Double", "Decimal", "Date", "DateTime", "DateTimeTz"].includes(type);
 }
 
 function setDrill(page: string, visual: string, label: string, fn: (steps: DrillStep[]) => DrillStep[]) {

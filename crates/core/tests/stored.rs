@@ -1031,7 +1031,7 @@ fn a_link_does_not_lead_out_of_the_project() {
 /// Power BI's usual home for measures: a typed-in table whose only column was removed.
 fn measures_only() -> Vec<u8> {
     let m = "let Source = #table(type table [Column1 = text], {}), Removed = Table.RemoveColumns(Source, {\"Column1\"}) in Removed";
-    let sql = "INSERT INTO [Measure] SELECT 9000, [ID], 'Total', 'SUM ( Sales[Price] )', '#,0', 0, NULL FROM [Table] WHERE [Name] = 'Numbers';";
+    let sql = "INSERT INTO [Measure] SELECT 9000, [ID], 'Total', 'SUM ( Sales[Price] )', '#,0', 0, NULL, NULL FROM [Table] WHERE [Name] = 'Numbers';";
     file_with(&[sales(), table("Numbers", m, vec![])], sql)
 }
 

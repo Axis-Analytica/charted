@@ -23,12 +23,15 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+mod expansion;
 mod fields;
 mod format;
 mod look;
 mod parts;
+mod text;
 
 use look::Look;
+pub use text::plain_text;
 
 /// (charted role, Power BI role) pairs.
 type Roles = &'static [(&'static str, &'static str)];
@@ -516,6 +519,8 @@ fn visual_json(
                 }
                 if let Some(s) = &shown {
                     x["active"] = json!(s.contains(&i));
+                } else if let Some(on) = expansion::active(v, ours, i) {
+                    x["active"] = json!(on);
                 }
                 Some(x)
             })
@@ -539,6 +544,7 @@ fn visual_json(
         visual["query"] = query;
         visual["drillFilterOtherVisuals"] = json!(true);
     }
+    expansion::write(model, v, &mut visual);
     // Formatting in Power BI's own objects, and what was written of it, so that an import
     // can tell what someone changed in Power BI from what is charted's own.
     let mut written = format::write(v, &mut visual, pictures);
@@ -907,6 +913,9 @@ struct Reading<'a> {
     notes: format::Notes,
     /// Visuals shown as another type: Power BI's type and charted's → how many.
     shown_as: BTreeMap<(&'static str, &'static str), usize>,
+    /// Fields whose values are pictures → how many visuals show them as text, and whether a
+    /// table or a matrix may have an address where a picture belongs.
+    data_pictures: BTreeMap<String, (usize, bool)>,
     /// How much more picture data the report may take in: one picture can be on many
     /// visuals, and each keeps its own copy.
     pictures: usize,
@@ -927,6 +936,7 @@ impl<'a> Reading<'a> {
             files,
             notes: Default::default(),
             shown_as: Default::default(),
+            data_pictures: Default::default(),
             pictures: MAX_PICTURES,
         }
     }
@@ -974,6 +984,26 @@ impl<'a> Reading<'a> {
         self.notes.page(lost);
     }
 
+    /// Counts the fields of a visual that hold pictures. charted draws those of tables and
+    /// matrices, when the value holds the picture itself, as measures that write SVG do.
+    fn pictures_from_data(
+        &mut self,
+        model: &Model,
+        ours: &str,
+        roles: &BTreeMap<String, Vec<Projection>>,
+    ) {
+        let drawn = matches!(ours, "table" | "matrix");
+        let fields = roles.values().flatten();
+        let found: std::collections::BTreeSet<(String, bool)> = fields
+            .filter_map(|p| picture_field(model, &p.field))
+            .collect();
+        for (name, itself) in found {
+            let n = self.data_pictures.entry(name).or_default();
+            n.0 += usize::from(!drawn);
+            n.1 |= drawn && !itself;
+        }
+    }
+
     /// Lists what was counted.
     fn report(self, skipped: &mut Vec<Skipped>) {
         for ((theirs, ours), n) in self.shown_as {
@@ -987,8 +1017,50 @@ impl<'a> Reading<'a> {
                 code: SkipCode::VisualShownAs,
             });
         }
+        for (name, (text, address)) in self.data_pictures {
+            let mut say = |reason: String| {
+                skipped.push(Skipped {
+                    kind: "field".into(),
+                    name: name.clone(),
+                    reason,
+                    code: SkipCode::DataPictures,
+                });
+            };
+            if text > 0 {
+                let on = match text {
+                    1 => "1 visual that isn't a table or a matrix".to_string(),
+                    n => format!("{n} visuals that aren't tables or matrices"),
+                };
+                say(format!("its pictures show as text in {on}"));
+            }
+            if address {
+                say(
+                    "a picture at a web address isn't fetched, so its address shows instead".into(),
+                );
+            }
+        }
         self.notes.report(skipped);
     }
+}
+
+/// A field whose values are pictures (its data category is an image's address): its name,
+/// and whether the pictures are in the values themselves, as far as its formula says.
+fn picture_field(model: &Model, f: &FieldRef) -> Option<(String, bool)> {
+    let (name, category, itself) = match f {
+        FieldRef::Column { table, column } => {
+            let t = model.table(table)?;
+            let c = t.column(column)?;
+            let name = format!("{}[{}]", t.name, c.name);
+            (name, c.data_category.as_deref(), false)
+        }
+        FieldRef::Measure { table, measure } => {
+            let t = model.table(table)?;
+            let m = t.measures.iter().find(|m| m.id == *measure)?;
+            let itself = m.expression.to_ascii_lowercase().contains("data:image/");
+            (format!("{}[{}]", t.name, m.name), m.data_category(), itself)
+        }
+    };
+    (category? == "ImageUrl").then_some((name, itself))
 }
 
 /// Visual types that come in as another one, as the import report names both.
@@ -1046,6 +1118,8 @@ fn import_visual(
     let mut roles: BTreeMap<String, Vec<Projection>> = BTreeMap::new();
     let mut lost = 0;
     let mut active: Vec<bool> = Vec::new();
+    // A matrix's levels: which of them are open.
+    let mut levels: [Vec<expansion::Level>; 2] = Default::default();
     if let Some(state) = vis
         .get("query")
         .and_then(|q| q.get("queryState"))
@@ -1078,8 +1152,18 @@ fn import_visual(
                             .get("displayName")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        let on = p.get("active").and_then(Value::as_bool) == Some(true);
                         if drill_role(ours) == Some(r) {
-                            active.push(p.get("active").and_then(Value::as_bool) == Some(true));
+                            active.push(on);
+                        }
+                        if ours == "matrix"
+                            && let Some(i) = ["rows", "columns"].iter().position(|x| *x == r)
+                        {
+                            let name = p.get("queryRef").and_then(Value::as_str);
+                            levels[i].push(expansion::Level {
+                                query_ref: name.unwrap_or_default().into(),
+                                active: on,
+                            });
                         }
                         roles.entry(r.into()).or_default().push(proj);
                     }
@@ -1098,6 +1182,7 @@ fn import_visual(
             code: SkipCode::VisualFields,
         });
     }
+    reading.pictures_from_data(model, ours, &roles);
     let mut objects = serde_json::Map::new();
     format::read(vis, ours, &reading.look, &mut objects);
     let look = std::mem::take(&mut reading.look);
@@ -1135,6 +1220,24 @@ fn import_visual(
                 reason,
                 code: SkipCode::ImageNotRead,
             }),
+        }
+    }
+    if ours == "matrix" {
+        let fields = roles.get("rows").map_or(&[][..], Vec::as_slice);
+        let open = expansion::read(model, vis, &levels[0], &levels[1], fields);
+        if let Some(o) = open.object {
+            objects.insert(expansion::EXPANSION.into(), o);
+        }
+        if open.lost > 0 {
+            skipped.push(Skipped {
+                kind: "visual".into(),
+                name: format!("{page}: {ours}"),
+                reason: format!(
+                    "{} of its rows, opened or closed one by one, come in as the rest of their level",
+                    open.lost
+                ),
+                code: SkipCode::VisualShownAs,
+            });
         }
     }
     if ours == "slicer"
@@ -1191,14 +1294,20 @@ fn import_visual(
             objects.insert("slicer".into(), json!({ "style": "between" }));
         }
     }
+    // A shape a pixel or two high is a line that divides the page.
+    let least = if matches!(ours, "shape" | "image") {
+        1.0
+    } else {
+        20.0
+    };
     Some(Visual {
         id: name,
         visual_type: ours.into(),
         position: Position {
             x: num("x"),
             y: num("y"),
-            width: num("width").max(20.0),
-            height: num("height").max(20.0),
+            width: num("width").max(least),
+            height: num("height").max(least),
             // The layer order; files without one have only a tab order.
             z: pos
                 .get("z")
@@ -1524,6 +1633,7 @@ fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
         "objects": part("objects"),
         "visualContainerObjects": part("vcObjects"),
         "syncGroup": part("syncGroup"),
+        "expansionStates": part("expansionStates"),
     });
     out["isHidden"] =
         json!(single.pointer("/display/mode").and_then(Value::as_str) == Some("hidden"));
@@ -1553,191 +1663,4 @@ fn resolve_aliases(v: &Value, aliases: &BTreeMap<String, String>) -> Value {
         Value::Array(a) => Value::Array(a.iter().map(|x| resolve_aliases(x, aliases)).collect()),
         _ => v.clone(),
     }
-}
-
-/// One line of a text box's markdown as Power BI text runs: emphasis becomes the run's
-/// textStyle, a link its url, and a heading a bold run (Power BI has no headings).
-fn markdown_runs(line: &str) -> Vec<Value> {
-    let (line, heading) = match line.trim_start().split_once(' ') {
-        Some((h, rest)) if !h.is_empty() && h.len() <= 3 && h.chars().all(|c| c == '#') => {
-            (rest, true)
-        }
-        _ => (line, false),
-    };
-    let mut runs = vec![];
-    inline_runs(
-        line,
-        Style {
-            bold: heading,
-            ..Style::default()
-        },
-        &mut runs,
-    );
-    if runs.is_empty() {
-        runs.push(json!({ "value": "" }));
-    }
-    runs
-}
-
-#[derive(Clone, Copy, Default, PartialEq)]
-struct Style {
-    bold: bool,
-    italic: bool,
-    strike: bool,
-}
-
-fn push_run(out: &mut Vec<Value>, text: &str, st: Style, url: Option<&str>) {
-    if text.is_empty() {
-        return;
-    }
-    let mut style = serde_json::Map::new();
-    if st.bold {
-        style.insert("fontWeight".into(), json!("bold"));
-    }
-    if st.italic {
-        style.insert("fontStyle".into(), json!("italic"));
-    }
-    if st.strike {
-        style.insert("textDecoration".into(), json!("line-through"));
-    }
-    let mut run = json!({ "value": text });
-    if !style.is_empty() {
-        run["textStyle"] = Value::Object(style);
-    }
-    if let Some(u) = url {
-        run["url"] = json!(u);
-    }
-    out.push(run);
-}
-
-fn inline_runs(s: &str, st: Style, out: &mut Vec<Value>) {
-    let mut text = String::new();
-    let mut i = 0;
-    while i < s.len() {
-        let rest = &s[i..];
-        if let Some(c) = rest.strip_prefix('\\').and_then(|r| r.chars().next())
-            && "\\`*_~[]()#-".contains(c)
-        {
-            text.push(c);
-            i += 1 + c.len_utf8();
-            continue;
-        }
-        if let Some(r) = rest.strip_prefix('[')
-            && let Some(close) = r.find("](")
-            && let Some(end) = r[close + 2..].find(')')
-        {
-            push_run(out, &std::mem::take(&mut text), st, None);
-            let label = &r[..close];
-            let url = &r[close + 2..close + 2 + end];
-            let mut inner = vec![];
-            inline_runs(label, st, &mut inner);
-            for mut x in inner {
-                x["url"] = json!(url);
-                out.push(x);
-            }
-            i += 1 + close + 2 + end + 1;
-            continue;
-        }
-        let mark = ["**", "__", "~~", "*", "_", "`"].into_iter().find(|m| {
-            rest.starts_with(m) && rest[m.len()..].chars().next().is_some_and(|c| c != ' ')
-        });
-        if let Some(m) = mark
-            && let Some(end) = rest[m.len()..].find(m).filter(|e| *e > 0)
-        {
-            push_run(out, &std::mem::take(&mut text), st, None);
-            let inner = &rest[m.len()..m.len() + end];
-            let mut next = st;
-            match m {
-                "**" | "__" => next.bold = true,
-                "~~" => next.strike = true,
-                "`" => {}
-                _ => next.italic = true,
-            }
-            if m == "`" {
-                push_run(out, inner, st, None);
-            } else {
-                inline_runs(inner, next, out);
-            }
-            i += m.len() * 2 + end;
-            continue;
-        }
-        let c = rest.chars().next().unwrap_or(' ');
-        text.push(c);
-        i += c.len_utf8();
-    }
-    push_run(out, &text, st, None);
-}
-
-/// A paragraph's text runs as markdown, so styled text in a report's text boxes comes
-/// across. Neighbours that differ only in what markdown can't say (a color, a size) are
-/// one stretch: `**a****b**` isn't bold text.
-fn runs_markdown<'a>(runs: impl Iterator<Item = &'a Value>) -> String {
-    let mut out = String::new();
-    let mut open: Option<(Style, Option<String>)> = None;
-    let mut text = String::new();
-    for run in runs {
-        let Some(value) = run.get("value").and_then(Value::as_str) else {
-            continue;
-        };
-        let marks = Some(run_marks(run));
-        if marks != open {
-            push_markdown(&mut out, &text, open.as_ref());
-            text.clear();
-            open = marks;
-        }
-        text.push_str(value);
-    }
-    push_markdown(&mut out, &text, open.as_ref());
-    out
-}
-
-/// What markdown can say of a text run: its emphasis and its link.
-fn run_marks(run: &Value) -> (Style, Option<String>) {
-    let st = run.get("textStyle");
-    let has = |k: &str, want: &[&str]| {
-        st.and_then(|s| s.get(k))
-            .and_then(Value::as_str)
-            .is_some_and(|v| want.iter().any(|w| v.eq_ignore_ascii_case(w)))
-    };
-    let style = Style {
-        bold: has("fontWeight", &["bold", "700", "800", "900"]),
-        italic: has("fontStyle", &["italic"]),
-        strike: has("textDecoration", &["line-through"]),
-    };
-    // Pasted addresses can end in marks nobody sees, which would undo the link.
-    let url = run.get("url").and_then(Value::as_str).map(|u| {
-        u.chars()
-            .filter(|c| !c.is_whitespace() && !c.is_control() && *c != '\u{feff}')
-            .collect()
-    });
-    (style, url)
-}
-
-fn push_markdown(out: &mut String, value: &str, marks: Option<&(Style, Option<String>)>) {
-    // Markers go inside the text's own spaces ("**bold** ", not "**bold **").
-    let core = value.trim();
-    let Some((style, url)) = marks.filter(|_| !core.is_empty()) else {
-        out.push_str(value);
-        return;
-    };
-    let (lead, trail) = (
-        &value[..value.len() - value.trim_start().len()],
-        &value[value.trim_end().len()..],
-    );
-    let mut text = core.replace('*', "\\*").replace('_', "\\_");
-    if style.strike {
-        text = format!("~~{text}~~");
-    }
-    if style.italic {
-        text = format!("*{text}*");
-    }
-    if style.bold {
-        text = format!("**{text}**");
-    }
-    if let Some(u) = url {
-        text = format!("[{text}]({u})");
-    }
-    out.push_str(lead);
-    out.push_str(&text);
-    out.push_str(trail);
 }

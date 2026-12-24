@@ -285,7 +285,7 @@ fn a_text_boxs_markdown_becomes_styled_runs() {
     let ps = &file(&files, "text1/visual.json")["visual"]["objects"]["general"][0]["properties"]["paragraphs"];
     assert_eq!(
         ps[0]["textRuns"][0],
-        json!({ "value": "Sales", "textStyle": { "fontWeight": "bold" } })
+        json!({ "value": "Sales", "textStyle": { "fontWeight": "bold", "fontSize": "21pt" } })
     );
     assert_eq!(
         ps[1]["textRuns"][1],
@@ -302,6 +302,6 @@ fn a_text_boxs_markdown_becomes_styled_runs() {
     let (back, _) = read(&files);
     assert_eq!(
         back.pages[0].visuals[0].objects["text"]["content"],
-        "**Sales**\nUp **12%** on *last year*, see [notes](https://x.org)"
+        "[**Sales**]{size=28}\nUp **12%** on *last year*, see [notes](https://x.org)"
     );
 }

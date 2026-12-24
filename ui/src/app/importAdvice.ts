@@ -32,6 +32,7 @@ export const NEXT_STEP: Record<SkipCode, string> = {
   storedDiffers: msg("Nothing to do while Power BI's values are right for you. Edit the formula to have charted compute it."),
   formatting: msg("Set what you miss in the Format pane. An export from here doesn't have these settings."),
   imageNotRead: msg("Select the image and choose the picture from a file."),
+  dataPictures: msg("Use the field in a table or a matrix, with the picture itself in its value (data:image/…)."),
   visualShownAs: msg("Check that it reads well, or pick another visual in the Visualizations pane."),
   other: msg("See what comes across from Power BI in the documentation."),
 };

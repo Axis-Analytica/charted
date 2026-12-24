@@ -1772,5 +1772,9 @@
   "The whole visual (its total)": "Hele visualiseringen (dens total)",
   "This value alone": "Kun denne værdi",
   "Which query": "Hvilken forespørgsel",
-  "Width of %1": "Bredde på %1"
+  "Width of %1": "Bredde på %1",
+  "Continuous": "Kontinuerlig",
+  "Categorical": "Kategorisk",
+  "Image height (px)": "Billedhøjde (px)",
+  "Use the field in a table or a matrix, with the picture itself in its value (data:image/…).": "Brug feltet i en tabel eller en matrix, med selve billedet i værdien (data:image/…)."
 }

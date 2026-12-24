@@ -25,6 +25,7 @@ export interface Blocks {
   background: ObjectDef;
   legend: ObjectDef;
   axis(name: "categoryAxis" | "valueAxis", label: string): ObjectDef;
+  scaledAxis(o: ObjectDef): ObjectDef;
   dataLabels: ObjectDef;
   axisText(numbers: boolean, grid?: boolean): PropDef[];
   labelLook: PropDef[];
@@ -165,7 +166,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
   const areaObjects: ObjectDef[] = [
     b.title,
     b.legend,
-    b.axis("categoryAxis", msg("X-axis")),
+    b.scaledAxis(b.axis("categoryAxis", msg("X-axis"))),
     b.axis("valueAxis", msg("Y-axis")),
     {
       name: "lines",

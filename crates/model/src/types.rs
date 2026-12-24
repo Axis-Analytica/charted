@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use ts_rs::TS;
 
 /// A stable identifier (Power BI calls these lineage tags). Names change; ids never do.
@@ -244,6 +245,37 @@ pub struct Measure {
     #[serde(default, skip_serializing_if = "Extras::is_empty")]
     #[ts(type = "Record<string, unknown>")]
     pub extras: Extras,
+}
+
+impl Measure {
+    /// What its values are, in Power BI's words (`ImageUrl`, `WebUrl`). It is kept with
+    /// what else of Power BI's a measure holds (`extras`, as Ossie documents do too).
+    pub fn data_category(&self) -> Option<&str> {
+        self.extras.get("powerbi")?.get("dataCategory")?.as_str()
+    }
+
+    pub fn set_data_category(&mut self, category: Option<String>) {
+        match category.filter(|c| !c.is_empty()) {
+            Some(c) => {
+                let own = self
+                    .extras
+                    .entry("powerbi".into())
+                    .or_insert_with(|| json!({}));
+                if let Some(o) = own.as_object_mut() {
+                    o.insert("dataCategory".into(), json!(c));
+                }
+            }
+            None => {
+                let own = self.extras.get_mut("powerbi");
+                if let Some(o) = own.and_then(|p| p.as_object_mut()) {
+                    o.remove("dataCategory");
+                    if o.is_empty() {
+                        self.extras.remove("powerbi");
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// A named, ordered list of a table's columns that visuals drill through.

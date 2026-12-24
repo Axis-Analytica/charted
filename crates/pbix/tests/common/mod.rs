@@ -36,7 +36,7 @@ CREATE TABLE [Model] ([ID] INTEGER PRIMARY KEY, [Name] TEXT, [Culture] TEXT, [De
 CREATE TABLE [DataSource] ([ID] INTEGER PRIMARY KEY, [ConnectionString] TEXT, [Password] TEXT);
 CREATE TABLE [Table] ([ID] INTEGER PRIMARY KEY, [Name] TEXT, [Description] TEXT, [DataCategory] TEXT, [LineageTag] TEXT, [IsHidden] INTEGER, [IsPrivate] INTEGER, [SystemFlags] INTEGER);
 CREATE TABLE [Column] ([ID] INTEGER PRIMARY KEY, [TableID] INTEGER, [ExplicitName] TEXT, [InferredName] TEXT, [Type] INTEGER, [ExplicitDataType] INTEGER, [InferredDataType] INTEGER, [SourceColumn] TEXT, [Expression] TEXT, [FormatString] TEXT, [LineageTag] TEXT, [IsHidden] INTEGER, [IsKey] INTEGER, [SummarizeBy] INTEGER, [SortByColumnID] INTEGER);
-CREATE TABLE [Measure] ([ID] INTEGER PRIMARY KEY, [TableID] INTEGER, [Name] TEXT, [Expression] TEXT, [FormatString] TEXT, [IsHidden] INTEGER, [FormatStringDefinitionID] INTEGER);
+CREATE TABLE [Measure] ([ID] INTEGER PRIMARY KEY, [TableID] INTEGER, [Name] TEXT, [Expression] TEXT, [FormatString] TEXT, [IsHidden] INTEGER, [FormatStringDefinitionID] INTEGER, [DataCategory] TEXT);
 CREATE TABLE [Partition] ([ID] INTEGER PRIMARY KEY, [TableID] INTEGER, [Name] TEXT, [Type] INTEGER, [Mode] INTEGER, [QueryDefinition] TEXT);
 CREATE TABLE [Relationship] ([ID] INTEGER PRIMARY KEY, [Name] TEXT, [IsActive] INTEGER, [CrossFilteringBehavior] INTEGER, [FromTableID] INTEGER, [FromColumnID] INTEGER, [FromCardinality] INTEGER, [ToTableID] INTEGER, [ToColumnID] INTEGER, [ToCardinality] INTEGER);
 CREATE TABLE [Hierarchy] ([ID] INTEGER PRIMARY KEY, [TableID] INTEGER, [Name] TEXT);
@@ -60,7 +60,7 @@ INSERT INTO [Column] VALUES
   (103, 11, 'Name', NULL, 1, 2, 2, 'Name', NULL, NULL, 'c4', 0, 1, 2, NULL),
   (104, 11, 'City', NULL, 1, 2, 2, 'City', NULL, NULL, 'c5', 0, 0, 2, 103),
   (105, 11, 'RowNumber-1', NULL, 3, 6, 6, NULL, NULL, NULL, NULL, 1, 1, 2, NULL);
-INSERT INTO [Measure] VALUES (200, 10, 'Total', 'SUM ( Sales[Amount] )', '#,0', 0, NULL);
+INSERT INTO [Measure] VALUES (200, 10, 'Total', 'SUM ( Sales[Amount] )', '#,0', 0, NULL, 'ImageUrl');
 INSERT INTO [Partition] VALUES
   (300, 10, 'Sales', 4, 0, 'let Source = Sql.Database("server", "shop") in Source'),
   (301, 11, 'Shop', 1, 0, NULL);
