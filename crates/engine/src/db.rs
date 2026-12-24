@@ -285,15 +285,21 @@ impl Database {
     }
 
     /// Like `arrow`, on a connection whose interrupt handle is handed to `register`
-    /// first, so the query can be cancelled from another thread.
+    /// first, so the query can be cancelled from another thread. The query doesn't run,
+    /// and the answer is `None`, when `register` returns false.
+    ///
+    /// DuckDB forgets an interrupt that arrives before the statement starts executing,
+    /// so whoever holds the handle must keep interrupting until this returns.
     pub fn arrow_interruptible(
         &self,
         sql: &str,
-        register: impl FnOnce(Arc<InterruptHandle>),
-    ) -> Result<Vec<u8>, DbError> {
+        register: impl FnOnce(Arc<InterruptHandle>) -> bool,
+    ) -> Result<Option<Vec<u8>>, DbError> {
         let conn = self.connection()?;
-        register(conn.interrupt_handle());
-        Ok(query_arrow_ipc(&conn, sql)?)
+        if !register(conn.interrupt_handle()) {
+            return Ok(None);
+        }
+        Ok(Some(query_arrow_ipc(&conn, sql)?))
     }
 
     /// Runs `sql` and returns each row as a JSON object (via DuckDB's `to_json`).

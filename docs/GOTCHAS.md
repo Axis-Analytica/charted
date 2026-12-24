@@ -79,6 +79,10 @@ section for the area you are about to change. The layout of the code is in
   memory (SIGBUS or SIGSEGV). The app calls `charted_core::api::shutdown` on
   `RunEvent::Exit`: no new data jobs, running ones interrupted and waited for. Any new
   binary that runs queries on threads must do the same.
+- **One interrupt does not stop a query.** DuckDB clears the interrupt flag when a
+  statement starts, so an interrupt that lands while the query is still being prepared is
+  lost and the query runs to its end. Repeat it until the query has returned, as
+  `RunningQuery::stop` and `shutdown` in `crates/core/src/api.rs` do.
 - **Behaviour the DAX work relies on** is asserted in
   `crates/engine/tests/duckdb_behaviour.rs`:
   - `TRY(CAST('a' AS INT))` and bad dates give NULL. `TRY(error('x'))` is refused at

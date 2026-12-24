@@ -103,6 +103,8 @@ afterwards from the Git history and the docs.
 - The times in the Recent list ("4 minutes ago") follow the app's language; in Arabic
   they stayed English.
 - macOS: search boxes no longer get the system's typing-suggestion bubble under them.
+- A visual's query that was cancelled or replaced just as it started could run to its end
+  in the background. It now always stops.
 
 ### Security
 
