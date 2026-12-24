@@ -296,6 +296,29 @@ fn groups_give_their_members_places_and_layers() {
     assert!(!page.visuals[1].hidden);
 }
 
+/// Power BI draws equal layers from the top of the page down, then from left to right.
+#[test]
+fn equal_layers_go_by_place() {
+    let placed = |name: &str, x: i32, y: i32, z: i32| {
+        let mut c = chart(name);
+        c["layouts"] = at(x, y, z);
+        container(c, json!([]))
+    };
+    let (r, _) = read(&one_page(vec![
+        placed("over", 0, 0, 1),
+        placed("right", 200, 100, 0),
+        placed("left", 100, 100, 0),
+        placed("panel", 48, 48, 0),
+    ]));
+    let order: Vec<_> = (r.pages[0].visuals.iter())
+        .map(|v| (v.id.as_str(), v.position.z))
+        .collect();
+    assert_eq!(
+        order,
+        [("panel", 0), ("left", 1), ("right", 2), ("over", 3)]
+    );
+}
+
 #[test]
 fn a_group_that_holds_itself_ends() {
     let mut own = json!({ "name": "g", "layouts": at(1, 1, 1), "singleVisualGroup": {}, "parentGroupName": "g" });
