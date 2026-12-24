@@ -48,7 +48,7 @@ The notice on the last still, word for word:
 > charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.
 
 **Check the number in shot 4 on the day.** It is 3,550 of 3,550, from
-`conformance/expected.json`, with Power BI's answers as of 3 November 2026; 480 newer queries
+`conformance/expected.json`, with Power BI's answers as of 3 November 2026; 650 newer queries
 have no answer yet. If more answers
 have been recorded since, `node site/build.mjs` prints the new count.
 
