@@ -732,3 +732,17 @@ fn text_after_the_bracket_that_closes_a_table_is_passed_over() {
         .collect();
     assert_eq!(names, [("Sales", 2), ("Store", 1)]);
 }
+
+#[test]
+fn values_that_a_column_can_have_are_short_and_told_apart() {
+    let long = "x".repeat(300_000);
+    let r = read(&format!(
+        "CREATE TABLE a (s varchar(20) CHECK (s IN ('{long}', 'new', 'old', 'new')), e enum('{long}', 'a', 'a'));"
+    ));
+    let values: Vec<_> = r.schema.tables[0]
+        .columns
+        .iter()
+        .map(|c| c.values.clone())
+        .collect();
+    assert_eq!(values, [vec!["new", "old"], vec!["a"]]);
+}
