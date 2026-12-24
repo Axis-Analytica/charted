@@ -170,6 +170,46 @@ Power BI Desktop opens:
 - **The report as PBIR:** written to Microsoft's published schemas, which the tests
   check.
 
+### The export report
+
+Before anything is written, the export dialog lists what Power BI will show differently or
+not at all, by page and visual, with what to do about it. It also names what makes Power BI
+refuse the whole model, such as a measure with the name of a column of its table, in
+capitals or not. An export with nothing to say shows nothing extra.
+
+On the command line, `charted export pbip` prints the same list, and `--check` prints it
+without writing files.
+
+**Settings.** A test exports every visual with every setting the Format pane has. Of the 1574 settings on 30 types of visual, 1517 are carried, 2 are carried but for some of their values, and 55 are named in the export report.
+Carried means written in Power BI's own terms, in words Microsoft's theme schema has;
+charted's annotations don't count. It doesn't mean compared on screen: see
+[how far the export has been checked](#how-far-the-export-has-been-checked).
+
+Named, not carried:
+
+| In charted | In Power BI |
+|---|---|
+| A card's value on the left, its label above the value, or a second measure as the change | The value in the middle, its label below it, and no change |
+| A multi-row card's columns, display units, decimals, bar at the right, or values under each value | As many side by side as fit, in the measure's format, with the bar at the left |
+| Small charts with an axis each | One shared axis |
+| How see-through an area chart is, the size of a scatter chart's points, a gauge's text size | Power BI's own |
+| A waterfall chart with gridlines on its category axis, or without its total | The other way round |
+| Average, min and max lines with a series, or on stacked and combined charts; a trend line over text, or on lines over stacked columns; a constant line on bars | No line |
+| Icons in cells, and colour rules in percent | Left out |
+| Filters with *ends with*, *this* or *next* date periods, and Top N on a page or the report | The filter is there and filters nothing |
+| A visual drilled into one value | That level for every value |
+| Text that shrinks to fit, and pictures at their own size | Text at its size, and the picture fitted |
+| Button icons for a page and for drill-through | A right arrow |
+| Fonts Power BI doesn't come with | Another font, where they aren't installed |
+
+**What nobody set.** charted's defaults differ from Power BI's: text sizes, gridlines, axis
+titles. So an export says them on each visual made in charted, unless the report's theme
+does. Colours stay with the theme, so another theme can still be picked in Power BI.
+Visuals that came from Power BI go back with what they said and nothing else.
+
+**The theme.** A report without a theme of its own follows charted's, and is exported in the
+theme it is seen in. The command line can't know which that is: it uses Pine, and says so.
+
 ### JSON columns
 
 charted keeps JSON as text between steps and parses it in the step that expands it; Power
@@ -198,22 +238,23 @@ Where the two differ:
   both, without parsing.
 
 What PBIR has no place for is carried in annotations, so importing charted's own export
-brings everything back exactly. That covers advanced and Top N filters, slicer choices,
-drill state, bookmark states and the formatting Power BI has no setting for or charted
-doesn't [write yet](#formatting). Power BI ignores those
-annotations, so those parts don't show there.
+brings everything back exactly. Power BI ignores those annotations: what only they hold is
+what the [export report](#the-export-report) names.
 
 Optionally the export copies the data files and sets the folder Power BI reads them from,
 for opening it on another machine.
 
-**How far the export has been checked.** The model export is used by charted's own
+### How far the export has been checked
+
+The model export is used by charted's own
 conformance run: a test model is exported as a PBIP, published to the Power BI Service,
 refreshed and queried there (see [the conformance notes](../conformance/README.md)).
-The report export is checked against Microsoft's schemas, and a whole export
-round-trips through charted.
+The report export is checked against Microsoft's schemas, its formatting against
+Microsoft's theme schema, and a whole export round-trips through charted. Filters, slicer
+choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files.
 
-**Not verified yet:** opening an export in Power BI Desktop itself. That leaves the
-report (PBIR) as Power BI draws it, and the M charted writes for Excel, Folder and
+**Not verified yet:** how an export looks in Power BI Desktop. One opened there without file
+errors; its pages weren't compared. That leaves the report (PBIR) as Power BI draws it, and the M charted writes for Excel, Folder and
 other file sources and for the two JSON column steps, unchecked in Power BI.
 
 ## DAX

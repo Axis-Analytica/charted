@@ -1,0 +1,7 @@
+visuals.json lists the formatting objects and properties of the visuals charted exports,
+taken from reportThemeSchema-2.160.json in "Report Theme JSON Schema" of
+https://github.com/microsoft/powerbi-desktop-samples (MIT, see LICENSE).
+
+"*" has what every visual's container has. A value is the property's type ("fill" is a
+colour), or the list of words or numbers it can be. Only the tests read it: Microsoft's
+PBIR schemas don't check formatting objects.

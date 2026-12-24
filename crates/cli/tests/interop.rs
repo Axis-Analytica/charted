@@ -47,8 +47,18 @@ fn ossie_round_trip_and_pbip_export() {
     assert!(out.contains("0 differences"), "{out}");
 
     let pbip = dir.path().join("pbip").display().to_string();
+    // What Power BI shows differently, without writing anything.
+    let (ok, out) = charted(&["export", "pbip", &p, &pbip, "--check"]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("The report\n  - The report's colors (Pine): "),
+        "{out}"
+    );
+    assert!(!dir.path().join("pbip").exists());
     let (ok, out) = charted(&["export", "pbip", &p, &pbip]);
     assert!(ok, "{out}");
+    let report = out.find("The report's colors").unwrap();
+    assert!(report < out.find("Wrote ").unwrap(), "{out}");
     let sales = std::fs::read_to_string(
         dir.path()
             .join("pbip/Harbor & Pine.SemanticModel/definition/tables/Sales.tmdl"),

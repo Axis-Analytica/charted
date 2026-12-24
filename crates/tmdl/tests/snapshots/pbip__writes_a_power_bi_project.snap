@@ -260,6 +260,103 @@ table 'Top Days'
   "version": "2.0.0"
 }
 
+=== Shop.Report/StaticResources/RegisteredResources/Pine.json
+{
+  "background": "#fcfdf8",
+  "backgroundLight": "#eff3e6",
+  "backgroundNeutral": "#d3dac7",
+  "bad": "#a8321f",
+  "dataColors": [
+    "#0a6337",
+    "#ba6316",
+    "#176c9a",
+    "#8c6b14",
+    "#7b4f91",
+    "#009895",
+    "#6d740c",
+    "#c1496d"
+  ],
+  "foreground": "#15241a",
+  "foregroundNeutralSecondary": "#526157",
+  "good": "#22683f",
+  "name": "Pine",
+  "tableAccent": "#1b5e3a",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [
+          {
+            "color": {
+              "solid": {
+                "color": "#eff3e6"
+              }
+            }
+          }
+        ],
+        "border": [
+          {
+            "color": {
+              "solid": {
+                "color": "#d3dac7"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [
+          {
+            "color": {
+              "solid": {
+                "color": "#fcfdf8"
+              }
+            },
+            "transparency": 0
+          }
+        ]
+      }
+    },
+    "pivotTable": {
+      "*": {
+        "values": [
+          {
+            "backColorPrimary": {
+              "solid": {
+                "color": "#eff3e6"
+              }
+            },
+            "backColorSecondary": {
+              "solid": {
+                "color": "#eff3e6"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "tableEx": {
+      "*": {
+        "values": [
+          {
+            "backColorPrimary": {
+              "solid": {
+                "color": "#eff3e6"
+              }
+            },
+            "backColorSecondary": {
+              "solid": {
+                "color": "#eff3e6"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
 === Shop.Report/definition/report.json
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/2.1.0/schema.json",
@@ -269,7 +366,26 @@ table 'Top Days'
       "value": "{\"bookmarks\":[],\"filters\":[],\"theme\":null}"
     }
   ],
-  "themeCollection": {}
+  "resourcePackages": [
+    {
+      "items": [
+        {
+          "name": "Pine.json",
+          "path": "Pine.json",
+          "type": "CustomTheme"
+        }
+      ],
+      "name": "RegisteredResources",
+      "type": "RegisteredResources"
+    }
+  ],
+  "themeCollection": {
+    "customTheme": {
+      "name": "Pine.json",
+      "reportVersionAtImport": "5.61",
+      "type": "RegisteredResources"
+    }
+  }
 }
 
 === Shop.Report/definition/pages/pages.json

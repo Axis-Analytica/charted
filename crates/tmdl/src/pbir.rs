@@ -23,13 +23,19 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+mod check;
+mod conditions;
+mod drawn;
 mod expansion;
 mod fields;
 mod format;
+mod lines;
 mod look;
 mod parts;
 mod text;
 
+pub use check::{ExportLevel, ExportNote, ExportedVisual, check, texts};
+use conditions::On;
 use look::Look;
 pub use text::plain_text;
 
@@ -179,6 +185,14 @@ const ALIASES: &[(&str, &str)] = &[
     ("listSlicer", "slicer"),
 ];
 
+/// A visual type's name in Power BI.
+fn power_bi_type(ours: &str) -> &str {
+    TYPES
+        .iter()
+        .find(|(t, _, _)| *t == ours)
+        .map_or(ours, |(_, p, _)| p)
+}
+
 /// The fields a visual type takes, or none for text boxes, pictures, shapes and buttons.
 fn roles_of(ours: &str) -> Roles {
     TYPES
@@ -325,37 +339,21 @@ fn literal_for(model: &Model, p: &Projection, v: &Option<String>) -> Value {
     }
 }
 
-/// A filter as Power BI's filter container (basic filters with their values; other
-/// kinds with their field only — the annotations keep them).
-fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>) -> Option<Value> {
-    let (field, _, _) = field_expr(
-        model,
-        &Projection {
-            aggregation: None,
-            ..f.field.clone()
-        },
-    )?;
+/// A filter as Power BI's filter container. One it can't say keeps its field only, and
+/// filters nothing there; the annotations have it.
+fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>, on: On) -> Option<Value> {
+    let plain = Projection {
+        aggregation: None,
+        ..f.field.clone()
+    };
+    let (field, _, _) = field_expr(model, &plain)?;
     let mut out = json!({ "name": short(&f.id), "field": field });
     if let Some(h) = how {
         out["howCreated"] = json!(h);
     }
-    if let FilterKind::Basic { values, exclude } = &f.filter {
-        let FieldRef::Column { table, column } = &f.field.field else {
-            return Some(out);
-        };
-        let alias = "t";
-        let name = &model.table(table)?.column(column)?.name;
-        let col = json!({ "Column": { "Expression": { "SourceRef": { "Source": alias } }, "Property": name } });
-        let mut cond = json!({ "In": { "Expressions": [col], "Values": values.iter().map(|v| json!([literal_for(model, &f.field, v)])).collect::<Vec<_>>() } });
-        if *exclude {
-            cond = json!({ "Not": { "Expression": cond } });
-        }
-        out["type"] = json!("Categorical");
-        out["filter"] = json!({
-            "Version": 2,
-            "From": [{ "Name": alias, "Entity": table_name(model, table), "Type": 0 }],
-            "Where": [{ "Condition": cond }],
-        });
+    if let Some((ty, def)) = conditions::definition(model, &plain, &f.filter, on) {
+        out["type"] = json!(ty);
+        out["filter"] = def;
     }
     Some(out)
 }
@@ -436,6 +434,31 @@ fn button_json(v: &Visual, visual: &mut Value) {
     visual["visualContainerObjects"]["visualLink"] = json!([{ "properties": link }]);
 }
 
+/// The page a visual shows as its tooltip, when one is chosen.
+fn tooltip_json(model: &Model, page: &Page, v: &Visual, visual: &mut Value) {
+    let Some(chosen) = v.objects.get("tooltip").and_then(|t| t.get("page")) else {
+        return;
+    };
+    let mut link = serde_json::Map::new();
+    let mut say = |k: &str, s: &str| link.insert(k.into(), json!({ "expr": text_literal(s) }));
+    match chosen.as_str() {
+        Some("default") => say("type", "Default"),
+        Some(id) => {
+            let mut pages = model.report.pages.iter();
+            if !pages.any(|p| p.id == id && p.settings.tooltip && p.id != page.id) {
+                return;
+            }
+            say("type", "Canvas");
+            say("section", &short(id))
+        }
+        None => return,
+    };
+    if !visual["visualContainerObjects"].is_object() {
+        visual["visualContainerObjects"] = json!({});
+    }
+    visual["visualContainerObjects"]["visualTooltip"] = json!([{ "properties": link }]);
+}
+
 /// A Power BI button's action as charted's.
 fn button_action(vis: &Value, objects: &mut serde_json::Map<String, Value>) {
     let lit = |p: &str| {
@@ -487,6 +510,7 @@ fn visual_json(
     model: &Model,
     page: &Page,
     v: &Visual,
+    theme: &ReportTheme,
     pictures: &mut BTreeMap<String, String>,
 ) -> Value {
     let (pbi_type, roles) = TYPES
@@ -547,13 +571,16 @@ fn visual_json(
     expansion::write(model, v, &mut visual);
     // Formatting in Power BI's own objects, and what was written of it, so that an import
     // can tell what someone changed in Power BI from what is charted's own.
-    let mut written = format::write(v, &mut visual, pictures);
+    let mut written = format::write(v, theme, &mut visual, pictures);
     fields::write(model, v, &mut visual);
     let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
     written.insert(BY_FIELD.into(), by_field.json());
     if v.visual_type == "actionButton" {
         button_json(v, &mut visual);
     }
+    lines::write(model, v, &mut visual);
+    conditions::write_choice(model, v, &mut visual);
+    tooltip_json(model, page, v, &mut visual);
     let mut out = json!({
         "$schema": VISUAL_SCHEMA,
         "name": short(&v.id),
@@ -567,18 +594,23 @@ fn visual_json(
     let filters: Vec<Value> = v
         .filters
         .iter()
-        .filter_map(|f| filter_container(model, f, Some("User")))
+        .filter_map(|f| filter_container(model, f, Some("User"), On::Visual))
         .collect();
     if !filters.is_empty() {
         out["filterConfig"] = json!({ "filters": filters });
     }
-    let _ = page;
     out
 }
 
 /// The report's PBIR files, relative to the `<Name>.Report` folder.
 pub fn report_files(model: &Model) -> Vec<(String, String)> {
+    report_files_in(model, None)
+}
+
+/// The same, for a report without a theme drawn in the app's `theme`.
+pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(String, String)> {
     let r = &model.report;
+    let theme = drawn::shown_theme(r.theme.as_ref(), theme);
     let mut files = Vec::new();
     let pretty = |v: &Value| {
         let mut s = serde_json::to_string_pretty(v).unwrap_or_default();
@@ -597,20 +629,24 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
     let filters: Vec<Value> = r
         .filters
         .iter()
-        .filter_map(|f| filter_container(model, f, Some("User")))
+        .filter_map(|f| filter_container(model, f, Some("User"), On::Page))
         .collect();
     if !filters.is_empty() {
         report["filterConfig"] = json!({ "filters": filters });
     }
     // The theme, and the pages' pictures.
     let mut resources = Vec::new();
-    if let Some(theme) = &r.theme {
+    {
         let file = format!("{}.json", short(&theme.name.replace(' ', "_")));
         report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": "5.61", "type": "RegisteredResources" } });
         resources.push(json!({ "name": file, "path": file, "type": "CustomTheme" }));
         files.push((
             format!("StaticResources/RegisteredResources/{file}"),
-            pretty(&theme.json),
+            // Pages that came from Power BI look as its defaults have them.
+            pretty(&match r.pages.iter().all(|p| drawn::made_here(&p.id)) {
+                true => drawn::themed(&theme),
+                false => theme.json.clone(),
+            }),
         ));
     }
     // report.json goes here, once the pages' pictures are known.
@@ -649,6 +685,21 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
                 a.push(wrote);
             }
         }
+        let known = |id: &str| p.visual(id).is_some();
+        let interactions: Vec<Value> = (s.interactions.iter())
+            .filter(|i| known(&i.source) && known(&i.target))
+            .map(|i| {
+                let how = match i.kind {
+                    InteractionKind::Filter => "DataFilter",
+                    InteractionKind::Highlight => "HighlightFilter",
+                    InteractionKind::None => "NoFilter",
+                };
+                json!({ "source": short(&i.source), "target": short(&i.target), "type": how })
+            })
+            .collect();
+        if !interactions.is_empty() {
+            page["visualInteractions"] = json!(interactions);
+        }
         if s.hidden {
             page["visibility"] = json!("HiddenInViewMode");
         }
@@ -660,7 +711,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
             .filters
             .iter()
             .filter(|f| !of_drill(f))
-            .filter_map(|f| filter_container(model, f, Some("User")))
+            .filter_map(|f| filter_container(model, f, Some("User"), On::Page))
             .collect();
         if !s.drillthrough.is_empty() {
             let mut params = Vec::new();
@@ -672,7 +723,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
                         .find(|f| f.is_active() && f.field.field == d.field)
                         .map_or(FilterKind::All, |f| f.filter.clone()),
                 };
-                if let Some(c) = filter_container(model, &f, Some("Drillthrough")) {
+                if let Some(c) = filter_container(model, &f, Some("Drillthrough"), On::Page) {
                     params.push(json!({ "name": format!("{}-param{i}", short(&p.id)), "boundFilter": f.id, "fieldExpr": c["field"].clone() }));
                     filters.push(c);
                 }
@@ -692,7 +743,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
                     field: d.clone(),
                     filter: FilterKind::All,
                 };
-                if let Some(c) = filter_container(model, &f, Some("Drillthrough")) {
+                if let Some(c) = filter_container(model, &f, Some("Drillthrough"), On::Page) {
                     params.push(json!({ "name": format!("{}-param{i}", short(&p.id)), "boundFilter": f.id, "fieldExpr": c["field"].clone() }));
                     filters.push(c);
                 }
@@ -713,7 +764,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         for v in &p.visuals {
             files.push((
                 format!("{dir}/visuals/{}/visual.json", short(&v.id)),
-                pretty(&visual_json(model, p, v, &mut pictures)),
+                pretty(&visual_json(model, p, v, &theme, &mut pictures)),
             ));
         }
     }
@@ -733,7 +784,7 @@ pub fn report_files(model: &Model) -> Vec<(String, String)> {
         for b in &r.bookmarks {
             files.push((
                 format!("definition/bookmarks/{}.bookmark.json", short(&b.id)),
-                pretty(&json!({ "$schema": BOOKMARK_SCHEMA, "name": short(&b.id), "displayName": b.name, "explorationState": { "version": "1.3", "activeSection": short(&b.page), "sections": { short(&b.page): { "visualContainers": {} } } } })),
+                pretty(&json!({ "$schema": BOOKMARK_SCHEMA, "name": short(&b.id), "displayName": b.name, "explorationState": conditions::bookmark_state(model, b) })),
             ));
         }
     }
@@ -1325,6 +1376,28 @@ fn import_visual(
     })
 }
 
+/// What selecting in one visual of a page does to another, by their names.
+fn interactions(page: &Value, visuals: &[Visual]) -> Vec<Interaction> {
+    let list = page.get("visualInteractions").and_then(Value::as_array);
+    let one = |i: &Value| {
+        let of = |k: &str| {
+            let name = i.get(k)?.as_str()?;
+            visuals.iter().find(|v| v.id == name).map(|v| v.id.clone())
+        };
+        Some(Interaction {
+            source: of("source")?,
+            target: of("target")?,
+            kind: match i.get("type")?.as_str()? {
+                "DataFilter" => InteractionKind::Filter,
+                "HighlightFilter" => InteractionKind::Highlight,
+                "NoFilter" => InteractionKind::None,
+                _ => return None,
+            },
+        })
+    };
+    list.into_iter().flatten().filter_map(one).collect()
+}
+
 /// Reads a PBIR report (files relative to the `<Name>.Report` folder; pictures among them
 /// as data URLs, `images::data_url`).
 pub fn read_pbir(
@@ -1377,7 +1450,9 @@ pub fn read_pbir(
         let Some(p) = json(&format!("definition/pages/{name}/page.json")) else {
             continue;
         };
-        let settings = match annotation_of::<PageSettings>(&p, "chartedPage") {
+        let noted = annotation_of::<PageSettings>(&p, "chartedPage");
+        let theirs = noted.is_none();
+        let mut settings = match noted {
             Some(mut s) => {
                 if let Some(Value::Object(wrote)) = annotation_of::<Value>(&p, "chartedFormat") {
                     let look = std::mem::take(&mut reading.look);
@@ -1433,6 +1508,9 @@ pub fn read_pbir(
             &mut reading,
             skipped,
         );
+        if theirs {
+            settings.interactions = interactions(&p, &visuals);
+        }
         out.pages.push(Page {
             id: name,
             settings,

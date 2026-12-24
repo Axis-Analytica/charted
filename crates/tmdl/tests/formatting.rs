@@ -881,7 +881,7 @@ fn mapped() -> Vec<Mapped> {
         own(
             "table",
             ["columnHeaders", "alignment"],
-            lit("'center'"),
+            lit("'Center'"),
             ["headers", "align"],
             json!("center"),
         ),
@@ -1028,7 +1028,7 @@ fn mapped() -> Vec<Mapped> {
         own(
             "matrix",
             ["columnHeaders", "alignment"],
-            lit("'center'"),
+            lit("'Center'"),
             ["headers", "align"],
             json!("center"),
         ),
@@ -1070,7 +1070,7 @@ fn mapped() -> Vec<Mapped> {
         own(
             "matrix",
             ["rowHeaders", "alignment"],
-            lit("'center'"),
+            lit("'Center'"),
             ["rowHeaders", "align"],
             json!("center"),
         ),
@@ -1791,7 +1791,7 @@ fn mapped() -> Vec<Mapped> {
         own(
             "pieChart",
             ["labels", "labelStyle"],
-            lit("'Data value'"),
+            lit("'Data'"),
             ["dataLabels", "content"],
             json!("value"),
         ),
@@ -2018,13 +2018,6 @@ fn mapped() -> Vec<Mapped> {
             color("#A66999"),
             ["callout", "color"],
             json!("#A66999"),
-        ),
-        own(
-            "gauge",
-            ["calloutValue", "fontSize"],
-            lit("18D"),
-            ["callout", "fontSize"],
-            json!(24.0),
         ),
         own(
             "gauge",
@@ -2965,10 +2958,10 @@ fn a_picture_goes_to_power_bi_and_back() {
         json!({ "image": { "src": GIF, "fit": "cover" } }),
         without_annotations,
     );
-    assert_eq!(
-        visual["objects"]["general"][0]["properties"]["imageUrl"],
-        lit(&format!("'{GIF}'"))
-    );
+    // A resource of the report, as Power BI keeps its pictures.
+    let url = &visual["objects"]["general"][0]["properties"]["imageUrl"]["expr"];
+    let name = url["ResourcePackageItem"]["ItemName"].as_str().unwrap();
+    assert!(name.ends_with(".gif"), "{url}");
     assert_eq!(back["image"], json!({ "src": GIF, "fit": "cover" }));
 }
 
@@ -3236,7 +3229,7 @@ fn exported_page(
 
 #[test]
 fn a_page_background_goes_to_power_bi_and_back() {
-    let back = json!({ "color": "#102030", "transparency": 20.0, "image": GIF, "fit": "none" });
+    let back = json!({ "color": "#102030", "transparency": 20.0, "image": GIF, "fit": "cover" });
     let wall = json!({ "color": "#CECEDB", "transparency": 0.0, "image": GIF, "fit": "contain" });
     let both = [backdrop(back.clone()), backdrop(wall.clone())];
     // From its own annotation, and from Power BI's objects alone.
@@ -3258,7 +3251,7 @@ fn a_page_background_goes_to_power_bi_and_back() {
     });
     assert_eq!(
         page,
-        backdrop(json!({ "color": "#FFFFFF", "transparency": 20.0, "image": GIF, "fit": "none" }))
+        backdrop(json!({ "color": "#FFFFFF", "transparency": 20.0, "image": GIF, "fit": "cover" }))
     );
     assert_eq!(
         around,

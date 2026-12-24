@@ -569,7 +569,16 @@ pub(super) fn bookmarks(
         // "Data" off: it leaves filters, slicers and sorting as they are, for which
         // the report's own stand in.
         if option("suppressData") != Some(true) {
-            let entries = |v: Option<&Value>| v.and_then(|v| v.pointer("/filters/byExpr")).cloned();
+            // Those that were there have their names, others the field they are on.
+            let entries = |v: Option<&Value>| {
+                let f = v?.get("filters")?;
+                let named = f.get("byName").and_then(Value::as_object);
+                let named = named.into_iter().flat_map(|o| o.values());
+                let others = f.get("byExpr").and_then(Value::as_array);
+                Some(Value::Array(
+                    named.chain(others.into_iter().flatten()).cloned().collect(),
+                ))
+            };
             let mut merge = |base: &mut Vec<ReportFilter>, v: Option<&Value>, owner: &str| {
                 let list = entries(v);
                 merge(

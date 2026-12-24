@@ -2,6 +2,7 @@
 //! between two models so a round trip can be checked.
 
 use charted_model::{Model, Table};
+pub use charted_tmdl::pbir::{ExportLevel, ExportNote};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use ts_rs::TS;
@@ -45,7 +46,13 @@ pub fn export_pbip(
         (_, true) => dir.display().to_string(),
         _ => project.dir_str(),
     };
-    let files = charted_tmdl::pbip(name, &project.model, &project.queries, &folder);
+    let files = charted_tmdl::pbip_in(
+        name,
+        &project.model,
+        &project.queries,
+        &folder,
+        options.theme.as_ref(),
+    );
     for file in &files {
         let path = dir.join(&file.0);
         if let Some(parent) = path.parent() {
@@ -57,7 +64,7 @@ pub fn export_pbip(
 }
 
 /// How a Power BI project is exported.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PbipOptions {
@@ -70,6 +77,17 @@ pub struct PbipOptions {
     /// export, so the export is complete on its own.
     #[serde(default)]
     pub with_data: bool,
+    /// The theme the app draws a report without one in, so that Power BI shows it in the
+    /// same colours. The report itself keeps none.
+    #[serde(default)]
+    #[ts(optional)]
+    pub theme: Option<charted_model::ReportTheme>,
+}
+
+/// What Power BI will show differently, leave out or refuse of a project, before it is
+/// exported. `themed` says whether the app's theme goes along ([`PbipOptions::theme`]).
+pub fn export_report(model: &Model, themed: bool) -> Vec<ExportNote> {
+    charted_tmdl::pbir::check(model, themed)
 }
 
 /// Copies the files and folders the queries read from inside the project folder to

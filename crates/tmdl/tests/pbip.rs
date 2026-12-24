@@ -1,3 +1,5 @@
+mod schemas;
+
 use charted_compiler::steps::{JsonField, Query, Source, Step};
 use charted_model::*;
 
@@ -744,59 +746,15 @@ fn with_auto_dates(model: &mut Model) {
     model.report.pages[0].visuals.push(v);
 }
 
-/// Every PBIR file validates against Microsoft's schema it names (vendored in
-/// `schema/pbir`, references resolved there).
+/// Every PBIR file validates against Microsoft's schema it names.
 #[test]
 fn the_report_matches_the_pbir_schemas() {
-    use std::path::Path;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/pbir");
-    const BASE: &str =
-        "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/";
-    struct Local(std::path::PathBuf);
-    impl jsonschema::Retrieve for Local {
-        fn retrieve(
-            &self,
-            uri: &jsonschema::Uri<String>,
-        ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
-            let rel = uri
-                .as_str()
-                .strip_prefix(BASE)
-                .ok_or_else(|| format!("unexpected schema {uri}"))?;
-            let rel = rel.replace("schema.embedded.json", "schema-embedded.json");
-            Ok(serde_json::from_str(&load(&self.0.join(rel)))?)
-        }
-    }
-    // The bookmark schema names a definition `DecomposedTree<…>`, which isn't a valid
-    // URI fragment for the validator.
-    fn load(p: &Path) -> String {
-        std::fs::read_to_string(p).unwrap().replace(
-            "DecomposedTree<QueryExpressionContainer>",
-            "DecomposedTree_QueryExpressionContainer",
-        )
-    }
     let files = charted_tmdl::pbip("Shop", &reported(), &[], "/data");
-    let mut checked = 0;
-    for (path, text) in files
+    let report = files
         .iter()
         .filter(|(p, _)| p.starts_with("Shop.Report/definition/"))
-    {
-        let doc: serde_json::Value = serde_json::from_str(text).unwrap();
-        let url = doc["$schema"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{path} names no schema"));
-        let rel = url.strip_prefix(BASE).unwrap();
-        let schema: serde_json::Value = serde_json::from_str(&load(&root.join(rel))).unwrap();
-        let v = jsonschema::options()
-            .with_retriever(Local(root.clone()))
-            .build(&schema)
-            .unwrap_or_else(|e| panic!("{rel}: {e}"));
-        let errors: Vec<String> = v
-            .iter_errors(&doc)
-            .map(|e| format!("{e} at {}", e.instance_path()))
-            .collect();
-        assert!(errors.is_empty(), "{path}:\n{}", errors.join("\n"));
-        checked += 1;
-    }
+        .map(|(p, t)| (p, t));
+    let checked = schemas::validate(report);
     assert!(checked >= 20, "only {checked} files checked");
 }
 

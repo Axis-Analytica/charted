@@ -144,6 +144,9 @@ pub enum ExportFormat {
         /// Copy the data files into the export.
         #[arg(long)]
         with_data: bool,
+        /// Only say what Power BI will show differently, leave out or refuse.
+        #[arg(long)]
+        check: bool,
     },
     /// One Apache Ossie YAML document.
     Ossie { project: PathBuf, file: PathBuf },
@@ -483,6 +486,34 @@ fn install_skill() -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// The export report, by page and visual. Nothing when there is nothing to say.
+fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
+    use charted_core::interop::ExportLevel;
+    let mut out = String::new();
+    let mut place = None;
+    for n in notes {
+        let at = match (&n.page, &n.visual) {
+            (Some(p), Some(v)) if v.title.is_empty() => format!("{p}: {}", v.label),
+            (Some(p), Some(v)) => format!("{p}: {} \"{}\"", v.label, v.title),
+            (Some(p), None) => p.clone(),
+            _ if n.level == ExportLevel::Refused => {
+                "Power BI won't open this until it is changed".into()
+            }
+            _ => "The report".into(),
+        };
+        if place.as_ref() != Some(&at) {
+            out += &format!("{at}\n");
+            place = Some(at);
+        }
+        let names = match n.names.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", n.names.join(", ")),
+        };
+        out += &format!("  - {}{names}: {} {}\n", n.what, n.happens, n.advice);
+    }
+    out
+}
+
 fn export(format: ExportFormat) -> i32 {
     let (project, out) = match &format {
         ExportFormat::Pbip { project, dir, .. } => (project, dir),
@@ -492,6 +523,16 @@ fn export(format: ExportFormat) -> i32 {
         Ok(p) => p,
         Err(e) => return fail(e),
     };
+    if let ExportFormat::Pbip { check, .. } = &format {
+        let notes = charted_core::interop::export_report(&p.model, false);
+        print!("{}", export_notes(&notes));
+        if *check {
+            if notes.is_empty() {
+                println!("Power BI has all of it.");
+            }
+            return 0;
+        }
+    }
     let done = match format {
         ExportFormat::Pbip {
             ref source_folder,
@@ -503,6 +544,7 @@ fn export(format: ExportFormat) -> i32 {
             &charted_core::interop::PbipOptions {
                 source_folder: source_folder.clone(),
                 with_data,
+                theme: None,
             },
         ),
         ExportFormat::Ossie { .. } => {
