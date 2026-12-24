@@ -93,7 +93,7 @@ test("the Welcome screen: three equal ways in, the sample drawn, the guide and G
   await expect(page.locator(".welcome")).toBeVisible();
 
   // The other ways in are still there, and the sample shows its page.
-  for (const name of ["Open project…", "New project…", "Explore the sample", "Open a bundle or Power BI project…", "Get data…"]) await expect(page.getByRole("button", { name })).toBeVisible();
+  for (const name of ["Open project…", "New project…", "Explore the sample", "See the samples…", "Open a bundle or Power BI project…", "Get data…"]) await expect(page.getByRole("button", { name })).toBeVisible();
   await expect(page.locator(".welcome-sample .sample-preview")).toBeVisible();
   const art = (await page.locator(".sample-preview").boundingBox())!;
   expect(art.width).toBeGreaterThan(120);

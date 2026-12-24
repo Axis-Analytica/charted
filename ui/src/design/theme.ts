@@ -110,5 +110,7 @@ export function applyTokens(tokens: Tokens, mode: string, animations: boolean) {
   applied = Object.keys(tokens);
   for (const [k, v] of Object.entries(tokens)) root.style.setProperty(k, v);
   root.style.colorScheme = mode === "light" ? "light" : "dark";
+  // For pictures there are two of (the sample gallery's).
+  root.dataset.mode = mode === "light" ? "light" : "dark";
   root.dataset.motion = animations && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "on" : "off";
 }

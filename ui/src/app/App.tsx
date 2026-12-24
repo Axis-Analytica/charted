@@ -9,10 +9,11 @@ import { answer, cancelLeave, closeProject, closeRequested, quit, useLeave } fro
 import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
 import { nativeMenu } from "./platform";
-import { importPowerBi, newProject, openFile, openPath, openProject, openSample, startFromSchema } from "./projects";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromSchema } from "./projects";
 import { transport } from "../bridge";
 import { appTokens, resolveAppTheme } from "../design/appThemes";
 import { applyTokens, deriveTokens, followsSystem } from "../design/theme";
+import { useGallery } from "../gallery/state";
 import { useThemeDraft, useThemeGallery } from "../state/themedraft";
 import { ThemeGallery } from "../report/ThemeGallery";
 import { useLanguage, useT } from "../i18n";
@@ -39,6 +40,7 @@ import { Welcome } from "../views/Welcome";
 const GetDataDialog = lazy(() => import("../query/GetData").then((m) => ({ default: m.GetDataDialog })));
 
 // Kept out of the start as Get data is.
+const SampleGalleryDialog = lazy(() => import("../gallery/SampleGallery").then((m) => ({ default: m.SampleGalleryDialog })));
 const SchemaStartDialog = lazy(() => import("../schema/SchemaStart").then((m) => ({ default: m.SchemaStartDialog })));
 
 type Env = Awaited<ReturnType<typeof transport.env>>;
@@ -104,6 +106,7 @@ export function App() {
   const asking = useLeave((s) => s.asking?.intent ?? null);
   const onOmarchy = useApp((s) => s.look.onOmarchy);
   const getData = useGetData((s) => s.open);
+  const gallery = useGallery((s) => s.open);
   const schemaStart = useSchemaStart((s) => s.open);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
@@ -157,6 +160,7 @@ export function App() {
     cmd("close", { label: state?.project ? "Close project" : "Close window", run: () => (useApp.getState().state?.project ? closeProject() : quit()), enabled: () => !!useApp.getState().state?.project || !onOmarchy }),
     cmd("open", { run: openProject }),
     cmd("open-file", { run: openFile }),
+    cmd("samples", { run: showSamples }),
     cmd("sample", { run: openSample }),
     cmd("import-pbip", { run: importPowerBi }),
     // With no project open, the first file names a new one.
@@ -197,6 +201,11 @@ export function App() {
       {schemaStart && (
         <Suspense fallback={null}>
           <SchemaStartDialog />
+        </Suspense>
+      )}
+      {gallery && (
+        <Suspense fallback={null}>
+          <SampleGalleryDialog />
         </Suspense>
       )}
       <FileDrop />

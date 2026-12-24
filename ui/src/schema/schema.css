@@ -62,3 +62,7 @@
 .ss-foot-note { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: auto; align-self: center; min-width: 0; color: var(--fg-faint); font-size: var(--text-sm); }
 .ss-foot-note svg { flex: none; }
 @media (max-width: 820px) { .ss { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 1fr) minmax(200px, 1fr); overflow: auto; } }
+.ss-fit { display: flex; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-raised); }
+.ss-fit > svg { flex: none; margin-top: 2px; color: var(--accent-text); }
+.ss-fit p { margin: 0; }
+.ss-fit-missing { color: var(--fg-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
