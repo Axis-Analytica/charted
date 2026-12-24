@@ -82,8 +82,8 @@ Tarballs for other systems are on the
 ## How far to trust it
 
 - **DAX:** all 3,550 test queries with a recorded answer from the Power BI Service agree with it
-  ([how](conformance/README.md)). charted evaluates [217 DAX functions](docs/dax-support.md);
-  another 270 queries, for newer ones such as `FORMAT`, still wait for Power BI's answers.
+  ([how](conformance/README.md)). charted evaluates [218 DAX functions](docs/dax-support.md);
+  another 480 queries, for newer ones such as `FORMAT` and table variables, still wait for Power BI's answers.
 - **Importing:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.
