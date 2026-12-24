@@ -179,7 +179,7 @@ has had a run by hand on Windows** (stage 28).
 | 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
 | 19a Large slicers | **Done** | |
 | 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
-| 21 The front door | **Changed**: website built, on a branch of its own | README now; the site rewritten for the new headline; new pictures and videos |
+| 21 The front door | **Changed**: website in #40 | README now; the site rewritten for the new headline; new pictures and videos |
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
 | 24 Start from a schema | **New** | All of it |
@@ -302,16 +302,19 @@ build. Owner signs off the direction.*
   preview, the agent's `set_theme` and `set_app_theme`, contrast and palette tests, and
   a designed *Sales overview* page as the sample's opening page
   ([demos/app-themes.md](demos/app-themes.md)).
-- **Progress (2026-12-24, branch `toolbar`).** Built, waiting for the owner's sign-off
+- **Still to do in this stage:** the labelled, grouped toolbar and the layout of the
+  top bar and panes (nothing was restructured, only restyled); subtitles and spacing
+  options on charts; a per-series line style (the mock-up's dashed "last year" line);
+  a look at the real Mac and Windows web views. The colour and font pickers are stage
+  10.
+- **Progress (2026-12-24, #40).** Built, waiting for the owner's sign-off
   on the look and a try on a Mac: one toolbar component for every view with labelled
   groups, a middle that follows the selection, an overflow menu and pane toggles; the
   top bar (Export, Help, the palette by name); names under the view icons; a close
   button on panes; Insert and Arrange in the Mac's menu bar; one catalog of commands
   behind all of them ([demos/toolbar.md](demos/toolbar.md)). The end of the page tabs'
-  row is kept free for stage 11's zoom.
-- **Still to do in this stage:** subtitles and spacing options on charts; a per-series
-  line style (the mock-up's dashed "last year" line); a look at the real Mac and
-  Windows web views. The colour and font pickers are stage 10.
+  row is kept free for stage 11's zoom. This covers the toolbar, top bar and panes in the
+  line above.
 
 **Stage 9. First five minutes.** *Built 2026-12-23, checked on a Mac; waiting for
 its try on Windows
@@ -340,7 +343,7 @@ should. M to L. Standard.*
 - A "+" on each field well with field search; a chip menu for aggregation and rename.
 - Command palette: fuzzy match over commands, fields, measures, pages and recent files.
 - Database navigator: list tables, test the connection.
-- **Progress (2026-12-24, branch `design-tools`).** The launch parts are built, waiting
+- **Progress (2026-12-24, #40).** The launch parts are built, waiting
   for a try on a Mac: one colour picker for the Format pane, the theme editor and
   conditional formatting ([demos/design-tools.md](demos/design-tools.md)). The theme
   gallery already had live preview. A colour chosen from the theme is stored as its hex
@@ -356,7 +359,7 @@ menus; the rest should. M to L. Standard.*
 - Smart guides with equal spacing; exact position and size fields.
 - Multi-select resize, Alt-drag duplicate, groups and lock, rename in the Selection
   pane.
-- **Progress (2026-12-24, branch `design-tools`).** The launch parts are built and tested
+- **Progress (2026-12-24, #40).** The launch parts are built and tested
   in Chromium, waiting for a try on a Mac (the trackpad's pinch above all): zoom and pan,
   the right-click menus, moving page tabs ([demos/design-tools.md](demos/design-tools.md)).
   Not handled: a pinch on a touchscreen. The two other lines are still to do.
@@ -474,16 +477,18 @@ Standard. The check needs the owner and Power BI Desktop.*
 ### Phase F: answers to community pain
 
 **Stage 19. Small wins.** *Launch for the first three; the rest should. S each.
-Standard. First three built 2026-12-24, not merged; test script in
-[demos/small-wins.md](demos/small-wins.md).*
-- **Done:** uncapped export of any visual to CSV, Excel and Parquet. Measurements in
-  [perf.md](perf.md).
-- **Done:** matrix and table column widths saved with the report.
-- **Done:** "Show SQL": the generated query and variable values for a measure, as a
-  lightweight DAX debugger.
+Standard.*
+- Uncapped export of any visual to CSV, Excel and Parquet.
+- Matrix and table column widths saved with the report.
+- "Show SQL": the generated query and variable values for a measure, as a lightweight
+  DAX debugger.
 - Drag to reorder a custom sort, with no helper column.
 - A readable "what changed since the last save" view with restore.
 - Stretch: a self-contained HTML export for sharing without a service.
+- **Progress (2026-12-24, #40).** The first three are built, waiting for a try on a Mac
+  ([demos/small-wins.md](demos/small-wins.md)): export of any visual without a row limit,
+  with measurements in [perf.md](perf.md); column widths saved with the report; and *Show
+  SQL*. No export has been opened in Excel yet.
 
 **Stage 19a. Large slicers.** *Done 2026-12-23. Measurements in [perf.md](perf.md).*
 - The slicer's list (and its dropdown) draws only the rows in view: 5,000 values draw
@@ -511,13 +516,19 @@ Standard. First three built 2026-12-24, not merged; test script in
 2026-12-25.*
 - The README first, without waiting for the site: the new headline, what works today, and
   current pictures. The videos of the old look go.
-- The website (built, then taken out of #40) is rewritten for the new headline. Its first page
+- The website (in #40) is split off and rewritten for the new headline. Its first page
   shows the lead demo, then the rest: Power BI files on a Mac, your own data, your own agent.
 - New videos, once the toolbar is approved. `bin/demo` records the agent at work in a hidden
   browser; the launch video is separate.
 - Repo description and topics updated.
 - Say plainly what a cloud AI sees: names, and the totals visuals show, by default.
 - The trademark footer: works with Power BI project files; not affiliated with Microsoft.
+- **Progress (2026-12-25).** The notice about Microsoft is in the README and, with #40, in
+  *About charted*. A first website is built, with its tables made from the repo's sources and
+  a check that they are current. It is no longer in #40: it stands on the branch `website`,
+  still written for the old headline, and nothing is published. Left: rewrite it for the new
+  headline, new pictures and videos, where it is published, and the repo's description and
+  topics.
 
 **Stage 22. Beta, then the post.** *Launch. Owner. Changed 2026-12-25.*
 - A public call finds five to ten people who build Power BI reports, use Claude Code or
