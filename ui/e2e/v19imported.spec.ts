@@ -28,7 +28,8 @@ const VISUALS: { at: [number, number, number, number]; visual: Record<string, un
       visualType: "pivotTable",
       query: roles({ Rows: [field("Region"), field("Store")], Values: [value("Total"), value("Bar")] }),
       expansionStates: [{ roles: ["Rows"], levels: ["Region", "Store"].map((n) => ({ queryRefs: [`Sales.${n}`], isCollapsed: true, identityKeys: [column(n)] })), root: { children: [{ identityValues: [{ Literal: { Value: "'North'" } }], isToggled: true }] } }],
-      objects: { grid: [{ properties: { imageHeight: lit("16D") } }] },
+      objects: { grid: [{ properties: { imageHeight: lit("16D") } }] },      // Under its title, so that the visual's buttons don't lie over the last column's edge.
+      visualContainerObjects: { title: [{ properties: { text: lit("'By store'") } }] },
     },
   },
   { at: [460, 90, 380, 290], visual: { visualType: "scatterChart", query: roles({ Category: [field("Region"), field("Store", false)], X: [value("Total")], Y: [value("Orders")] }) } },
@@ -89,6 +90,8 @@ function writeProject(): string {
   return join(dir, `${NAME}.pbip`);
 }
 
+test.use({ actionTimeout: 15_000 });
+
 const visual = (page: Page, i: number) => page.locator(`[data-visual="v${i}"]`);
 
 /** An ECharts chart's option, once it has drawn. */
@@ -97,6 +100,11 @@ async function option(page: Page, i: number): Promise<{ xAxis: { data?: string[]
   await expect.poll(() => el.evaluate((e) => ((e as unknown as { chart?: { getOption(): { series?: unknown[] } } }).chart?.getOption().series ?? []).length)).toBeGreaterThan(0);
   return el.evaluate((e) => JSON.parse(JSON.stringify((e as unknown as { chart: { getOption(): unknown } }).chart.getOption())));
 }
+
+// Closed however the test ends: the specs after it look for the sample.
+test.afterEach(async ({ page }) => {
+  if (page.url().startsWith("http")) await coreRpc(page, { type: "discardAndClose" });
+});
 
 test("an imported report opens as Power BI has it", async ({ page }) => {
   const project = writeProject();
@@ -137,7 +145,6 @@ test("an imported report opens as Power BI has it", async ({ page }) => {
 
   // Its columns can be dragged as any: a picture gets smaller with its column, and what is
   // open stays so.
-  await matrix.click({ position: { x: 5, y: 280 } });
   const edge = matrix.getByRole("separator", { name: "Width of Bar" });
   const grip = (await edge.boundingBox())!;
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
@@ -183,6 +190,4 @@ test("an imported report opens as Power BI has it", async ({ page }) => {
   const [small, large] = looks.box[1] < looks.styled[0]![1] ? [looks.box, looks.styled[0]!] : [looks.styled[0]!, looks.box];
   expect([small[0], large[0]]).toEqual(["rgb(193, 18, 31)", "rgb(27, 73, 101)"]);
   expect(large[1] / small[1]).toBeCloseTo(2, 1);
-
-  await coreRpc(page, { type: "discardAndClose" });
 });
