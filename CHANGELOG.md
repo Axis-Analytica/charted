@@ -34,6 +34,12 @@ afterwards from the Git history and the docs.
   data, refresh, new visual and new measure first, then the report's tools, or the tools
   for the selected visuals (duplicate, order, align, distribute, format painter), then
   the panes. In a narrow window the least used go into a *More* menu; nothing is cut off.
+- Panes go anywhere around the page. Drag one by its header, with a preview of where it
+  lands: to the left, the right or the bottom, before or after another pane, onto another
+  pane to share its place as tabs, or anywhere else to float; Escape cancels. The same
+  moves are in a menu on the handle in each header, for the keyboard, and are said to a
+  screen reader. The agent's layout tools know them too. *Reset pane layout* is in that
+  menu, the *Panes* menu and the *Layout* menu.
 - Refresh data is a command: on the toolbar, in the File menu and in the palette.
 - The top bar has *Export* and *Help* menus. Documentation, *Report a problem* and *Ideas
   and questions* moved from File to Help.
@@ -146,6 +152,11 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- Filters and Visualizations start as tabs in one place, with Fields beside them, so the
+  page has 60% of a 1440-pixel window instead of 46%. The agent opens along the bottom,
+  and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
+  whose panes were never touched; the others stay as they were. A closed pane opens where
+  it was last.
 - Slicers with thousands of values are quick: the list draws only the rows in view, so
   5,000 values search, select and clear in well under a second instead of 5 to 13 s.
   The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and

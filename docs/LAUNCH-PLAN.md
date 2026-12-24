@@ -184,7 +184,7 @@ has had a run by hand on Windows** (stage 28).
 | 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
 | 24 Start from a schema | **New** | All of it |
 | 25 Export that survives | **New** | All of it |
-| 26 Draggable panes | **New** | All of it, after #40 |
+| 26 Draggable panes | Built (branch `panes`), tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | **New** | All of it, after 25 |
 | 28 Deep testing | **New** | All of it |
 
@@ -565,6 +565,12 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 **Stage 26. Draggable panes.** *Launch. M. Standard. After #40's app part.*
 - Drag a pane to the left, the right or the bottom, with a preview of where it lands. A
   calmer default layout, with fewer panes open.
+- Built 2026-12-25: tabs, an order at each edge, sizes, the same moves from a menu and the
+  keyboard, right to left, the agent's tools, and old layouts carried over. By default
+  Filters and Visualizations are tabs beside Fields: the page has 60% of a 1440 window
+  (46% before). All three as tabs gives 77%, but then a field can't be dragged from Fields
+  to a visual's wells; Fields on the left gives the same 60% and is a drag away.
+- Not in it: moving the canvas, and the Data and Transform views as panes.
 
 **Stage 27. A sample gallery.** *Launch. M. Strong for design. After stage 25.*
 - Four to six designed reports that also serve as templates, using only what an export keeps.
