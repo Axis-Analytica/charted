@@ -266,14 +266,14 @@ impl Sm {
 /// A line of TMDL: its indentation depth and its text, with the description lines
 /// (`///`) before it.
 #[derive(Debug, Clone)]
-struct Node {
+pub(crate) struct Node {
     depth: usize,
-    text: String,
-    doc: Vec<String>,
+    pub text: String,
+    pub doc: Vec<String>,
     /// The lines after an `… =` at the end of the line: an expression, word for word
     /// but for the indentation it has as part of the file.
-    block: Option<String>,
-    children: Vec<Node>,
+    pub block: Option<String>,
+    pub children: Vec<Node>,
 }
 
 /// Lines indented deeper than this count as this deep: TMDL nests a few levels, and
@@ -374,7 +374,7 @@ fn block(
     (Some(body.join("\n")), end)
 }
 
-fn parse_tree(text: &str) -> Vec<Node> {
+pub(crate) fn parse_tree(text: &str) -> Vec<Node> {
     let text = text.trim_start_matches('\u{feff}');
     // The space indent unit, if the file uses spaces.
     let unit = text
@@ -464,7 +464,7 @@ pub(crate) fn take_name(s: &str) -> (String, &str) {
 }
 
 /// `Table.Column` (either part quoted).
-fn dotted(s: &str) -> (String, String) {
+pub(crate) fn dotted(s: &str) -> (String, String) {
     let (a, rest) = take_name(s);
     match rest.trim_start().strip_prefix('.') {
         Some(r) => (a, take_name(r).0),
@@ -473,7 +473,7 @@ fn dotted(s: &str) -> (String, String) {
 }
 
 /// An object line: `keyword Name` or `keyword Name = expression`.
-fn object(text: &str) -> Option<(String, String, Option<String>)> {
+pub(crate) fn object(text: &str) -> Option<(String, String, Option<String>)> {
     let (kw, rest) = text.split_once(char::is_whitespace)?;
     if kw.ends_with(':') {
         return None;
@@ -485,7 +485,7 @@ fn object(text: &str) -> Option<(String, String, Option<String>)> {
 }
 
 /// A property line: `key: value`, or a flag (`isHidden`).
-fn property(text: &str) -> (String, Option<String>) {
+pub(crate) fn property(text: &str) -> (String, Option<String>) {
     match text.split_once(':') {
         Some((k, v)) if !k.contains(char::is_whitespace) => {
             (k.to_string(), Some(v.trim().to_string()))
@@ -519,7 +519,7 @@ fn annotations(n: &Node) -> BTreeMap<String, String> {
 
 /// An expression after `=`: inline, or the lines indented under the object (deeper than
 /// its properties), word for word.
-fn raw_expression(n: &Node, inline: Option<String>) -> String {
+pub(crate) fn raw_expression(n: &Node, inline: Option<String>) -> String {
     inline
         .filter(|e| !e.is_empty())
         .or_else(|| n.block.clone())
@@ -1520,6 +1520,16 @@ fn into_charted(mut sm: Sm, project_name: &str) -> Imported {
                 );
                 match mquery::to_query(&p.source, &params) {
                     Ok((source, steps)) => {
+                        if p.source.contains("RealRows = (")
+                            && mquery::template_rows(&p.source).is_some()
+                        {
+                            skip(
+                                SkipCode::Other,
+                                "query",
+                                t.name.clone(),
+                                "the template's sample rows came in; where it reads the real ones isn't kept",
+                            );
+                        }
                         let q = Query {
                             steps,
                             ..query_of(None, source, parts)

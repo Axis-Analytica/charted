@@ -162,7 +162,13 @@ pub enum ExportFormat {
         /// Copy the data files into the export.
         #[arg(long)]
         with_data: bool,
+        /// Only say what Power BI will show differently, leave out or refuse.
+        #[arg(long)]
+        check: bool,
     },
+    /// EXPERIMENTAL: a Power BI template (.pbit) with rows to draw the report from, and a
+    /// choice between those and the real source. No Power BI Desktop has opened one yet.
+    Pbit { project: PathBuf, file: PathBuf },
     /// One Apache Ossie YAML document.
     Ossie { project: PathBuf, file: PathBuf },
 }
@@ -551,15 +557,106 @@ fn install_skill() -> std::io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// The export report, by page. Nothing when there is nothing to say.
+fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
+    use charted_core::interop::ExportLevel;
+    let mut pages: Vec<(String, Vec<&charted_core::interop::ExportNote>)> = Vec::new();
+    for n in notes {
+        let at = match &n.page {
+            Some(p) => format!("Page {p}"),
+            None if n.level == ExportLevel::Refused => {
+                "Power BI won't open this until it is changed".into()
+            }
+            None => "The report".into(),
+        };
+        match pages.iter_mut().find(|(p, _)| *p == at) {
+            Some((_, list)) => list.push(n),
+            None => pages.push((at, vec![n])),
+        }
+    }
+    let mut out = String::new();
+    for (page, notes) in &pages {
+        out += &format!("{page}\n");
+        // One line for each thing, with all the visuals it is about.
+        for (i, n) in notes.iter().enumerate() {
+            if notes[..i].iter().any(|x| x.what == n.what) {
+                continue;
+            }
+            let all = notes.iter().filter(|x| x.what == n.what);
+            let mut about: Vec<String> = Vec::new();
+            for x in all {
+                about.extend(x.visual.iter().map(|v| match v.title.is_empty() {
+                    true => v.label.clone(),
+                    false => format!("{} \"{}\"", v.label, v.title),
+                }));
+                about.extend(x.names.iter().filter(|_| x.visual.is_none()).cloned());
+            }
+            let about = match about.is_empty() {
+                true => String::new(),
+                false => format!(" ({})", about.join(", ")),
+            };
+            out += &format!("  - {}{about}: {} {}\n", n.what, n.happens, n.advice);
+        }
+    }
+    out
+}
+
+/// A `.pbit`, which nobody has opened in Power BI Desktop yet: it says so every time.
+fn export_template(project: &Path, file: &Path) -> i32 {
+    if !(file.extension()).is_some_and(|e| e.eq_ignore_ascii_case("pbit")) {
+        return fail("a template's name ends in .pbit");
+    }
+    let session = match open(project) {
+        Ok(s) => s,
+        Err(e) => return fail(e),
+    };
+    let notes = charted_core::interop::export_report(&session.project.model, false);
+    print!("{}", export_notes(&notes));
+    match charted_core::pbit::export(&session, file) {
+        Ok(tables) => {
+            println!("Rows in the template");
+            for t in &tables {
+                let of = match t.kept == t.all {
+                    true => String::new(),
+                    false => format!(" of {}", t.all),
+                };
+                let made = if t.made_up { ", made up" } else { "" };
+                println!("  - {}: {}{of}{made}", t.table, t.kept);
+            }
+            println!("Wrote {}", file.display());
+            println!(
+                "This is an experiment: no Power BI Desktop has opened such a file yet. To hand a report over, use `charted export pbip`."
+            );
+            0
+        }
+        Err(e) => fail(e),
+    }
+}
+
 fn export(format: ExportFormat) -> i32 {
     let (project, out) = match &format {
         ExportFormat::Pbip { project, dir, .. } => (project, dir),
-        ExportFormat::Ossie { project, file } => (project, file),
+        ExportFormat::Ossie { project, file } | ExportFormat::Pbit { project, file } => {
+            (project, file)
+        }
     };
+    if let ExportFormat::Pbit { project, file } = &format {
+        return export_template(project, file);
+    }
     let p = match charted_core::project::Project::open(project) {
         Ok(p) => p,
         Err(e) => return fail(e),
     };
+    if let ExportFormat::Pbip { check, .. } = &format {
+        let notes = charted_core::interop::export_report(&p.model, false);
+        print!("{}", export_notes(&notes));
+        if *check {
+            if notes.is_empty() {
+                println!("Power BI has all of it.");
+            }
+            return 0;
+        }
+    }
     let done = match format {
         ExportFormat::Pbip {
             ref source_folder,
@@ -571,9 +668,10 @@ fn export(format: ExportFormat) -> i32 {
             &charted_core::interop::PbipOptions {
                 source_folder: source_folder.clone(),
                 with_data,
+                theme: None,
             },
         ),
-        ExportFormat::Ossie { .. } => {
+        ExportFormat::Pbit { .. } | ExportFormat::Ossie { .. } => {
             charted_core::interop::export_ossie(&p.model, out).map(|()| out.clone())
         }
     };

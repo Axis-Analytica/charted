@@ -233,9 +233,10 @@ fn buttons_and_page_navigators() {
         objects("back1"),
         json!({ "button": { "kind": "back", "text": "Go back", "fillShow": false, "border": true, "bold": false }, "action": { "type": "back" } })
     );
+    // Power BI has no icon for it.
     assert_eq!(
         objects("nav1"),
-        json!({ "button": { "kind": "pageNavigation", "fillShow": false, "border": true, "bold": false }, "action": { "type": "pageNavigation", "page": "p2", "tooltip": "To details" } })
+        json!({ "button": { "kind": "rightArrow", "fillShow": false, "border": true, "bold": false }, "action": { "type": "pageNavigation", "page": "p2", "tooltip": "To details" } })
     );
     assert_eq!(
         objects("bm1")["action"],

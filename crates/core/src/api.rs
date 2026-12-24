@@ -408,6 +408,12 @@ pub enum DataRequest {
     OssieDiff {
         path: String,
     },
+    /// What Power BI will show differently, leave out or refuse once the project is
+    /// exported (a list of `ExportNote`). `themed`: the app's theme goes along for a
+    /// report that has none.
+    ExportCheck {
+        themed: bool,
+    },
     /// The bytes of an image file to place on a report page (PNG, JPEG, GIF, WebP or
     /// SVG, at most 5 MB).
     ReadImage {
@@ -1492,6 +1498,10 @@ impl App {
             }
             DataRequest::SourceStatus => {
                 return Ok(DataJob::Ready(json(Ok::<_, CoreError>(s.source_status()))?));
+            }
+            DataRequest::ExportCheck { themed } => {
+                let notes = crate::interop::export_report(model, *themed);
+                return Ok(DataJob::Ready(json(Ok(notes))?));
             }
             DataRequest::OssieDiff { path } => {
                 let d = crate::interop::import_diff(model, Path::new(path))

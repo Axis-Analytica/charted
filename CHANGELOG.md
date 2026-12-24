@@ -17,6 +17,14 @@ afterwards from the Git history and the docs.
   `charted start-from-schema`.
 - The Welcome screen has three equal ways in, starting without data, from a file or from
   Power BI, and shows the recent projects without scrolling in a laptop's window.
+- `charted export pbit`, an experiment on the command line: a report as one template file,
+  with a sample of its rows and a choice between those and the real source. No Power BI
+  Desktop has opened one yet.
+- An export report: before a Power BI project is written, the export dialog lists what
+  Power BI will show differently or not at all, by page and visual, with what to do about
+  it, and what makes Power BI refuse the model, such as a measure with the name of a column
+  of its table. `charted export pbip` prints the same, and `--check` prints it without
+  writing. A test tries every setting of every visual: each is carried or named.
 - *Export data* writes every row of a visual to CSV, Excel or Parquet, with no row limit,
   under the filters, slicers, selections and roles that apply to it. Values are written in
   full, not as displayed; Excel keeps the number formats and goes on to further sheets
@@ -180,6 +188,15 @@ afterwards from the Git history and the docs.
   and Bookmarks, Selection and Sync slicers on the left. This is for new layouts and ones
   whose panes were never touched; the others stay as they were. A closed pane opens where
   it was last.
+- A Power BI export looks more like the report in charted. It says the text sizes,
+  gridlines, axis titles and other defaults that differ from Power BI's, and a report
+  without a theme is exported in the theme it is seen in.
+- These now work in an exported report, where they were only kept for charted: filters by
+  condition, Top N on a visual and the last days, weeks, months or years; what a slicer has
+  chosen; bookmarks' filters, choices and sorting; edited interactions; tooltip pages;
+  average, min, max, constant and trend lines; the settings of KPIs and page navigators; a
+  gauge's limits; the columns of small multiples; a scatter chart's axis titles and
+  gridlines; how a slicer selects; a picture's description.
 - Slicers with thousands of values are quick: the list draws only the rows in view, so
   5,000 values search, select and clear in well under a second instead of 5 to 13 s.
   The list follows the keyboard (arrows, Home, End, Page Up and Down, Space), and
@@ -230,6 +247,12 @@ afterwards from the Git history and the docs.
   iterator; a column `[x]` is not mistaken for a variable called x; SELECTEDVALUE and
   HASONEVALUE see filters the measure adds; and a rolling period with no dates in view is
   empty.
+- Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
+  say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
+  or that mean something else there. Pictures are written as resources of the report.
+- Power BI import: a picture set to stretch comes in stretched, not fitted, and a page
+  background "Normal" comes in fitted, as Power BI draws it. Edited interactions and
+  bookmarks' filters that have names come across.
 - Power BI's matrices come in with the rows open that were open there, one by one too, and
   with as many column levels; they opened collapsed. Scatter charts show the level that was
   chosen, not a point for each member of every field. Both go back on export.

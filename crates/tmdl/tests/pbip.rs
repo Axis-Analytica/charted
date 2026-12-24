@@ -1,3 +1,6 @@
+mod both;
+mod schemas;
+
 use charted_compiler::steps::{JsonField, Query, Source, Step};
 use charted_model::*;
 
@@ -196,6 +199,7 @@ fn writes_a_power_bi_project() {
         },
     ];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/home/me/Shop");
+    both::agree(&files);
     let all: String = files
         .iter()
         .map(|(p, c)| format!("=== {p}\n{c}\n"))
@@ -744,59 +748,16 @@ fn with_auto_dates(model: &mut Model) {
     model.report.pages[0].visuals.push(v);
 }
 
-/// Every PBIR file validates against Microsoft's schema it names (vendored in
-/// `schema/pbir`, references resolved there).
+/// Every PBIR file validates against Microsoft's schema it names.
 #[test]
 fn the_report_matches_the_pbir_schemas() {
-    use std::path::Path;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema/pbir");
-    const BASE: &str =
-        "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/";
-    struct Local(std::path::PathBuf);
-    impl jsonschema::Retrieve for Local {
-        fn retrieve(
-            &self,
-            uri: &jsonschema::Uri<String>,
-        ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
-            let rel = uri
-                .as_str()
-                .strip_prefix(BASE)
-                .ok_or_else(|| format!("unexpected schema {uri}"))?;
-            let rel = rel.replace("schema.embedded.json", "schema-embedded.json");
-            Ok(serde_json::from_str(&load(&self.0.join(rel)))?)
-        }
-    }
-    // The bookmark schema names a definition `DecomposedTree<…>`, which isn't a valid
-    // URI fragment for the validator.
-    fn load(p: &Path) -> String {
-        std::fs::read_to_string(p).unwrap().replace(
-            "DecomposedTree<QueryExpressionContainer>",
-            "DecomposedTree_QueryExpressionContainer",
-        )
-    }
     let files = charted_tmdl::pbip("Shop", &reported(), &[], "/data");
-    let mut checked = 0;
-    for (path, text) in files
+    both::agree(&files);
+    let report = files
         .iter()
         .filter(|(p, _)| p.starts_with("Shop.Report/definition/"))
-    {
-        let doc: serde_json::Value = serde_json::from_str(text).unwrap();
-        let url = doc["$schema"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{path} names no schema"));
-        let rel = url.strip_prefix(BASE).unwrap();
-        let schema: serde_json::Value = serde_json::from_str(&load(&root.join(rel))).unwrap();
-        let v = jsonschema::options()
-            .with_retriever(Local(root.clone()))
-            .build(&schema)
-            .unwrap_or_else(|e| panic!("{rel}: {e}"));
-        let errors: Vec<String> = v
-            .iter_errors(&doc)
-            .map(|e| format!("{e} at {}", e.instance_path()))
-            .collect();
-        assert!(errors.is_empty(), "{path}:\n{}", errors.join("\n"));
-        checked += 1;
-    }
+        .map(|(p, t)| (p, t));
+    let checked = schemas::validate(report);
     assert!(checked >= 20, "only {checked} files checked");
 }
 
@@ -806,6 +767,7 @@ fn the_report_matches_the_pbir_schemas() {
 fn date_parts_are_written_through_the_date_column() {
     let model = reported();
     let files = charted_tmdl::pbip("Shop", &model, &[], "/data");
+    both::agree(&files);
     let mut report: std::collections::BTreeMap<String, String> = files
         .iter()
         .filter_map(|(p, t)| Some((p.strip_prefix("Shop.Report/")?.to_string(), t.clone())))
@@ -883,6 +845,7 @@ fn the_project_comes_back_from_its_export() {
         power_bi: None,
     }];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/data");
+    both::agree(&files);
     let def: std::collections::BTreeMap<String, String> = files
         .iter()
         .filter_map(|(p, t)| {
@@ -1220,6 +1183,7 @@ fn power_query_sources_come_back_from_their_m() {
         ),
     ];
     let files = charted_tmdl::pbip("Shop", &model, &queries, "/data");
+    both::agree(&files);
     let def: std::collections::BTreeMap<String, String> = files
         .iter()
         .filter_map(|(p, t)| {
@@ -1419,6 +1383,7 @@ fn parameters_round_trip_with_their_metadata() {
         ..Default::default()
     };
     let files = charted_tmdl::pbip("Shop", &model, &[], "/data");
+    both::agree(&files);
     let text = |name: &str| {
         files
             .iter()
@@ -1560,6 +1525,7 @@ fn calculation_groups_come_in_and_round_trip() {
 
     // Written back as Power BI has it, and read again the same.
     let files = charted_tmdl::pbip("Shop", &im.model, &[], "/data");
+    both::agree(&files);
     let text = |suffix: &str| {
         files
             .iter()

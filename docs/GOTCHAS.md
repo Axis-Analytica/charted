@@ -295,6 +295,22 @@ section for the area you are about to change. The layout of the code is in
   (labels, and what sorting does).
 - **A measure's data category is in its `extras`** (`powerbi.dataCategory`, as Ossie
   documents have it): use `Measure::data_category`.
+- **A template's TMSL is made from the TMDL text** (`charted_tmdl::tmsl`), so the two can't
+  drift. A line the TMDL writer learns to write that TMSL has another shape for fails there
+  with "a line that isn't known", or in the tests, which read both back
+  (`crates/tmdl/tests/both`).
+- **Words for formatting come from Microsoft's theme schema**, never from Power BI's menus:
+  the two differ (`Fit` is "Stretch" in the menu, `Normal` is "Fit", `Data` is "Data
+  value"), and case matters (`Left` in tables, `left` in titles). A wrong one imports
+  without complaint. `crates/tmdl/schema/theme/visuals.json` has the words, and
+  `tests/export_check.rs` checks every one an export writes.
+- **A new setting or visual must be exported or named.** `tests/export_check.rs` tries all of
+  the registry's and fails for one that is neither: give it a row in `ROWS`
+  (`pbir/format.rs`), or a line in `LOST` (`pbir/check.rs`) with its translations. It also
+  counts them, and `docs/powerbi.md` has the count.
+- **An export says charted's defaults only on visuals made in charted** (`pbir/drawn.rs`),
+  which it tells by their ids: UUIDs, where an import keeps Power BI's names. Don't give an
+  imported visual a UUID, or a new one another kind of id.
 - **Never commit a sample or anything from one.** Tests make their files in code
   (`crates/pbix/tests/common`).
 

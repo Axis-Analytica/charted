@@ -182,9 +182,9 @@ has had a run by hand on Windows** (stage 28).
 | 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
 | 21 The front door | **Changed**: website in #40 | README now; the site rewritten for the new headline; new pictures and videos |
 | 22 Beta | **Changed** | Testers come from a public call |
-| 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
+| 23 `.pbit` export | `charted export pbit` writes one, as an experiment | Power BI Desktop has to open one; then a button in the app |
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
-| 25 Export that survives | **New** | All of it |
+| 25 Export that survives | The export report and its test are built: 1517 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
 | 26 Draggable panes | Built (branch `panes`), tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | **New** | All of it, after 25 |
 | 28 Deep testing | **New** | All of it |
@@ -557,6 +557,10 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - The trial decides: if Power BI Desktop refuses such a file, the handover is the PBIP
   export, and the choice of sample or real is looked at again.
 - PBIP stays, for teams using git.
+- **Built as an experiment** (command line only): the package, the model as TMSL made from
+  the same TMDL as the PBIP, up to about 10,000 rows with matching keys, *Sample data* or
+  *Real source*, and a card that says which. charted opens its own files with the rows.
+  The trial files of `pbit-spike` and its list of checks are still what the owner tries first.
 
 **Stage 24. Start from a schema.** *Launch. M. Standard.*
 - Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add
@@ -573,7 +577,12 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
   rendering differences aside, or a warning names it before the export.
 - A test report with all of them. Agents compare its pages through the Power BI service; the
   owner judges in Power BI Desktop twice, at the trial and before launch.
-- Known already: a heading in a text box loses its size.
+- **Built:** the export report, in the export dialog and `charted export pbip`; a test that
+  tries every setting of the registry and fails for one that is neither carried nor named;
+  formatting checked against Microsoft's theme schema; filters, slicer choices, bookmarks,
+  interactions, tooltip pages and analytics lines in Power BI's own terms.
+- **Left:** seeing it in Power BI. Look first at the rounding of buttons and shapes, small
+  multiples, average lines on columns, and charted's defaults beside Power BI's.
 
 **Stage 26. Draggable panes.** *Launch. M. Standard. After #40's app part.*
 - Drag a pane to the left, the right or the bottom, with a preview of where it lands. A

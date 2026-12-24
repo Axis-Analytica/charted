@@ -14,13 +14,14 @@
 //! records, which can hold credentials. Errors never quote the file's contents: the
 //! backup's log holds its author's folder names.
 //!
-//! It never writes a `.pbix`.
+//! It never writes a `.pbix`. [`template`] writes a `.pbit`, as an experiment.
 #![forbid(unsafe_code)]
 
 mod backup;
 mod mashup;
 mod metadata;
 mod package;
+pub mod template;
 mod text;
 mod tmsl;
 mod xpress9;

@@ -14,11 +14,13 @@
 //! ```
 
 pub mod autodates;
+pub mod catalog;
 pub mod images;
 pub mod kept;
 pub mod mquery;
 pub mod pbir;
 pub mod read;
+pub mod tmsl;
 
 use charted_compiler::steps::{Query, Source};
 use charted_model::*;
@@ -654,6 +656,17 @@ fn logical_id(key: &str) -> String {
 /// The files of a PBIP project for `model`, named `project`. `source_folder` is the
 /// default for the `SourceFolder` parameter that M queries read files from.
 pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str) -> Vec<File> {
+    pbip_in(project, model, queries, source_folder, None)
+}
+
+/// The same, for a report without a theme drawn in the app's `theme`.
+pub fn pbip_in(
+    project: &str,
+    model: &Model,
+    queries: &[Query],
+    source_folder: &str,
+    theme: Option<&ReportTheme>,
+) -> Vec<File> {
     let project = &project_file_name(project);
     let sm = format!("{project}.SemanticModel");
     let rp = format!("{project}.Report");
@@ -817,7 +830,7 @@ pub fn pbip(project: &str, model: &Model, queries: &[Query], source_folder: &str
             "datasetReference": { "byPath": { "path": format!("../{sm}") } }
         })),
     ));
-    for (path, text) in pbir::report_files(model) {
+    for (path, text) in pbir::report_files_in(model, theme) {
         files.push((format!("{rp}/{path}"), text));
     }
     files
