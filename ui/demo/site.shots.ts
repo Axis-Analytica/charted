@@ -84,7 +84,8 @@ async function report(page: Page, name: string, mode: string) {
 }
 
 const drawn = async (page: Page, charts: number) => {
-  await expect(page.getByTestId("card-delta")).toHaveCount(4, { timeout: 60_000 });
+  // The clinic's cards show their change; the sample's headlines are tables that do.
+  await expect(page.getByTestId("card-delta").or(page.locator(".table-visual").filter({ hasText: "vs last year" })).first()).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(".visual .cartesian canvas")).toHaveCount(charts, { timeout: 30_000 });
 };
 

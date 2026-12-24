@@ -6,7 +6,7 @@ Power BI project. Free, open source, and no account.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/report-dark.png">
-  <img src="docs/screenshots/report-light.png" alt="A sales report open in charted: four headline numbers with their change on the year before, a line chart of sales by month, bars by category, a donut by region, and a table of the best-selling products">
+  <img src="docs/screenshots/report-light.png" alt="A sales report open in charted: four headline numbers beside their change on the year before, a line chart of sales by month, bars by category, a donut by region, and a table of the best-selling products">
 </picture>
 
 <sub>The sample project that comes with charted. Its data is made up.</sub>

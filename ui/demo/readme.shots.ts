@@ -38,9 +38,10 @@ async function calm(page: Page) {
 }
 
 async function drawn(page: Page) {
-  await expect(page.getByTestId("card-delta")).toHaveCount(4, { timeout: 60_000 });
+  // The four headlines and the products table each compare with last year.
+  await expect(page.getByTestId("visual").filter({ hasText: "vs last year" })).toHaveCount(5, { timeout: 60_000 });
   await expect(page.locator(".visual .cartesian canvas")).toHaveCount(3, { timeout: 30_000 });
-  await expect(page.locator(".table-visual tbody tr")).toHaveCount(6, { timeout: 30_000 });
+  await expect(page.locator(".table-visual tbody tr")).toHaveCount(10, { timeout: 30_000 });
   await calm(page);
 }
 
