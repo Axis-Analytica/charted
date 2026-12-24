@@ -162,6 +162,11 @@ file. The rest of the file is the full list.
 - A measure that is never blank: dax-support.md says it shows a row only where the
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
+- TOPN ordered by a measure alone keeps every row when a slicer, a filter or CALCULATE
+  filters another column of the same table: "top 3 brands" lists all brands under a filter on
+  the category. It follows one answer recorded from Power BI (July 2025 of *Top 2 Products
+  Qty*, by month, camping) and may be the wrong reading of it: 1.7.0 gave three. An
+  expression around the measure (`[Sales] + 0`) ranks each row.
 - CONCATENATEX with an order expression leaves tied rows where Power BI does in every
   recorded answer, which cover lists of up to nine values, descending. For longer lists
   and ascending order the same rule is assumed.

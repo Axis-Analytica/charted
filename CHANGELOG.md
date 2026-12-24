@@ -236,6 +236,10 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A calculated column an agent adds has the type of its expression, instead of always text,
+  so its numbers can be summed.
+- A text box with one line of 10,000 characters or more shows it as it is. A line of marks
+  without end could stop the window for seconds.
 - Power BI export: the alignment of headers and columns in tables, what a pie chart's labels
   say, the bookmark icon and how a picture fits were written in words Power BI doesn't know,
   or that mean something else there. Pictures are written as resources of the report.

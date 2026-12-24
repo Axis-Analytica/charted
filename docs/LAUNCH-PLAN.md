@@ -525,6 +525,16 @@ Standard.*
 - Strip `.cache` when unpacking a bundle and bound the copy; audit whether an agent's
   query draft can read arbitrary paths or URLs; check token file permissions on Windows;
   audit path handling in the PBIP readers.
+- **Progress (2026-12-25), read in the code.** Unpacking leaves out `.cache`, Git's folder and
+  agents' settings, and stops at 8 GB and 100,000 entries (`core/src/bundle.rs`: `left_out`,
+  `extract`). A query draft changes steps only, never a source, and custom columns are parsed
+  (`agent/src/tools/query.rs`: `draft`; the test `drafts_cannot_reach_files_or_the_web`). Token
+  files are made for the user alone on macOS and Linux (`agent/src/host.rs`:
+  `write_private`); on Windows they have the permissions of the user's own AppData folder, which
+  nobody has looked at on a Windows machine. The PBIP readers refuse absolute paths between a
+  project's parts, follow no link that leads out, don't look at network paths and bound sizes
+  (`core/src/pbimport.rs`: `locate`, `read_tree`). Left: making a bundle follows links that
+  lead out of the project, so a project from someone else can have a file of yours packed.
 
 **Stage 21. The front door.** *Launch. M. Light for docs; owner for approval. Changed
 2026-12-25.*
