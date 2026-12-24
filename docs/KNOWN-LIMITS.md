@@ -36,8 +36,8 @@ file. The rest of the file is the full list.
 
 ### Model and DAX
 
-- Many-to-many relationships are stored but don't filter, so numbers that cross one are not what Power BI shows.
-- Window functions (`OFFSET`, `INDEX`, `WINDOW`), visual calculations, `DATATABLE`, `CROSSJOIN` and `UNION` are not there yet. A measure that uses one shows an error rather than a wrong number.
+- Many-to-many and one-to-one relationships filter as Microsoft's documentation says, but the numbers have not been compared with Power BI's.
+- Window functions (`OFFSET`, `INDEX`, `WINDOW`), visual calculations and `UNION` are not there yet. A measure that uses one shows an error rather than a wrong number.
 - `IFERROR`, `ISERROR` and most of `FORMAT` follow Microsoft's documentation and have not been compared with Power BI's answers.
 
 ### On your computer
@@ -120,7 +120,13 @@ file. The rest of the file is the full list.
 
 ## Model and DAX
 
-- Many-to-many relationships are stored but do not filter.
+- Many-to-many relationships **(all unverified)**: Microsoft documents that they join by
+  matching keys, add no blank row and are not part of the expanded table. charted takes a
+  blank key to match nothing, not even another blank. Grouping by a column across one leaves
+  out rows without a match, which the total has. A model where such a relationship gives
+  filters two paths to a table shows an error in the visuals that need it.
+- Row-level security follows the single direction of a relationship, also where it filters
+  both ways.
 - The relationship dialog has no "Assume referential integrity" or "Apply security
   filter in both directions" options.
 - Model view cards cannot be moved with the keyboard. **(unverified)**
@@ -138,8 +144,8 @@ file. The rest of the file is the full list.
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
-- CROSSFILTER is recognised but not evaluated. DATATABLE,
-  CROSSJOIN, ROW, UNION, CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
+- CROSSFILTER is recognised but not evaluated. UNION,
+  CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
   NETWORKDAYS takes no holidays table.
 - FIRSTNONBLANK and LASTNONBLANK of a column with blanks, or whose table has the blank
   row, count the blank as its first value. **(unverified)**
@@ -153,17 +159,24 @@ file. The rest of the file is the full list.
   recorded answer, which cover lists of up to nine values, descending. For longer lists
   and ascending order the same rule is assumed.
 
-### Table variables and GENERATE, not yet checked in Power BI
+### Table variables, filters over several columns and new functions, not yet checked in Power BI
 
 These follow the documented semantics: a variable is evaluated once, where it is defined.
-210 queries in `conformance/queries.json` wait for Power BI's answers. **(all unverified)**
+380 queries in `conformance/queries.json` wait for Power BI's answers. **(all unverified)**
 
 - Inside another CALCULATE or iterator, a variable holding whole rows of a table on the many
   side of a relationship (`FILTER ( Sales, … )`) can be iterated but not used as a filter:
   the measure says so. Power BI filters by the expanded table, which would replace filters on
   the related tables as well. An automatic date table counts as a related table.
-- A table with columns of several tables (`SUMMARIZE ( Sales, Product[Category],
-  'Date'[Year] )`) can be iterated but not used as a filter; the measure says so.
+- A filter over several columns loses only those that another filter or a row replaces; the
+  others keep the values they had, no longer tied together. It is how DAX is described, and
+  no recorded answer contradicts it.
+- After context transition, ISFILTERED is true for the key column of a related table, not for
+  its other columns; Power BI may say so for all (the golden measure *Filtered By A Row* asks
+  it).
+- SUMMARIZE can't group by a column its table has no many-to-one relationship to; the measure
+  says so.
+- DATATABLE takes dates written year first only, and needs at least one row.
 - In the context that defines them, whole rows of a fact table as a filter
   (`CALCULATE ( [Sales], FILTER ( Sales, … ) )`) narrow the related tables' filters. In a row
   context Power BI is expected to replace those (the golden measure *Row Then Sales Rows*
@@ -172,8 +185,10 @@ These follow the documented semantics: a variable is evaluated once, where it is
   measures inside too. The recorded answers neither confirm nor contradict this.
 - `IN` a table compares as `IN` a list does (blank equals 0 and ""); TREATAS is strict.
 - DISTINCT of a table expression that may repeat rows is refused.
-- A date shift over a selection with gaps inside an iterator is an error even in an IF branch
-  that isn't taken.
+- A date shift over a selection with gaps is an error only where its value is used. Inside
+  RANKX, TOPN or CONCATENATEX it is one even in an IF branch that isn't taken. When DIVIDE's
+  denominator is blank or zero its numerator isn't computed, so an error there doesn't show; the
+  documentation doesn't say what Power BI does.
 
 ### FORMAT and errors, not yet checked in Power BI
 

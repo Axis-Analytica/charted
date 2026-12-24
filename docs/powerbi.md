@@ -213,9 +213,9 @@ charted evaluates DAX with its own engine, and checks it two ways. Every support
 function is tested case by case, and with thousands of random measures, against a
 reference implementation. The fixed cases are also run through the Power BI Service and
 compared with Power BI's own answers: all 3,550 queries with a recorded answer agree.
-480 newer ones, for FORMAT, errors, table variables and GENERATE, haven't been run in Power BI yet.
+650 newer ones, for FORMAT, errors, table variables, GENERATE, CROSSJOIN and others, haven't been run in Power BI yet.
 
-[dax-support.md](dax-support.md) lists the 218 functions that are evaluated and the few
+[dax-support.md](dax-support.md) lists the 222 functions that are evaluated and the few
 that are recognised but not yet evaluated. Not every evaluated function was in the
 queries compared with Power BI: FORMAT, IFERROR and GENERATE, among others, are not yet
-checked. The commonest gaps today are DATATABLE, CROSSJOIN and dynamic format strings.
+checked. The commonest gaps today are UNION, window functions and dynamic format strings.

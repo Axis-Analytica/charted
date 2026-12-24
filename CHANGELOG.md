@@ -180,6 +180,18 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Many-to-many relationships filter. They were kept but ignored, so numbers across one were
+  wrong. As in Power BI, a row counts once however many rows match it, and rows without a
+  match are in the total only. This follows Microsoft's documentation; it hasn't been compared
+  with Power BI yet.
+- A one-to-one relationship no longer counts as two paths between its tables, which refused
+  another relationship that met it.
+- `CALCULATE ( …, FILTER ( ALL ( Product ), … ) )` replaces the filters on Product, and a filter
+  over several columns loses only the ones another filter replaces. Both could give wrong
+  numbers, for instance `FILTER ( Product, … )` around a measure that iterates categories.
+- `ALL ( Product )` no longer clears the filters on a table that also filters Product.
+- New in DAX: ISCROSSFILTERED, CROSSJOIN, DATATABLE, ROW, and tables with columns of several
+  tables as filters.
 - A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
   had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
   [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
@@ -193,7 +205,7 @@ afterwards from the Git history and the docs.
   HASONEVALUE see filters the measure adds; and a rolling period with no dates in view is
   empty.
 - CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (480 newer ones have none yet).
+  DAX queries with a recorded Power BI answer now agree (650 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

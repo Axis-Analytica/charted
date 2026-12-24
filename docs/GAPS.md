@@ -38,7 +38,7 @@ are merged. [LAUNCH-PLAN.md](LAUNCH-PLAN.md) sets the order of what is left.
 ### Coverage by category
 
 Leaving out the financial (51) and INFO (71) functions, Power BI has about 341 DAX
-functions. charted evaluates 218 and recognises 1 more (`docs/dax-support.md`, which is
+functions. charted evaluates 222 and recognises 1 more (`docs/dax-support.md`, which is
 generated and is the authority). The categories below are the ones that file uses; the
 counts per Microsoft category were not redone.
 
@@ -50,23 +50,23 @@ counts per Microsoft category were not redone.
 | Filter | 10 | ALLCROSSFILTERED, ALLNOBLANKROW, EARLIEST |
 | Window | 0 | INDEX, OFFSET, WINDOW, RANK, ROWNUMBER, ORDERBY, PARTITIONBY, MATCHBY |
 | Visual calculations | 0 | RUNNINGSUM, MOVINGAVERAGE, PREVIOUS, NEXT, FIRST, LAST, LOOKUP, LOOKUPWITHTOTALS, RANGE, COLLAPSE(ALL), EXPAND(ALL), ISATLEVEL |
-| Information | 19 | ISERROR (recognised), CONTAINS, CONTAINSROW, HASONEFILTER, ISCROSSFILTERED, ISSUBTOTAL, USERNAME, USERPRINCIPALNAME, USERCULTURE, TABLEOF, NONVISUAL… |
+| Information | 20 | ISERROR (recognised), CONTAINS, CONTAINSROW, HASONEFILTER, ISSUBTOTAL, USERNAME, USERPRINCIPALNAME, USERCULTURE, TABLEOF, NONVISUAL… |
 | Logical | 8 | IFERROR (recognised), IF.EAGER |
 | Math | 47 | CONVERT |
 | Other | 1 | ERROR, EVALUATEANDLOG, TOCSV, TOJSON, EXTERNALMEASURE |
 | Parent and child | 5 | None |
 | Relationships | 3 | CROSSFILTER (recognised) |
 | Statistical | 11 | RANK.EQ, NORM/T/CHISQ/BETA/POISSON/EXPON distributions, LINEST(X), SAMPLE, COMBIN, PERMUT, CONFIDENCE |
-| Table | 10 | DATATABLE, ROW, UNION, INTERSECT, EXCEPT, CROSSJOIN, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
+| Table | 13 | UNION, INTERSECT, EXCEPT, NATURALINNERJOIN, NATURALLEFTOUTERJOIN, GENERATEALL, GROUPBY, CURRENTGROUP, ADDMISSINGITEMS, ROLLUP…, FILTERS, DETAILROWS, SUBSTITUTEWITHINDEX |
 | Text | 23 | None of note |
 | Time intelligence | 23 | STARTOF/ENDOF Month/Quarter/Year/Week, OPENING/CLOSINGBALANCE…, the week family (DATESWTD, TOTALWTD, NEXTWEEK, PREVIOUSWEEK) |
 
-By how much each function is used, coverage is far better than 218 of 341 suggests.
+By how much each function is used, coverage is far better than 222 of 341 suggests.
 Of the ~44 functions practitioners use most, charted lacks only CALENDARAUTO and
 USERPRINCIPALNAME (TREATAS works as a CALCULATE filter). The corpus's misses on
 2026-11-01 were DATATABLE (10 uses), PERCENTILEX.INC (4), WEEKNUM (3), UNICODE (3),
 HOUR (2), and UNION, TIME, RAND, ISEMPTY, IFERROR and CEILING once each. Of those, only
-DATATABLE, UNION and IFERROR are still not evaluated. The corpus has not been rerun
+UNION is still not evaluated. The corpus has not been rerun
 since.
 
 ### Beyond single functions
@@ -79,7 +79,8 @@ since.
 - **Error handling** (M11.7, built): IFERROR, ISERROR and ERROR. A measure that errors
   fails its visual, as in Power BI. In SQL an error inside an iterator under IFERROR is
   not caught (KNOWN-LIMITS.md).
-- **Many-to-many relationships** are stored but don't filter (`compiler/src/graph.rs`).
+- **Many-to-many relationships** filter as limited relationships do
+  (`compiler/src/graph.rs`), from Microsoft's documentation; not compared with Power BI.
 - **Time intelligence edges:** the year-end argument of PREVIOUSYEAR (DATESYTD and
   TOTALYTD take one). DateTime values and date arithmetic
   came with M11.4.
@@ -101,7 +102,7 @@ since.
 Done in M11. Every golden measure in every golden shape is written as the DAX query a
 Power BI visual sends, run through the Power BI Service, and compared with charted's
 answer (`conformance/`, see its README). All 3,550 queries with a recorded answer
-agree; 480 newer ones (FORMAT, errors, table variables and GENERATE) have none yet. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
+agree; 650 newer ones (FORMAT, errors, table variables, GENERATE, CROSSJOIN and others) have none yet. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
 disagrees with it. The run is repeated whenever a function family is added; it needs a
 Power BI Pro sign-in.
 
@@ -244,8 +245,8 @@ be. Difficulty out of 10 in brackets.
    and time, the IS-type tests), the statistics people use (MEDIAN(X), PERCENTILE(X),
    STDEV(X), VAR(X), PRODUCT(X), the "A" aggregations), and the conformance run against
    Power BI. IFERROR / ISERROR / ERROR and the full FORMAT string language are built
-   and wait for a conformance run. Still open: DATATABLE and ROW, CROSSJOIN and dynamic
-   format strings.
+   and wait for a conformance run. DATATABLE, ROW and CROSSJOIN are built too. Still open:
+   dynamic format strings.
 2. **M12: formatting depth (4).** Not started. The Format pane settings above for every chart,
    per-series and per-point colours, conditional colour (fx), area and stacked area,
    all through PBIR both ways.
@@ -255,7 +256,7 @@ be. Difficulty out of 10 in brackets.
    Power Query pieces real projects lean on: M parameters (server and database names
    live there), query groups, error cells.
 4. **M14: DAX semantics (8).** TREATAS beyond a CALCULATE filter, CROSSFILTER,
-   many-to-many filtering, HASONEFILTER, ISCROSSFILTERED, CONTAINS(ROW), UNION /
+   HASONEFILTER, CONTAINS(ROW), UNION /
    INTERSECT / EXCEPT, the rest of time intelligence
    (STARTOF / ENDOF, balances), window functions, USERPRINCIPALNAME. The conformance
    run it depended on exists now. (TREATAS as a CALCULATE filter, ISEMPTY and DateTime
