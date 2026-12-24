@@ -1,6 +1,8 @@
 //! `.chartedz` bundles: a project folder in one zip file, for sending to someone.
 //! The cache (loaded data, recovery, lock) stays out; it is rebuilt on open. Data files
-//! inside the project folder travel with it; sources elsewhere keep their paths.
+//! inside the project folder travel with it; sources elsewhere keep their paths. A link
+//! that leads out of the folder stops the writing: a project from someone else could hold
+//! one to a private folder, whose files would travel on without a word.
 //!
 //! A bundle is someone else's file. Unpacking writes only inside the new folder, never
 //! the cache (loaded data, the recovery file, the agent's chat and settings), never Git's
@@ -54,13 +56,30 @@ fn invalid(m: impl Into<String>) -> CoreError {
 /// Writes the project in `dir` to `out` (a .chartedz file).
 pub fn write(dir: &Path, out: &Path) -> Result<(), CoreError> {
     let tmp = out.with_extension("chartedz.tmp");
-    let file = std::fs::File::create(&tmp)
+    let done = write_to(dir, &tmp).and_then(|()| {
+        std::fs::rename(&tmp, out)
+            .map_err(|e| invalid(format!("couldn't write {}: {e}", out.display())))
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
+}
+
+fn write_to(dir: &Path, tmp: &Path) -> Result<(), CoreError> {
+    let real = |p: &Path| {
+        std::fs::canonicalize(p).map_err(|e| invalid(format!("couldn't read {}: {e}", p.display())))
+    };
+    let root = real(dir)?;
+    let file = std::fs::File::create(tmp)
         .map_err(|e| invalid(format!("couldn't create {}: {e}", tmp.display())))?;
     let mut zip = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .large_file(true);
     let mut stack = vec![dir.to_path_buf()];
+    // Folders packed so far: a link to one, or to a folder it is in, would go round.
+    let mut seen = std::collections::HashSet::from([root.clone()]);
     let mut buf = Vec::new();
     while let Some(d) = stack.pop() {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(&d)
@@ -78,8 +97,25 @@ pub fn write(dir: &Path, out: &Path) -> Result<(), CoreError> {
             {
                 continue;
             }
+            if p.is_symlink() && !p.exists() {
+                continue; // it leads nowhere
+            }
+            let at = real(&p)?;
+            let Ok(inside) = at.strip_prefix(&root) else {
+                return Err(invalid(format!(
+                    "{name} is a link to {}, outside the project's folder. A bundle would take \
+                     what is there along. Copy it into the project, or remove the link, and save \
+                     the bundle again.",
+                    at.display()
+                )));
+            };
+            if left_out(inside) {
+                continue;
+            }
             if p.is_dir() {
-                stack.push(p);
+                if seen.insert(at) {
+                    stack.push(p);
+                }
             } else if p.is_file() {
                 zip.start_file(&name, opts)
                     .map_err(|e| invalid(e.to_string()))?;
@@ -92,8 +128,7 @@ pub fn write(dir: &Path, out: &Path) -> Result<(), CoreError> {
         }
     }
     zip.finish().map_err(|e| invalid(e.to_string()))?;
-    std::fs::rename(&tmp, out)
-        .map_err(|e| invalid(format!("couldn't write {}: {e}", out.display())))
+    Ok(())
 }
 
 /// Unpacks a bundle into a new folder under `parent` (named after the bundle) and
@@ -207,6 +242,46 @@ fn extract(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_of_the_project_stops_the_bundle() {
+        use std::os::unix::fs::symlink;
+        let t = tempfile::tempdir().unwrap();
+        let (dir, private) = (t.path().join("p"), t.path().join("private"));
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::create_dir_all(&private).unwrap();
+        std::fs::write(dir.join("P.charted"), "{}").unwrap();
+        std::fs::write(dir.join("data/a.csv"), "a\n1\n").unwrap();
+        std::fs::write(private.join("secret.txt"), "secret").unwrap();
+        let out = t.path().join("p.chartedz");
+
+        // A folder, then a single file.
+        for (target, link) in [
+            (private.clone(), dir.join("more")),
+            (private.join("secret.txt"), dir.join("data/b.csv")),
+        ] {
+            symlink(&target, &link).unwrap();
+            let e = write(&dir, &out).unwrap_err().to_string();
+            assert!(e.contains("outside the project's folder"), "{e}");
+            assert!(!out.exists() && !out.with_extension("chartedz.tmp").exists());
+            std::fs::remove_file(&link).unwrap();
+        }
+
+        // Links that stay inside, go round, or lead nowhere don't stop it; one to the cache
+        // brings nothing of it.
+        std::fs::create_dir_all(dir.join(CACHE_DIR)).unwrap();
+        std::fs::write(dir.join(CACHE_DIR).join("data.duckdb"), "cache").unwrap();
+        symlink(dir.join("data/a.csv"), dir.join("data/c.csv")).unwrap();
+        symlink(&dir, dir.join("data/round")).unwrap();
+        symlink(t.path().join("gone"), dir.join("data/gone")).unwrap();
+        symlink(dir.join(CACHE_DIR), dir.join("data/cached")).unwrap();
+        write(&dir, &out).unwrap();
+        let zip = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        let mut names: Vec<String> = zip.file_names().flatten().map(|n| n.to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["P.charted", "data/a.csv", "data/c.csv"]);
+    }
 
     #[test]
     fn bundles_round_trip_without_the_cache() {

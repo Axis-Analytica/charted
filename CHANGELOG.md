@@ -327,6 +327,9 @@ afterwards from the Git history and the docs.
 
 ### Security
 
+- Saving a bundle stops when a link in the project leads out of its folder, and names it. The
+  bundle took the files there along, so a project from someone else could have made you
+  send on files of your own.
 - Importing a Power BI project or file no longer looks for data files on network paths it
   names (`\\server\share`): on Windows, looking is enough to contact that server and offer
   it your sign-in. The tables come in empty until you locate the file or refresh. Opening
