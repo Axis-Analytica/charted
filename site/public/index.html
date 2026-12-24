@@ -1,0 +1,153 @@
+<!doctype html>
+<!-- Made by site/build.mjs from site/pages/index.html. Do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>charted: the AI-native BI tool that runs on your computer</title>
+<meta name="description" content="Design a Power BI report from table names alone, on made-up rows, yourself or with Claude Code or Codex. Free, open source, and no account.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-index">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+<a class="brand" href="index.html" aria-current="page"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
+<nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
+</header>
+<main id="main">
+<section class="hero">
+<div class="pitch">
+<h1>The AI-native BI tool that runs on your computer.</h1>
+<p class="lead">Give charted the names of your tables and how they relate. Design the report on made-up rows, yourself or with Claude Code or Codex. Then hand it over to Power&nbsp;BI.</p>
+<div class="actions"><a class="button main" href="install.html">Install charted</a><a class="button" href="#story">How it works</a></div>
+<p class="small">Free, open source, and no account.</p>
+</div>
+<figure class="names">
+<figcaption>This goes in</figcaption>
+<pre tabindex="0" aria-label="A schema as a plain list: four tables of a clinic, with their columns and relationships"><code><b>visit</b>
+  visit_id     int  PK
+  date_key     int  -&gt; dim_date
+  service_id   int  -&gt; service
+  clinic_id    int  -&gt; clinic
+  status       text
+  fee_amount   decimal
+  days_waited  int
+
+<b>service</b>
+  service_id   int  PK
+  service      text
+
+<b>clinic</b>
+  clinic_id    int  PK
+  region       text
+
+<i>-- and dim_date, a calendar</i></code></pre>
+<p class="tab">This comes out</p>
+</figure>
+</section>
+<figure class="shot">
+<picture><source srcset="img/clinic-small-dark.webp" media="(max-width: 40rem) and (prefers-color-scheme: dark)" width="998" height="720"><source srcset="img/clinic-small-light.webp" media="(max-width: 40rem)" width="998" height="720"><source srcset="img/clinic-dark.webp" media="(prefers-color-scheme: dark)" width="2720" height="1700"><img src="img/clinic-light.webp" width="2720" height="1700" alt="A report open in charted, called Clinic visits: four headline numbers, a line chart of fees by month against the year before, bars by service, a ring by status and a table by region. The status bar says Made-up data."></picture>
+<figcaption>A page on made-up rows. No clinic's data was used, and every number is invented. The schema was pasted as SQL, with its lists of allowed services, regions and statuses. charted's agent tools built the page, driven by a script and not by an AI.</figcaption>
+</figure>
+<div class="note"><p><strong>Where it stands.</strong> The Mac and Windows apps are not released yet. The latest release, 1.7.0, is for Linux and is well behind this page. What is marked <span class="tag next">Next release</span> is in the source code, or joins it before that release. To try it today, <a href="install.html#source">build charted yourself</a>.</p></div>
+
+<h2 id="story">The report before the data <span class="tag next">Next release</span></h2>
+<p class="intro">Suppose you may not show your company's data to an AI, but you may show it what the tables are called. That is enough to design the report.</p>
+<ol class="steps">
+<li>
+<div><h3>Give it the schema</h3>
+<p>Paste your <code>CREATE TABLE</code> statements, or a plain list of tables and columns. charted shows the types and relationships it read, and names each line it couldn't read. Correct what's wrong and create the project.</p>
+<p>The text is read on your computer. It is never run, and no database is contacted.</p></div>
+<figure><picture><source srcset="img/schema-dark.webp" media="(prefers-color-scheme: dark)" width="2156" height="1444"><img src="img/schema-light.webp" width="2156" height="1444" alt="The Start from a schema window: pasted CREATE TABLE statements on the left, and on the right the four tables, 17 columns and three relationships charted read, each column with a type you can change"></picture></figure>
+</li>
+<li>
+<div><h3>Design on made-up rows</h3>
+<p>charted fills the tables with rows that fit. Keys match, dates fall in recent years, and names and cities look like names and cities. Charts draw and totals add up, so you can judge a page by eye.</p>
+<p>The rows are marked <em>Made-up data</em> in every view for as long as they are.</p></div>
+<div><h3>Yourself, or with your agent</h3>
+<p>Drag fields onto the page. Or ask Claude Code or Codex for the page you want, and watch it appear. One Undo takes a whole request back.</p>
+<p>While every row is made up, the only real things the agent can read are your schema and what you type.</p></div>
+</li>
+<li>
+<div><h3>Hand it over to Power BI</h3>
+<p>Export a Power BI project. It holds the pages, the measures and the relationships as text files. Someone who may see the data opens it in Power BI Desktop, and puts the real source in place of the made-up tables.</p>
+<p>Today they do that by hand, table by table. A single template file that asks for the server is being built, and isn't in charted yet.</p></div>
+<figure><picture><source srcset="img/export-dark.webp" media="(prefers-color-scheme: dark)" width="1036" height="672"><img src="img/export-light.webp" width="1036" height="672" alt="The Export Power BI project window. It warns that the project has made-up data, which Power BI shows like any other, and asks you to say so to whoever gets the export"></picture>
+<figcaption>Power BI can't tell made-up rows from real ones, so charted reminds you to say so.</figcaption></figure>
+</li>
+</ol>
+
+<section class="sees" aria-labelledby="sees">
+<div>
+<h2 id="sees">What a cloud AI sees</h2>
+<p class="intro">charted has no AI and no server of its own. When you ask an agent for something, the agent sends what it reads to the company that makes it.</p>
+<div class="columns">
+<div><h3>By default</h3><ul>
+<li>What you type to it</li>
+<li>The names of your tables, columns and measures, with their formulas</li>
+<li>Your report: its titles, text and filters</li>
+<li>The totals your visuals show, with their labels. A label can be a customer's name.</li>
+</ul></div>
+<div><h3>Only if you allow it</h3><ul>
+<li>Rows of your tables</li>
+<li>Lists of a column's values</li>
+<li>Pictures of your pages</li>
+</ul></div>
+<div><h3>If you don't use an agent</h3><ul>
+<li>Nothing</li>
+</ul></div>
+</div>
+<p>If even names or totals may not leave your company, don't use an agent on that project. <a href="agents.html#sees">More about agents</a>, and <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">the full list</a>.</p>
+</div>
+</section>
+
+<h2>Not only for reports without data</h2>
+<div class="also">
+<section>
+<div><h3>Power BI files, on a Mac too</h3>
+<p>Open a <code>.pbix</code> <span class="tag next">Next release</span> with the rows it holds, or a <code>.pbip</code> project with its model and report. No Windows computer is needed. Every import ends with a list of what didn't come across and what to do next.</p>
+<p><a href="coming-from-power-bi.html">Coming from Power BI</a></p></div>
+<figure><picture><source srcset="img/import-dark.webp" media="(prefers-color-scheme: dark)" width="1276" height="540"><img src="img/import-light.webp" width="1276" height="540" alt="charted's import report: six tables, 12 measures and 11 visuals came in, and one visual didn't, because charted has no visual of that type"></picture></figure>
+</section>
+<section>
+<div><h3>Your own data</h3>
+<p>Load CSV, Excel, JSON, Parquet, SQLite or PostgreSQL, and clean it in steps you can read. Relate the tables, write measures in DAX, and build pages with charts, tables, slicers and drill-through.</p>
+<p>None of it needs an agent or an account.</p></div>
+<figure><picture><source srcset="img/report-small-dark.webp" media="(max-width: 40rem) and (prefers-color-scheme: dark)" width="998" height="720"><source srcset="img/report-small-light.webp" media="(max-width: 40rem)" width="998" height="720"><source srcset="img/report-dark.webp" media="(prefers-color-scheme: dark)" width="2720" height="1700"><img src="img/report-light.webp" width="2720" height="1700" alt="charted's sample project, a sales report: four headline numbers with their change on the year before, sales by month, by category and by region, and the best-selling products"></picture>
+<figcaption>The sample that comes with charted. Its data is made up.</figcaption></figure>
+</section>
+<section>
+<div><h3>Your own agent</h3>
+<p>charted sells no AI. You install Claude Code or Codex, sign in with its own program, and use it on your own plan. charted never sees a password, key or token.</p>
+<p><a href="agents.html">AI agents in charted</a></p></div>
+<div class="ask"><p>For example, you type</p><p>Build a page with sales by month as a line, and a region slicer.</p></div>
+</section>
+</div>
+
+<h2>How far to trust it</h2>
+<dl class="figures">
+<div><dt>3,550 of 3,550</dt><dd>test queries in DAX give the same answer in charted and in the Power BI Service. Another 480, for newer functions, have no answer from Power BI yet.</dd></div>
+<div><dt>4</dt><dd>imported reports were compared with Power BI. Nearly all the numbers compared agreed, and the ones that didn't were traced and fixed.</dd></div>
+<div><dt>1</dt><dd>export has been opened in Power BI Desktop. It opened without errors, but no data was loaded. How it looks there hasn't been checked.</dd></div>
+</dl>
+<p>Two more things nobody has done yet: use charted by hand on Windows, and have an agent build a whole report from a schema alone, start to finish. Compare a few totals before you rely on them, and keep your original file.</p>
+
+<h3>Not there</h3>
+<ul>
+<li>Saving a <code>.pbix</code>. Work goes back as a Power BI project.</li>
+<li>Custom visuals, maps, and R and Python visuals.</li>
+<li>DirectQuery, live connections, publishing and scheduled refresh.</li>
+<li>Reading SQL Server, Snowflake or SharePoint. You can still design for them from a schema.</li>
+</ul>
+<p><a href="limits.html">All the known limits</a></p>
+</main>
+<footer class="site">
+<p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>
+<p>charted is open source, under the <a href="https://github.com/Axis-Analytica/charted/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies, runs no scripts and loads nothing from anywhere else.</p>
+<ul><li><a href="https://github.com/Axis-Analytica/charted">Source</a></li><li><a href="https://github.com/Axis-Analytica/charted/releases">Releases</a></li><li><a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">Privacy</a></li><li><a href="https://github.com/Axis-Analytica/charted/issues/new/choose">Report a problem</a></li></ul>
+</footer>
+</body>
+</html>

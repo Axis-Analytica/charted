@@ -180,7 +180,7 @@ has had a run by hand on Windows** (stage 28).
 | 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
 | 19a Large slicers | **Done** | |
 | 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
-| 21 The front door | **Changed**: website in #40 | README now; the site rewritten for the new headline; new pictures and videos |
+| 21 The front door | README done; the site is rewritten for the new headline, not published | The owner's eye on the site; videos; where it is published; the repository's description and topics |
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
@@ -538,11 +538,13 @@ Standard.*
 - Say plainly what a cloud AI sees: names, and the totals visuals show, by default.
 - The trademark footer: works with Power BI project files; not affiliated with Microsoft.
 - **Progress (2026-12-25).** The notice about Microsoft is in the README and, with #40, in
-  *About charted*. A first website is built, with its tables made from the repo's sources and
-  a check that they are current. It is no longer in #40: it stands on the branch `website`,
-  still written for the old headline, and nothing is published. Left: rewrite it for the new
-  headline, new pictures and videos, where it is published, and the repo's description and
-  topics.
+  *About charted*. The website is rewritten for the new headline (branch
+  `site-new-headline`): the lead story from a schema to an export, what a cloud AI sees, then
+  the rest. Its tables are made from the repo's sources, with a check that they are current,
+  and its pictures by `ui/demo/site.shots.ts`. Nothing is published. It says what the branch
+  `schema-start` does, so it goes in after that. When the `.pbit` export is in, step 3 of the
+  home page and the last list on *What opens* change. Left: videos, where it is published, and
+  the repo's description and topics.
 
 **Stage 22. Beta, then the post.** *Launch. Owner. Changed 2026-12-25.*
 - A public call finds five to ten people who build Power BI reports, use Claude Code or
