@@ -52,8 +52,12 @@ test("the README's pictures", async ({ page }) => {
   await page.getByRole("button", { name: "Explore the sample" }).click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 60_000 });
   for (const [button, pane] of [["Filters pane", ".filters-pane"], ["Visualizations pane", ".viz-pane"]] as const) {
-    if (await page.locator(pane).isVisible()) await page.getByRole("button", { name: button, exact: true }).click();
-    await expect(page.locator(pane)).toBeHidden();
+    // The first press can bring a pane forward from behind a tab, the next one closes it.
+    const toggle = page.locator(".toolbar").getByRole("button", { name: button, exact: true });
+    await expect(async () => {
+      if (await page.locator(pane).count()) await toggle.click();
+      await expect(page.locator(pane)).toHaveCount(0, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
   }
   await drawn(page);
   await page.screenshot({ path: `${out}/report-light.png` });

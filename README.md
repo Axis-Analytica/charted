@@ -18,6 +18,12 @@ Power BI project. Free, open source, and no account.
 
 ## What it does
 
+**The report before the data.** You know your tables but may not show their data to an AI? Paste
+the table definitions, and design on made-up rows, by hand or with your agent. charted marks the
+rows as made up in every view. Hand the result over as a Power BI project; whoever has access
+puts the real source in place of the made-up tables. A single file that asks for the source by
+itself is an experiment: nobody has opened one in Power BI yet.
+
 **Your agent builds the report.** Ask Claude Code or Codex, inside charted, for a page, a
 measure or a new look. Each change appears as you watch, and one Undo takes a whole request
 back. You install the agent and sign in with its own program; charted never sees a password,
@@ -35,10 +41,6 @@ in git.
 - **Model:** relationships, roles, calculation groups, date tables, and measures in DAX.
 - **Reports:** charts, tables, matrices, slicers, cross-filtering, drill-through, bookmarks and
   themes.
-
-**Next: the report before the data.** Give charted your table names and relationships, design on
-made-up rows, and hand over a file that connects to the real source in Power BI. This is being
-built, and isn't in charted yet.
 
 | | |
 |---|---|

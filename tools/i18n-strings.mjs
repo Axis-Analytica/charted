@@ -29,6 +29,16 @@ for (const f of files) {
   for (const m of src.matchAll(/\bgroup: "(\w+)"/g)) strings.set(m[1], "t");
 }
 
+// What the export report says is written in Rust, in threes (what, what Power BI does, what
+// to do), and translated where it is displayed (ExportReport.tsx).
+{
+  const str = String.raw`"((?:[^"\\]|\\.)*)"`;
+  const src = readFileSync(join(root, "crates/tmdl/src/pbir/check.rs"), "utf8");
+  const notes = [...src.matchAll(new RegExp(String.raw`(?:: Text =|\btext:) \(\s*${str},\s*${str},\s*${str},?\s*\)`, "g"))];
+  if (!notes.length) throw new Error("no export notes found in crates/tmdl/src/pbir/check.rs");
+  for (const m of notes) for (const s of m.slice(1)) strings.set(JSON.parse(`"${s}"`), "t");
+}
+
 if (process.argv.includes("--check")) {
   let failed = false;
   for (const f of readdirSync(join(root, "i18n")).filter((f) => f.endsWith(".json"))) {
