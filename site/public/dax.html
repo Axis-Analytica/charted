@@ -5,34 +5,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DAX in charted: every function, and which were compared with Power BI</title>
-<meta name="description" content="The 217 DAX functions charted evaluates, and for each one whether its answers have been compared with the Power BI Service.">
+<meta name="description" content="The 218 DAX functions charted evaluates, and for each one whether its answers have been compared with the Power BI Service.">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="page-dax">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site">
 <a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
 <nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html" aria-current="page">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
 </header>
-<main id="main" class="page-dax">
+<main id="main">
 <h1>DAX, function by function</h1>
-<p class="lead">charted evaluates 217 DAX functions with its own engine. For each one, this page says whether its answers have been compared with Power BI's.</p>
+<p class="lead">charted evaluates 218 DAX functions with its own engine. For each one, this page says whether its answers have been compared with Power BI's.</p>
 <div class="note"><p><strong>This list is for the next release.</strong> The released version, 1.7.0, evaluates fewer functions, and was made before the comparison with Power BI.</p></div>
 
 <h2>What was compared</h2>
-<p>A small test model is published to the Power BI Service. The same DAX queries are run there and in charted, and the answers are compared. Of 3,550 queries, <strong>3,547 give the same answer</strong> and 3 differ. Power BI's answers are as of 3 November 2026; charted's are checked against them each time its tests run.</p>
+<p>A small test model is published to the Power BI Service. The same DAX queries are run there and in charted, and the answers are compared. <strong>3,550 of 3,550 queries give the same answer.</strong> Power BI's answers are as of 3 November 2026; charted's are checked against them each time its tests run.</p>
 <ul>
-<li>The 3 that differ are about the order of tied items in <code>CONCATENATEX</code>.</li>
-<li>Another 270 queries, mostly for <code>FORMAT</code> and errors, have not been run in Power BI yet. They are not in the 3,550.</li>
+<li>Another 480 queries, for <code>FORMAT</code>, errors, table variables and <code>GENERATE</code>, have not been run in Power BI yet. They are not in the 3,550.</li>
 <li>This compares numbers and text from one test model through the service. It says nothing about how a report looks, or about a model charted hasn't seen.</li>
 </ul>
 <dl class="figures">
 <div><dt>183</dt><dd><span class="tag yes">Yes</span> Used in at least one query whose answer was compared.</dd></div>
 <div><dt>2</dt><dd><span class="tag part">Partly</span> <code>FORMAT</code> and <code>KEEPFILTERS</code>: some uses compared, others waiting.</dd></div>
-<div><dt>32</dt><dd><span class="tag no">Not yet</span> Follows Microsoft's documentation, and is not in any compared query.</dd></div>
+<div><dt>33</dt><dd><span class="tag no">Not yet</span> Follows Microsoft's documentation, and is not in any compared query.</dd></div>
 </dl>
 
 <h2>The functions</h2>
@@ -290,7 +289,7 @@
 </tbody></table>
 </section>
 <section id="table">
-<h3>Table <span class="count">9</span></h3>
+<h3>Table <span class="count">10</span></h3>
 <table role="table" class="dax quiet-caption">
 <caption>Table functions</caption>
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
@@ -298,6 +297,7 @@
 <tr role="row"><th scope="row" role="rowheader"><code>ADDCOLUMNS ( Table, Name, Expression, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">Adds calculated columns to a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>CALENDAR ( StartDate, EndDate )</code></th><td role="cell" data-label="What it does">A table with one column, Date, of every date from the start date to the end date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>DISTINCT ( ColumnOrTable )</code></th><td role="cell" data-label="What it does">The distinct values of a column (without the blank row), or the distinct rows of a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>GENERATE ( Table1, Table2 )</code></th><td role="cell" data-label="What it does">The cross join of each row of Table1 with Table2 evaluated in its context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>GENERATESERIES ( StartValue, EndValue, [IncrementValue] )</code></th><td role="cell" data-label="What it does">A table with one column, Value, of the numbers from the start value to the end value.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>SELECTCOLUMNS ( Table, Name, Expression, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">A table with the given columns.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>SUMMARIZE ( Table, GroupByColumn…, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">A table grouped by columns, with optional expressions.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
@@ -368,7 +368,7 @@
 </section>
 
 <h2>Not there yet</h2>
-<p><code>CROSSFILTER</code>, <code>GENERATE</code> are known to the editor but not evaluated. Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations, user-defined functions, <code>DATATABLE</code>, <code>CROSSJOIN</code> and <code>UNION</code> are not there. A measure that needs one still comes across on import, and says what is missing when it is used.</p>
+<p><code>CROSSFILTER</code> are known to the editor but not evaluated. Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations, user-defined functions, <code>DATATABLE</code>, <code>CROSSJOIN</code> and <code>UNION</code> are not there. A measure that needs one still comes across on import, and says what is missing when it is used.</p>
 <p>The fine print on filter context, blanks, ties and time intelligence is in <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/dax-support.md#semantics-and-limits">docs/dax-support.md</a>, and what is likely to differ in <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/KNOWN-LIMITS.md#model-and-dax">docs/KNOWN-LIMITS.md</a>.</p>
 </main>
 <footer class="site">

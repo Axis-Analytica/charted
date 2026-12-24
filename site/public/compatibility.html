@@ -7,21 +7,21 @@
 <title>What opens in charted, and what doesn't</title>
 <meta name="description" content="What comes across when charted imports a Power BI file, what doesn't yet, and what an export holds.">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="page-compatibility">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site">
 <a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
 <nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html" aria-current="page">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
 </header>
-<main id="main" class="page-compatibility">
+<main id="main">
 <h1>What opens, and what doesn't</h1>
-<p class="lead">charted opens Power BI projects and imports what it can. What it can't use is listed in a report at the end of every import.</p>
+<p class="lead">charted opens Power BI files and brings in what it can. What it can't use is listed in a report at the end of every import.</p>
 <div class="note"><p><strong>These tables describe the next release</strong>, as it stands in the source code. The released version, 1.7.0, opens <code>.pbip</code> projects but not <code>.pbix</code> files, and brings in less of the formatting and of Power Query. The <a href="https://github.com/Axis-Analytica/charted/blob/main/CHANGELOG.md">changelog</a> has the difference.</p></div>
-<p>None of this has been compared with Power BI on screen. It follows the files Power BI writes, sample reports and Microsoft's published schemas.</p>
+<p>Three Microsoft samples and one real report were compared with the Power BI Service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't were traced and fixed. The look comes close, with <a href="limits.html">known differences</a>.</p>
 <ul class="jump"><li><a href="#comes">Comes across</a></li><li><a href="#stays">Doesn't yet</a></li><li><a href="#back">Going back</a></li><li><a href="#visuals">Visuals</a></li></ul>
 
 <h2 id="comes">Comes across</h2>
@@ -30,7 +30,7 @@
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Comes across</th><th scope="col" role="columnheader">Notes</th></tr></thead>
 <tbody role="rowgroup">
 <tr role="row"><th scope="row" role="rowheader">Tables, columns (types, formats, summarisation, sort by, data categories, display folders, hidden)</th><td role="cell" class="empty"></td></tr>
-<tr role="row"><th scope="row" role="rowheader">Measures and their DAX</th><td role="cell" data-label="Notes">Measures that use DAX charted doesn't evaluate yet still come across; the report lists them (<a href="dax.html">what's supported</a>).</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Measures and their DAX, formats and data categories</th><td role="cell" data-label="Notes">Measures that use DAX charted doesn't evaluate yet still come across; the report lists them (<a href="dax.html">what's supported</a>).</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Calculated columns and tables</th><td role="cell" class="empty"></td></tr>
 <tr role="row"><th scope="row" role="rowheader">Relationships (cardinality, cross-filter direction, active or inactive)</th><td role="cell" class="empty"></td></tr>
 <tr role="row"><th scope="row" role="rowheader">Hierarchies</th><td role="cell" class="empty"></td></tr>
@@ -73,7 +73,8 @@
 <li>An export is a Power BI project (<code>.pbip</code>): the model as TMDL, the report as PBIR. charted reads <code>.pbix</code> files and never writes them.</li>
 <li>Power Query that charted can't run is kept and goes back word for word. What charted does run is written anew: the same columns, in charted's own M.</li>
 <li>Some of charted's settings have no place in Power BI's format. They travel in the file for charted, and don't show in Power BI.</li>
-<li>Nobody has opened an export in Power BI Desktop yet. The model has been published to the Power BI Service and queried there; the report has been checked against the schemas only.</li>
+<li>One export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model has been published to the Power BI Service and queried.</li>
+<li>A single template file (<code>.pbit</code>) to hand over is being built, and isn't in charted yet.</li>
 </ul>
 
 <h2 id="visuals">The visuals charted has</h2>

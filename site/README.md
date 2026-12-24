@@ -1,6 +1,8 @@
 # The website
 
-Seven plain pages: no scripts, no tracking, no fonts or files from anywhere else. Light and
+Seven plain pages: no scripts, no tracking, nothing loaded from anywhere else. The first
+tells one story, from table names to a Power BI project; its headline and order are the
+owner's decisions 1 and 1a in [docs/LAUNCH-IDEAS.md](../docs/LAUNCH-IDEAS.md#decisions). Light and
 dark follow the visitor's system. **Nothing here is published, and nothing publishes it.**
 
 | Path | What it is |
@@ -9,7 +11,10 @@ dark follow the visitor's system. **Nothing here is published, and nothing publi
 | `style.css` | The styles. The colours come from the app's Pine and Evergreen themes. |
 | `build.mjs` | Puts the pages in their frame and makes the tables. Plain Node, no packages. |
 | `check.mjs` | Checks links (here, in the README and in `docs/`), the notice about Power BI, and words we don't use. |
-| `public/` | The finished site, committed. Only `public/img/` is edited by hand. |
+| `public/` | The finished site, committed. Only `public/img/` and `public/fonts/` are edited by hand. |
+
+`{{picture name | description}}` in a page is a picture in light and dark, with its size read
+from the file, and a closer crop for phones where there is a `name-small-*.webp`.
 
 ```sh
 node site/build.mjs            # after changing a page or a source
@@ -40,11 +45,30 @@ README has the same marks by hand (*(next)* and "Where it stands").
 
 ## Pictures
 
-`img/report-light.webp`, `img/report-dark.webp` and `img/import-light.webp` are 2880 by
-1800, from charted's own sample, taken by `ui/demo/site.shots.ts` in Chromium on Linux and
-saved as WebP at quality 88. They are placeholders: the Mac shots are listed in
-[docs/demos/launch-video.md](../docs/demos/launch-video.md). Never use Microsoft's samples,
-or pictures of them.
+All of them are charted itself in a hidden browser, taken by `ui/demo/site.shots.ts` in light
+and dark:
+
+| Picture | What it shows |
+|---|---|
+| `schema`, `clinic`, `export` | The lead story. `ui/demo/site.clinic.ts` has the schema, and builds the page on made-up rows through `charted mcp`: the tools an agent gets, called by a script. No AI runs. |
+| `report`, `import` | charted's own sample, and its import report after one visual was changed to a kind charted doesn't have. |
+
+```sh
+bin/heavy cargo build -p charted-cli
+pnpm -C ui exec playwright test -c demo/themes.config.ts "demo/site\.shots"
+```
+
+Look at each one, then copy them from `/tmp/charted-themes/site` to `public/img/`. The data in
+all of them is made up, and the captions say so. Never use Microsoft's samples, or pictures of
+them. Pictures from the Mac app are listed in
+[docs/demos/launch-video.md](../docs/demos/launch-video.md).
+
+## The look
+
+The colours come from Pine and Evergreen, and the letters from the app's own typeface: Inter,
+in `public/fonts/` with its licence (the file is `@fontsource-variable/inter`'s Latin one).
+Names of tables and columns are in the fixed-width face. The story's steps stand on an axis,
+like the one in charted's mark.
 
 ## Publishing it, when the owner decides
 

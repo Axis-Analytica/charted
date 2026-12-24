@@ -7,19 +7,19 @@
 <title>Coming from Power BI to charted</title>
 <meta name="description" content="Which file to bring, what to check in the first half hour, where things are, and how to take your work back to Power BI.">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="page-coming-from-power-bi">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site">
 <a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
 <nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html" aria-current="page">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
 </header>
-<main id="main" class="page-coming-from-power-bi">
+<main id="main">
 <h1>Coming from Power BI</h1>
-<p class="lead">You know Power BI and you are on a Mac, or would like to be. Here is what to bring, what to check, and where you will notice a difference.</p>
+<p class="lead">You know Power BI. Here is which file to bring, what to check, where things are, and how your work goes back.</p>
 <div class="note"><p><strong>This page describes the next release</strong>, the first with a Mac app. In version 1.7.0, for Linux, some of the names and places are different.</p></div>
 
 <h2>Which file to bring</h2>
@@ -36,17 +36,16 @@
 
 <h2>Your first half hour</h2>
 <ol>
-<li><strong>Open the file.</strong> Choose <em>Open a Power BI project</em> on the Welcome screen.</li>
+<li><strong>Open the file.</strong> Choose <em>Open a Power BI project</em> on the Welcome screen, or drop a <code>.pbix</code> on the window.</li>
 <li><strong>Read the import report.</strong> It lists what didn't come across, page by page, with a next step for each line. You can open it again later.</li>
 <li><strong>Find the data.</strong> If a source file has moved, charted says so. Choose <em>Locate…</em> and pick it.</li>
-<li><strong>Compare a few totals</strong> with the same report in Power BI, for instance in your browser. charted's DAX has been compared with Power BI's on a test model, but no imported report has been put side by side with the original yet. If a number differs, <a href="https://github.com/Axis-Analytica/charted/issues/new?template=import.yml">tell us</a>.</li>
+<li><strong>Compare a few totals</strong> with the same report in Power BI, for instance in your browser. Three Microsoft samples and one real report were compared this way in December 2026. Nearly all the numbers compared agreed, and the ones that didn't were traced and fixed. If one of yours differs, <a href="https://github.com/Axis-Analytica/charted/issues/new?template=import.yml">tell us</a>.</li>
 <li><strong>Save.</strong> charted saves a project folder of its own, and leaves your file as it was.</li>
 </ol>
 
-<figure>
-<!-- RETAKE ON MAC: shot 3 in docs/demos/launch-video.md -->
-<img src="img/import-light.webp" width="1440" height="900" alt="charted's import report over an opened report: it names a visual that was left out, its page, and what to do next">
-<figcaption>The import report. The project is charted's own sample, exported and then given a visual charted doesn't have. Placeholder picture, taken on Linux.</figcaption>
+<figure class="narrow">
+<picture><source srcset="img/import-dark.webp" media="(prefers-color-scheme: dark)" width="1276" height="540"><img src="img/import-light.webp" width="1276" height="540" alt="charted's import report: it counts what came in, names a visual that was left out and its page, and says what to do next"></picture>
+<figcaption>The import report. The project is charted's own sample, with made-up data, exported and then given a visual charted doesn't have.</figcaption>
 </figure>
 
 <h2>Where things are</h2>
@@ -55,13 +54,14 @@
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">In Power BI Desktop</th><th scope="col" role="columnheader">In charted</th></tr></thead>
 <tbody role="rowgroup">
 <tr role="row"><th scope="row" role="rowheader">Report, Table and Model view</th><td role="cell">Report, Data and Model, on the left. ⌘1, ⌘2 and ⌘3 on a Mac; Ctrl elsewhere.</td></tr>
-<tr role="row"><th scope="row" role="rowheader">Power Query Editor</th><td role="cell"><em>Transform data</em>, on the left (⌘4). Applied steps are on the side; the M is shown but can't be typed into.</td></tr>
-<tr role="row"><th scope="row" role="rowheader">New measure and quick measure</th><td role="cell">On the toolbar, or right-click a table in the Fields pane.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Power Query Editor</th><td role="cell"><em>Transform</em>, on the left (⌘4). Applied steps are on the side; the M is shown but can't be typed into.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">New measure and quick measure</th><td role="cell"><em>New measure</em> on the toolbar. Quick measures are in the formula bar, or search for them with ⌘K.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Mark as date table</th><td role="cell">In the Model view, which can also make a date table for you.</td></tr>
-<tr role="row"><th scope="row" role="rowheader">Manage roles, View as</th><td role="cell">Both there, for row-level security you want to try out.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Manage roles, View as</th><td role="cell">Under <em>Security</em> on the toolbar.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Filters, Visualizations and Data panes</th><td role="cell">On the right of the page; the Data pane is called <em>Fields</em>. Drag a pane by its header to put it at another edge, or let it float.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Selection, Bookmarks and Sync slicers panes</th><td role="cell">In the toolbar's <em>Panes</em> menu.</td></tr>
 <tr role="row"><th scope="row" role="rowheader">Save</th><td role="cell">Saves a folder of text files, with the data beside them. <em>Save as bundle</em> puts it all in one file to send.</td></tr>
-<tr role="row"><th scope="row" role="rowheader">Publish</th><td role="cell">Not in charted. Export a Power BI project and publish it from Power BI.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Publish</th><td role="cell">Not in charted. Choose <em>Power BI project</em> in the <em>Export</em> menu, and publish from Power BI.</td></tr>
 </tbody></table>
 <p>Can't find something? ⌘K (Ctrl+K) searches every command by name.</p>
 
@@ -75,8 +75,9 @@
 <p>The <a href="limits.html">known limits</a> have the rest, and <a href="compatibility.html">what opens</a> goes through it item by item.</p>
 
 <h2>Taking your work back</h2>
-<p>Choose <em>Export Power BI project</em>. charted writes a <code>.pbip</code> with the model in TMDL and the report in PBIR, the text formats Power BI projects use. It never writes a <code>.pbix</code>.</p>
-<p><strong>Nobody has opened a charted export in Power BI Desktop yet.</strong> The model part has been published to the Power BI Service, refreshed and queried there. The report part has been checked against Microsoft's published schemas, not on screen. Keep your original until you have opened the export yourself.</p>
+<p>Choose <em>Export</em>, then <em>Power BI project</em>. charted writes a <code>.pbip</code> with the model in TMDL and the report in PBIR, the text formats Power BI projects use. It never writes a <code>.pbix</code>.</p>
+<p><strong>One charted export has been opened in Power BI Desktop.</strong> It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service, refreshed and queried. Keep your original until you have opened the export yourself.</p>
+<p>No file to bring? <a href="index.html#story">Start from your table names</a> <span class="tag next">Next release</span> instead.</p>
 </main>
 <footer class="site">
 <p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>

@@ -9,10 +9,9 @@ description: The {{functions}} DAX functions charted evaluates, and for each one
 {{/unreleased}}
 
 <h2>What was compared</h2>
-<p>A small test model is published to the Power BI Service. The same DAX queries are run there and in charted, and the answers are compared. Of {{asked}} queries, <strong>{{agree}} give the same answer</strong> and {{differ}} differ. Power BI's answers are as of {{recorded}}; charted's are checked against them each time its tests run.</p>
+<p>A small test model is published to the Power BI Service. The same DAX queries are run there and in charted, and the answers are compared. <strong>{{agree}} of {{asked}} queries give the same answer.</strong> Power BI's answers are as of {{recorded}}; charted's are checked against them each time its tests run.</p>
 <ul>
-<li>The {{differ}} that differ are about the order of tied items in <code>CONCATENATEX</code>.</li>
-<li>Another {{waiting}} queries, mostly for <code>FORMAT</code> and errors, have not been run in Power BI yet. They are not in the {{asked}}.</li>
+<li>Another {{waiting}} queries, for <code>FORMAT</code>, errors, table variables and <code>GENERATE</code>, have not been run in Power BI yet. They are not in the {{asked}}.</li>
 <li>This compares numbers and text from one test model through the service. It says nothing about how a report looks, or about a model charted hasn't seen.</li>
 </ul>
 <dl class="figures">

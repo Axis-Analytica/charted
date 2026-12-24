@@ -67,7 +67,11 @@ for (const f of site) {
   if ((text.match(/<h1[ >]/g) ?? []).length !== 1) problems.push(`${f}: needs one h1`);
   for (const m of text.matchAll(/<img\b[^>]*>/g)) if (!/\salt="[^"]+"/.test(m[0])) problems.push(`${f}: a picture without a description`);
 }
-if (/@import|url\(/.test(read("site/public/style.css"))) problems.push("site/public/style.css: loads something");
+// The one thing the styles may load is a font that lies beside them.
+for (const m of read("site/public/style.css").matchAll(/@import.*|url\(["']?([^"')]*)["']?\)/g)) {
+  if (!/^fonts\/[\w-]+\.woff2$/.test(m[1] ?? "")) problems.push(`site/public/style.css: loads ${m[1] ?? m[0]}`);
+  else check("site/public/style.css", m[1], join(root, "site/public"));
+}
 
 // The notice: word for word in the README, on each page and in the app, with its translations.
 for (const f of ["README.md", "ui/src/app/About.tsx", ...site]) if (!read(f).replace(/\s+/g, " ").includes(NOTICE)) problems.push(`${f}: the notice about Power BI is missing or worded differently`);

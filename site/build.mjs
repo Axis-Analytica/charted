@@ -6,7 +6,8 @@
 //   node site/build.mjs --check                 fail if site/public/ is not what the sources give
 //   node site/build.mjs --as 1.8.0 --out <dir>  preview the pages as if 1.8.0 were released
 //
-// In a page: {{name}} is a value or a table from `values`; {{next}} marks a feature that is
+// In a page: {{name}} is a value or a table from `values`; {{picture name | description}} is
+// a picture of site/public/img/ in light and dark; {{next}} marks a feature that is
 // not in a release yet; {{#unreleased}}…{{/unreleased}} and {{#released}}…{{/released}} are
 // kept until and from the first release with Mac and Windows installers. That is decided by
 // CHANGELOG.md alone: when its newest version is no longer FROM, the pages change over.
@@ -164,6 +165,35 @@ const limits = must(/<!-- site:limits -->([\s\S]*?)<!-- \/site:limits -->/.exec(
   .join("\n");
 const n = (x) => x.toLocaleString("en-US");
 
+// ---------------------------------------------------------------- pictures
+
+/** The size of a WebP file, so that a page keeps the room for it while it loads. */
+function webpSize(path) {
+  const b = readFileSync(join(root, path));
+  const kind = b.toString("latin1", 12, 16);
+  if (kind === "VP8X") return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  if (kind !== "VP8 ") fail(`${path} is not a lossy WebP`);
+  return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+}
+/** {{picture name | alt}}: name-light.webp, name-dark.webp in dark, and on a phone
+ * name-small-*.webp when there is one. */
+function picture(name, alt) {
+  const file = (n) => `img/${n}.webp`;
+  const size = (n) => {
+    if (!existsSync(join(root, "site/public", file(n)))) fail(`site/public/${file(n)} is missing`);
+    return webpSize(`site/public/${file(n)}`);
+  };
+  const source = (n, media) => {
+    const [w, h] = size(n);
+    return `<source srcset="${file(n)}" media="${media}" width="${w}" height="${h}">`;
+  };
+  const dark = "(prefers-color-scheme: dark)", phone = "(max-width: 40rem)";
+  const small = existsSync(join(root, "site/public", file(`${name}-small-light`)));
+  const sources = [...(small ? [source(`${name}-small-dark`, `${phone} and ${dark}`), source(`${name}-small-light`, phone)] : []), source(`${name}-dark`, dark)];
+  const [w, h] = size(`${name}-light`);
+  return `<picture>${sources.join("")}<img src="${file(`${name}-light`)}" width="${w}" height="${h}" alt="${esc(alt)}"></picture>`;
+}
+
 const values = {
   repo: REPO,
   version,
@@ -212,17 +242,17 @@ function frame(page, title, description, body) {
 <title>${title}</title>
 <meta name="description" content="${esc(description)}">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="page-${page}">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site">
 <a class="brand" href="index.html"${page === "index" ? ' aria-current="page"' : ""}>${MARK}charted</a>
 <nav aria-label="Pages"><ul>${nav}<li><a href="${REPO}">GitHub</a></li></ul></nav>
 </header>
-<main id="main" class="page-${page}">
+<main id="main">
 ${body.trim()}
 </main>
 <footer class="site">
@@ -242,6 +272,7 @@ for (const f of readdirSync(join(root, "site/pages")).filter((f) => f.endsWith("
   const fill = (s) =>
     s
       .replace(/\{\{#(released|unreleased)\}\}([\s\S]*?)\{\{\/\1\}\}\n?/g, (_, when, inner) => ((when === "released") === released ? inner.replace(/^\n/, "") : ""))
+      .replace(/\{\{picture ([\w-]+) \| ([^}]+)\}\}/g, (_, name, alt) => picture(name, alt))
       .replace(/ ?\{\{next\}\}/g, (m) => (values.next ? `${m[0] === " " ? " " : ""}${values.next}` : ""))
       .replace(/\{\{(\w+)\}\}/g, (_, k) => values[k] ?? fail(`site/pages/${f} uses {{${k}}}, which build.mjs doesn't make`));
   out.set(f, frame(f.slice(0, -5), title, fill(description), fill(body)));
@@ -258,7 +289,10 @@ out.set("style.css", `/* Made by site/build.mjs from site/style.css and ui/src/d
 // The same numbers, written by hand where nothing generates them.
 for (const f of ["README.md", "docs/powerbi.md", "docs/demos/launch-video.md"]) {
   const text = read(f).replace(/\s+/g, " ");
-  if (!text.includes(`${values.agree} of ${values.asked}`)) fail(`${f} should say ${values.agree} of ${values.asked} (queries that agree with Power BI)`);
+  const said = [`${values.agree} of ${values.asked}`, ...(differ ? [] : [`all ${values.asked} test queries`, `all ${values.asked} queries`])];
+  if (!said.some((x) => text.includes(x))) fail(`${f} should say ${values.agree} of ${values.asked} (queries that agree with Power BI)`);
+  // How many wait for an answer goes stale the same way.
+  if (waiting && !new RegExp(`\\b${values.waiting}\\b`).test(text)) fail(`${f} should say that ${values.waiting} queries wait for Power BI's answers`);
   if (f !== "docs/demos/launch-video.md" && !new RegExp(`\\b${values.functions} (DAX )?functions`).test(text)) fail(`${f} should say ${values.functions} functions`);
 }
 
@@ -271,7 +305,7 @@ if (process.argv.includes("--check")) {
   console.log(`site: ${out.size} files up to date`);
 } else {
   mkdirSync(dest, { recursive: true });
-  if (arg("--out")) cpSync(join(root, "site/public/img"), join(dest, "img"), { recursive: true });
+  if (arg("--out")) for (const d of ["img", "fonts"]) cpSync(join(root, "site/public", d), join(dest, d), { recursive: true });
   for (const [f, text] of out) writeFileSync(join(dest, f), text);
   console.log(`site: ${out.size} files written to ${dest}; ${values.functions} functions, ${count("Yes")} compared, ${count("Partly")} partly, ${count("Not yet")} not; ${values.agree} of ${values.asked} answers agree, ${waiting} wait`);
 }

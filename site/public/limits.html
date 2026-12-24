@@ -7,25 +7,26 @@
 <title>Known limits of charted</title>
 <meta name="description" content="What charted doesn't do yet, does differently from Power BI, or has not checked.">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="page-limits">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site">
 <a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
 <nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html" aria-current="page">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
 </header>
-<main id="main" class="page-limits">
+<main id="main">
 <h1>Known limits</h1>
-<p class="lead">The things to know before you move real work. charted is not Power BI Desktop, and doesn't try to be all of it.</p>
+<p class="lead">The things to know before you move real work. charted does much of what Power BI Desktop does, and not all of it.</p>
 <section>
 <h2>Files</h2>
 <ul>
 <li>A <code>.pbix</code> is read, never written. charted saves a project of its own, and exports Power BI projects (<code>.pbip</code>).</li>
 <li>An encrypted <code>.pbix</code>, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.</li>
 <li>One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.</li>
+<li>A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.</li>
 <li>Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.</li>
 </ul>
 </section>
