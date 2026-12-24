@@ -262,11 +262,16 @@ build. Owner signs off the direction.*
   preview, the agent's `set_theme` and `set_app_theme`, contrast and palette tests, and
   a designed *Sales overview* page as the sample's opening page
   ([demos/app-themes.md](demos/app-themes.md)).
-- **Still to do in this stage:** the labelled, grouped toolbar and the layout of the
-  top bar and panes (nothing was restructured, only restyled); subtitles and spacing
-  options on charts; a per-series line style (the mock-up's dashed "last year" line);
-  a look at the real Mac and Windows web views. The colour and font pickers are stage
-  10.
+- **Progress (2026-12-24, branch `toolbar`).** Built, waiting for the owner's sign-off
+  on the look and a try on a Mac: one toolbar component for every view with labelled
+  groups, a middle that follows the selection, an overflow menu and pane toggles; the
+  top bar (Export, Help, the palette by name); names under the view icons; a close
+  button on panes; Insert and Arrange in the Mac's menu bar; one catalog of commands
+  behind all of them ([demos/toolbar.md](demos/toolbar.md)). The end of the page tabs'
+  row is kept free for stage 11's zoom.
+- **Still to do in this stage:** subtitles and spacing options on charts; a per-series
+  line style (the mock-up's dashed "last year" line); a look at the real Mac and
+  Windows web views. The colour and font pickers are stage 10.
 
 **Stage 9. First five minutes.** *Built 2026-12-23 on Linux and in the browser tests;
 waiting for its try on a Mac and on Windows
@@ -295,6 +300,14 @@ should. M to L. Standard.*
 - A "+" on each field well with field search; a chip menu for aggregation and rename.
 - Command palette: fuzzy match over commands, fields, measures, pages and recent files.
 - Database navigator: list tables, test the connection.
+- **Progress (2026-12-24, branch `design-tools`).** The launch parts are built, waiting
+  for a try on a Mac: one colour picker for the Format pane, the theme editor and
+  conditional formatting ([demos/design-tools.md](demos/design-tools.md)). The theme
+  gallery already had live preview. A colour chosen from the theme is stored as its hex
+  value and doesn't follow a later theme; only "Theme default" does, because the report
+  format holds no references to theme colours (imported ones are resolved too). The
+  eyedropper shows only where the web view has one. Fonts in their own typeface with
+  search, and the rest of the list, are still to do.
 
 **Stage 11. A canvas that feels like a design tool.** *Launch for zoom and context
 menus; the rest should. M to L. Standard.*
@@ -303,6 +316,10 @@ menus; the rest should. M to L. Standard.*
 - Smart guides with equal spacing; exact position and size fields.
 - Multi-select resize, Alt-drag duplicate, groups and lock, rename in the Selection
   pane.
+- **Progress (2026-12-24, branch `design-tools`).** The launch parts are built and tested
+  in Chromium, waiting for a try on a Mac (the trackpad's pinch above all): zoom and pan,
+  the right-click menus, moving page tabs ([demos/design-tools.md](demos/design-tools.md)).
+  Not handled: a pinch on a touchscreen. The two other lines are still to do.
 
 ### Phase D: AI for everyone
 

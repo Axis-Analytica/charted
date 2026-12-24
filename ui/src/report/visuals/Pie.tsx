@@ -13,7 +13,7 @@ import { useApp } from "../../state/app";
 import { hierarchy } from "../../state/drill";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
-import { CanvasScale, ThemeKey } from "../scale";
+import { canvasRatio, CanvasScale, chartMotion, ThemeKey } from "../scale";
 import { escape } from "./Cartesian";
 import { labelParts, legendParts, onColor, textWidth } from "./chartParts";
 import { pieRoom } from "./calc";
@@ -69,7 +69,7 @@ export function Pie({ visual, model, data, interact }: { visual: Visual; model: 
 
   useEffect(() => {
     if (!el.current) return;
-    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: (window.devicePixelRatio || 1) * Math.max(1, scale) });
+    const c = echarts.init(el.current, undefined, { renderer: "canvas", devicePixelRatio: canvasRatio(el.current, scale) });
     chart.current = c;
     // Tests find points through the chart (`convertToPixel`).
     (el.current as unknown as { chart: echarts.ECharts }).chart = c;
@@ -161,7 +161,7 @@ export function Pie({ visual, model, data, interact }: { visual: Visual; model: 
     const pie = pieRoom(w, h, widest, beside);
     c.setOption(
       {
-        animation: document.documentElement.dataset.motion !== "off",
+        animation: chartMotion(),
         animationDuration: 250,
         textStyle: { fontFamily: font },
         legend: {

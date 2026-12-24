@@ -1,8 +1,8 @@
 // The Layout menu: switch between layout profiles (Standard, Report + model, Two report
 // pages and the user's own), put a second view beside the first, undo layout changes,
 // and bring back hidden toolbar buttons. Layouts live in the core (app/layout.ts).
-import { Check, LayoutPanelLeft } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronDown, LayoutPanelLeft } from "lucide-react";
+import { memo, useState } from "react";
 import type { ViewKind } from "../bridge/generated/ViewKind";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
@@ -12,6 +12,7 @@ import { Menu, type MenuEntry } from "../kit/Menu";
 import { transport } from "../bridge";
 import { useApp } from "../state/app";
 import { toast } from "../state/toasts";
+import { cmd } from "./catalog";
 import { HIDEABLE } from "./commands";
 import { setLayout, useLayout, useWorkspace, withHidden } from "./layout";
 import { useShortcut } from "./shortcuts";
@@ -26,7 +27,9 @@ const SECOND: { view: ViewKind | null; label: string }[] = [
   { view: "query", label: "Transform data beside it" },
 ];
 
-export function LayoutMenu() {
+/** `name`: the profile in use is named on the button. A memo, since it registers commands
+ * inside the top bar, which draws again whenever a command is registered. */
+export const LayoutMenu = memo(function LayoutMenu({ name = true }: { name?: boolean }) {
   const { t } = useT();
   const ws = useWorkspace();
   const layout = useLayout();
@@ -35,9 +38,9 @@ export function LayoutMenu() {
   const [naming, setNaming] = useState<"new" | "rename" | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   useShortcut(
-    { id: "layout-undo", keys: "", label: "Undo layout change", group: "View", run: () => void rpc({ type: "undoLayout" }), enabled: () => !!useApp.getState().state?.layoutUndo },
-    { id: "layout-redo", keys: "", label: "Redo layout change", group: "View", run: () => void rpc({ type: "redoLayout" }), enabled: () => !!useApp.getState().state?.layoutRedo },
-    { id: "layout-new", keys: "", label: "New layout profile…", group: "View", run: () => setNaming("new") },
+    cmd("layout-undo", { run: () => void rpc({ type: "undoLayout" }), enabled: () => !!useApp.getState().state?.layoutUndo }),
+    cmd("layout-redo", { run: () => void rpc({ type: "redoLayout" }), enabled: () => !!useApp.getState().state?.layoutRedo }),
+    cmd("layout-new", { run: () => setNaming("new") }),
   );
   if (!ws) return null;
   const active = ws.profiles.find((p) => p.id === ws.active) ?? ws.profiles[0]!;
@@ -75,10 +78,14 @@ export function LayoutMenu() {
     <>
       <Menu
         label={t("Layout")}
+        className="tool has-text"
+        end
         trigger={
           <>
             <LayoutPanelLeft size={15} />
-            <span className="layout-menu-name">{t(active.name)}</span>
+            <span className="tool-text">{t("Layout")}</span>
+            {name && <span className="layout-menu-name">{t(active.name)}</span>}
+            <ChevronDown size={12} className="tool-chevron" />
           </>
         }
         items={items}
@@ -97,7 +104,7 @@ export function LayoutMenu() {
       {hiddenOpen && <HiddenDialog hidden={layout.hidden} onClose={() => setHiddenOpen(false)} />}
     </>
   );
-}
+});
 
 function NameDialog({ title, initial, onOk, onCancel }: { title: string; initial: string; onOk(name: string): void; onCancel(): void }) {
   const { t } = useT();

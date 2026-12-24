@@ -30,7 +30,8 @@ sample's own. *Page 1* after it is blank, to build on.
 
 ## Themes
 
-1. **Open the gallery**: the palette button in the report toolbar, the theme name at
+1. **Open the gallery**: *Themes* in the report toolbar (under *More*, ⋯,
+   with visuals selected), the theme name at
    the end of the status bar, or *Themes…* in the command palette (Ctrl+K).
 2. **App theme.** Point at *Harbor*: the top bar, rail, panes, status bar, the page and
    its charts all turn, and turn back when the pointer leaves. Click it to keep it.
@@ -62,6 +63,5 @@ deuteranopia and in lightness, and 3:1 against the page and its cards.
 
 ## Not yet
 
-- Toolbars, the top bar and the panes are restyled, not redesigned.
 - A line chart can't dash one series, so "year before" is a second colour.
 - Nobody has looked at the themes in the real Mac and Windows web views.

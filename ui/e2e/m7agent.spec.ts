@@ -2,16 +2,13 @@
 // Code (e2e/fake-agent.mjs), which builds through charted's own tools. Its changes land
 // live, the canvas follows them, and a request undoes in one step.
 import { expect, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { closeExtraPanes, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
 // Pane layout is kept by the core across tests: close the panes a test opened.
 test.afterEach(async ({ page }) => {
-  for (const name of ["Bookmarks pane", "Selection pane", "Sync slicers pane", "Agent pane"]) {
-    const b = page.getByRole("button", { name, exact: true });
-    if ((await b.count()) && (await b.first().getAttribute("aria-pressed")) === "true") await b.first().click();
-  }
+  await closeExtraPanes(page);
 });
 
 async function openSample(page: Page) {

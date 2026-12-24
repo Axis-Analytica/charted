@@ -34,7 +34,6 @@
 .cf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cf-rule { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px; font-size: 12px; width: 100%; }
 .cf-rule-then { display: inline-flex; align-items: center; gap: 4px; }
-.cf-rule input[type="color"], .cf-grid input[type="color"] { width: 32px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: none; }
 .cf-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Report-page tooltips. */

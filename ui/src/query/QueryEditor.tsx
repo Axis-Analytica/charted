@@ -1,16 +1,19 @@
 // Transform data (Power Query's editor): the queries, a step's preview with column
 // profiles, the applied steps, transforms from the toolbar or a column's menu, and Close
 // & Apply, which loads the changed queries and updates the model.
-import { Archive, Check, ChevronDown, Copy, Database, FileSpreadsheet, FileText, FolderOpen, GripVertical, Link2, Pencil, Plus, Redo2, Settings2, Table2, Trash2, Undo2, X } from "lucide-react";
+import { Archive, Check, ChevronDown, Copy, Database, FileSpreadsheet, FileText, FolderOpen, GripVertical, Link2, type LucideIcon, Pencil, Plus, Settings2, Table2, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { DataType } from "../bridge/generated/DataType";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import type { Query } from "../bridge/generated/Query";
 import type { Step } from "../bridge/generated/Step";
+import { cmd } from "../app/catalog";
 import { useShortcut } from "../app/shortcuts";
+import { Toolbar } from "../app/Toolbar";
+import type { Step as FitStep, ToolbarGroup } from "../app/toolbarModel";
 import { msg, useT } from "../i18n";
-import { Button, IconButton } from "../kit/Button";
+import { Button } from "../kit/Button";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { Banner, Spinner } from "../kit/misc";
@@ -26,20 +29,23 @@ import { EnterDataDialog } from "./EnterData";
 import { StepDialog } from "./StepDialog";
 import { type BuildContext, stepDisplayNames, type Transform, TRANSFORMS, transformById, transformFor } from "./transforms";
 import "./query.css";
-import { Hideable } from "../app/Hideable";
 
 const STEP_MIME = "application/x-charted-step";
 
 const GROUPS = ["Manage columns", "Reduce rows", "Transform", "Add column", "Combine"];
 
-const SOURCES: { kind: SourceKind; label: string; icon: React.ReactNode }[] = [
-  { kind: "csv", label: "Text/CSV", icon: <FileText size={14} /> },
-  { kind: "excel", label: "Excel workbook", icon: <FileSpreadsheet size={14} /> },
-  { kind: "json", label: "JSON", icon: <FileText size={14} /> },
-  { kind: "parquet", label: "Parquet", icon: <FileText size={14} /> },
-  { kind: "folder", label: "Folder", icon: <FolderOpen size={14} /> },
-  { kind: "sqlite", label: "SQLite database", icon: <Database size={14} /> },
-  { kind: "postgres", label: "PostgreSQL database", icon: <Database size={14} /> },
+const groupId = (g: string) => `query-${g.toLowerCase().replace(/ /g, "-")}`;
+/** The step menus go into More from the last. */
+const QUERY_STEPS: FitStep[] = [...[...GROUPS].reverse().map((g) => ({ more: groupId(g) })), { icons: "source" }];
+
+const SOURCES: { kind: SourceKind; label: string; icon: LucideIcon }[] = [
+  { kind: "csv", label: "Text/CSV", icon: FileText },
+  { kind: "excel", label: "Excel workbook", icon: FileSpreadsheet },
+  { kind: "json", label: "JSON", icon: FileText },
+  { kind: "parquet", label: "Parquet", icon: FileText },
+  { kind: "folder", label: "Folder", icon: FolderOpen },
+  { kind: "sqlite", label: "SQLite database", icon: Database },
+  { kind: "postgres", label: "PostgreSQL database", icon: Database },
 ];
 
 /** A reference query's source: the query it starts from, opened by clicking. */
@@ -202,43 +208,56 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
   };
 
   useShortcut(
-    { id: "query-undo", keys: "Ctrl+Z", label: "Undo in the query editor", group: "Edit", run: () => useQueryDraft.getState().undo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().past.length > 0 },
-    { id: "query-redo", keys: "Ctrl+Shift+Z", also: "Ctrl+Y", label: "Redo in the query editor", group: "Edit", run: () => useQueryDraft.getState().redo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().future.length > 0 },
+    cmd("query-undo", { run: () => useQueryDraft.getState().undo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().past.length > 0, available: () => useQueryDraft.getState().past.length > 0 }),
+    cmd("query-redo", { run: () => useQueryDraft.getState().redo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().future.length > 0, available: () => useQueryDraft.getState().future.length > 0 }),
+    cmd("query-apply", { run: () => void apply(), enabled: () => dirty }),
+    cmd("query-discard", { run: () => setDiscard(true), enabled: () => dirty }),
   );
 
   const names = query ? stepDisplayNames(query) : [];
+  const toolbar: ToolbarGroup[] = [
+    {
+      id: "source",
+      label: "Data",
+      items: [
+        {
+          id: "query-new-source",
+          text: true,
+          menu: { label: msg("New source"), icon: Plus, entries: [...SOURCES.map((s) => ({ id: s.kind, label: t(s.label), icon: s.icon, run: () => void getData(s.kind) })), null, { id: "enterData", label: `${t("Enter data")}…`, icon: Table2, run: () => setEnterData({ query: null }) }] },
+        },
+      ],
+    },
+    {
+      id: "steps",
+      label: "Transform",
+      items: GROUPS.map((g) => ({
+        id: groupId(g),
+        text: true,
+        menu: {
+          label: g,
+          entries: TRANSFORMS.filter((x) => x.group === g && !x.hidden).map((x) => ({ id: x.id, label: x.direct ? t(x.label) : `${t(x.label)}…`, disabled: !query || !canStep || (!columns.length && x.id !== "promoteHeaders"), run: () => run(x, null) })),
+        },
+      })),
+    },
+  ];
 
   return (
     <div className="qe">
-      <div className="qe-ribbon" role="toolbar" aria-label={t("Transform data")}>
-        <Hideable id="query-new-source">
-        <Menu label={t("New source")} trigger={<span className="qe-ribbon-btn"><Plus size={14} /> {t("New source")} <ChevronDown size={12} /></span>} items={[...SOURCES.map((s) => ({ id: s.kind, label: t(s.label), icon: s.icon, run: () => getData(s.kind) })), null, { id: "enterData", label: `${t("Enter data")}…`, icon: <Table2 size={14} />, run: () => setEnterData({ query: null }) }]} />
-        </Hideable>
-        <span className="topbar-sep" />
-        {GROUPS.map((g) => (
-          <Hideable key={g} id={`query-${g.toLowerCase().replace(/ /g, "-")}`}>
-          <Menu
-            label={t(g)}
-            trigger={<span className="qe-ribbon-btn">{t(g)} <ChevronDown size={12} /></span>}
-            items={TRANSFORMS.filter((x) => x.group === g && !x.hidden).map((x) => ({ id: x.id, label: x.direct ? t(x.label) : `${t(x.label)}…`, disabled: !query || !canStep || (!columns.length && x.id !== "promoteHeaders"), run: () => run(x, null) }))}
-          />
-          </Hideable>
-        ))}
-        <span className="topbar-sep" />
-        <Hideable id="query-undo">
-          <IconButton label={t("Undo in the query editor")} icon={<Undo2 size={15} />} isDisabled={!draft.past.length} onPress={draft.undo} />
-        </Hideable>
-        <Hideable id="query-redo">
-          <IconButton label={t("Redo in the query editor")} icon={<Redo2 size={15} />} isDisabled={!draft.future.length} onPress={draft.redo} />
-        </Hideable>
-        <span className="status-fill" />
-        <Button variant="ghost" size="sm" isDisabled={!dirty} onPress={() => setDiscard(true)}>
-          {t("Discard changes")}
-        </Button>
-        <Button variant="primary" size="sm" icon={<Check size={14} />} isDisabled={!dirty} onPress={apply}>
-          {t("Close & Apply")}
-        </Button>
-      </div>
+      <Toolbar
+        label={t("Transform data")}
+        groups={toolbar}
+        steps={QUERY_STEPS}
+        end={
+          <div className="toolbar-group" role="group" aria-label={t("Close & Apply")}>
+            <Button variant="ghost" size="sm" isDisabled={!dirty} onPress={() => setDiscard(true)}>
+              {t("Discard changes")}
+            </Button>
+            <Button variant="primary" size="sm" icon={<Check size={14} />} isDisabled={!dirty} onPress={apply}>
+              {t("Close & Apply")}
+            </Button>
+          </div>
+        }
+      />
       <div className="qe-body">
         <aside className="qe-queries" aria-label={t("Queries")}>
           <div className="pane-head">

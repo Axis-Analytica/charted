@@ -14,7 +14,6 @@ import {
   Filter,
   Focus,
   ChevronsDown,
-  CornerDownRight,
   GitFork,
   Highlighter,
   ImagePlus,
@@ -22,26 +21,25 @@ import {
   Sheet,
   Trash2,
 } from "lucide-react";
-import { type CSSProperties, type PointerEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage, transport } from "../bridge";
+import { type CSSProperties, type PointerEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { isTyping } from "../app/shortcuts";
 import type { InteractionKind } from "../bridge/generated/InteractionKind";
 import type { Model } from "../bridge/generated/Model";
 import type { Page } from "../bridge/generated/Page";
-import type { Projection } from "../bridge/generated/Projection";
 import type { Visual } from "../bridge/generated/Visual";
 import { msg, useLanguage, useT } from "../i18n";
 import { Spinner } from "../kit/misc";
 import { useAgent } from "../state/agent";
 import { useApp } from "../state/app";
 import { drillInto, drillNext, drillUp, expandDown, hierarchy, useDrillMode } from "../state/drill";
-import { drillTargets, drillThrough } from "../state/drillthrough";
 import { editVisual, isGrouping, newId, pageSettings, projectionName, useReport, visualTitle } from "../state/report";
 import { interaction, interactionKinds, isDataVisual, selectionEffect, useSelection } from "../state/selection";
-import { toast } from "../state/toasts";
-import { type VisualData, useViewedRoles, useVisualData } from "./data";
+import { type VisualData, useVisualData } from "./data";
 import { prop, type VisualDef, visualDef } from "./registry";
 import { clear as seeThrough } from "./backdrop";
 import { CanvasScale } from "./scale";
+import { ReportSlot } from "./slot";
+import { exportVisualData, type MenuPoint, useReportMenu } from "./ReportMenu";
 import { VisualBoundary } from "./VisualBoundary";
 import { ActionButton, PageNavigator } from "./visuals/Buttons";
 import { Card } from "./visuals/Card";
@@ -93,9 +91,7 @@ const CARTESIAN = [
 const SINGLE = ["card", "multiRowCard", "gauge"];
 
 /** The visual's own choice of points, as the renderers use it. */
-type PointMenu = { fields: Projection[]; tuple: (string | null)[]; x: number; y: number };
-
-function useInteract(visual: Visual, page: Page, model: Model, onMenu: (m: PointMenu) => void, standalone?: boolean): Interact {
+function useInteract(visual: Visual, page: Page, model: Model, onMenu: (m: MenuPoint) => void, standalone?: boolean): Interact {
   const selection = useSelection((s) => s.selection);
   const drillMode = useDrillMode((s) => s.on.includes(visual.id));
   const canDown = !!hierarchy(visual)?.canDown;
@@ -118,7 +114,7 @@ function useInteract(visual: Visual, page: Page, model: Model, onMenu: (m: Point
   return useMemo(
     () => ({
       drill: drillMode && canDown ? (keys) => void drillInto(page.id, visual, keys) : undefined,
-      menu: (fields, tuple, at) => onMenu({ fields, tuple, ...at }),
+      menu: (fields, tuple) => onMenu({ fields, tuple }),
       choose: (fields, tuple, additive) => useSelection.getState().choose(page.id, visual.id, fields, tuple, additive),
       clear: () => {
         if (useSelection.getState().selection?.source === visual.id) useSelection.getState().clear();
@@ -140,7 +136,11 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const touched = useAgent((s) => (s.touched[visual.id] ?? 0) > Date.now());
   const ref = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
-  const [pointMenu, setPointMenu] = useState<PointMenu | null>(null);
+  const slot = useContext(ReportSlot);
+  // A right-click on a data point: the renderer says which point it was, and then the
+  // event reaches the visual, which opens the menu.
+  const clicked = useRef<MenuPoint | null>(null);
+  const setPoint = useCallback((m: MenuPoint) => void (clicked.current = m), []);
   const def = visualDef(visual.visualType);
   const isTable = visual.visualType === "table";
   const decor = !!def?.decor;
@@ -149,7 +149,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const expanded = useApp((s) => s.state?.project?.expandedRoles?.[visual.id]);
   const shown = useMemo(() => (expanded ? { ...visual, roles: expanded } : visual), [visual, expanded]);
   const { data, error, loading } = useVisualData(shown, page, model, signature, isTable);
-  const interact = useInteract(shown, page, model, setPointMenu, standalone);
+  const interact = useInteract(shown, page, model, setPoint, standalone);
   const hasFields = Object.values(visual.roles).some((r) => r && r.length > 0);
   const o = visual.objects;
   const showTitle = prop<boolean>(o, def, "title", "show");
@@ -186,20 +186,6 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const sortable = isDataVisual(visual.visualType) && ![...SINGLE, "slicer", "matrix", "kpi"].includes(visual.visualType) ? Object.entries(visual.roles).flatMap(([role, ps]) => (ps ?? []).map((p, index) => ({ role, index, name: projectionName(model, p, t) }))) : [];
   const sortBy = (role: string, index: number, descending: boolean) =>
     useApp.getState().edit("Sort visual", editVisual(page.id, visual.id, (v) => ({ ...v, sort: { role, index, descending } })));
-
-  const viewing = useViewedRoles();
-  const exportData = async () => {
-    const name = (title || t(def?.label ?? "Visual")).replace(/[/\\?%*:|"<>]/g, "-");
-    const path = await transport.pick({ title: t("Export data"), saveAs: `${name}.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
-    if (!path) return;
-    const filters = selectionEffect(useSelection.getState().selection, page, visual).filters;
-    try {
-      await transport.rpc({ type: "exportVisualCsv", visual: visual.id, path, filters, roles: viewing });
-      toast({ kind: "success", title: t("Exported the data"), detail: path });
-    } catch (e) {
-      toast({ kind: "error", title: errorMessage(e) });
-    }
-  };
 
   const body = () => {
     if (!def) return <div className="visual-message">{t("Unknown visual type \"%1\"", visual.visualType)}</div>;
@@ -286,6 +272,19 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
       className={`visual ${standalone ? "is-standalone" : ""} ${selected && !standalone ? "is-selected" : ""} ${bg ? "has-bg" : ""} ${border ? "has-border" : ""} ${touched ? "is-agent-touched" : ""}`}
       style={{ ...style, ...box }}
       onPointerDown={standalone ? undefined : onPointerDown}
+      onContextMenu={(e) => {
+        const point = clicked.current;
+        clicked.current = null;
+        // A text field in the visual has its own menu.
+        if (isTyping(e.target)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const { reading, selected: chosen } = useReport.getState();
+        if (!standalone && !reading && !chosen.includes(visual.id)) select([visual.id]);
+        // Afterwards the keyboard is on the visual, as after a click.
+        if (!standalone && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
+        useReportMenu.getState().show({ x: e.clientX, y: e.clientY, slot, kind: "visual", visual: visual.id, point, standalone });
+      }}
     >
       {showTitle && title && (
         <Title style={titleStyle(o, def)}>{title}</Title>
@@ -311,7 +310,6 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
           render={(tp, v) => <VisualContainer visual={v} page={tp} model={model} signature={signature} selected={false} register={noRegister} onPointerDown={noPointer} standalone />}
         />
       )}
-      {pointMenu && <PointMenuView menu={pointMenu} visual={visual} page={page} model={model} onClose={() => setPointMenu(null)} />}
       {!standalone && (
         <div className="visual-header" onPointerDown={(e) => e.stopPropagation()}>
           {crossFiltered && (
@@ -389,7 +387,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setReport({ focus: { visual: visual.id, table: true } }))}>
                     <Sheet size={13} /> {t("Show as a table")}
                   </button>
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), exportData())}>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), void exportVisualData(model, page, visual))}>
                     <Download size={13} /> {t("Export data")}
                   </button>
                 </div>
@@ -470,57 +468,6 @@ function subtitleStyle(o: Visual["objects"], def: VisualDef | undefined): CSSPro
 
 const noRegister = () => {};
 const noPointer = () => {};
-
-/** A data point's context menu: drill through to pages set up for its fields, drill
- * down into it, drill up. */
-function PointMenuView({ menu, visual, page, model, onClose }: { menu: PointMenu; visual: Visual; page: Page; model: Model; onClose(): void }) {
-  const { t } = useT();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-    const close = (e: Event) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("mousedown", close, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("mousedown", close, true);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, [onClose]);
-  const targets = drillTargets(model, page, menu.fields);
-  const h = hierarchy(visual);
-  // The point's values at the hierarchy levels shown.
-  const levelKeys = h ? h.shown.map((i) => menu.tuple[menu.fields.findIndex((f) => f === h.fields[i])] ?? null) : [];
-  const item = (label: string, run: () => void, icon?: React.ReactNode) => (
-    <button
-      key={label}
-      type="button"
-      role="menuitem"
-      onClick={() => {
-        onClose();
-        run();
-      }}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-  return (
-    <div ref={ref} className="visual-menu point-menu" role="menu" aria-label={t("Data point")} style={{ position: "fixed", left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
-      {h && h.canDown && item(t("Drill down"), () => drillInto(page.id, visual, levelKeys), <ArrowDown size={13} />)}
-      {h && h.canUp && item(t("Drill up"), () => drillUp(page.id, visual), <ArrowUp size={13} />)}
-      {targets.length > 0 && (
-        <div className="visual-menu-group" role="group" aria-label={t("Drill through")}>
-          <div className="visual-menu-label">{t("Drill through")}</div>
-          {targets.map((p) => item(p.name, () => drillThrough(page, visual, menu.fields, menu.tuple, p), <CornerDownRight size={13} />))}
-        </div>
-      )}
-      {!targets.length && !(h && (h.canDown || h.canUp)) && <div className="visual-menu-label">{t("No drill-through pages for this data")}</div>}
-    </div>
-  );
-}
 
 const KIND_ICON: Record<InteractionKind, typeof Filter> = { filter: Filter, highlight: Highlighter, none: Ban };
 const KIND_LABEL: Record<InteractionKind, string> = { filter: msg("Filter"), highlight: msg("Highlight"), none: msg("None") };

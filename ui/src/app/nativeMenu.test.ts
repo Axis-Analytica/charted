@@ -89,8 +89,12 @@ describe("accelerators", () => {
 describe("the menu bar", () => {
   it("has the Mac's menus in order, with the Window and Help menus marked for the system", () => {
     const b = bar();
-    expect(b.menus.map((m) => (m.kind === "submenu" ? m.label : m.kind))).toEqual(["charted", "File", "Edit", "View", "Window", "Help"]);
-    expect(b.menus.map((m) => (m.kind === "submenu" ? m.role : null))).toEqual([null, null, null, null, "window", "help"]);
+    expect(b.menus.map((m) => (m.kind === "submenu" ? m.label : m.kind))).toEqual(["charted", "File", "Edit", "View", "Insert", "Arrange", "Window", "Help"]);
+    expect(b.menus.map((m) => (m.kind === "submenu" ? m.role : null))).toEqual([null, null, null, null, null, null, "window", "help"]);
+  });
+  it("leaves the keys that are the page's alone while typing", () => {
+    expect(item("new-measure")).toMatchObject({ accelerator: "CmdOrCtrl+M", enabled: true });
+    expect(item("new-measure", bar({ typing: true }))).toMatchObject({ accelerator: null, enabled: true });
   });
   it("gives every item its own id", () => {
     for (const patch of [{}, { project: null, shortcuts: registry([]) }, { typing: true }]) {
@@ -117,9 +121,18 @@ describe("the menu bar", () => {
     expect(item("export-pdf")).toMatchObject({ accelerator: null, enabled: true });
   });
   it("shows a command the open view doesn't have as disabled", () => {
-    // The data view's Find and the model view's zoom, with the report open.
+    // The data view's Find and the model view's Arrange, with the report open.
     expect(item("find")).toMatchObject({ enabled: false, accelerator: null });
-    expect(item("model-zoom-in")).toMatchObject({ enabled: false });
+    expect(item("model-arrange")).toMatchObject({ enabled: false });
+  });
+  it("has one set of zoom items: the diagram's in the model view, else the canvas's", () => {
+    const zooms = (b = bar()) => commands(b).map((c) => c.id).filter((id) => id.includes("zoom") && !id.startsWith("window"));
+    expect(zooms()).toEqual(["zoom-in", "zoom-out", "zoom-actual", "zoom-fit"]);
+    expect(zooms(bar({ view: "model" }))).toEqual(["model-zoom-in", "model-zoom-out"]);
+    const shortcuts = registry([...PROJECT, reg("zoom-in", "Ctrl+=", { also: "Ctrl++", global: true }), reg("zoom-out", "Ctrl+-", { global: true })]);
+    // As the menu toolkit writes them, also in a text field: they are not text.
+    expect(item("zoom-in", bar({ shortcuts, typing: true }))).toMatchObject({ accelerator: "CmdOrCtrl+Equal", enabled: true });
+    expect(item("zoom-out", bar({ shortcuts }))).toMatchObject({ accelerator: "CmdOrCtrl+Minus" });
   });
   it("on the Welcome screen closes the window and keeps the project's commands disabled", () => {
     const welcome = bar({ project: null, shortcuts: registry(PROJECT.filter((s) => ["new-project", "open", "close", "quit", "palette", "help"].includes(s.id))) });

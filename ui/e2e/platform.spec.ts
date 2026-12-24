@@ -36,8 +36,8 @@ test("Backspace deletes like Delete, Ctrl+Y redoes, and a plain q does nothing",
 
   // Ctrl or Cmd on the empty page keeps the selection; a plain click drops it.
   await visuals(page).first().click({ position: { x: 6, y: 6 } });
-  const chosen = page.locator(".report-toolbar-label");
-  await expect(chosen).toHaveText("1 visual selected");
+  const chosen = page.locator(".toolbar-lead");
+  await expect(chosen).toHaveText("1 selected");
   const sheet = (await page.getByTestId("report-page").boundingBox())!;
   const empty = () => page.mouse.click(sheet.x + sheet.width - 20, sheet.y + sheet.height - 20);
   for (const key of ["Control", "Meta"]) {
@@ -45,10 +45,10 @@ test("Backspace deletes like Delete, Ctrl+Y redoes, and a plain q does nothing",
     await empty();
     await page.keyboard.up(key);
     await page.waitForTimeout(200);
-    await expect(chosen).toHaveText("1 visual selected");
+    await expect(chosen).toHaveText("1 selected");
   }
   await empty();
-  await expect(chosen).toHaveText("Arrange");
+  await expect(chosen).toHaveCount(0);
   await visuals(page).first().click({ position: { x: 6, y: 6 } });
   await page.keyboard.press("Backspace");
   await expect(visuals(page)).toHaveCount(0);

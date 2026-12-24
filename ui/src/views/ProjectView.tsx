@@ -1,12 +1,14 @@
-import { ChartColumnBig, ChartPie, Command, Keyboard, Network, Redo2, Save, Sheet, Undo2, Workflow, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import { useT } from "../i18n";
-import { Button, IconButton } from "../kit/Button";
+import { Button } from "../kit/Button";
 import { Banner, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { toast } from "../state/toasts";
+import { cmd } from "../app/catalog";
+import { CommandButton } from "../app/commandViews";
 import { useShortcut } from "../app/shortcuts";
+import { TopBar } from "../app/TopBar";
 import { cycleRegion } from "../app/regions";
 import { preloadDaxEditor } from "../dax/LazyDaxEditor";
 import { StatusBar } from "./StatusBar";
@@ -15,17 +17,17 @@ import { PageSnapshot } from "../agent/PageSnapshot";
 const DataView = lazy(() => import("./data/DataView").then((m) => ({ default: m.DataView })));
 import { useDataView } from "../state/dataview";
 import { canvasPointer, type View, useReport } from "../state/report";
+import { ReportToolbar } from "../report/ReportToolbar";
 import { ReportView } from "../report/ReportView";
 import { ReportSlot } from "../report/slot";
 import { setLayout, useLayout } from "../app/layout";
-import { LayoutMenu } from "../app/LayoutMenu";
 import { TablesPanel } from "./TablesPanel";
-import { FileMenu } from "../app/FileMenu";
-import { closeProject } from "../app/leave";
-import { nativeFrame, nativeMenu } from "../app/platform";
+import { DataToolbar } from "./data/DataToolbar";
+import { FileCommands } from "../app/FileMenu";
 import { ImportReportDialog } from "../app/ImportReport";
 const ModelView = lazy(() => import("../model/ModelView").then((m) => ({ default: m.ModelView })));
 const QueryEditor = lazy(() => import("../query/QueryEditor").then((m) => ({ default: m.QueryEditor })));
+import { refreshData } from "../query/refresh";
 import { SourceBanner } from "../query/SourceBanner";
 
 export function ProjectView({ project }: { project: ProjectSnapshot }) {
@@ -52,8 +54,6 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   const save = async () => {
     if (await rpc({ type: "save" })) toast({ kind: "success", title: t("Saved %1", project.name) });
   };
-  // With unsaved changes the app asks what to do with them first.
-  const close = closeProject;
   const undo = () => rpc({ type: "undo" });
   const redo = () => rpc({ type: "redo" });
   useEffect(preloadDaxEditor, []);
@@ -62,17 +62,19 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     { id: "previous-region", keys: "Shift+F6", label: "Previous region", group: "View", global: true, run: () => cycleRegion(true) },
   );
   useShortcut(
-    { id: "save", keys: "Ctrl+S", label: "Save", group: "File", run: save, global: true },
+    cmd("save", { run: save }),
     // The query editor has its own undo for its draft.
-    { id: "undo", keys: "Ctrl+Z", label: "Undo", group: "Edit", run: undo, enabled: () => !!useApp.getState().state?.project?.undoLabel && useReport.getState().view !== "query" },
-    { id: "redo", keys: "Ctrl+Shift+Z", also: "Ctrl+Y", label: "Redo", group: "Edit", run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" },
-    { id: "report-view", keys: "Ctrl+1", label: "Report view", group: "View", run: () => setView("report"), global: true },
-    { id: "data-view", keys: "Ctrl+2", label: "Data view", group: "View", run: () => setView("data"), global: true },
-    { id: "model-view", keys: "Ctrl+3", label: "Model view", group: "View", run: () => setView("model"), global: true },
-    { id: "query-view", keys: "Ctrl+4", label: "Transform data", group: "View", run: () => setView("query"), global: true },
+    cmd("refresh", { run: () => void refreshData(project), enabled: () => project.queries.length > 0 }),
+    cmd("undo", { run: undo, enabled: () => !!useApp.getState().state?.project?.undoLabel && useReport.getState().view !== "query" }),
+    cmd("redo", { run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" }),
+    cmd("report-view", { run: () => setView("report"), pressed: () => view === "report" }),
+    cmd("data-view", { run: () => setView("data"), pressed: () => view === "data" }),
+    cmd("model-view", { run: () => setView("model"), pressed: () => view === "model" }),
+    cmd("query-view", { run: () => setView("query"), pressed: () => view === "query" }),
   );
 
   const table = project.model.tables.find((x) => x.id === selected) ?? null;
+  const slot = useReport((s) => s.slot);
   const split = useLayout().split;
   // A second view of the same kind only makes sense for reports (two pages).
   const second = split && (split.view !== view || view === "report") ? split.view : null;
@@ -105,32 +107,8 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   };
   return (
     <div className="shell">
-      <header className="topbar">
-        <div className="topbar-title">
-          {/* On macOS the title bar names the project (and says when it has changes) and the
-              system's menu bar has the File menu: neither is drawn a second time here. */}
-          {!nativeMenu && (
-            <>
-              <ChartColumnBig size={18} className="topbar-mark" />
-              <span className="project-name">{project.name}</span>
-              {project.dirty && <span className="dirty-dot" title={t("Unsaved changes")} aria-label={t("Unsaved changes")} />}
-            </>
-          )}
-          <FileMenu project={project} onSave={save} onClose={close} bare={nativeMenu} />
-          <LayoutMenu />
-        </div>
-        <div className="topbar-actions">
-          <IconButton label={project.undoLabel ? t("Undo %1", t(project.undoLabel)) : t("Undo")} shortcut="Ctrl+Z" icon={<Undo2 size={16} />} isDisabled={!project.undoLabel} onPress={undo} />
-          <IconButton label={project.redoLabel ? t("Redo %1", t(project.redoLabel)) : t("Redo")} shortcut="Ctrl+Shift+Z" icon={<Redo2 size={16} />} isDisabled={!project.redoLabel} onPress={redo} />
-          <IconButton label={t("Save")} shortcut="Ctrl+S" icon={<Save size={16} />} isDisabled={!project.dirty} onPress={save} />
-          <span className="topbar-sep" />
-          <IconButton label={t("Command palette")} shortcut="Ctrl+K" icon={<Command size={16} />} onPress={() => window.dispatchEvent(new Event("charted:palette"))} />
-          <IconButton label={t("Keyboard shortcuts")} shortcut="?" icon={<Keyboard size={16} />} onPress={() => window.dispatchEvent(new Event("charted:help"))} />
-          {/* Under a native title bar an X here would sit right below (Windows) the window's
-              own close button and read as it; Close project is in the File menu and on its key. */}
-          {!nativeFrame && <IconButton label={t("Close project")} shortcut="Ctrl+W" icon={<X size={16} />} onPress={close} />}
-        </div>
-      </header>
+      <TopBar project={project} />
+      <FileCommands project={project} />
       {project.recovery && (
         <Banner
           tone="warning"
@@ -151,14 +129,15 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
       {project.warnings.length > 0 && <Banner tone="info">{t("Some parts of the model were imported with warnings: %1", project.warnings.join("; "))}</Banner>}
       <SourceBanner project={project} />
       {project.importReport && <ImportReportDialog report={project.importReport} />}
-      <div className={`workspace ${second ? "is-split" : view === "report" ? "is-report" : view === "model" ? "is-model" : view === "query" ? "is-query" : ""}`}>
+      <div className="workspace">
         <nav className="rail" aria-label={t("Views")}>
-          <IconButton label={t("Report view")} shortcut="Ctrl+1" icon={<ChartPie size={18} />} pressed={view === "report"} onPress={() => setView("report")} />
-          <IconButton label={t("Data view")} shortcut="Ctrl+2" icon={<Sheet size={18} />} pressed={view === "data"} onPress={() => setView("data")} />
-          <IconButton label={t("Model view")} shortcut="Ctrl+3" icon={<Network size={18} />} pressed={view === "model"} onPress={() => setView("model")} />
-          <IconButton label={t("Transform data")} shortcut="Ctrl+4" icon={<Workflow size={18} />} pressed={view === "query"} onPress={() => setView("query")} />
+          {(["report-view", "data-view", "model-view", "query-view"] as const).map((id) => (
+            <CommandButton key={id} id={id} text />
+          ))}
         </nav>
         {(() => {
+          const primary = (slot: 0 | 1) => slot === 0;
+          const toolbar = (kind: View, slot: 0 | 1) => (kind === "report" ? <ReportToolbar model={project.model} slot={slot} primary={primary(slot)} /> : kind === "data" ? <DataToolbar primary={primary(slot)} /> : null);
           const render = (kind: View, slot: 0 | 1) =>
             kind === "report" ? (
               <main className="main">
@@ -169,7 +148,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
             ) : kind === "model" ? (
               <main className="main">
                 <Suspense fallback={<ViewLoading />}>
-                  <ModelView model={project.model} />
+                  <ModelView model={project.model} primary={primary(slot)} />
                 </Suspense>
               </main>
             ) : kind === "query" ? (
@@ -179,7 +158,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
                 </Suspense>
               </main>
             ) : (
-              <>
+              <div className="data-view">
                 <TablesPanel
                   project={project}
                   selected={selected}
@@ -194,18 +173,31 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
                     {table ? <DataView key={`${project.path}\n${table.id}`} project={project} table={table} /> : <div className="main-empty">{t("This project has no tables yet.")}</div>}
                   </Suspense>
                 </main>
-              </>
+              </div>
             );
-          if (!second) return render(view, 0);
-          // Two views side by side (a layout's split): the second has its own page when both are reports.
-          return (
-            <div className="views" ref={views}>
-              <div className={`view-slot is-${view}`} style={{ flex: `${split!.ratio} 1 0` }}>
+          if (!second)
+            return (
+              <div className="view-area">
+                {toolbar(view, 0)}
                 {render(view, 0)}
               </div>
-              <div className="view-divider" role="separator" aria-orientation="vertical" aria-label={t("Resize the views")} onPointerDown={dragDivider} />
-              <div className={`view-slot is-${second}`} style={{ flex: `${1 - split!.ratio} 1 0` }}>
-                {render(second, 1)}
+            );
+          // Two views side by side (a layout's split), each under its own toolbar. Two
+          // reports share one, which works on the page last used.
+          const shared = view === "report" && second === "report";
+          return (
+            <div className="view-area">
+              {shared && toolbar("report", slot)}
+              <div className="views" ref={views}>
+                <div className={`view-slot is-${view}`} style={{ flex: `${split!.ratio} 1 0` }}>
+                  {!shared && toolbar(view, 0)}
+                  {render(view, 0)}
+                </div>
+                <div className="view-divider" role="separator" aria-orientation="vertical" aria-label={t("Resize the views")} onPointerDown={dragDivider} />
+                <div className={`view-slot is-${second}`} style={{ flex: `${1 - split!.ratio} 1 0` }}>
+                  {!shared && toolbar(second, 1)}
+                  {render(second, 1)}
+                </div>
               </div>
             </div>
           );

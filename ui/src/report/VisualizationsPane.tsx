@@ -2,8 +2,10 @@
 // options generated from the registry (Format). With no visual selected, Format shows
 // the page's settings.
 import { FontPicker } from "./FontPicker";
+import { type ColorCheck, checkFor } from "./colorChoice";
+import { ColorField, pageColors, strictest } from "./ColorPicker";
 import { ChevronDown, GripVertical, Search, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { Aggregation } from "../bridge/generated/Aggregation";
 import type { Backdrop } from "../bridge/generated/Backdrop";
 import type { Model } from "../bridge/generated/Model";
@@ -23,7 +25,6 @@ import { commonObjects, MIXED, shownValue, withProp } from "./formatting";
 import { withSync } from "./sync";
 import { type ObjectDef, type PropDef, type RoleDef, VISUAL_KEYWORDS, VISUALS, visualDef } from "./registry";
 import { toast } from "../state/toasts";
-import { palette } from "./visuals/common";
 import { chooseImage } from "./visuals/Decor";
 import { SearchInput } from "../kit/misc";
 
@@ -265,24 +266,6 @@ function Well({ model, page, visual, role }: { model: Model; page: Page; visual:
   );
 }
 
-/** Any colour besides the theme's. One change when a colour is chosen, not one for each
- * passed on the way there (React's onChange is the DOM's input event). */
-function CustomColor({ value, inPalette, onChange }: { value: string; inPalette: boolean; onChange(v: string): void }) {
-  const { t } = useT();
-  // The input takes only #rrggbb.
-  const hex = /^#[0-9a-f]{3}$/i.test(value) ? value.replace(/[0-9a-f]/gi, "$&$&") : /^#[0-9a-f]{6}/i.test(value) ? value.slice(0, 7) : "#808080";
-  const ref = useRef<HTMLInputElement>(null);
-  const change = useRef(onChange);
-  change.current = onChange;
-  useEffect(() => {
-    const el = ref.current;
-    const chosen = () => el && change.current(el.value.toUpperCase());
-    el?.addEventListener("change", chosen);
-    return () => el?.removeEventListener("change", chosen);
-  }, [hex]);
-  return <input ref={ref} type="color" key={hex} defaultValue={hex} className={`swatch-custom ${value && !inPalette ? "is-on" : ""}`} aria-label={t("Custom color")} title={value && !inPalette ? value : t("Custom color")} />;
-}
-
 /** Chooses a picture, or takes it away. */
 function ImageControl({ label, on, onChange }: { label: string; on: boolean; onChange(v: string): void }) {
   const { t } = useT();
@@ -311,7 +294,7 @@ function ImageControl({ label, on, onChange }: { label: string; on: boolean; onC
   );
 }
 
-export function Control({ p, value: shown, onChange }: { p: PropDef; value: unknown; onChange(v: unknown): void }) {
+export function Control({ p, value: shown, onChange, check }: { p: PropDef; value: unknown; onChange(v: unknown): void; /** For a colour: what it has to stand out from. */ check?: ColorCheck | null }) {
   const { t } = useT();
   // Several visuals with different values show as mixed until one is chosen for all.
   const mixed = shown === MIXED;
@@ -423,20 +406,7 @@ export function Control({ p, value: shown, onChange }: { p: PropDef; value: unkn
       );
     }
     case "color":
-      return (
-        <div className="field">
-          <span className="field-label">{t(p.label)}</span>
-          <div className="swatch-row" role="radiogroup" aria-label={t(p.label)}>
-            <button type="button" role="radio" aria-checked={!mixed && !value} className={`swatch-btn is-auto ${!mixed && !value ? "is-on" : ""}`} title={t("Theme")} onClick={() => onChange("")}>
-              A
-            </button>
-            {palette().map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={value === c} className={`swatch-btn ${value === c ? "is-on" : ""}`} style={{ background: c }} title={c} onClick={() => onChange(c)} />
-            ))}
-            <CustomColor value={typeof value === "string" ? value : ""} inPalette={palette().includes(value as string)} onChange={onChange} />
-          </div>
-        </div>
-      );
+      return <ColorField label={t(p.label)} value={typeof value === "string" ? value : ""} mixed={mixed} check={check} onChange={onChange} />;
     case "image":
       return <ImageControl label={p.label} on={!mixed && !!value} onChange={onChange} />;
     case "font":
@@ -456,6 +426,7 @@ function FormatPane({ page, visuals }: { page: Page; visuals: Visual[] }) {
   // The first section starts open (a visual's title, a slicer's settings).
   const [open, setOpen] = useState<Set<string>>(new Set([objects[0]?.name ?? "title"]));
   const ids = visuals.map((v) => v.id);
+  const colors = pageColors();
   // One undo step for every selected visual.
   const setProp = (object: string, name: string, value: unknown) =>
     edit(ids.length > 1 ? "Format visuals" : "Format visual", (m) => {
@@ -498,7 +469,13 @@ function FormatPane({ page, visuals }: { page: Page; visuals: Visual[] }) {
             {o.props
               .filter((p) => p.name !== o.toggle)
               .map((p) => (
-                <Control key={p.name} p={p} value={shownValue(visuals, o.name, p.name)} onChange={(v) => setProp(o.name, p.name, v)} />
+                <Control
+                  key={p.name}
+                  p={p}
+                  value={shownValue(visuals, o.name, p.name)}
+                  onChange={(v) => setProp(o.name, p.name, v)}
+                  check={p.type === "color" ? strictest(String(shownValue(visuals, o.name, p.name) || ""), visuals.map((v) => checkFor(page, v, o.name, p.name, colors))) : null}
+                />
               ))}
           </div>
         )}

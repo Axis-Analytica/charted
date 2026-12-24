@@ -7,6 +7,8 @@ import { msg, useT } from "../i18n";
 import { useApp } from "../state/app";
 import { editVisual, projectionName } from "../state/report";
 import type { PropDef } from "./registry";
+import { checkFor, type ColorCheck } from "./colorChoice";
+import { pageColors } from "./ColorPicker";
 import { Control } from "./VisualizationsPane";
 import { cfKey } from "./visuals/conditional";
 
@@ -47,6 +49,14 @@ export function TableColumns({ model, page, visual }: { model: Model; page: Page
       }),
     );
   };
+  const own = (name: string) => String(all[key]?.[name] ?? "");
+  // A column's own colours go before those of all values.
+  const check = (name: string): ColorCheck | null => {
+    if (name !== "color" && name !== "background") return null;
+    const other = own(name === "color" ? "background" : "color");
+    const rest = checkFor(page, visual, "cells", name, pageColors());
+    return other ? { as: name === "color" ? "text" : "under", against: other } : rest;
+  };
   return (
     <div className="format-body" data-testid="table-columns">
       <label className="field">
@@ -60,7 +70,7 @@ export function TableColumns({ model, page, visual }: { model: Model; page: Page
         </select>
       </label>
       {PROPS.map((d) => (
-        <Control key={`${key}${d.name}`} p={d} value={all[key]?.[d.name] ?? ""} onChange={(v) => change(d.name, v)} />
+        <Control key={`${key}${d.name}`} p={d} value={all[key]?.[d.name] ?? ""} onChange={(v) => change(d.name, v)} check={check(d.name)} />
       ))}
     </div>
   );

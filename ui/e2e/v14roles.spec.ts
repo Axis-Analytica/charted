@@ -60,8 +60,15 @@ async function cardMillions(card: Locator): Promise<number> {
   return Number(m[1]) * scale;
 }
 
+/** The Security menu: on the toolbar, or in More while visuals are selected. */
+async function openSecurity(page: Page) {
+  const menu = page.getByRole("button", { name: "Security", exact: true });
+  if (await menu.count()) await menu.click();
+  else await page.getByRole("button", { name: "More", exact: true }).click();
+}
+
 async function security(page: Page, item: string) {
-  await page.getByRole("button", { name: "Security" }).click();
+  await openSecurity(page);
   await page.getByRole("menuitem", { name: item }).click();
 }
 
@@ -100,7 +107,7 @@ test("roles: create one, view the report as it, stop viewing", async ({ page }) 
   await expect(dialog).toBeHidden();
 
   // View as the role: the card and the slicer see only its rows.
-  await security(page, "View as…");
+  await security(page, "View as roles…");
   const viewAs = page.getByRole("dialog", { name: "View as roles" });
   await viewAs.getByRole("checkbox", { name: "Asia only" }).check();
   await viewAs.getByRole("button", { name: "OK" }).click();
@@ -120,7 +127,7 @@ test("roles: create one, view the report as it, stop viewing", async ({ page }) 
 
   // The role is part of the model: undo removes it.
   await page.keyboard.press("ControlOrMeta+z");
-  await page.getByRole("button", { name: "Security" }).click();
-  await expect(page.getByRole("menuitem", { name: "View as…" })).toBeDisabled();
+  await openSecurity(page);
+  await expect(page.getByRole("menuitem", { name: "View as roles…" })).toBeDisabled();
   await page.keyboard.press("Escape");
 });

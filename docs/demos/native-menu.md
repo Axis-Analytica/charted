@@ -46,27 +46,30 @@ osascript -e 'tell application "System Events" to tell process "charted" to clic
 ## 1. The menu bar
 
 1.1 With the app on the Welcome screen, the menu bar reads: Apple, **charted, File, Edit,
-View, Window, Help**. Screenshot it.
+View, Insert, Arrange, Window, Help**. Screenshot it.
 
-1.2 Each menu has exactly these items of charted's, in this order (— is a separator).
+1.2 Each menu has exactly these items of charted's, in this order (`/` is a separator).
 macOS adds some of its own, which are fine: *Start Dictation…*, *Emoji & Symbols* and
 *AutoFill* under Edit; tiling and the window list under Window; a search field under Help.
 
 | Menu | Items |
 |---|---|
-| charted | About charted — AI setup… · Themes… — Services — Hide charted (⌘H) · Hide others (⌥⌘H) · Show all — Quit charted (⌘Q) |
-| File | New project… (⌘N) · Open project… (⌘O) · Open a bundle or Power BI project… · Open recent ▸ · Open the sample project — Save (⌘S) · Save as bundle… — Import Power BI project… · Import Apache Ossie model… — Export Power BI project… · Export Apache Ossie model… · Export to PDF… — Close window (⌘W) |
-| Edit | Undo (⌘Z) · Redo (⇧⌘Z) — Cut (⌘X) · Copy (⌘C) · Paste (⌘V) · Select all (⌘A) — Delete · Duplicate — Find in table |
-| View | Report view · Data view · Model view · Transform data — Panes ▸ · Layout ▸ — Zoom in · Zoom out · Fit diagram — Themes… · Command palette (⌘K) — Enter full screen (⌃⌘F, which macOS draws as 🌐F on a keyboard with a globe key) |
-| Window | Minimize (no key) · Zoom — Bring all to front |
-| Help | Keyboard shortcuts — Report a problem… · Ideas and questions… |
+| charted | About charted / AI setup… · Themes… / Services / Hide charted (⌘H) · Hide others (⌥⌘H) · Show all / Quit charted (⌘Q) |
+| File | New project… (⌘N) · Open project… (⌘O) · Open a bundle or Power BI project… · Open recent ▸ · Open the sample project / Save (⌘S) · Save as bundle… / Get data… · Refresh data · Close & Apply · Discard query changes… / Import Power BI project… · Import Apache Ossie model… / Export Power BI project… · Export Apache Ossie model… · Export to PDF… · Export data / Close window (⌘W) |
+| Edit | Undo (⌘Z) · Redo (⇧⌘Z) / Cut (⌘X) · Copy (⌘C) · Paste (⌘V) · Select all (⌘A) / Delete · Duplicate / Copy formatting · Paste formatting / Page ▸ / Find in table / Manage roles… |
+| View | Report view · Data view · Model view · Transform data / Panes ▸ · Layout ▸ / Zoom in · Zoom out · Actual size (⌘0) · Fit to window (⌘9) / Reading view · Focus mode · Show as a table / View as roles… · Stop viewing as roles / Column statistics · Column properties · Load query / Arrange the diagram / Themes… · Command palette (⌘K) / Enter full screen (⌃⌘F, which macOS draws as 🌐F on a keyboard with a globe key) |
+| Insert | New visual ▸ (every type) · New page / New measure (⌘M) · New quick measure… · New column / New relationship… · New date table |
+| Arrange | Align left · Align center · Align right / Align top · Align middle · Align bottom / Distribute horizontally · Distribute vertically / Bring to front · Send to back / Format painter · Edit interactions |
+| Window | Minimize (no key) · Zoom / Bring all to front |
+| Help | Keyboard shortcuts · Documentation / Report a problem… · Ideas and questions… |
 
-1.3 On the Welcome screen these are disabled: Save, Save as bundle…, the Import Apache
-Ossie and all Export items, Undo, Redo, Delete, Duplicate, Find in table, the four views,
-every item under Panes, Zoom in, Zoom out, Fit diagram. These are enabled: New project…,
-Open project…, Open a bundle…, Open the sample project, Close window, AI setup…, Themes…,
-Command palette, Keyboard shortcuts, Quit charted. *Open recent* is enabled only when
-there are recent projects.
+1.3 On the Welcome screen these are disabled: Save, Save as bundle…, Refresh data, Close &
+Apply, Discard query changes…, the Import Apache Ossie and all Export items, Undo, Redo,
+Delete, Duplicate, Find in table, Manage roles…, everything in View from *Report view* to
+*Fit diagram* except Layout, and everything in Insert and Arrange. These are enabled: New
+project…, Open project…, Open a bundle…, Open the sample project, Get data…, Close window,
+AI setup…, Themes…, Command palette, Keyboard shortcuts, Documentation, Quit charted. *Open
+recent* is enabled only when there are recent projects.
 
 1.4 *About charted* opens the standard About panel with the version. Close it.
 
@@ -88,8 +91,9 @@ open Edit menu.
 the change and is enabled; Undo names the change before it, or is disabled.
 
 2.3 ⌘2. View > Data view is ticked and Report view is not; everything under Panes is
-disabled; Edit > Find in table is enabled and shows ⌘F. ⌘3: Zoom in, Zoom out and Fit
-diagram (⌘0) are enabled. ⌘1 to go back.
+disabled; Edit > Find in table is enabled and shows ⌘F. ⌘3: View has Zoom
+in, Zoom out and Fit diagram (⌘0), all enabled, in place of the page's zoom. ⌘1 to go
+back.
 
 2.4 View > Panes > Bookmarks pane: the pane opens and the item is ticked. Choose it again:
 it closes and the tick goes. No flicker of the menu bar while this happens.
@@ -97,12 +101,17 @@ it closes and the tick goes. No flicker of the menu bar while this happens.
 2.5 View > Layout > Report + model: the layout changes and the tick moves. Switch back to
 Standard.
 
-2.6 Layout menu in the window (the button with the layout's name) > *Buttons and menus…*:
+2.6 *Layout* in the window's top bar > *Buttons and menus…*:
 untick *Export to PDF…* under File menu. File no longer lists Export to PDF…. Tick it
 again; it is back.
 
-2.7 If the Mac's language can be switched to Danish for charted (System Settings >
-General > Language & Region > Applications), the menus read Fil, Rediger, Vis, Vindue,
+2.7 Arrange follows the selection: with nothing selected, all of it but Edit interactions
+is disabled; with one visual, Bring to front, Send to back and Format painter are enabled;
+with two, the six Align items too; with three, Distribute as well. Insert > New visual >
+*Card* adds a card (undo it). View > Reading view is ticked while the reading view is open.
+
+2.8 If the Mac's language can be switched to Danish for charted (System Settings >
+General > Language & Region > Applications), the menus read Fil, Rediger, Vis, Indsæt, Arranger, Vindue,
 Hjælp, and *Afslut charted*. Otherwise mark this not tried.
 
 ## 3. Quit always asks (the measured failure)
@@ -279,8 +288,8 @@ signed in* with Claude Code chosen.
 ## 10. One title area
 
 10.1 With a project open: the title bar shows the project's name once. Inside the window
-the top bar starts with the layout's name (*Standard*) and has undo, redo, save, the
-palette and shortcuts buttons. It has **no** logo, project name, unsaved dot, File button
+the top bar starts with undo, redo and *Save* and ends with *Command palette*, *Layout*
+(with *Standard*), Help and *Export*. It has **no** logo, project name, unsaved dot, File button
 or close (X) button. Screenshot.
 
 10.2 Make a change: the title reads `<name> — Edited`. Save: `<name>` again.

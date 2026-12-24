@@ -2,7 +2,7 @@
 // drags and resizes (snapping to an 8px grid and to other visuals' edges and centres);
 // Selecto draws the marquee. Positions are committed once, when a gesture ends.
 import { useGetData } from "../query/getDataState";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Moveable from "react-moveable";
 import Selecto from "react-selecto";
 import type { Change } from "../bridge/generated/Change";
@@ -13,6 +13,7 @@ import type { Position } from "../bridge/generated/Position";
 import type { Visual } from "../bridge/generated/Visual";
 import { Database } from "lucide-react";
 import { Button } from "../kit/Button";
+import { isTyping } from "../app/shortcuts";
 import { useT } from "../i18n";
 import { useApp } from "../state/app";
 import { canvasPointer, dropFields, newVisual, updateVisual, useReport, withFields } from "../state/report";
@@ -21,7 +22,10 @@ import { isActionVisual } from "./actions";
 import { paint, usePainter } from "./painter";
 import { withSync } from "./sync";
 import { PageBackground, wallpaperStyle } from "./backdrop";
+import { useCanvasZoom } from "./canvasZoom";
+import { useReportMenu } from "./ReportMenu";
 import { CanvasScale, ThemeKey } from "./scale";
+import { ReportSlot } from "./slot";
 import { effectiveTheme, themeStyle, themeTokens } from "./themes";
 import { setStyleDefaults, styleDefaults, textTokens } from "./themeStyles";
 import { useThemeDraft } from "../state/themedraft";
@@ -33,6 +37,7 @@ export const VISUAL_MIME = "application/x-charted-visual";
 
 
 const GRID = 8;
+const MAC = /Mac/.test(navigator.platform);
 
 /** The report theme shown: the one being edited in the theme editor or pointed at in
  * the gallery, else the report's own; with neither, the app theme's (null: the report
@@ -64,29 +69,15 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   const select = useReport((s) => s.select);
   const scroller = useRef<HTMLDivElement>(null);
   const pageEl = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const roomEl = useRef<HTMLDivElement>(null);
+  const slot = useContext(ReportSlot);
+  const { scale, chartScale, room, fits } = useCanvasZoom(scroller, pageEl, page, slot);
   const painting = usePainter((s) => s.armed);
   const reading = useReport((s) => s.reading);
   const [els, setEls] = useState<Map<string, HTMLElement>>(new Map());
   const moveable = useRef<Moveable>(null);
   // Live offsets while dragging/resizing, by visual id.
   const live = useRef(new Map<string, Position>());
-
-  // Fit the page into the available space; a page taller than wide-screen (a long
-  // dashboard) fits its width and scrolls, so its visuals stay readable.
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const fit = () => {
-      const across = (el.clientWidth - 32) / page.width;
-      const s = page.height > page.width * 0.6 ? across : Math.min(across, (el.clientHeight - 32) / page.height);
-      setScale(Math.max(0.2, Math.min(4, Math.floor(s * 100) / 100)));
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [page.width, page.height]);
 
   const register = useCallback((id: string, el: HTMLElement | null) => {
     setEls((m) => {
@@ -159,20 +150,32 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   }, [byId, selected, select]);
 
   return (
-    <CanvasScale.Provider value={scale}>
+    <CanvasScale.Provider value={chartScale}>
       <ThemeKey.Provider value={themeKey}>
       <div
         ref={scroller}
         className={`canvas-scroller ${painting ? "is-painting" : ""} ${wallpaper ? "has-wallpaper" : ""}`}
+        data-zoom={fits ? "fit" : "set"}
         style={wallpaper}
         tabIndex={-1}
         onPointerDown={(e) => {
-          if (e.target === e.currentTarget) {
+          // The keyboard follows a click: left on a page's tab, Delete would delete the page.
+          if (!document.activeElement?.closest(".canvas-scroller")) e.currentTarget.focus({ preventScroll: true });
+          // The room around the page counts as the canvas too.
+          if (e.target === e.currentTarget || e.target === roomEl.current) {
             select([]);
             useSelection.getState().clear();
           }
         }}
+        onContextMenu={(e) => {
+          if (isTyping(e.target)) return;
+          e.preventDefault();
+          // The frame around the selected visuals covers them: it is their menu.
+          const framed = (e.target as HTMLElement).closest(".moveable-control-box") && selected[0];
+          useReportMenu.getState().show({ x: e.clientX, y: e.clientY, slot, ...(framed ? { kind: "visual", visual: framed } : { kind: "canvas" }) });
+        }}
       >
+        <div ref={roomEl} className="canvas-room" style={{ width: page.width * scale + 2 * room.x, height: page.height * scale + 2 * room.y }}>
         <div className="page-frame" style={{ width: page.width * scale, height: page.height * scale }}>
           <div
             ref={pageEl}
@@ -180,7 +183,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
             data-testid="report-page"
             aria-label={t("Page %1", page.name)}
             data-themed={tokens ? "" : undefined}
-            style={{ ...pageStyle, width: page.width, height: page.height, transform: `scale(${scale})` }}
+            style={{ ...pageStyle, width: page.width, height: page.height, transform: `scale(${scale})`, "--unzoom": Math.max(0.25, Math.min(2, 1 / scale)) } as React.CSSProperties}
             onPointerMove={(e) => (canvasPointer.at = toPage(e.clientX, e.clientY))}
             onPointerDown={(e) => {
               if (e.target === e.currentTarget && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -223,8 +226,10 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
                 onPointerDown={(e) => {
                   // Reading view selects nothing; Ctrl+click on a button uses it.
                   if (reading || ((e.ctrlKey || e.metaKey) && isActionVisual(v.visualType))) return;
+                  // The right button (or Ctrl+click on a Mac) opens the menu, which selects.
+                  if (e.button !== 0 || (e.ctrlKey && MAC)) return;
                   // Canvas shortcuts (Delete, copy, paste) follow a click from a pane.
-                  if (!document.activeElement?.closest(".report-center")) (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+                  if (!document.activeElement?.closest(".canvas-scroller")) (e.currentTarget as HTMLElement).focus({ preventScroll: true });
                   // The format painter gives the clicked visual the copied look.
                   if (usePainter.getState().armed) {
                     void paint(page.id, [v.id]);
@@ -341,6 +346,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
               select(shiftKey || ctrlKey || metaKey ? [...new Set([...selected, ...ids])] : ids);
             }}
           />
+        </div>
         </div>
       </div>
       </ThemeKey.Provider>

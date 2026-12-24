@@ -16,6 +16,8 @@ import type { MenuBar } from "../bridge/generated/MenuBar";
 import type { MenuBarItem } from "../bridge/generated/MenuBarItem";
 import type { SystemItem } from "../bridge/generated/SystemItem";
 import { msg } from "../i18n";
+import { VISUALS } from "../report/registry";
+import { commandDef } from "./catalog";
 import type { Shortcut } from "./shortcuts";
 
 /** What the menu bar is built from. */
@@ -90,13 +92,15 @@ const alias = (item: MenuBarItem | null, id: string): MenuBarItem | null => (ite
 export function buildMenuBar(input: MenuInput): MenuBar {
   const { t, shortcuts, typing } = input;
   const enabledNow = (s: Shortcut | undefined) => !!s && (!s.enabled || s.enabled());
-  /** A registered command. Its accelerator and whether it is enabled come from the
-   * registry; a command the open view doesn't register is shown disabled. `hide` is its
-   * id among the commands a layout can hide. */
-  const command = (id: string, label: string, o: { hide?: string; checked?: boolean; off?: boolean } = {}): MenuBarItem | null => {
+  /** A registered command. Its name comes from the catalog (catalog.ts); its accelerator
+   * and whether it is enabled from the registry. `page`: its key is the page's only, so
+   * the menu gives it up while a text field has the keyboard. */
+  const command = (id: string, o: { hide?: string; label?: string; checked?: boolean; off?: boolean; page?: boolean } = {}): MenuBarItem | null => {
     if (o.hide && input.hidden.includes(o.hide)) return null;
     const s = shortcuts.get(id);
-    return { kind: "command", id, label: t(label), accelerator: s ? accelerator(s.keys) : null, enabled: !o.off && enabledNow(s), checked: o.checked ?? null };
+    const def = commandDef(id);
+    const label = o.label ?? def?.menu ?? def?.label ?? id;
+    return { kind: "command", id, label: t(label), accelerator: s && !(o.page && input.typing) ? accelerator(s.keys) : null, enabled: !o.off && enabledNow(s), checked: o.checked ?? null };
   };
   const system = (role: SystemItem, label: string, ...args: string[]): MenuBarItem => ({ kind: "system", role, label: t(label, ...args) });
   const menu = (id: string, label: string, items: (MenuBarItem | null)[], role: "window" | "help" | null = null): MenuBarItem => ({ kind: "submenu", id, label, enabled: true, role, items: tidy(items) });
@@ -116,16 +120,18 @@ export function buildMenuBar(input: MenuInput): MenuBar {
 
   const recent = input.recent.slice(0, RECENT_MAX);
   // The report toolbar's pane buttons, as the registry lists them (ReportView.tsx).
-  const paneItem = (pane: string, label: string) => command(`toolbar-pane-${pane}`, label, { hide: `pane-${pane}`, checked: input.panes.has(pane) });
-  const viewItem = (id: string, label: string, view: MenuInput["view"]) => command(id, label, { checked: !!input.project && input.view === view });
+  const paneItem = (pane: string) => command(`toolbar-pane-${pane}`, { hide: `pane-${pane}`, checked: input.panes.has(pane) });
+  /** Something that is on or off, as its command says (off where it isn't registered). */
+  const toggle = (id: string, hide?: string) => command(id, { hide, page: true, checked: !!shortcuts.get(id)?.pressed?.() });
+  const viewItem = (id: string, view: MenuInput["view"]) => command(id, { checked: !!input.project && input.view === view });
 
   return {
     menus: [
       menu("menu:app", "charted", [
         system("about", msg("About %1"), "charted"),
         SEPARATOR,
-        command("ai-setup", msg("AI setup…")),
-        command("themes", msg("Themes…")),
+        command("ai-setup"),
+        command("themes"),
         SEPARATOR,
         system("services", msg("Services")),
         SEPARATOR,
@@ -138,9 +144,9 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         { kind: "command", id: QUIT, label: t("Quit %1", "charted"), accelerator: "CmdOrCtrl+Q", enabled: true, checked: null },
       ]),
       menu("menu:file", t("File"), [
-        command("new-project", msg("New project…"), { hide: "file-new" }),
-        command("open", msg("Open project…")),
-        command("open-file", msg("Open a bundle or Power BI project…")),
+        command("new-project", { hide: "file-new" }),
+        command("open"),
+        command("open-file"),
         {
           kind: "submenu",
           id: "menu:recent",
@@ -149,23 +155,28 @@ export function buildMenuBar(input: MenuInput): MenuBar {
           role: null,
           items: recent.map((r, i): MenuBarItem => ({ kind: "command", id: `${RECENT}${i}`, label: r.name, accelerator: null, enabled: r.exists, checked: null })),
         },
-        command("sample", msg("Open the sample project")),
+        command("sample"),
         SEPARATOR,
         // The key always saves (and says so); the item, like the File menu's in the
         // window, is off when there is nothing to save.
-        command("save", msg("Save"), { off: !input.project?.dirty }),
-        command("save-bundle", msg("Save as bundle…"), { hide: "file-save-bundle" }),
+        command("save", { off: !input.project?.dirty }),
+        command("save-bundle", { hide: "file-save-bundle" }),
         SEPARATOR,
-        command("get-data", msg("Get data…"), { hide: "file-get-data" }),
-        command("import-pbip", msg("Import Power BI project…"), { hide: "file-import-pbip" }),
-        command("import-ossie", msg("Import Apache Ossie model…"), { hide: "file-import-ossie" }),
+        command("get-data", { hide: "file-get-data" }),
+        command("refresh", { hide: "file-refresh" }),
+        command("query-apply"),
+        command("query-discard"),
         SEPARATOR,
-        command("export-pbip", msg("Export Power BI project…"), { hide: "file-export-pbip" }),
-        command("export-ossie", msg("Export Apache Ossie model…"), { hide: "file-export-ossie" }),
-        command("export-pdf", msg("Export to PDF…"), { hide: "file-export-pdf" }),
+        command("import-pbip", { hide: "file-import-pbip" }),
+        command("import-ossie", { hide: "file-import-ossie" }),
+        SEPARATOR,
+        command("export-pbip", { hide: "file-export-pbip" }),
+        command("export-ossie", { hide: "file-export-ossie" }),
+        command("export-pdf", { hide: "file-export-pdf" }),
+        command("visual-export"),
         SEPARATOR,
         // One item, one key (⌘W): the project when one is open, the window otherwise.
-        command("close", input.project ? msg("Close project") : msg("Close window")),
+        command("close", { label: input.project ? msg("Close project") : msg("Close window") }),
       ]),
       menu("menu:edit", t("Edit"), [
         history(UNDO, "Ctrl+Z", msg("Undo"), msg("Undo %1"), input.project?.undoLabel),
@@ -178,45 +189,104 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         SEPARATOR,
         // No accelerator: Delete and Backspace are text keys in a text field.
         { kind: "command", id: DELETE, label: t("Delete"), accelerator: null, enabled: typing || !!boundTo("Delete"), checked: null },
-        command("visual-duplicate", msg("Duplicate")),
+        command("visual-duplicate"),
         SEPARATOR,
-        command("find", msg("Find in table")),
+        command("format-copy"),
+        command("format-paste"),
+        SEPARATOR,
+        menu("menu:page", t("Page"), [
+          command("page-rename"),
+          toggle("page-hide"),
+          SEPARATOR,
+          command("page-earlier"),
+          command("page-later"),
+          SEPARATOR,
+          command("page-delete"),
+        ]),
+        SEPARATOR,
+        command("find"),
+        SEPARATOR,
+        command("manage-roles"),
       ]),
       menu("menu:view", t("View"), [
-        viewItem("report-view", msg("Report view"), "report"),
-        viewItem("data-view", msg("Data view"), "data"),
-        viewItem("model-view", msg("Model view"), "model"),
-        viewItem("query-view", msg("Transform data"), "query"),
+        viewItem("report-view", "report"),
+        viewItem("data-view", "data"),
+        viewItem("model-view", "model"),
+        viewItem("query-view", "query"),
         SEPARATOR,
         menu("menu:panes", t("Panes"), [
-          paneItem("fields", msg("Fields pane")),
-          paneItem("visualizations", msg("Visualizations pane")),
-          paneItem("filters", msg("Filters pane")),
-          paneItem("bookmarks", msg("Bookmarks pane")),
-          paneItem("selection", msg("Selection pane")),
-          paneItem("sync", msg("Sync slicers pane")),
-          paneItem("agent", msg("Agent pane")),
+          paneItem("fields"),
+          paneItem("visualizations"),
+          paneItem("filters"),
+          paneItem("bookmarks"),
+          paneItem("selection"),
+          paneItem("sync"),
+          paneItem("agent"),
         ]),
         menu("menu:layout", t("Layout"), [
           ...input.profiles.map((p): MenuBarItem => ({ kind: "command", id: `${PROFILE}${p.id}`, label: t(p.name), accelerator: null, enabled: true, checked: p.id === input.activeProfile })),
           SEPARATOR,
-          command("layout-undo", msg("Undo layout change")),
-          command("layout-redo", msg("Redo layout change")),
-          command("layout-new", msg("New layout profile…")),
+          command("layout-undo"),
+          command("layout-redo"),
+          command("layout-new"),
         ]),
         SEPARATOR,
-        command("model-zoom-in", msg("Zoom in"), { hide: "model-zoom" }),
-        command("model-zoom-out", msg("Zoom out"), { hide: "model-zoom" }),
-        command("model-fit", msg("Fit diagram"), { hide: "model-fit" }),
+        // One set of zoom items: the diagram's while the Model view is open.
+        ...(input.view === "model"
+          ? [command("model-zoom-in", { hide: "model-zoom" }), command("model-zoom-out", { hide: "model-zoom" }), command("model-fit", { hide: "model-fit" })]
+          : [command("zoom-in"), command("zoom-out"), command("zoom-actual"), command("zoom-fit")]),
+        SEPARATOR,
+        toggle("toolbar-reading-view"),
+        command("visual-focus"),
+        command("visual-table"),
+        SEPARATOR,
+        command("view-as"),
+        command("stop-viewing"),
+        SEPARATOR,
+        toggle("stats"),
+        toggle("props"),
+        toggle("load-query"),
+        SEPARATOR,
+        command("model-arrange"),
         SEPARATOR,
         // The same command as in the app menu; a menu bar's ids are unique.
-        alias(command("themes", msg("Themes…")), VIEW_THEMES),
-        command("palette", msg("Command palette")),
+        alias(command("themes"), VIEW_THEMES),
+        command("palette"),
         SEPARATOR,
         // The system's item (it works with the green button and the system's own
         // shortcut), but the wording is charted's to keep right: the menu toolkit turns
         // off the validation by which macOS would reword it.
         system("fullscreen", input.fullscreen ? msg("Exit full screen") : msg("Enter full screen")),
+      ]),
+      // What the toolbars add and arrange. Hiding a button there doesn't take it from here.
+      menu("menu:insert", t("Insert"), [
+        menu(
+          "menu:new-visual",
+          t("New visual"),
+          VISUALS.map((v) => command(`add-visual-${v.type}`)),
+        ),
+        command("new-page"),
+        SEPARATOR,
+        command("new-measure", { page: true }),
+        command("new-quick-measure"),
+        command("new-column"),
+        SEPARATOR,
+        command("model-new-relationship"),
+        command("model-date-table"),
+      ]),
+      menu("menu:arrange", t("Arrange"), [
+        ...["left", "center", "right"].map((how) => command(`toolbar-align-${how}`)),
+        SEPARATOR,
+        ...["top", "middle", "bottom"].map((how) => command(`toolbar-align-${how}`)),
+        SEPARATOR,
+        command("toolbar-distribute-h"),
+        command("toolbar-distribute-v"),
+        SEPARATOR,
+        command("toolbar-bring-front"),
+        command("toolbar-send-back"),
+        SEPARATOR,
+        toggle("toolbar-format-painter"),
+        toggle("toolbar-edit-interactions"),
       ]),
       menu(
         "menu:window",
@@ -235,11 +305,11 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         "menu:help",
         t("Help"),
         [
-          command("help", msg("Keyboard shortcuts")),
-          command("docs", msg("Documentation"), { hide: "file-docs" }),
+          command("help"),
+          command("docs", { hide: "file-docs" }),
           SEPARATOR,
-          command("report-problem", msg("Report a problem…"), { hide: "file-report-problem" }),
-          command("discussions", msg("Ideas and questions…"), { hide: "file-discussions" }),
+          command("report-problem", { hide: "file-report-problem" }),
+          command("discussions", { hide: "file-discussions" }),
         ],
         "help",
       ),
