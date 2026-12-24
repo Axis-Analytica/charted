@@ -1754,5 +1754,7 @@
   "Theme colors": "ألوان السمة",
   "Theme default": "الافتراضي من السمة",
   "Zoom: %1": "التكبير/التصغير: %1",
-  "Make a date table in the Model view, and use its year, quarter and month instead.": "أنشئ جدول تاريخ في عرض النموذج، واستخدم السنة والربع والشهر منه بدلًا من ذلك."
+  "Make a date table in the Model view, and use its year, quarter and month instead.": "أنشئ جدول تاريخ في عرض النموذج، واستخدم السنة والربع والشهر منه بدلًا من ذلك.",
+  "About charted": "حول charted",
+  "charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.": "يعمل charted مع ملفات مشاريع Power BI. وهو غير تابع لشركة Microsoft ولا معتمد منها. Power BI علامة تجارية لشركة Microsoft."
 }

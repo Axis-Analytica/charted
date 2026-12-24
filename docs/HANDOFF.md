@@ -51,7 +51,7 @@ Mac and on Windows ([demos/agent-setup.md](demos/agent-setup.md)).
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
 - M11.7 (IFERROR, ISERROR, ERROR) and M11.8 (one FORMAT engine in Rust) are built and
-  wait for a conformance run in Power BI: 200 queries in `conformance/queries.json`
+  wait for a conformance run in Power BI: 270 queries in `conformance/queries.json`
   have no answers yet. KNOWN-LIMITS.md lists what is most likely to differ.
 - M11.9: dynamic format strings.
 - M11.10: DATATABLE and CROSSJOIN.
@@ -109,7 +109,8 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 | [PRIVACY.md](PRIVACY.md) | For users: what leaves the machine, and when. |
 | [dax-support.md](dax-support.md) | Generated: every DAX function charted evaluates or recognises. Do not edit. |
 | [perf.md](perf.md) | Performance measurements. |
-| [demos/](demos/) | A demo script per milestone. |
+| [demos/](demos/) | A demo script per milestone, and the [launch video](demos/launch-video.md). |
+| [../site/README.md](../site/README.md) | The website: how it is built and checked, and what changes at the next release. Not published. |
 | [../conformance/README.md](../conformance/README.md) | How Power BI's answers are recorded and compared. |
 
 ## Open items only the owner can do

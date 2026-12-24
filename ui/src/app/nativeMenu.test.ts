@@ -30,6 +30,7 @@ const PROJECT = [
   reg("palette", "Ctrl+K", { global: true }),
   reg("themes", "", { global: true }),
   reg("ai-setup", ""),
+  reg("about", ""),
   reg("help", "?"),
   reg("report-problem", ""),
   reg("new-measure", "Ctrl+M"),
@@ -106,9 +107,9 @@ describe("the menu bar", () => {
   it("quits through charted's own item, last in the app menu, and has no system Quit or Close", () => {
     const app = menu("menu:app").items;
     expect(app[app.length - 1]).toEqual({ kind: "command", id: QUIT, label: L("Quit charted"), accelerator: "CmdOrCtrl+Q", enabled: true, checked: null });
-    expect(app[0]).toEqual({ kind: "system", role: "about", label: L("About charted") });
+    expect(app[0]).toEqual({ kind: "command", id: "about", label: L("About charted"), accelerator: null, enabled: true, checked: null });
     const system = flat(bar().menus).flatMap((i) => (i.kind === "system" ? [i.role] : []));
-    expect(system).toEqual(["about", "services", "hide", "hideOthers", "showAll", "cut", "copy", "paste", "selectAll", "fullscreen", "zoom", "bringAllToFront"]);
+    expect(system).toEqual(["services", "hide", "hideOthers", "showAll", "cut", "copy", "paste", "selectAll", "fullscreen", "zoom", "bringAllToFront"]);
   });
   it("takes accelerators and enabled states from the registry", () => {
     // Save is off until there is something to save.

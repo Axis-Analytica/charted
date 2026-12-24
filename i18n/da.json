@@ -1714,5 +1714,7 @@
   "Theme colors": "Temafarver",
   "Theme default": "Temaets standard",
   "Zoom: %1": "Zoom: %1",
-  "Make a date table in the Model view, and use its year, quarter and month instead.": "Opret en datotabel i modelvisningen, og brug dens år, kvartal og måned i stedet."
+  "Make a date table in the Model view, and use its year, quarter and month instead.": "Opret en datotabel i modelvisningen, og brug dens år, kvartal og måned i stedet.",
+  "About charted": "Om charted",
+  "charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.": "charted arbejder med Power BI-projektfiler. Det er hverken tilknyttet eller godkendt af Microsoft. Power BI er et varemærke tilhørende Microsoft."
 }

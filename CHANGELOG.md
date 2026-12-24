@@ -91,6 +91,10 @@ afterwards from the Git history and the docs.
   columns, and date hierarchies on axes, in matrices, slicers, filters and bookmarks,
   with drilling, in the file's language. The hidden tables stay out of sight, a date
   column shows its hierarchy in the Fields pane, and all of it goes back on export.
+- AI setup: a card for each agent says whether it is installed and signed in, opens its
+  maker's install page and its own sign-in, and tests it.
+- *About charted*, in the Help menu and the Mac's app menu: the version, and that charted
+  is not affiliated with or endorsed by Microsoft.
 - FIRSTNONBLANK and LASTNONBLANK, and KEEPFILTERS around an iterated table.
 - A measure can name a column of its own table without the table, as in
   `SUM ( [Amount] )`.

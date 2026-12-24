@@ -128,7 +128,9 @@ export function buildMenuBar(input: MenuInput): MenuBar {
   return {
     menus: [
       menu("menu:app", "charted", [
-        system("about", msg("About %1"), "charted"),
+        // charted's own About, the same on every system: the system's panel would show the
+        // notice about Power BI in English only.
+        command("about"),
         SEPARATOR,
         command("ai-setup"),
         command("themes"),

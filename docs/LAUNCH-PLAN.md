@@ -464,6 +464,13 @@ Standard.*
   tables with the conformance number, agent setup per provider, known limits.
 - The trademark footer: works with Power BI project files; not affiliated with
   Microsoft.
+- **Progress (2026-12-24, branch `front-door`).** Built: the README; the site
+  ([site/README.md](../site/README.md)), with its tables made from the repo's sources and a
+  check in CI that they are current; the notice in the README, the site and a new *About
+  charted* dialog; the shot list and script for the video
+  ([demos/launch-video.md](demos/launch-video.md)). Left for the owner: where the site is
+  published and under which address, the Mac pictures and the video, and the repo's
+  description and topics.
 
 **Stage 22. Beta, then the post.** *Launch. Owner.*
 - Five to ten Power BI analysts on Macs use a signed build for a week on their own

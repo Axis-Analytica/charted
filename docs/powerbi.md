@@ -217,6 +217,7 @@ differ (the order of tied items in CONCATENATEX) are listed in
 `conformance/known.json`.
 
 [dax-support.md](dax-support.md) lists the 217 functions that are evaluated and the few
-that are recognised but not yet evaluated. The commonest gaps today are DATATABLE,
-CROSSJOIN and dynamic format strings. FORMAT and IFERROR are not yet checked against
+that are recognised but not yet evaluated. Not every evaluated function was in
+the queries compared with Power BI; the website's DAX page (`site/public/dax.html`) says
+which were. The commonest gaps today are DATATABLE, CROSSJOIN and dynamic format strings. FORMAT and IFERROR are not yet checked against
 Power BI.

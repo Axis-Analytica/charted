@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { I18nProvider } from "react-aria-components";
+import { AboutDialog } from "./About";
 import { cmd } from "./catalog";
 import { CrashNotice } from "./CrashNotice";
 import { FileDrop } from "./FileDrop";
@@ -90,6 +91,7 @@ export function App() {
   const busy = useApp((s) => s.busy);
   const rpc = useApp((s) => s.rpc);
   const [help, setHelp] = useState(false);
+  const [about, setAbout] = useState(false);
   const [palette, setPalette] = useState(false);
   // What to do with unsaved changes is asked before closing the project, replacing it
   // with another, or quitting (leave.ts).
@@ -155,6 +157,7 @@ export function App() {
     cmd("docs", { run: openDocs }),
     cmd("report-problem", { run: reportProblem }),
     cmd("discussions", { run: openDiscussions }),
+    cmd("about", { run: () => setAbout(true) }),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
     cmd("themes", { run: () => useThemeGallery.getState().set(true) }),
@@ -193,6 +196,7 @@ export function App() {
       {hud && <FrameHud />}
       {kit && <KitGallery onClose={() => setKit(false)} />}
       <ShortcutOverlay open={help} onClose={() => setHelp(false)} />
+      <AboutDialog open={about} onClose={() => setAbout(false)} version={state?.version ?? ""} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <ThemeGallery />
       <ConfirmDialog

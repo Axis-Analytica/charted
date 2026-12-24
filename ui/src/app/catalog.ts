@@ -41,6 +41,7 @@ import {
   Focus,
   FolderOpen,
   FolderOutput,
+  Info,
   Keyboard,
   Layers,
   LayoutGrid,
@@ -120,6 +121,7 @@ export const COMMANDS = defs({
   docs: { label: "Documentation", icon: BookOpen, group: "General", hide: "file-docs" },
   "report-problem": { label: "Report a problem…", icon: Bug, group: "General", hide: "file-report-problem" },
   discussions: { label: "Ideas and questions…", icon: MessagesSquare, group: "General", hide: "file-discussions" },
+  about: { label: "About charted", icon: Info, group: "General" },
   "ai-setup": { label: "AI setup…", icon: Sparkles, group: "General" },
   themes: { label: "Themes…", icon: Palette, group: "View", global: true, hide: "theme" },
   // Data in, reports out

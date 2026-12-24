@@ -9,6 +9,47 @@ on it.
 For the wider comparison with Power BI see [GAPS.md](GAPS.md). For what users should
 know about import and export see [powerbi.md](powerbi.md).
 
+## The ones to know first
+
+The website's *Known limits* page is made from this part (`site/build.mjs`): keep it short,
+and written for someone who uses Power BI and has never seen this file. The rest of the
+file is the full list.
+
+<!-- site:limits -->
+### Files
+
+- A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
+- An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
+- Nobody has opened a charted export in Power BI Desktop yet. The model part has been published to the Power BI Service and queried there; the report part has only been checked against Microsoft's published schemas.
+- Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
+
+### How it looks
+
+- No imported report has been compared with Power BI on screen. Expect differences in fonts, spacing and default colours.
+- Shadows, padding, analytics lines, chart colours that follow a rule and icons in table cells don't come across.
+- Fonts your computer doesn't have are replaced by similar ones.
+
+### Data
+
+- charted only imports data. There is no DirectQuery and no live connection to a published model.
+- Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. PostgreSQL has not been tried against a real server. SQL Server, SharePoint, Snowflake and the rest are not there yet.
+- A table whose Power Query charted can't run arrives with its columns and no rows, or with the rows the `.pbix` held. The query is kept and goes back on export.
+- Nothing refreshes on a schedule, and there is nowhere to publish to: charted is an editor on your computer.
+
+### Model and DAX
+
+- Many-to-many relationships are stored but don't filter, so numbers that cross one are not what Power BI shows.
+- Window functions (`OFFSET`, `INDEX`, `WINDOW`), visual calculations, `DATATABLE`, `CROSSJOIN` and `UNION` are not there yet. A measure that uses one shows an error rather than a wrong number.
+- `IFERROR`, `ISERROR` and most of `FORMAT` follow Microsoft's documentation and have not been compared with Power BI's answers.
+
+### On your computer
+
+- The Mac and Windows installers are not signed yet, so each system asks before the first start.
+- On a Mac and on Windows, PDF export goes through the system's print dialog.
+- charted doesn't check for updates.
+- Of the AI agents, only Claude Code has been used for real work in charted. Codex and the ones that open in a terminal have not been run from start to finish.
+<!-- /site:limits -->
+
 ## Data view
 
 - Find compares raw values as text, not formatted text. **(unverified)**
@@ -88,7 +129,7 @@ know about import and export see [powerbi.md](powerbi.md).
 ### FORMAT and errors, not yet checked in Power BI
 
 FORMAT, IFERROR, ISERROR and ERROR follow Microsoft's documentation and have not been
-through the conformance run (200 queries in `conformance/queries.json` wait for it).
+through the conformance run (270 queries in `conformance/queries.json` wait for it).
 Where the documentation is silent charted made these choices. **(all unverified)**
 
 - A value that rounds to zero under its format uses the zero section, or the first

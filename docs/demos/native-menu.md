@@ -71,7 +71,8 @@ project…, Open project…, Open a bundle…, Open the sample project, Get data
 AI setup…, Themes…, Command palette, Keyboard shortcuts, Documentation, Quit charted. *Open
 recent* is enabled only when there are recent projects.
 
-1.4 *About charted* opens the standard About panel with the version. Close it.
+1.4 *About charted* opens charted's own About dialog with the version and the notice about
+    Power BI, in your language. Close it with Esc.
 
 1.5 Open the sample. Now: the last File item reads **Close project** (⌘W); the four views
 show ⌘1 to ⌘4 and *Report view* is ticked; under Panes, *Fields pane*, *Visualizations
