@@ -62,3 +62,5 @@
 .ss-foot-note { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: auto; align-self: center; min-width: 0; color: var(--fg-faint); font-size: var(--text-sm); }
 .ss-foot-note svg { flex: none; }
 @media (max-width: 820px) { .ss { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(260px, 1fr) minmax(200px, 1fr); overflow: auto; } }
+/* In a small window the types give way, so that a name keeps its key beside it. */
+@media (max-width: 1040px) { .ss-columns li { grid-template-columns: minmax(0, auto) minmax(16px, 1fr) minmax(0, 84px) 134px; } }
