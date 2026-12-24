@@ -212,9 +212,8 @@ other file sources and for the two JSON column steps, unchecked in Power BI.
 charted evaluates DAX with its own engine, and checks it two ways. Every supported
 function is tested case by case, and with thousands of random measures, against a
 reference implementation. The fixed cases are also run through the Power BI Service and
-compared with Power BI's own answers: 3,547 of 3,550 queries agree, and the three that
-differ (the order of tied items in CONCATENATEX) are listed in
-`conformance/known.json`.
+compared with Power BI's own answers: all 3,550 queries with a recorded answer agree.
+270 newer ones, for FORMAT and errors, haven't been run in Power BI yet.
 
 [dax-support.md](dax-support.md) lists the 217 functions that are evaluated and the few
 that are recognised but not yet evaluated. The commonest gaps today are DATATABLE,

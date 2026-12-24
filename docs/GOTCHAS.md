@@ -205,8 +205,11 @@ section for the area you are about to change. The layout of the code is in
     and TOPN keeps them all.
   - CONCATENATEX with no order follows the text column's storage order: a blank
     stored in the column first, then first appearance, and a relationship-only blank
-    last. The same order breaks ties of an order expression. Three tie cases still
-    differ (`known.json`).
+    last. An order expression's sort starts from that order but moves ties once there
+    are eight rows or more: Power BI uses an unstable quicksort, reproduced in
+    `crates/dax/src/ties.rs` for the interpreter and the SQL (`dax_concat_sorted`).
+    Seen in Power BI: up to nine values of one text column, ordered by a measure,
+    descending. Longer lists and ascending order are assumed to work alike.
 - **Reserved names.** Power BI refuses an unquoted table named like one of its
   reserved functions (`Date[Date]`) and a variable with such a name (`VAR all`). The
   parser refuses those variables (`RESERVED_VARS`), and the PBIP export quotes those

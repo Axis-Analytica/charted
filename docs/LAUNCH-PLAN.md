@@ -29,8 +29,9 @@ All of it is now merged, and `main` is the only trunk.
 | Eight conformance fixes (PRs #2 to #9) | Landed through M11. #8 was rewritten on top of #6 |
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
-Conformance is 3,547 of 3,550 queries. The three known differences are CONCATENATEX
-tie orders (`conformance/known.json`). That number, measured against Microsoft's own
+Conformance is 3,550 of the 3,550 queries with a recorded answer (3,547 until the
+CONCATENATEX tie orders were solved on 2026-12-25); 270 newer queries, for FORMAT and
+errors, still wait for Power BI's answers. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
 Found and fixed on the way: the Mac preview crashed at launch. The hardened runtime
