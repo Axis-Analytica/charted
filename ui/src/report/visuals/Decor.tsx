@@ -59,7 +59,7 @@ export function TextBox({ visual, page }: { visual: Visual; page: Page }) {
     );
   return (
     <div ref={box} className={`textbox ${content ? "" : "is-empty"}`} style={style} onDoubleClick={() => setEditing(true)}>
-      {content ? <Markdown text={content} /> : t("Double-click to type")}
+      {content ? <Markdown text={content} size={style.fontSize} /> : t("Double-click to type")}
     </div>
   );
 }

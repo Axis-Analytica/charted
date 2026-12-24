@@ -844,10 +844,7 @@ pub fn visual_title(model: &Model, v: &charted_model::Visual) -> String {
         .and_then(Value::as_str)
         .and_then(|t| {
             t.lines()
-                .map(|l| {
-                    l.trim_start_matches(['#', '-', ' '])
-                        .replace(['*', '_', '`'], "")
-                })
+                .map(|l| charted_tmdl::pbir::plain_text(l.trim_start_matches(['#', '-', ' '])))
                 .find(|l| !l.trim().is_empty())
         })
     {
