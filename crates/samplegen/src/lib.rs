@@ -15,8 +15,8 @@
 //! - the "Ridgeline" trail-running line launching in June 2024
 //! - about 1% of lines are returns (negative quantity)
 
-mod calendar;
-mod names;
+pub mod calendar;
+pub mod names;
 
 use duckdb::{Connection, params};
 use rand::{RngExt, SeedableRng};

@@ -1745,6 +1745,16 @@
        "default": true
       },
       {
+       "name": "type",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "continuous",
+        "categorical"
+       ]
+      },
+      {
        "name": "title",
        "type": "bool",
        "default": false
@@ -2293,6 +2303,16 @@
        "name": "show",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "type",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "continuous",
+        "categorical"
+       ]
       },
       {
        "name": "title",
@@ -2857,6 +2877,16 @@
        "default": true
       },
       {
+       "name": "type",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "continuous",
+        "categorical"
+       ]
+      },
+      {
        "name": "title",
        "type": "bool",
        "default": false
@@ -3417,6 +3447,16 @@
        "name": "show",
        "type": "bool",
        "default": true
+      },
+      {
+       "name": "type",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "continuous",
+        "categorical"
+       ]
       },
       {
        "name": "title",
@@ -7517,7 +7557,7 @@
      "name": "details",
      "label": "Values",
      "kind": "grouping",
-     "max": 1
+     "max": null
     },
     {
      "name": "legend",
@@ -9453,6 +9493,13 @@
        "max": 60
       },
       {
+       "name": "imageHeight",
+       "type": "number",
+       "default": 75,
+       "min": 8,
+       "max": 500
+      },
+      {
        "name": "banded",
        "type": "bool",
        "default": false
@@ -9775,6 +9822,13 @@
        "default": 4,
        "min": 0,
        "max": 60
+      },
+      {
+       "name": "imageHeight",
+       "type": "number",
+       "default": 75,
+       "min": 8,
+       "max": 500
       },
       {
        "name": "banded",

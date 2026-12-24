@@ -1,4 +1,4 @@
-import { CalendarDays, KeyRound, MoreHorizontal } from "lucide-react";
+import { CalendarDays, FlaskConical, KeyRound, MoreHorizontal } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DiagramPosition } from "../bridge/generated/DiagramPosition";
 import type { Model } from "../bridge/generated/Model";
@@ -66,6 +66,7 @@ export function ModelView({ model: whole, primary = true }: { model: Model; prim
   const { t, tn } = useT();
   const hidden = useLayout().hidden;
   const edit = useApp((s) => s.edit);
+  const madeUp = useApp((s) => s.state?.project?.madeUp);
   const [auto, setAuto] = useState<LayoutResult | null>(null);
   const [moving, setMoving] = useState<{ table: string; at: Point } | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
@@ -343,6 +344,11 @@ export function ModelView({ model: whole, primary = true }: { model: Model; prim
                       {tbl.calculated && (
                         <span className="model-card-badge">
                           <TableIcon table={tbl} size={13} />
+                        </span>
+                      )}
+                      {madeUp?.some((m) => m.table === tbl.id) && (
+                        <span className="model-card-badge is-madeup" title={t("Made-up data")}>
+                          <FlaskConical size={13} />
                         </span>
                       )}
                       {tbl.isDateTable && (

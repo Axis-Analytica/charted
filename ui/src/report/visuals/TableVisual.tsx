@@ -9,6 +9,7 @@ import { CfContent, lookStyle } from "./CfCell";
 import { numberAt, projectionFormat } from "./common";
 import { CF_KINDS, type CfKind, cellLook, cfColumn, cfKey, columnFormatting, stats } from "./conditional";
 import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
+import { CellPicture, isPicture, pictureSource } from "./pictures";
 import { ColumnEdge, type Resizable, type Resizing } from "./columnWidths";
 import { additive, cellIndex, type Interact, noInteract } from "./interact";
 
@@ -19,14 +20,22 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
   const cols = visual.roles.columns ?? [];
   const formats = cols.map((p) => projectionFormat(model, p));
   const vectors = cols.map((_, i) => data.columns.get(`columns:${i}`));
-  const numeric = formats.map((f) => f.type === "Int64" || f.type === "Double" || f.type === "Decimal");
+  const pictures = cols.map((p) => isPicture(model, p));
+  const imageHeight = prop<number>(visual.objects, def, "grid", "imageHeight");
+  const content = (v: unknown, i: number) => {
+    const src = pictures[i] ? pictureSource(v) : null;
+    return src ? <CellPicture src={src} alt={projectionName(model, cols[i]!, t)} height={imageHeight} /> : columnText(v, formats[i]!, own[i]!, locale);
+  };
+  const numeric = formats.map((f, i) => !pictures[i] && (f.type === "Int64" || f.type === "Double" || f.type === "Decimal"));
   const look = tableLook(visual.objects, def);
   const own = cols.map((p) => columnFormat(visual, p));
   const style = own.map(columnStyle);
-  const cells = style.map((s, i) => (misreads(formats[i]!) ? wholeStyle(s) : s));
+  // A number is never cut; a picture is drawn smaller.
+  const uncut = (i: number) => misreads(formats[i]!) && !pictures[i];
+  const cells = style.map((s, i) => (uncut(i) ? wholeStyle(s) : s));
   // A column with a width of its own keeps it: the table is as wide as its columns.
   const sized = own.some((c) => c.width !== undefined);
-  const columns: Resizable[] = cols.map((p, i) => ({ field: p, name: projectionName(model, p, t), nth: String(i + 1), whole: misreads(formats[i]!), sized: own[i]!.width !== undefined }));
+  const columns: Resizable[] = cols.map((p, i) => ({ field: p, name: projectionName(model, p, t), nth: String(i + 1), whole: uncut(i), sized: own[i]!.width !== undefined }));
   const banded = prop<boolean>(visual.objects, def, "grid", "banded");
   const totals = prop<boolean>(visual.objects, def, "totals", "show") && data.totals && cols.some((p) => !isGrouping(p));
   const rows = Math.min(data.rows, 5000);
@@ -92,7 +101,7 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
                   const cf = formatting[i]?.at(r) ?? null;
                   return (
                     <td key={i} className={`${numeric[i] ? "is-num tabular" : ""} ${cf?.bar ? "has-bar" : ""}`} style={{ ...look.cell(r), ...cells[i], ...lookStyle(cf) }}>
-                      <CfContent look={cf}>{columnText(vectors[i]?.get(r), formats[i]!, own[i]!, locale)}</CfContent>
+                      <CfContent look={cf}>{content(vectors[i]?.get(r), i)}</CfContent>
                     </td>
                   );
                 })}
@@ -105,7 +114,7 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
             <tr>
               {cols.map((p, i) => (
                 <td key={i} className={numeric[i] ? "is-num tabular" : ""} style={{ ...cells[i], color: undefined, background: undefined, ...look.total }}>
-                  {i === 0 && isGrouping(p) ? t("Total") : isGrouping(p) ? "" : columnText(data.totals?.get(`columns:${i}`), formats[i]!, own[i]!, locale)}
+                  {i === 0 && isGrouping(p) ? t("Total") : isGrouping(p) ? "" : content(data.totals?.get(`columns:${i}`), i)}
                 </td>
               ))}
             </tr>

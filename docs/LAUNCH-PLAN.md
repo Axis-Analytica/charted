@@ -173,8 +173,8 @@ has had a run by hand on Windows** (stage 28).
 | 13 Agent with an API key | If there is room, else first after launch | |
 | 14 Local models | After launch | |
 | 15 DAX | FORMAT, IFERROR and table variables built | One conformance run: the newer queries have no answers from Power BI yet |
-| 16 Formatting on import | Built, compared with Power BI | The faults listed in stage 16 |
-| 17 `.pbix` | Built, checked on a Mac against Power BI | `.pbix` as a file type on macOS |
+| 16 Formatting on import | Built, compared with Power BI, faults fixed | A second look beside Power BI |
+| 17 `.pbix` | Built, checked on a Mac against Power BI | Opening one from the Finder in a built app |
 | 18 Data sources | After launch | |
 | 18a JSON columns | Built | One export with the JSON steps opened in Power BI Desktop. The rest is after launch |
 | 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
@@ -183,9 +183,9 @@ has had a run by hand on Windows** (stage 28).
 | 21 The front door | **Changed**: website in #40 | README now; the site rewritten for the new headline; new pictures and videos |
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | **New**, trial started | Power BI Desktop has to open one |
-| 24 Start from a schema | **New** | All of it |
+| 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
 | 25 Export that survives | **New** | All of it |
-| 26 Draggable panes | **New** | All of it, after #40 |
+| 26 Draggable panes | Built (branch `panes`), tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | **New** | All of it, after 25 |
 | 28 Deep testing | **New** | All of it |
 
@@ -454,10 +454,11 @@ L. Strong for the mapping, standard for settings.*
   report. The three newest files, closest to what users bring, have 28%, 52% and 66%.
   Nothing has been compared with Power BI itself: [demos/pbix.md](demos/pbix.md), part 5,
   does that on a Mac against the Power BI service.
-- **To fix before launch**, from the comparison with the Power BI service on 2026-12-24:
-  which levels of a hierarchy are open isn't read, so a scatter chart shows more points and
-  matrices open collapsed; an area chart sorted by value runs backwards;
-  pictures made by a measure don't draw; text boxes keep only one of their colours and sizes.
+- **Fixed**, from the comparison with the Power BI service on 2026-12-24: which levels of a
+  hierarchy are open (scatter charts, matrices' rows and columns); an area chart sorted by
+  value, which ran backwards; pictures made by a measure; text boxes with several colours,
+  sizes and fonts, and headings on export; made-up matrix titles, thick dividers, cut
+  category labels and full dates on a month axis. Not looked at beside Power BI again since.
 - Left after that: effects (shadows, padding), analytics lines, settings of one series, colours by
   rule in charts, titles from a measure, the rest of the new card (layout, small
   multiples), and a matrix's outline and subtotal levels. Then the search box.
@@ -567,6 +568,11 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add
   relationships. One screen for people and agents.
 - Made-up rows that fit the types and relationships, always marked as made up.
+- The Welcome screen gives it the same weight as a file and a Power BI project.
+- Built 2026-12-25: the screen, the agent's tool `start_from_schema` and the command
+  `charted start-from-schema`. For the exports: `charted_core::madeup::tables` says which
+  tables have made-up rows, `madeup::origin` where each is in its database, and the rows are
+  in `data/made-up` (at most about 300,000 values in all).
 
 **Stage 25. An export that survives.** *Launch. L. Strong.*
 - The bar: every visual and setting charted offers looks the same in Power BI, small
@@ -578,6 +584,12 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 **Stage 26. Draggable panes.** *Launch. M. Standard. After #40's app part.*
 - Drag a pane to the left, the right or the bottom, with a preview of where it lands. A
   calmer default layout, with fewer panes open.
+- Built 2026-12-25: tabs, an order at each edge, sizes, the same moves from a menu and the
+  keyboard, right to left, the agent's tools, and old layouts carried over. By default
+  Filters and Visualizations are tabs beside Fields: the page has 60% of a 1440 window
+  (46% before). All three as tabs gives 77%, but then a field can't be dragged from Fields
+  to a visual's wells; Fields on the left gives the same 60% and is a drag away.
+- Not in it: moving the canvas, and the Data and Transform views as panes.
 
 **Stage 27. A sample gallery.** *Launch. M. Strong for design. After stage 25.*
 - Four to six designed reports that also serve as templates, using only what an export keeps.

@@ -161,12 +161,12 @@ test("the toolbar is one Tab stop, and the arrow keys move along it", async ({ p
 
 test("a pane closes from its own header", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Close Filters" }).click();
-  await expect(page.locator(".filters-pane")).toHaveCount(0);
-  const toggle = page.getByRole("button", { name: "Filters pane" });
+  await page.getByRole("button", { name: "Close Fields" }).click();
+  await expect(page.locator(".fields-pane")).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: "Fields pane" });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
-  await expect(page.locator(".filters-pane")).toHaveCount(1);
+  await expect(page.locator(".fields-pane")).toHaveCount(1);
 });
 
 // A browser that isn't on Linux follows its own language.

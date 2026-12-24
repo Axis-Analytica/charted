@@ -73,15 +73,22 @@ file. The rest of the file is the full list.
   narrow. There are no hierarchy slicers.
 - A slicer lists a field's first 5,000 values; its search finds the others.
 - The matrix shows leaf column members and the grand total column, with no intermediate
-  column subtotals. Expansion is view state and is not saved. There is no stepped or
-  tabular layout switch and no drill buttons.
+  column subtotals. An imported matrix opens as the report had it; what is opened and
+  closed here is view state and is not saved. Columns past the levels an import has open
+  show with *Expand all*. There is no stepped or tabular layout switch and no drill buttons.
+- An imported matrix that was drilled to a lower level (its first row fields hidden) shows
+  those fields too, open.
+- A picture in a table or a matrix must be in the value itself (`data:image/…`, up to about
+  5 MB). One at a web address is never fetched. Cards, slicers and charts show the text.
+- The axis of column, bar and combo charts is always one of categories: a sort by value
+  reorders numbers and dates there. Power BI may keep them in order. **(unverified)**
 - Highlights apply to column, bar, pie, donut and scatter charts. Line charts filter,
   as in Power BI.
 - Images are stored as data URLs in the visual's objects, with a 5 MB cap. An import
   takes 96 MB of them in all; the report lists the rest.
 - Selection and expansion state is lost when switching pages. Power BI keeps them.
   **(unverified)**
-- Drill works on charts' axes and the pie legend; the matrix keeps expand and collapse.
+- Drill works on charts' axes, the pie legend and a scatter chart's values; the matrix keeps expand and collapse.
   Drill state is saved with the visual and is undoable (Power BI doesn't undo it).
   There is no cross-report drill-through. Drill-through filters are view state.
 - Bookmarks keep data state only: no visibility, spotlight, selection or "current
@@ -344,6 +351,20 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - charted's exports have not been opened in Power BI Desktop. They are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
+
+## Start from a schema
+
+- It always makes a new project; tables can't be added to an open one from the window. The
+  agent's tool works only in a project without tables, because loading clears undo.
+- A relationship has one column, so a foreign key of several columns is left out, and so is
+  one to its own table. The reader names each.
+- Only a schema that gives no relationships at all gets suggestions from the names.
+- A one-to-one relationship is switched off when another relationship meets it, because
+  the ambiguity check (`charted_compiler::graph`) takes the way back through it for a
+  second way.
+- Made-up rows ignore defaults, computed columns and checks other than a list of values.
+- *Export Power BI project* writes made-up rows as ordinary data. The export dialog says
+  so; the exported files don't. Nor does a page exported to PDF.
 
 ## Agent
 

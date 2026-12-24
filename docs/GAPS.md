@@ -147,11 +147,11 @@ PBIR import and export at the same time (a row in `crates/tmdl/src/pbir/format.r
 - **Matrix:**
   - Tabular and outline layouts.
   - Drill on rows.
-  - Saved expand/collapse state.
+  - Saving what is expanded and collapsed here (an import's is kept).
   - Intermediate column subtotals.
   - Custom totals (GA May 2026).
   - Column resize.
-  - Web URL and image cells.
+  - Web URL cells, and images from the web.
 - **Slicers:**
   - Hierarchy slicer.
   - Tile and button slicers with images.

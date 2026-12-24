@@ -48,8 +48,8 @@ With each request charted sends:
 
 As the agent uses charted's tools it can read:
 
-<!-- crates/agent/src/tools/read.rs: describe_model, describe_report, list_visual_types, check_dax. -->
-- your model: table names and row counts, column names, types and formats, measures and
+<!-- crates/agent/src/tools/read.rs: describe_model (made-up rows: charted_core::madeup::tables), describe_report, list_visual_types, check_dax. -->
+- your model: table names and row counts, whether a table's rows are made up, column names, types and formats, measures and
   calculated columns and tables with their DAX, hierarchies, relationships,
   descriptions, and roles with their filter rules;
 - your report: pages, visuals, titles, text boxes, formatting and filters, including the
