@@ -15,12 +15,14 @@ use charted_core::sources::{Consent, SourceState};
 use charted_tmdl::read::SkipCode;
 use std::path::{Path, PathBuf};
 
-/// The file by a path that `is_network_path` holds back, and that opens all the same.
+/// The file by a path that `is_network_path` holds back, and that opens all the same. On
+/// Windows that is the drive's own share, which needs an administrator (as in CI): DuckDB
+/// can't open `\\?\C:\…`.
 fn by_device(path: &Path) -> String {
     let path = charted_core::os::canonicalize(path).unwrap();
     let text = path.display().to_string();
     let text = if cfg!(windows) {
-        format!(r"\\?\{text}")
+        format!(r"\\localhost\{}", text.replacen(':', "$", 1))
     } else {
         format!("/{text}")
     };
