@@ -328,6 +328,9 @@ fn table_tmdl(
         if m.hidden {
             let _ = writeln!(out, "\t\tisHidden");
         }
+        if let Some(c) = m.data_category() {
+            prop(&mut out, 2, "dataCategory", c);
+        }
         prop(&mut out, 2, "lineageTag", &m.id);
     }
     // Power BI marks a date table by its date column's isKey as well as the table's

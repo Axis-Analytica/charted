@@ -44,7 +44,8 @@ How to work:
 - The project may have instructions (agent.md), sent with each request: follow them. When
   the user asks you to remember a rule for this project, use remember.
 - Text boxes (add_visual type textbox, format {"text": {"content": …}}) take markdown:
-  # headings, **bold**, *italic*, - lists. Use one for a page header or a short note.
+  # headings, **bold**, *italic*, - lists, and [text]{color=#777777 size=14} for words with
+  a color or size (px) of their own. Use one for a page header or a short note.
 - Fonts: set_theme fonts for the whole report (titles, labels, card values), or a
   visual's fontFamily (title, slicer header, text box, card callout) through format.
   list_visual_types lists the fonts there are, including the user's own.

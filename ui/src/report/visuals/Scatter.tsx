@@ -11,6 +11,7 @@ import type { Projection } from "../../bridge/generated/Projection";
 import type { Visual } from "../../bridge/generated/Visual";
 import { useLanguage, useT } from "../../i18n";
 import { useApp } from "../../state/app";
+import { hierarchy } from "../../state/drill";
 import { projectionName } from "../../state/report";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
@@ -42,20 +43,21 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
   const def = visualDef("scatterChart");
-  const details = visual.roles.details?.[0];
+  // The levels of the details hierarchy shown (one, or several when expanded).
+  const levels = useMemo(() => hierarchy(visual)?.shown ?? [], [visual]);
+  const details = useMemo(() => levels.map((i) => visual.roles.details![i]!), [levels, visual.roles.details]);
   const legend = visual.roles.legend?.[0];
   const xp = visual.roles.x?.[0];
   const yp = visual.roles.y?.[0];
   const sp = visual.roles.size?.[0];
-  const fields: Projection[] = [details, legend].filter((p): p is Projection => !!p);
+  const fields: Projection[] = legend ? [...details, legend] : details;
 
   const shaped = useMemo(() => {
-    const text = (role: string, p: Projection | undefined, r: number) => {
-      if (!p) return "";
-      const v = data.columns.get(`${role}:0`)?.get(r);
+    const text = (name: string, p: Projection, r: number) => {
+      const v = data.columns.get(name)?.get(r);
       return v === null || v === undefined ? t("(Blank)") : fmt(v, projectionFormat(model, p), locale);
     };
-    const dk = details ? keysOf(data, "details:0") : [];
+    const dk = levels.map((i) => keysOf(data, `details:${i}`));
     const lk = legend ? keysOf(data, "legend:0") : [];
     const groups = new Map<string, Point[]>();
     let maxSize = 0;
@@ -66,18 +68,18 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
       const size = sp ? numberAt(data.columns.get("size:0"), r) : null;
       if (size !== null) maxSize = Math.max(maxSize, Math.abs(size));
       const lit = !data.highlighted || numberAt(data.columns.get("hl:y:0"), r) !== null || numberAt(data.columns.get("hl:x:0"), r) !== null;
-      const tuple = [...(details ? [dk[r] ?? null] : []), ...(legend ? [lk[r] ?? null] : [])];
-      const lg = legend ? text("legend", legend, r) : "";
-      const pt = { label: details ? text("details", details, r) : lg, legend: lg, tuple, x, y, size, lit };
+      const tuple = [...dk.map((k) => k[r] ?? null), ...(legend ? [lk[r] ?? null] : [])];
+      const lg = legend ? text("legend:0", legend, r) : "";
+      const pt = { label: details.length ? details.map((p, j) => text(`details:${levels[j]!}`, p, r)).join(" ") : lg, legend: lg, tuple, x, y, size, lit };
       const list = groups.get(lg) ?? [];
       list.push(pt);
       groups.set(lg, list);
     }
     return { groups: [...groups.entries()], maxSize };
-  }, [data, details, legend, sp, model, locale, t]);
+  }, [data, levels, details, legend, sp, model, locale, t]);
 
-  const ref = useRef({ shaped, interact, fields });
-  ref.current = { shaped, interact, fields };
+  const ref = useRef({ shaped, interact, fields, details });
+  ref.current = { shaped, interact, fields, details };
 
   useEffect(() => {
     if (!el.current) return;
@@ -91,9 +93,10 @@ export function Scatter({ visual, model, data, interact }: { visual: Visual; mod
     c.on("click", (p) => {
       onItem = true;
       const params = p as unknown as { seriesIndex: number; dataIndex: number; event?: { event?: MouseEvent } };
-      const { shaped, interact, fields } = ref.current;
+      const { shaped, interact, fields, details } = ref.current;
       const pt = shaped.groups[params.seriesIndex]?.[1][params.dataIndex];
-      if (pt && fields.length) interact.choose(fields, pt.tuple, additive(params.event?.event));
+      if (pt && interact.drill && details.length) interact.drill(pt.tuple.slice(0, details.length));
+      else if (pt && fields.length) interact.choose(fields, pt.tuple, additive(params.event?.event));
     });
     c.getZr().on("click", () => {
       if (!onItem) ref.current.interact.clear();
