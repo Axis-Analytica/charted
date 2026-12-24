@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use charted_model::{Cardinality, DataType, Id, Model, Table};
+use charted_model::{Cardinality, DataType, Id, Model, Relationship, Table};
 
 use crate::library::LibFn;
 use crate::parser::{BinaryOp, Expr, ExprKind, UnaryOp};
@@ -1008,6 +1008,43 @@ const TABLE_FUNCTIONS: &[&str] = &[
 /// Tables whose rows are being iterated, innermost last.
 type Rows<'a, 'b> = &'b [&'a Table];
 
+/// One way a relationship looks a row up: each row of the many side (or of either side
+/// of a one-to-one relationship) has at most one row on the one side, which is part of
+/// its expanded table, and the one side gets a blank row for keys it lacks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ToOne<'m> {
+    pub many: &'m Id,
+    pub many_column: &'m Id,
+    pub one: &'m Id,
+    pub one_column: &'m Id,
+}
+
+/// The lookups a relationship gives. A many-to-many relationship gives none: it only
+/// passes filters on (Power BI calls it limited).
+pub fn to_one(r: &Relationship) -> impl Iterator<Item = ToOne<'_>> {
+    let forward = ToOne {
+        many: &r.from_table,
+        many_column: &r.from_column,
+        one: &r.to_table,
+        one_column: &r.to_column,
+    };
+    let backward = ToOne {
+        many: &r.to_table,
+        many_column: &r.to_column,
+        one: &r.from_table,
+        one_column: &r.from_column,
+    };
+    let (f, b) = match (r.from_cardinality, r.to_cardinality) {
+        (Cardinality::Many, Cardinality::One) => (true, false),
+        (Cardinality::One, Cardinality::Many) => (false, true),
+        (Cardinality::One, Cardinality::One) => (true, true),
+        (Cardinality::Many, Cardinality::Many) => (false, false),
+    };
+    f.then_some(forward)
+        .into_iter()
+        .chain(b.then_some(backward))
+}
+
 /// Whether `to` is on the one side of a chain of active relationships from `from`.
 pub fn reaches(model: &Model, from: &str, to: &str) -> bool {
     let mut seen = vec![from.to_string()];
@@ -1015,13 +1052,7 @@ pub fn reaches(model: &Model, from: &str, to: &str) -> bool {
     while i < seen.len() {
         let t = seen[i].clone();
         for r in model.relationships.iter().filter(|r| r.active) {
-            let next = match (r.from_cardinality, r.to_cardinality) {
-                (Cardinality::Many, Cardinality::One) if r.from_table == t => Some(&r.to_table),
-                (Cardinality::One, Cardinality::Many) if r.to_table == t => Some(&r.from_table),
-                (Cardinality::One, Cardinality::One) if r.from_table == t => Some(&r.to_table),
-                (Cardinality::One, Cardinality::One) if r.to_table == t => Some(&r.from_table),
-                _ => None,
-            };
+            let next = to_one(r).find(|x| *x.many == t).map(|x| x.one);
             if let Some(n) = next
                 && !seen.contains(n)
             {
@@ -1964,6 +1995,12 @@ impl<'a> Binder<'a> {
                         let mut group = Vec::new();
                         for a in &args[1..first] {
                             let (t, c) = self.column_arg(a)?;
+                            // The table's own columns and those it can look up (its
+                            // expanded table): a many-to-many relationship looks up none.
+                            let own = source.table().is_none_or(|x| *x == t.id || reaches(self.model, x, &t.id));
+                            if !own && !source.carried(self.model).contains(&c.id) {
+                                return self.err(a.span, format!("SUMMARIZE can't group by '{}'[{}]: the table has no such column, and no many-to-one relationship leads to it", t.name, c.name)).and(None);
+                            }
                             group.push((t.id.clone(), c.id.clone()));
                         }
                         let table = Box::new(TableExpr::Summarize { source: Box::new(source), group });
@@ -2703,7 +2740,7 @@ impl<'a> Binder<'a> {
                         }),
                         right: Box::new(Bound::Var(name)),
                     };
-                    let key = self.model.relationships.iter().find(|r| r.to_table == st.id).map(|r| r.to_column.clone());
+                    let key = self.model.relationships.iter().flat_map(to_one).find(|x| *x.one == st.id).map(|x| x.one_column.clone());
                     let columns = match key {
                         Some(key) => {
                             condition = Bound::Binary {

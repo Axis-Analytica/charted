@@ -38,6 +38,7 @@ use ts_rs::TS;
 
 use crate::graph::Reach;
 use crate::quote::{ident, string};
+use charted_dax::bind::to_one;
 
 /// The physical storage of the loaded tables, which the model may cast.
 pub trait Catalog {
@@ -292,6 +293,10 @@ struct RowBinding {
     /// Frame columns that, with the identity, tell rows apart: rows alike in every model
     /// column, and rows of only new columns.
     apart: Vec<String>,
+    /// For each relationship that leads from the row to one row of another table: the
+    /// row's column, that table, its column, and the frame column with the key, which is
+    /// blank when that table lacks it (the row then belongs to its blank row).
+    matched: Vec<(Id, Id, Id, String)>,
 }
 
 impl RowBinding {
@@ -2313,7 +2318,8 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// Tables a filter's condition needs joined (its table, and RELATED lookups).
+    /// Tables a filter's condition needs joined (its table, and RELATED lookups). The keys
+    /// a value set was made for come with the set, not from their tables.
     fn pred_tables(f: &CFilter) -> Vec<Id> {
         let mut out = vec![f.table.clone()];
         match &f.pred {
@@ -2322,14 +2328,28 @@ impl<'a> Compiler<'a> {
                 related_refs(b, &mut rel);
                 out.extend(rel.into_iter().map(|(t, _)| t));
             }
-            Pred::InSet { keys, .. } => out.extend(keys.iter().map(|k| k.table.clone())),
             _ => {}
         }
         out
     }
 
+    /// A table's rows a role sees, as a FROM item under the table's alias.
+    fn seen(&mut self, id: &str) -> Result<String> {
+        let (_, preds, from, _) = self.scope(id, &Ctx::default(), &[], false)?;
+        let name = alias(self.model, id);
+        let source = ident(&table(self.model, id)?.source);
+        Ok(if preds.is_empty() {
+            format!("{source} AS {name}")
+        } else {
+            format!(
+                "(SELECT * FROM {source} AS seen WHERE seen.rowid IN (SELECT {name}.rowid FROM {from} WHERE {})) AS {name}",
+                preds.join(" AND ")
+            )
+        })
+    }
+
     /// `source AS alias` for `base`, left-joined to every table in `needed` along its path.
-    fn joins(&self, reach: &Reach, base: &str, needed: &[Id]) -> Result<(String, bool)> {
+    fn joins(&mut self, reach: &Reach, base: &str, needed: &[Id]) -> Result<(String, bool)> {
         let model = self.model;
         let src = |id: &str| -> Result<String> {
             Ok(format!(
@@ -2341,6 +2361,7 @@ impl<'a> Compiler<'a> {
         let mut joined: Vec<Id> = vec![base.to_string()];
         let mut sql = src(base)?;
         let mut expands = false;
+        let secured = Reach::secured(model, base);
         for t in needed {
             if reach.is_ambiguous(t) {
                 return Err(CompileError::Ambiguous {
@@ -2352,10 +2373,18 @@ impl<'a> Compiler<'a> {
                 if joined.contains(&hop.to) {
                     continue;
                 }
+                // Role filters on the tables of the single direction go in WHERE. Beyond
+                // those, a hidden row must not be the one that matches.
+                let joined_to = if self.security.is_empty() || secured.reaches(base, &hop.to) {
+                    src(&hop.to)?
+                } else {
+                    self.seen(&hop.to)?
+                };
                 let col = |tid: &str, cid: &str, other: &str| self.join_key(tid, cid, other);
                 sql.push_str(&format!(
-                    " LEFT JOIN {} ON {} = {}",
-                    src(&hop.to)?,
+                    " {}JOIN {} ON {} = {}",
+                    if hop.limited { "" } else { "LEFT " },
+                    joined_to,
                     col(&hop.from, &hop.from_column, &hop.to)?,
                     col(&hop.to, &hop.to_column, &hop.from)?
                 ));
@@ -2374,14 +2403,10 @@ impl<'a> Compiler<'a> {
             .model
             .relationships
             .iter()
-            .filter(|r| r.active && r.to_table == t)
-            .map(|r| {
-                (
-                    r.from_table.clone(),
-                    r.from_column.clone(),
-                    r.to_column.clone(),
-                )
-            })
+            .filter(|r| r.active)
+            .flat_map(to_one)
+            .filter(|x| x.one == t)
+            .map(|x| (x.many.clone(), x.many_column.clone(), x.one_column.clone()))
             .collect();
         for (from_table, from_column, to_column) in rels {
             let fk = self.join_key(&from_table, &from_column, t)?;
@@ -2460,6 +2485,15 @@ impl<'a> Compiler<'a> {
         apply_ctx: bool,
     ) -> Result<Scope> {
         let reach = Reach::with(self.model, base, &ctx.use_rels);
+        // Only a table with one row for each row of this one can be looked up.
+        let own = Reach::expanded(self.model, base, &ctx.use_rels);
+        if let Some(t) = extra_tables.iter().find(|t| !own.reaches(base, t)) {
+            return Err(CompileError::Field(format!(
+                "'{}' has no many-to-one relationship to '{}'",
+                table(self.model, base)?.name,
+                table(self.model, t)?.name
+            )));
+        }
         let keys: Vec<Key> = if apply_ctx {
             ctx.keys
                 .iter()
@@ -2480,20 +2514,15 @@ impl<'a> Compiler<'a> {
         };
         let mut needed: Vec<Id> = keys.iter().map(|k| k.table.clone()).collect();
         for f in &filters {
-            // A value set's keys from tables out of reach are carried, not joined: the
-            // aggregate is computed per set key instead.
-            needed.extend(
-                Self::pred_tables(f)
-                    .into_iter()
-                    .filter(|t| t == &f.table || t == base || reach.reaches(base, t)),
-            );
+            needed.extend(Self::pred_tables(f));
         }
         needed.extend(extra_tables.iter().cloned());
         // Row-level security on this table and the tables it reaches, whatever the context.
+        let secured = Reach::secured(self.model, base);
         let security: Vec<(Id, Bound)> = self
             .security
             .iter()
-            .filter(|(t, _)| t == base || reach.reaches(base, t))
+            .filter(|(t, _)| secured.reaches(base, t))
             .cloned()
             .collect();
         for (t, b) in &security {
@@ -3327,7 +3356,7 @@ impl<'a> Compiler<'a> {
     /// ALL / REMOVEFILTERS / ALLEXCEPT.
     fn remove(&self, c: &mut Ctx, table: &str, columns: &[Id], except: Option<&[Id]>) {
         let expanded: Vec<Id> = if columns.is_empty() {
-            let reach = Reach::with(self.model, table, &c.use_rels);
+            let reach = Reach::expanded(self.model, table, &c.use_rels);
             self.model
                 .tables
                 .iter()
@@ -3636,12 +3665,14 @@ impl<'a> Compiler<'a> {
                 .model
                 .relationships
                 .iter()
-                .filter(|rel| rel.active && tables().any(|t| *t == rel.from_table))
+                .filter(|rel| rel.active)
+                .flat_map(to_one)
+                .filter(|x| tables().any(|t| t == x.many))
             {
-                let Some((_, name)) = r.columns.iter().find(|(c, _)| *c == rel.from_column) else {
+                if !r.columns.iter().any(|(c, _)| c == rel.many_column) {
                     continue;
-                };
-                let one = &rel.to_table;
+                }
+                let one = rel.one;
                 let cols: Vec<&Id> = self
                     .model
                     .table(one)
@@ -3654,14 +3685,20 @@ impl<'a> Compiler<'a> {
                 });
                 // A day can't be told from a key with a time; the row's own columns
                 // filter its table all the same.
-                if self.timed_key(&rel.from_table, &rel.from_column, one) {
+                if self.timed_key(rel.many, rel.many_column, one) {
                     continue;
                 }
-                c.keys.push(Key {
-                    name: name.clone(),
-                    table: one.clone(),
-                    column: rel.to_column.clone(),
-                });
+                let matched = r
+                    .matched
+                    .iter()
+                    .find(|(c, t, k, _)| (c, t, k) == (rel.many_column, one, rel.one_column));
+                if let Some((.., name)) = matched {
+                    c.keys.push(Key {
+                        name: name.clone(),
+                        table: one.clone(),
+                        column: rel.one_column.clone(),
+                    });
+                }
             }
         }
         c
@@ -4452,6 +4489,7 @@ impl<'a> Compiler<'a> {
                     also: Vec::new(),
                     spent: false,
                     apart: Vec::new(),
+                    matched: Vec::new(),
                     keep: false,
                     columns: Vec::new(),
                     identity: group.iter().map(|(_, c)| c.clone()).collect(),
@@ -4520,6 +4558,7 @@ impl<'a> Compiler<'a> {
                     also: Vec::new(),
                     spent: false,
                     apart: Vec::new(),
+                    matched: Vec::new(),
                     keep: false,
                     columns: Vec::new(),
                     identity: group.iter().map(|(_, c)| c.clone()).collect(),
@@ -4546,7 +4585,6 @@ impl<'a> Compiler<'a> {
                     let alias_s = format!("s{i}");
                     let on: Vec<String> = set_keys
                         .iter()
-                        .filter(|k| keys.contains(&k.name))
                         .map(|k| format!("{alias_s}.{0} IS NOT DISTINCT FROM o.{0}", k.name))
                         .collect();
                     from.push_str(&if on.is_empty() {
@@ -4689,6 +4727,7 @@ impl<'a> Compiler<'a> {
                     also: Vec::new(),
                     spent: false,
                     apart: vec![place],
+                    matched: Vec::new(),
                     keep: false,
                     columns: names
                         .iter()
@@ -4776,6 +4815,7 @@ impl<'a> Compiler<'a> {
                     also: Vec::new(),
                     spent: false,
                     apart: vec![n.clone()],
+                    matched: Vec::new(),
                     keep: false,
                     columns: vec![(key.clone(), n)],
                     identity: Vec::new(),
@@ -4797,11 +4837,7 @@ impl<'a> Compiler<'a> {
             let Pred::InSet { set, keys, .. } = &f.pred else {
                 unreachable!("date sets are value sets")
             };
-            let reach: Vec<String> = keys
-                .iter()
-                .filter(|k| frame.keys.iter().any(|x| x.name == k.name))
-                .map(|k| k.name.clone())
-                .collect();
+            let reach: Vec<String> = keys.iter().map(|k| k.name.clone()).collect();
             let n = self.fresh("r");
             let mut select = reach.clone();
             select.push(format!("v0 AS {n}"));
@@ -4821,6 +4857,7 @@ impl<'a> Compiler<'a> {
                 also: Vec::new(),
                 spent: false,
                 apart: Vec::new(),
+                matched: Vec::new(),
                 keep: false,
                 columns: vec![(column.clone(), n)],
                 identity: vec![column.clone()],
@@ -4877,17 +4914,15 @@ impl<'a> Compiler<'a> {
         }
         let extra: Vec<Id> = related.iter().map(|(tb, _)| tb.clone()).collect();
         let (keys, mut preds, from, _) = self.scope(&t, rows_ctx, &extra, apply_ctx)?;
-        // Keys of the outer frame this table reaches join the rows to the frame.
-        let reach_keys: Vec<(Key, String)> = keys
-            .iter()
-            .filter(|(k, _)| frame.keys.iter().any(|f| f.name == k.name))
-            .cloned()
-            .collect();
+        // The context's keys that reach this table join the rows to the frame: each is a
+        // column of the frame, though not always one that tells its rows apart.
+        let reach_keys = keys;
         let mut binding = RowBinding {
             table: t.clone(),
             also: Vec::new(),
             spent: false,
             apart: Vec::new(),
+            matched: Vec::new(),
             keep: false,
             columns: Vec::new(),
             identity,
@@ -4958,6 +4993,46 @@ impl<'a> Compiler<'a> {
         self.join_rows(&rows_name, &reach, binding, later, ctx, frame, rows)
     }
 
+    /// The keys that relate a row to its rows of other tables, blank where the table lacks
+    /// the key: SQL over `rel`, which has the row's columns, and the frame column for each.
+    fn match_keys(&mut self, b: &mut RowBinding, rel: &str) -> Result<Vec<(String, String)>> {
+        let mut out = Vec::new();
+        b.matched.clear();
+        for x in self
+            .model
+            .relationships
+            .iter()
+            .filter(|r| r.active)
+            .flat_map(to_one)
+        {
+            let ours = *x.many == b.table || b.also.contains(x.many);
+            let Some((_, column)) = b.columns.iter().find(|(c, _)| c == x.many_column) else {
+                continue;
+            };
+            if !ours || self.timed_key(x.many, x.many_column, x.one) {
+                continue;
+            }
+            let own = format!("{rel}.{column}");
+            let one = table(self.model, x.one)?;
+            let key = self.column_as(x.one, x.one_column, "mk")?;
+            let name = self.fresh("mk");
+            out.push((
+                format!(
+                    "(CASE WHEN EXISTS (SELECT 1 FROM {} AS mk WHERE {key} = {own}) THEN {own} END)",
+                    ident(&one.source)
+                ),
+                name.clone(),
+            ));
+            b.matched.push((
+                x.many_column.clone(),
+                x.one.clone(),
+                x.one_column.clone(),
+                name,
+            ));
+        }
+        Ok(out)
+    }
+
     /// The frame of an iterated rows CTE: each outer frame row joined to its rows (on
     /// the frame keys in `reach`), with the conditions that need the frame.
     #[allow(clippy::too_many_arguments)]
@@ -4965,7 +5040,7 @@ impl<'a> Compiler<'a> {
         &mut self,
         rows_name: &str,
         reach: &[String],
-        binding: RowBinding,
+        mut binding: RowBinding,
         later: Vec<&Bound>,
         ctx: &Ctx,
         frame: &Frame,
@@ -4996,6 +5071,9 @@ impl<'a> Compiler<'a> {
         // The outer frame's columns (keys and outer rows' values) carry over.
         let mut fsel = vec!["o.*".to_string()];
         fsel.extend(row_cols.iter().map(|c| format!("r.{c}")));
+        for (sql, name) in self.match_keys(&mut binding, "r")? {
+            fsel.push(format!("{sql} AS {name}"));
+        }
         let fsel = fsel.join(", ");
         self.ctes.push(CteDef {
             name: frame_name.clone(),
@@ -5872,6 +5950,7 @@ pub fn calculated_column(
         also: Vec::new(),
         spent: false,
         apart: Vec::new(),
+        matched: Vec::new(),
         keep: false,
         columns: Vec::new(),
         identity: Vec::new(),
@@ -5894,6 +5973,8 @@ pub fn calculated_column(
         select.push(format!("{} AS {n}", c.column_sql(rt, rc)?.0));
         binding.related.push(((rt.clone(), rc.clone()), n));
     }
+    // The keys that relate the row to other tables, over the row's own columns.
+    let matched = c.match_keys(&mut binding, "own")?;
     binding.identity = match tab.columns.iter().find(|x| x.is_key) {
         Some(k) => vec![k.id.clone()],
         None => tab
@@ -5924,7 +6005,18 @@ pub fn calculated_column(
     }
     c.ctes.push(CteDef {
         name: "crow".into(),
-        sql: format!("SELECT {} FROM {from}", select.join(", ")),
+        sql: if matched.is_empty() {
+            format!("SELECT {} FROM {from}", select.join(", "))
+        } else {
+            let keys: String = matched
+                .iter()
+                .map(|(sql, name)| format!(", {sql} AS {name}"))
+                .collect();
+            format!(
+                "SELECT own.*{keys} FROM (SELECT {} FROM {from}) AS own",
+                select.join(", ")
+            )
+        },
         keys: Vec::new(),
     });
     let frame = Frame {

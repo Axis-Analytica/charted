@@ -181,6 +181,9 @@ struct Ctx {
     filters: Vec<Filter>,
     /// Relationships switched on by USERELATIONSHIP.
     use_rels: Vec<Id>,
+    /// Filters go only the way a single-direction relationship would (row-level
+    /// security).
+    one_way: bool,
 }
 
 /// A row of an iterator: its table and the values it has.
@@ -246,6 +249,10 @@ struct Hop {
     from_col: Id,
     to: Id,
     to_col: Id,
+    /// Many-to-many: a row that matches nothing passes no filter through it.
+    limited: bool,
+    /// The related row is the only one (part of the expanded table).
+    single: bool,
 }
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -318,40 +325,53 @@ impl<'a> Interp<'a> {
                 from_col: r.from_column.clone(),
                 to: r.to_table.clone(),
                 to_col: r.to_column.clone(),
+                limited: false,
+                single: false,
             };
             let back = Hop {
                 from: r.to_table.clone(),
                 from_col: r.to_column.clone(),
                 to: r.from_table.clone(),
                 to_col: r.from_column.clone(),
+                limited: false,
+                single: false,
             };
-            let both = r.cross_filter == charted_model::CrossFilter::Both;
+            let both = r.cross_filter == charted_model::CrossFilter::Both && !ctx.one_way;
+            let single = |h: Hop| Hop { single: true, ..h };
+            let limited = |h: Hop| Hop { limited: true, ..h };
             match (r.from_cardinality, r.to_cardinality) {
                 (Cardinality::Many, Cardinality::One) => {
-                    out.push(fwd);
+                    out.push(single(fwd));
                     if both {
                         out.push(back);
                     }
                 }
                 (Cardinality::One, Cardinality::Many) => {
-                    out.push(back);
+                    out.push(single(back));
                     if both {
                         out.push(fwd);
                     }
                 }
                 (Cardinality::One, Cardinality::One) => {
-                    out.push(fwd);
-                    out.push(back);
+                    out.push(single(fwd));
+                    out.push(single(back));
                 }
-                _ => {}
+                // The `to` table filters the `from` table; both ways when set.
+                (Cardinality::Many, Cardinality::Many) => {
+                    out.push(limited(fwd));
+                    if both {
+                        out.push(limited(back));
+                    }
+                }
             }
         }
         out
     }
 
-    /// The hops from `from` to `to`, if `to` is reachable.
+    /// The hops from `from` to `to`, if each row of `from` has one row of `to`.
     fn path(&self, ctx: &Ctx, from: &str, to: &str) -> Option<Vec<Hop>> {
-        let edges = self.edges(ctx);
+        let mut edges = self.edges(ctx);
+        edges.retain(|e| e.single);
         let mut prev: HashMap<Id, usize> = HashMap::new();
         let mut queue = std::collections::VecDeque::from([from.to_string()]);
         let mut seen: HashSet<Id> = HashSet::from([from.to_string()]);
@@ -366,6 +386,7 @@ impl<'a> Interp<'a> {
                         from_col: e.from_col.clone(),
                         to: e.to.clone(),
                         to_col: e.to_col.clone(),
+                        ..*e
                     });
                     cur = e.from.clone();
                 }
@@ -485,6 +506,10 @@ impl<'a> Interp<'a> {
                     Some(k) => self.related_rows(&e.to, &e.to_col, &k)?,
                     None => Vec::new(),
                 };
+                if related.is_empty() && e.limited {
+                    // No blank row stands in for it.
+                    continue;
+                }
                 if related.is_empty() {
                     let mut n = c.clone();
                     n.insert(e.to.clone(), None);
@@ -531,11 +556,13 @@ impl<'a> Interp<'a> {
             .model
             .relationships
             .iter()
-            .filter(|r| r.active && r.to_table == table)
+            .filter(|r| r.active)
+            .flat_map(charted_dax::bind::to_one)
+            .filter(|x| x.one == table)
         {
-            let from = self.table(&r.from_table)?;
+            let from = self.table(r.many)?;
             let to = self.table(table)?;
-            let (Some(fi), Some(ti)) = (from.col(&r.from_column), to.col(&r.to_column)) else {
+            let (Some(fi), Some(ti)) = (from.col(r.many_column), to.col(r.one_column)) else {
                 continue;
             };
             let keys: HashSet<Option<String>> = to.rows.iter().map(|x| x[ti].key()).collect();
@@ -1190,17 +1217,19 @@ impl<'a> Interp<'a> {
                 .model
                 .relationships
                 .iter()
-                .filter(|rel| rel.active && tables().any(|t| *t == rel.from_table))
+                .filter(|rel| rel.active)
+                .flat_map(charted_dax::bind::to_one)
+                .filter(|x| tables().any(|t| t == x.many))
             {
-                let Some(v) = r.values.get(&rel.from_column) else {
+                let Some(v) = r.values.get(rel.many_column) else {
                     continue;
                 };
-                let one = &rel.to_table;
+                let one = rel.one;
                 // A key the table lacks relates the row to its blank member.
                 let matched = self
                     .table(one)
                     .ok()
-                    .and_then(|t| t.col(&rel.to_column).map(|i| (t, i)))
+                    .and_then(|t| t.col(rel.one_column).map(|i| (t, i)))
                     .is_some_and(|(t, i)| t.rows.iter().any(|x| x[i].key() == v.key()));
                 let key = if matched { v.key() } else { None };
                 let cols: Vec<&Id> = self
@@ -1213,7 +1242,7 @@ impl<'a> Interp<'a> {
                 });
                 c.filters.push(Filter {
                     table: one.clone(),
-                    columns: vec![rel.to_column.clone()],
+                    columns: vec![rel.one_column.clone()],
                     tuples: HashSet::from([vec![key]]),
                     grouping: true,
                     query: false,
@@ -3520,34 +3549,35 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
         let b = b.ok_or_else(|| d.first().map(|d| d.message.clone()).unwrap_or_default())?;
         conds.push((f.table.clone(), b));
     }
-    let many_to_one = |h: &Hop| {
-        model
-            .relationships
-            .iter()
-            .any(|r| r.from_column == h.from_col && r.to_column == h.to_col)
+    // Each condition is a filter of the rows of its table that pass it.
+    let mut ctx = Ctx {
+        one_way: true,
+        ..Ctx::default()
     };
+    for (st, b) in &conds {
+        let td = it.table(st)?;
+        let mut tuples = HashSet::new();
+        for r in &td.rows {
+            let row = it.to_row(st, r, None)?;
+            if it.eval(b, &Ctx::default(), &[row])?.truthy() {
+                tuples.insert(r.iter().map(Value::key).collect());
+            }
+        }
+        ctx.filters.push(Filter {
+            table: st.clone(),
+            columns: td.columns.clone(),
+            tuples,
+            grouping: false,
+            query: false,
+        });
+    }
     let mut tables = HashMap::new();
     for (tid, td) in &data.tables {
         let mut rows = Vec::new();
-        'rows: for r in &td.rows {
-            for (st, b) in &conds {
-                let target = if st == tid {
-                    Some(r.clone())
-                } else {
-                    match it.path(&Ctx::default(), tid, st) {
-                        Some(hops) if hops.iter().all(many_to_one) => {
-                            it.follow(tid, r, &hops)?.map(|(_, v)| v)
-                        }
-                        _ => continue,
-                    }
-                };
-                let Some(target) = target else { continue 'rows };
-                let row = it.to_row(st, &target, None)?;
-                if !it.eval(b, &Ctx::default(), &[row])?.truthy() {
-                    continue 'rows;
-                }
+        for r in &td.rows {
+            if it.row_visible(&ctx, tid, r)? {
+                rows.push(r.clone());
             }
-            rows.push(r.clone());
         }
         tables.insert(
             tid.clone(),
