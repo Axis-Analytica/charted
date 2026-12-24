@@ -30,8 +30,8 @@ All of it is now merged, and `main` is the only trunk.
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
 Conformance is 3,550 of the 3,550 queries with a recorded answer (3,547 until the
-CONCATENATEX tie orders were solved on 2026-12-25); 270 newer queries, for FORMAT and
-errors, still wait for Power BI's answers. That number, measured against Microsoft's own
+CONCATENATEX tie orders were solved on 2026-12-25); 480 newer queries, for FORMAT,
+errors, table variables and GENERATE, still wait for Power BI's answers. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
 Found and fixed on the way: the Mac preview crashed at launch. The hardened runtime
@@ -172,7 +172,7 @@ has had a run by hand on Windows** (stage 28).
 | 12 AI setup | Built, checked on a Mac | Windows |
 | 13 Agent with an API key | If there is room, else first after launch | |
 | 14 Local models | After launch | |
-| 15 DAX | FORMAT and IFERROR built | One conformance run: the newer queries have no answers from Power BI yet |
+| 15 DAX | FORMAT, IFERROR and table variables built | One conformance run: the newer queries have no answers from Power BI yet |
 | 16 Formatting on import | Built, compared with Power BI, faults fixed | A second look beside Power BI |
 | 17 `.pbix` | Built, checked on a Mac against Power BI | Opening one from the Finder in a built app |
 | 18 Data sources | After launch | |
@@ -416,12 +416,17 @@ Conformance runs need the owner's Power BI sign-in.*
 - M11.7: IFERROR, ISERROR, ERROR. **Built, not yet checked in Power BI.** The SQL
   catches errors in the value's own expression, not ones raised while an iterator or
   aggregate inside it reads its rows (those fail the visual; KNOWN-LIMITS.md).
-- Both wait for one conformance run: 270 new queries are in
+- Both wait for one conformance run: 270 of the new queries are in
   `conformance/queries.json` without answers. The points most likely to differ are
   listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
 - **Done 2026-12-25:** the last three known differences, the order of tied items in
   CONCATENATEX. Power BI's order comes from one sorting algorithm, which charted now uses
   (`crates/dax/src/ties.rs`). It is checked for lists of up to nine items.
+- **Built 2026-12-25, not yet checked in Power BI:** a table variable used inside CALCULATE
+  or an iterator, with the rows it had where it was defined; `IN` a table; GENERATE. 210 of
+  the queries without answers are for these. Two kinds of variable are still refused as
+  filters in another context, with a message: whole rows of a fact table, and columns of
+  several tables (KNOWN-LIMITS.md).
 - Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
   filtering, or a clear warning where it is ignored.
 
@@ -448,8 +453,6 @@ L. Strong for the mapping, standard for settings.*
   value, which ran backwards; pictures made by a measure; text boxes with several colours,
   sizes and fonts, and headings on export; made-up matrix titles, thick dividers, cut
   category labels and full dates on a month axis. Not looked at beside Power BI again since.
-- **To fix before launch**, from the same comparison: a table variable inside CALCULATE or
-  an iterator isn't evaluated, the commonest failure in real reports.
 - Left after that: effects (shadows, padding), analytics lines, settings of one series, colours by
   rule in charts, titles from a measure, the rest of the new card (layout, small
   multiples), and a matrix's outline and subtotal levels. Then the search box.

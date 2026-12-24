@@ -169,6 +169,17 @@ section for the area you are about to change. The layout of the code is in
 - **A SQL date set is computed even in SWITCH or IF branches that aren't taken.** An
   error that belongs to a date shift (a gapped DATEADD) is therefore raised by the
   CALCULATE that uses the shift, so an untaken branch stays quiet.
+- **Table variables** are bound again as their definition where the context is the one that
+  defines them (`Binder::table_var`), which keeps the simpler SQL, and are read by name
+  (`Bound::LetTable`, `TableExpr::Var`) in any other. Anything that binds an expression in a
+  changed context must go through `Binder::nested`, or a variable in it is evaluated in the
+  wrong one.
+- **A frame's keys must tell its rows apart.** Aggregates over an inner frame are grouped by
+  them. Rows without a key column, of only new columns, or alike in every column need
+  `RowBinding::apart`; without it their totals double.
+- **CALCULATE uses its rows up.** Its expression can read the current rows (`spent`) but they
+  don't become filters again, or `CALCULATE ( [m], ALL ( T[c] ) )` in a row would give the
+  row's value.
 - **What Power BI does, and charted matches.** Probe before assuming otherwise:
   - Result rows are every combination of the grouped columns' values (existing ones
     within a table, crossed between tables), minus rows where every value is blank.

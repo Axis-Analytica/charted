@@ -310,7 +310,7 @@ fn explains_what_is_wrong() {
     assert!(err("SUM ( 'Sales Lines'[Channel] )").contains("isn't numeric"));
     assert!(err("SUMX ( 'Sales Lines', Product[Category] )").contains("RELATED"));
     assert!(err("RELATED ( Product[Category] )").contains("needs a row context"));
-    assert!(err("GENERATE ( 1, 2 )").contains("isn't supported by charted yet"));
+    assert!(err("CROSSFILTER ( 1, 2 )").contains("isn't supported by charted yet"));
     assert!(err("TOTALYTD ( [Total], Product[Category] )").contains("isn't a date column"));
     assert!(err("FOO ( 1 )").contains("isn't a DAX function"));
     assert!(err("DIVIDE ( 1 )").contains("takes 2 to 3 argument(s), not 1"));
@@ -335,14 +335,32 @@ fn omitted_arguments_only_where_allowed() {
 }
 
 #[test]
-fn table_variables_are_used_where_they_are_defined() {
+fn table_variables_are_read_in_the_context_that_defines_them() {
     assert!(matches!(
         ok("VAR t = VALUES ( Product[Category] ) RETURN COUNTROWS ( t )"),
         Bound::Aggregate { .. }
     ));
+    // Inside an iterator or a CALCULATE its rows are read by name.
+    for text in [
+        "VAR t = VALUES ( Product[Category] ) RETURN SUMX ( VALUES ( Product[Category] ), COUNTROWS ( t ) )",
+        "VAR t = VALUES ( Product[Category] ) RETURN CALCULATE ( COUNTROWS ( t ), ALL ( Product ) )",
+        "VAR t = VALUES ( Product[Category] ) RETURN COUNTROWS ( CALCULATETABLE ( t, ALL ( Product ) ) )",
+        "VAR x = 1 VAR t = FILTER ( VALUES ( Product[Category] ), [Total] > x ) RETURN VAR x = 2 RETURN COUNTROWS ( t )",
+    ] {
+        assert!(
+            format!("{:?}", ok(text)).contains("LetTable"),
+            "{text} doesn't keep the variable"
+        );
+    }
+    // `[q]` is the column, whatever the variables are called.
+    ok(
+        "VAR q = ADDCOLUMNS ( VALUES ( Product[Category] ), \"q\", [Total] ) RETURN SUMX ( q, VAR own = [q] RETURN own * 2 )",
+    );
     assert!(
-        err("VAR t = VALUES ( Product[Category] ) RETURN SUMX ( VALUES ( Product[Category] ), COUNTROWS ( t ) )")
-            .contains("where it's defined")
+        err(
+            "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), VALUES ( Product[Category] ) ) )"
+        )
+        .contains("both have the column")
     );
     assert!(err("VAR t = VALUES ( Product[Category] ) RETURN t + 1").contains("is a table"));
 }
@@ -492,6 +510,12 @@ fn a_date_columns_parts_are_its_automatic_date_tables_columns() {
         b.unwrap()
     };
     let err = |src: &str| charted_dax::check(&m, src).1[0].message.clone();
+    // Whole rows of a table on the many side also filter the tables it relates to, which
+    // a variable read in another context doesn't do yet.
+    assert!(
+        err("VAR t = FILTER ( 'Sales Lines', 'Sales Lines'[Amount] > 1 ) RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Total], t ) )")
+            .contains("whole rows of 'Sales Lines'")
+    );
     let Bound::Calculate { filters, .. } = ok(
         "CALCULATE ( [Total], ALL ( 'Sales Lines'[Sold].[Month] ) )",
         None,
