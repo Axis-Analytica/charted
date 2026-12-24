@@ -122,7 +122,8 @@ afterwards from the Git history and the docs.
   older format also bring their custom theme, visual filters, sorting, renamed fields and
   tooltip and drill-through pages. Filters that can't be read are listed in the import
   report; before, they were left out without a word.
-- macOS (universal `.dmg`, ad-hoc signed) and Windows (`.msi`) builds from the release
+- macOS (universal `.dmg`, ad-hoc signed) and Windows (a setup program, and an `.msi`)
+  builds from the release
   workflow, with native title bars, the system's theme and language, and the system
   keychains. No release carries them yet.
 - DAX checked against Power BI with a conformance harness, and more functions: date and
@@ -190,6 +191,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
+  DAX queries with a recorded Power BI answer now agree (270 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

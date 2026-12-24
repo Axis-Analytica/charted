@@ -531,7 +531,10 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
   shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
   `bin/pbi` signs in.
-- 3,547 of 3,550 queries agree. The three in `known.json` are CONCATENATEX tie orders.
+- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 270 newer
+  queries have no answer yet.
+- `crates/dax/src/ties.rs`: the order Power BI's sort leaves tied CONCATENATEX rows in,
+  shared by the interpreter and the SQL (`dax_concat_sorted` in `crates/engine/src/db.rs`).
 - `crates/dax/src/library.rs`: one table of plain functions (name, argument kinds,
   return type) shared by the binder, the SQL compiler (`lib_template` in `visual.rs`),
   the interpreter (`lib_fn`) and the Ossie SQL (`lib` in `ossie.rs`).

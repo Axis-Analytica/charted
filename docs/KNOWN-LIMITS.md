@@ -149,7 +149,9 @@ file. The rest of the file is the full list.
 - A measure that is never blank: dax-support.md says it shows a row only where the
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
-- Three CONCATENATEX tie orders differ from Power BI (`conformance/known.json`).
+- CONCATENATEX with an order expression leaves tied rows where Power BI does in every
+  recorded answer, which cover lists of up to nine values, descending. For longer lists
+  and ascending order the same rule is assumed.
 
 ### FORMAT and errors, not yet checked in Power BI
 
