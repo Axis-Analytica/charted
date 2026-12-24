@@ -172,8 +172,8 @@ has had a run by hand on Windows** (stage 28).
 | 13 Agent with an API key | If there is room, else first after launch | |
 | 14 Local models | After launch | |
 | 15 DAX | FORMAT and IFERROR built | One conformance run: the newer queries have no answers from Power BI yet |
-| 16 Formatting on import | Built, compared with Power BI | The faults listed in stage 16 |
-| 17 `.pbix` | Built, checked on a Mac against Power BI | `.pbix` as a file type on macOS |
+| 16 Formatting on import | Built, compared with Power BI, faults fixed | A second look beside Power BI |
+| 17 `.pbix` | Built, checked on a Mac against Power BI | Opening one from the Finder in a built app |
 | 18 Data sources | After launch | |
 | 18a JSON columns | Built | One export with the JSON steps opened in Power BI Desktop. The rest is after launch |
 | 19 Small wins | Launch parts built, in #40 | Merge. The rest is after launch |
@@ -420,11 +420,13 @@ L. Strong for the mapping, standard for settings.*
   report. The three newest files, closest to what users bring, have 28%, 52% and 66%.
   Nothing has been compared with Power BI itself: [demos/pbix.md](demos/pbix.md), part 5,
   does that on a Mac against the Power BI service.
-- **To fix before launch**, from the comparison with the Power BI service on 2026-12-24:
-  which levels of a hierarchy are open isn't read, so a scatter chart shows more points and
-  matrices open collapsed; an area chart sorted by value runs backwards; a table variable
-  inside CALCULATE or an iterator isn't evaluated, the commonest failure in real reports;
-  pictures made by a measure don't draw; text boxes keep only one of their colours and sizes.
+- **Fixed**, from the comparison with the Power BI service on 2026-12-24: which levels of a
+  hierarchy are open (scatter charts, matrices' rows and columns); an area chart sorted by
+  value, which ran backwards; pictures made by a measure; text boxes with several colours,
+  sizes and fonts, and headings on export; made-up matrix titles, thick dividers, cut
+  category labels and full dates on a month axis. Not looked at beside Power BI again since.
+- **To fix before launch**, from the same comparison: a table variable inside CALCULATE or
+  an iterator isn't evaluated, the commonest failure in real reports.
 - Left after that: effects (shadows, padding), analytics lines, settings of one series, colours by
   rule in charts, titles from a measure, the rest of the new card (layout, small
   multiples), and a matrix's outline and subtotal levels. Then the search box.

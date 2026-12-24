@@ -35,15 +35,22 @@ know about import and export see [powerbi.md](powerbi.md).
   narrow. There are no hierarchy slicers.
 - A slicer lists a field's first 5,000 values; its search finds the others.
 - The matrix shows leaf column members and the grand total column, with no intermediate
-  column subtotals. Expansion is view state and is not saved. There is no stepped or
-  tabular layout switch and no drill buttons.
+  column subtotals. An imported matrix opens as the report had it; what is opened and
+  closed here is view state and is not saved. Columns past the levels an import has open
+  show with *Expand all*. There is no stepped or tabular layout switch and no drill buttons.
+- An imported matrix that was drilled to a lower level (its first row fields hidden) shows
+  those fields too, open.
+- A picture in a table or a matrix must be in the value itself (`data:image/…`, up to about
+  5 MB). One at a web address is never fetched. Cards, slicers and charts show the text.
+- The axis of column, bar and combo charts is always one of categories: a sort by value
+  reorders numbers and dates there. Power BI may keep them in order. **(unverified)**
 - Highlights apply to column, bar, pie, donut and scatter charts. Line charts filter,
   as in Power BI.
 - Images are stored as data URLs in the visual's objects, with a 5 MB cap. An import
   takes 96 MB of them in all; the report lists the rest.
 - Selection and expansion state is lost when switching pages. Power BI keeps them.
   **(unverified)**
-- Drill works on charts' axes and the pie legend; the matrix keeps expand and collapse.
+- Drill works on charts' axes, the pie legend and a scatter chart's values; the matrix keeps expand and collapse.
   Drill state is saved with the visual and is undoable (Power BI doesn't undo it).
   There is no cross-report drill-through. Drill-through filters are view state.
 - Bookmarks keep data state only: no visibility, spotlight, selection or "current

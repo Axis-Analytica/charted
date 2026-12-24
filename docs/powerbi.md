@@ -51,7 +51,7 @@ Some files can't be opened, and charted says which kind it is and what to do:
 | Comes across | Notes |
 |---|---|
 | Tables, columns (types, formats, summarisation, sort by, data categories, display folders, hidden) | |
-| Measures and their DAX | Measures that use DAX charted doesn't evaluate yet still come across; the report lists them ([what's supported](dax-support.md)). |
+| Measures and their DAX, formats and data categories | Measures that use DAX charted doesn't evaluate yet still come across; the report lists them ([what's supported](dax-support.md)). |
 | Calculated columns and tables | |
 | Relationships (cardinality, cross-filter direction, active or inactive) | |
 | Hierarchies | |
@@ -93,9 +93,18 @@ Some files can't be opened, and charted says which kind it is and what to do:
   in a theme file are points too.
 - **Conditional formatting** of cells comes across as gradients, rules by number and data
   bars. A rule in percent is kept only for charted's own import of an export.
-- **A text box** has one size, colour, font and alignment in charted. Text that mixes them
-  gets those of most of it, and sizes mixed on one line their average; bold, italic and
-  links stay where they were.
+- **A text box** has the size, colour and font of most of its text, and what differs keeps
+  its own, written in the text: `[by region]{color=#777777 size=16 font="Segoe UI"}` (sizes
+  in pixels). Bold, italic and links stay where they were. A text box has one alignment, and
+  underlines aren't read. A heading (`# …`) goes to Power BI as a larger bold line.
+- **Open levels.** A matrix opens with the rows open that were open in Power BI, and with
+  as many column levels. Charts, scatter charts too, show the levels that were shown. All
+  of it goes back on export.
+- **Pictures from a measure or a column** (data category *Image URL*) are drawn in tables
+  and matrices when the value holds the picture (`data:image/…`). charted fetches none from
+  the web: the address shows instead, and the report says so.
+- **The order of a line or area chart** over numbers or dates is theirs, whatever the sort,
+  unless its axis is set to *Categorical*, as in Power BI.
 - **Fonts** this computer doesn't have are replaced by similar ones, so text can be wider
   than it was in Power BI. An imported text box that would overflow is drawn smaller, to
   60% at the least, and scrolls after that. The setting is *Shrink text that doesn't fit*;

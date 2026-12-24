@@ -106,6 +106,19 @@ afterwards from the Git history and the docs.
 - *Open project* (Ctrl+O, ⌘O) and *Open the sample project* work with a project open.
 - The Agent pane says when the agent you chose is signed out while another one is
   ready, and offers that one.
+- Part of a text box's text can have a colour, size and font of its own, written in the
+  text as `[small print]{color=#777777 size=12}`. Headings and notes from Power BI keep
+  theirs, and go back with them.
+- Pictures in tables and matrices: a column or a measure with the data category *Image URL*
+  whose value holds the picture (`data:image/…`, as measures that write SVG do) is drawn as
+  one, at a height set under *Grid*. Measures have a data category in their properties, and
+  keep it on import and export. A picture at a web address isn't fetched; the import report
+  says where that, or a picture outside a table or matrix, shows as text.
+- The axis of a line or area chart has a type: a scale, which goes by its numbers or dates,
+  or categories, which can be sorted.
+- A scatter chart can have several fields under *Values* and drill down them.
+- On a Mac, `.pbix` and `.pbit` files can be opened with charted from the Finder. Power BI,
+  where there is one, stays the default.
 
 ### Changed
 
@@ -139,9 +152,22 @@ afterwards from the Git history and the docs.
 - The agent runs in a folder in charted's state folder, not inside the project. An
   agent conversation from 1.7.0 or earlier stays visible, but a follow-up starts a new
   session with the agent.
+- A line or area chart over numbers or dates goes by their order whatever it is sorted by,
+  as in Power BI; sorting it from its menu makes the axis one of categories.
+- An axis of months or years names them so (*Jan 2024*, *2024*), not by their first day.
+- Labels beside a bar chart can take two fifths of its width before they are cut (90 pixels
+  before).
 
 ### Fixed
 
+- Power BI's matrices come in with the rows open that were open there, one by one too, and
+  with as many column levels; they opened collapsed. Scatter charts show the level that was
+  chosen, not a point for each member of every field. Both go back on export.
+- An area chart sorted by value ran backwards along its periods.
+- A heading in a text box was body text in bold in an exported Power BI project.
+- A matrix or table from Power BI without a title no longer gets one from charted, and a
+  shape or picture less than 20 pixels high keeps its height: thin lines were bands.
+- The value axis of a chart with a legend is titled by its value, not by two of its series.
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same
