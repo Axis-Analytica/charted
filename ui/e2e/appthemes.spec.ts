@@ -67,7 +67,7 @@ test("an app theme restyles the chrome and the report that follows it, with a li
   await expect(total.locator(".card-value")).toHaveText("$13.7M");
   await expect(total.getByTestId("card-delta")).toHaveText(/\+6\.9%\s*vs last year/);
   // Round corners off Omarchy.
-  expect(await page.locator(".btn").first().evaluate((el) => getComputedStyle(el).borderRadius)).toBe("8px");
+  expect(await page.locator(".topbar .tool").first().evaluate((el) => getComputedStyle(el).borderRadius)).toBe("8px");
 
   // The status bar opens the gallery; pointing at a card previews it everywhere.
   await page.getByTestId("status-theme").click();

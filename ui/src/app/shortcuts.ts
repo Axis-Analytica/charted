@@ -15,6 +15,11 @@ export interface Shortcut {
   run(): void;
   /** When false the shortcut is listed but inactive. */
   enabled?: () => boolean;
+  /** Whether it makes sense now, whatever has the keyboard: what a toolbar button goes
+   * by. `enabled` can also ask where the focus is, which is about the key. */
+  available?: () => boolean;
+  /** For a command that turns something on and off: whether it is on. */
+  pressed?: () => boolean;
   /** Fire even while typing in a text field. A global shortcut is taken before the
    * focused control sees the key (capture phase), so no input, dialog or editor can
    * swallow it; the others wait for the control to decline it (bubble phase). */

@@ -97,3 +97,23 @@ the page's own redraw: the answer is read when the main thread is free. The quer
 because DuckDB parses and plans an IN list literal by literal; a basic filter of more
 than 100 values is now `x IN (SELECT unnest(from_json('[…]', '["VARCHAR"]')))`, one
 literal. For 1,000 values that is 8 ms against 24 ms, and it is no slower for 10.
+
+## Exporting a visual's data (launch stage 19, 2026-12-24)
+
+Release build, x86_64 container with 4 cores. A table of OrderNumber, LineNumber, Channel
+and Total Sales over all the sample's sales
+(`cargo run --release -p charted-core --example exportbench -- PROJECT csv DIR`). Memory is
+the process's peak; it was 68 MB before the export.
+
+| Rows | Format | Time | File | Peak memory |
+|---|---|---|---|---|
+| 986,582 | CSV | 0.4 s | 23 MB | 298 MB |
+| 986,582 | Parquet | 0.3 s | 4 MB | 293 MB |
+| 986,582 | Excel, 1 sheet | 3.1 s | 18 MB | 290 MB |
+| 9,842,922 | CSV | 3.4 s | 244 MB | 2,005 MB |
+| 9,842,922 | Parquet | 3.5 s | 44 MB | 2,001 MB |
+| 9,842,922 | Excel, 10 sheets | 30.8 s | 182 MB | 2,004 MB |
+
+The peak is the same for each format because it is the query's own grouping, not the
+writing. The files were read back: row counts and distinct keys equal the source's, and
+the sums agree to within floating-point addition in a different order (7 parts in 10^11).

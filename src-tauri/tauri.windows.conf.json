@@ -23,6 +23,7 @@
   "bundle": {
     "active": true,
     "targets": [
+      "nsis",
       "msi"
     ],
     "fileAssociations": [
@@ -43,15 +44,6 @@
         "description": "charted bundle",
         "role": "Editor",
         "mimeType": "application/x-charted-bundle"
-      },
-      {
-        "ext": [
-          "pbip"
-        ],
-        "name": "Power BI project",
-        "description": "Power BI project",
-        "role": "Editor",
-        "mimeType": "application/x-powerbi-project"
       }
     ],
     "resources": {

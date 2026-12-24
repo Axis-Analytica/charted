@@ -3,6 +3,7 @@
 // (everything else in the theme is kept). Changes show on the canvas as you make them
 // (a draft theme in view state); OK commits them as one undoable step, Cancel drops
 // them. The theme can be exported as a Power BI theme file.
+import { ColorPicker } from "./ColorPicker";
 import { FontPicker } from "./FontPicker";
 import { ArrowDown, ArrowUp, Download, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -160,12 +161,7 @@ export function ThemeEditor({ model }: { model: Model }) {
             <ol className="theme-colors">
               {colors.map((c, i) => (
                 <li key={i}>
-                  <input
-                    type="color"
-                    aria-label={t("Color %1", i + 1)}
-                    value={hex(c, "#118dff")}
-                    onChange={(e) => setColors(colors.map((x, j) => (j === i ? e.target.value : x)))}
-                  />
+                  <ColorPicker compact label={t("Color %1", i + 1)} value={hex(c, "#118dff")} check={{ as: "mark", against: hex(json.background, "#ffffff") }} onChange={(v) => setColors(colors.map((x, j) => (j === i ? v : x)))} />
                   <span className="mono">{c}</span>
                   <span className="status-fill" />
                   <IconButton label={t("Move up")} icon={<ArrowUp size={13} />} isDisabled={i === 0} onPress={() => setColors(colors.map((x, j) => (j === i - 1 ? c : j === i ? colors[i - 1]! : x)))} />
@@ -186,10 +182,10 @@ export function ThemeEditor({ model }: { model: Model }) {
               { key: "foreground", label: msg("Foreground"), fallback: "#252423" },
               { key: "tableAccent", label: msg("Table accent"), fallback: colors[0] ?? "#118dff" },
             ].map((x) => (
-              <label key={x.key} className="theme-color-field">
-                <input type="color" value={hex(json[x.key], x.fallback)} onChange={(e) => update({ ...json, [x.key]: e.target.value })} />
+              <div key={x.key} className="theme-color-field">
+                <ColorPicker compact label={t(x.label)} value={hex(json[x.key], x.fallback)} check={x.key === "tableAccent" ? null : x.key === "background" ? { as: "under", against: hex(json.foreground, "#252423") } : { as: "text", against: hex(json.background, "#ffffff") }} onChange={(v) => update({ ...json, [x.key]: v })} />
                 <span>{t(x.label)}</span>
-              </label>
+              </div>
             ))}
           </fieldset>
 
@@ -213,7 +209,7 @@ export function ThemeEditor({ model }: { model: Model }) {
                       value={typeof tc.fontSize === "number" ? tc.fontSize : ""}
                       onChange={(e) => update(withTextClass(json, c.name, "fontSize", e.target.value === "" ? undefined : Number(e.target.value)))}
                     />
-                    <input type="color" aria-label={t("Text color")} value={hex(tc.color, hex(json.foreground, "#252423"))} onChange={(e) => update(withTextClass(json, c.name, "color", e.target.value))} />
+                    <ColorPicker compact label={t("Text color")} value={typeof tc.color === "string" ? hex(tc.color, "") : ""} none={t("Same as the page's text")} check={{ as: "text", against: hex(json.background, "#ffffff") }} onChange={(v) => update(withTextClass(json, c.name, "color", v))} />
                   </div>
                 );
               })}

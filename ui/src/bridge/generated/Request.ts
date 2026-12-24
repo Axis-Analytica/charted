@@ -4,7 +4,6 @@ import type { CommandInfo } from "./CommandInfo";
 import type { Layout } from "./Layout";
 import type { PbipOptions } from "./PbipOptions";
 import type { Query } from "./Query";
-import type { QueryFilter } from "./QueryFilter";
 import type { ReportTheme } from "./ReportTheme";
 
 export type Request = { "type": "state" } | { "type": "openProject", path: string, } | { "type": "newProject", name: string, dir: string | null, } | { "type": "startProject", name: string, } | { "type": "openSample", dir: string | null, } | { "type": "closeProject" } | { "type": "discardAndClose" } | { "type": "commit", label: string, changes: Array<Change>, } | { "type": "undo" } | { "type": "redo" } | { "type": "undoGroup", group: string, } | { "type": "setLayout", layout: Layout, } | { "type": "undoLayout" } | { "type": "redoLayout" } | { "type": "setAppTheme", theme: string | null, } | { "type": "switchProfile", profile: string, } | { "type": "addProfile", name: string, from: string | null, } | { "type": "renameProfile", profile: string, name: string, } | { "type": "deleteProfile", profile: string, } | { "type": "resetProfile", profile: string, } | { "type": "exportProfile", profile: string, path: string, } | { "type": "importProfile", path: string, } | { "type": "addFont", path: string, } | { "type": "removeFont", file: string, } | { "type": "setCommands", commands: Array<CommandInfo>, } | { "type": "save" } | { "type": "restoreRecovery" } | { "type": "discardRecovery" } | { "type": "forgetRecent", path: string, } | { "type": "exportPbip", dir: string, options?: PbipOptions, } | { "type": "exportOssie", path: string, } | { "type": "importOssie", path: string, } | { "type": "importPowerBi", path: string, dir: string | null, } | { "type": "dismissImportReport" } | { "type": "dismissCrash" } | { "type": "saveBundle", path: string, } | { "type": "applyQueries", queries: Array<Query>, } | { "type": "refresh" } | { "type": "createDateTable", name: string, 
@@ -19,8 +18,4 @@ fiscalStart: number,
 /**
  * Date columns to relate to it: (table id, column id).
  */
-relate: Array<[string, string]>, } | { "type": "allowExtension", name: string, } | { "type": "setPassword", host: string, port: number, database: string, user: string, password: string, } | { "type": "importTheme", path: string, } | { "type": "exportTheme", path: string, theme: ReportTheme, } | { "type": "exportVisualCsv", visual: string, path: string, filters: Array<QueryFilter>, 
-/**
- * The roles the report is viewed as (row-level security).
- */
-roles?: Array<string>, };
+relate: Array<[string, string]>, } | { "type": "allowExtension", name: string, } | { "type": "setPassword", host: string, port: number, database: string, user: string, password: string, } | { "type": "importTheme", path: string, } | { "type": "exportTheme", path: string, theme: ReportTheme, };

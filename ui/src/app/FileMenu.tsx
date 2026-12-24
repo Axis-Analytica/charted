@@ -1,4 +1,3 @@
-import { BookOpen, Bug, Database, FilePlus2, FileArchive, FileDown, FileInput, FileText, FileUp, FolderOutput, MessagesSquare, Save, X } from "lucide-react";
 import { useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { ModelDiff } from "../bridge/generated/ModelDiff";
@@ -6,14 +5,10 @@ import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
-import { Menu } from "../kit/Menu";
-import { useGetData } from "../query/getDataState";
 import { useApp } from "../state/app";
 import { dataJson } from "../state/dataview";
 import { toast } from "../state/toasts";
-import { shownItems } from "./commands";
-import { useLayout } from "./layout";
-import { importPowerBi, newProject } from "./projects";
+import { cmd } from "./catalog";
 import { useShortcut } from "./shortcuts";
 import { exportPdf } from "../report/PrintLayout";
 
@@ -27,13 +22,12 @@ export const openDiscussions = () => void transport.openIssue(`${REPO}/discussio
 /** The guide: charted's README on GitHub, the one page of documentation the shell opens. */
 export const openDocs = () => void transport.openIssue(`${REPO}#readme`);
 
-/** File commands: save, export (Power BI project, Apache Ossie), import, close. `bare`
- * leaves out the menu itself and keeps the commands and their dialogs: on macOS the
- * system's menu bar lists them (nativeMenu.ts). */
-export function FileMenu({ project, onSave, onClose, bare }: { project: ProjectSnapshot; onSave(): void; onClose(): void; bare?: boolean }) {
+/** What the File menu and Export do that asks for more first (where to export to, what an
+ * import changes): the commands and their dialogs. The menus are drawn by TopBar.tsx, and
+ * on macOS by the system (nativeMenu.ts). */
+export function FileCommands({ project }: { project: ProjectSnapshot }) {
   const { t } = useT();
   const rpc = useApp((s) => s.rpc);
-  const hidden = useLayout().hidden;
   const [pending, setPending] = useState<{ path: string; diff: ModelDiff } | null>(null);
   const [exporting, setExporting] = useState<{ dir: string; withData: boolean; folder: string } | null>(null);
 
@@ -76,38 +70,16 @@ export function FileMenu({ project, onSave, onClose, bare }: { project: ProjectS
   };
 
   useShortcut(
-    { id: "export-pbip", keys: "", label: "Export Power BI project…", group: "File", run: exportPbip },
-    { id: "export-ossie", keys: "", label: "Export Apache Ossie model…", group: "File", run: exportOssie },
-    { id: "import-ossie", keys: "", label: "Import Apache Ossie model…", group: "File", run: importOssie },
-    { id: "save-bundle", keys: "", label: "Save as bundle…", group: "File", run: saveBundle },
-    { id: "export-pdf", keys: "", label: "Export to PDF…", group: "File", run: () => void exportPdf(t) },
+    cmd("export-pbip", { run: exportPbip }),
+    cmd("export-ossie", { run: exportOssie }),
+    cmd("import-ossie", { run: importOssie }),
+    cmd("save-bundle", { run: saveBundle }),
+    cmd("export-pdf", { run: () => void exportPdf(t) }),
   );
 
   const diff = pending?.diff;
   return (
     <>
-      {!bare && <Menu
-        label={t("File")}
-        trigger={t("File")}
-        items={shownItems([
-          { id: "new", command: "file-new", label: t("New project…"), icon: <FilePlus2 size={14} />, shortcut: "Ctrl+N", run: newProject },
-          { id: "save", label: t("Save"), icon: <Save size={14} />, shortcut: "Ctrl+S", disabled: !project.dirty, run: onSave },
-          { id: "save-bundle", command: "file-save-bundle", label: t("Save as bundle…"), icon: <FileArchive size={14} />, run: saveBundle },
-          null,
-          { id: "get-data", command: "file-get-data", label: t("Get data…"), icon: <Database size={14} />, run: () => useGetData.getState().show() },
-          { id: "import-pbip", command: "file-import-pbip", label: t("Import Power BI project…"), icon: <FileInput size={14} />, run: importPowerBi },
-          { id: "export-pbip", command: "file-export-pbip", label: t("Export Power BI project…"), icon: <FolderOutput size={14} />, run: exportPbip },
-          { id: "export-ossie", command: "file-export-ossie", label: t("Export Apache Ossie model…"), icon: <FileDown size={14} />, run: exportOssie },
-          { id: "export-pdf", command: "file-export-pdf", label: t("Export to PDF…"), icon: <FileText size={14} />, run: () => void exportPdf(t) },
-          { id: "import-ossie", command: "file-import-ossie", label: t("Import Apache Ossie model…"), icon: <FileUp size={14} />, run: importOssie },
-          null,
-          { id: "docs", command: "file-docs", label: t("Documentation"), icon: <BookOpen size={14} />, run: openDocs },
-          { id: "report-problem", command: "file-report-problem", label: t("Report a problem…"), icon: <Bug size={14} />, run: reportProblem },
-          { id: "discussions", command: "file-discussions", label: t("Ideas and questions…"), icon: <MessagesSquare size={14} />, run: openDiscussions },
-          null,
-          { id: "close", label: t("Close project"), icon: <X size={14} />, shortcut: "Ctrl+W", run: onClose },
-        ], hidden)}
-      />}
       <Dialog
         open={!!exporting}
         onOpenChange={(o) => !o && setExporting(null)}

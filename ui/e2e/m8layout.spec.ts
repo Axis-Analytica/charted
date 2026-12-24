@@ -2,7 +2,7 @@
 // pages each keep their own page), toolbar buttons hide, and the agent does the same
 // through its tools. Every change is a layout change, undone from the Layout menu.
 import { expect, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { overviewPage, workPage, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -94,7 +94,7 @@ test("two views side by side; two report pages keep their own page", async ({ pa
   await expect(tabs).toHaveCount(before + 2);
   const [pa, pb] = (await tabs.allTextContents()).slice(-2).map((x) => x.trim());
   await pageTab(second, { name: pa }).click();
-  await page.getByRole("button", { name: "Bookmarks pane" }).click();
+  await showPane(page, "Bookmarks pane");
   // Two views leave the panes narrow: they share a tabbed column.
   const bookmarks = page.locator(".bookmarks-pane");
   const tab = page.locator(".pane-switch").getByRole("tab", { name: "Bookmarks" });
@@ -112,7 +112,7 @@ test("two views side by side; two report pages keep their own page", async ({ pa
   for (let i = 0; i < 3; i++) await page.keyboard.press("ControlOrMeta+z");
   await expect(tabs).toHaveCount(before);
   await expect(bookmarks.locator(".bookmark-name")).toHaveCount(count);
-  await page.getByRole("button", { name: "Bookmarks pane" }).click();
+  await showPane(page, "Bookmarks pane", false);
   await layoutMenu(page, "Standard");
   await expect(page.locator(".report-view")).toHaveCount(1);
 });
@@ -172,8 +172,24 @@ test("a toolbar button hides, and comes back from the Layout menu", async ({ pag
   await page.getByRole("button", { name: "Report view" }).click();
 });
 
+/** The alignment tools offered for the selected visuals: buttons, or (narrow) a menu. */
+async function alignTools(page: Page): Promise<string[]> {
+  const menu = page.getByRole("button", { name: "Align", exact: true });
+  if (!(await menu.count())) return page.getByRole("group", { name: "Align", exact: true }).getByRole("button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")!));
+  await menu.click();
+  const names = await page.getByRole("menuitem").allInnerTexts();
+  await page.keyboard.press("Escape");
+  return names.map((n) => n.trim());
+}
+
 test("the agent reshapes the layout, and one undo takes it back", async ({ page }) => {
   await openSample(page);
+  // Two visuals selected, so that the toolbar offers to align them.
+  await overviewPage(page);
+  const visuals = page.getByTestId("visual");
+  await visuals.nth(4).click({ position: { x: 5, y: 5 } });
+  await visuals.nth(5).click({ position: { x: 5, y: 5 }, modifiers: ["Shift"] });
+  expect(await alignTools(page)).toContain("Align left");
   await page.keyboard.press("ControlOrMeta+i");
   const pane = page.locator(".agent-pane");
   await expect(pane.locator(".agent-picker")).toContainText("Claude Code");
@@ -187,10 +203,12 @@ test("the agent reshapes the layout, and one undo takes it back", async ({ page 
   await expect(turn.locator(".agent-working")).toHaveCount(0, { timeout: 30_000 });
   await expect(fields(page)).toHaveClass(/is-float/);
   await expect(page.locator(".views .view-slot")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Align left", exact: true })).toHaveCount(0);
+  const left = await alignTools(page);
+  expect(left).toContain("Align top");
+  expect(left).not.toContain("Align left");
   await layoutMenu(page, "Undo layout change");
   await expect(fields(page)).toHaveClass(/is-right/);
   await expect(page.locator(".views")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Align left", exact: true })).toHaveCount(1);
+  expect(await alignTools(page)).toContain("Align left");
   await page.getByRole("button", { name: "Agent pane", exact: true }).click();
 });

@@ -286,6 +286,7 @@ test("more visuals, focus mode, show as a table and export data", async ({ page 
   await stacked.hover();
   await stacked.getByRole("button", { name: "More options" }).click();
   await stacked.getByRole("menuitem", { name: "Export data" }).click();
+  await page.getByRole("dialog", { name: "Export data" }).getByRole("button", { name: "Choose where to save…" }).click();
   await expect.poll(() => existsSync(csv)).toBe(true);
   const lines = readFileSync(csv, "utf8").trim().split("\n");
   expect(lines[0]).toBe("Year,Category,Total Sales");

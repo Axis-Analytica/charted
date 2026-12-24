@@ -1,12 +1,16 @@
-import { CalendarDays, KeyRound, LayoutGrid, Maximize, Minus, MoreHorizontal, Plus, Link2 } from "lucide-react";
+import { CalendarDays, KeyRound, MoreHorizontal } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DiagramPosition } from "../bridge/generated/DiagramPosition";
 import type { Model } from "../bridge/generated/Model";
 import type { Relationship } from "../bridge/generated/Relationship";
 import type { Table } from "../bridge/generated/Table";
+import { cmd } from "../app/catalog";
+import { CommandButton } from "../app/commandViews";
+import { useLayout } from "../app/layout";
 import { useShortcut } from "../app/shortcuts";
+import { Toolbar } from "../app/Toolbar";
+import { DATA_GROUP, MODEL_GROUP, MODEL_STEPS } from "../app/toolbars";
 import { useT } from "../i18n";
-import { Button, IconButton } from "../kit/Button";
 import { Menu } from "../kit/Menu";
 import { ColumnIcon, MeasureIcon, TableIcon } from "../views/icons";
 import { useApp } from "../state/app";
@@ -17,7 +21,6 @@ import { layout, type LayoutResult } from "./layout";
 import { DateTableDialog } from "./DateTableDialog";
 import { RelationshipDialog } from "./RelationshipDialog";
 import "./model.css";
-import { Hideable } from "../app/Hideable";
 
 type Drag = { kind: "card"; table: string; start: Point; origin: Point } | { kind: "pan"; start: Point; origin: Point } | { kind: "link"; table: string; column: string; from: Point; to: Point };
 
@@ -57,9 +60,11 @@ export function relationshipLabel(model: Model, r: Relationship): string {
   return `${name(r.fromTable, r.fromColumn)} → ${name(r.toTable, r.toColumn)}`;
 }
 
-export function ModelView({ model: whole }: { model: Model }) {
+/** `primary`: the first view, whose toolbar has Get data and Refresh. */
+export function ModelView({ model: whole, primary = true }: { model: Model; primary?: boolean }) {
   const model = useMemo(() => withoutAutoDates(whole), [whole]);
   const { t, tn } = useT();
+  const hidden = useLayout().hidden;
   const edit = useApp((s) => s.edit);
   const [auto, setAuto] = useState<LayoutResult | null>(null);
   const [moving, setMoving] = useState<{ table: string; at: Point } | null>(null);
@@ -163,14 +168,14 @@ export function ModelView({ model: whole }: { model: Model }) {
   };
   const selectedRel = model.relationships.find((r) => r.id === selected);
   useShortcut(
-    { id: "model-new-relationship", keys: "", label: "New relationship…", group: "Edit", run: () => newRelationship() },
+    cmd("model-new-relationship", { run: () => newRelationship() }),
     { id: "model-edit-relationship", keys: "Enter", label: "Edit relationship", group: "Edit", run: () => selectedRel && setDialog({ r: selectedRel, isNew: false }), enabled: () => !!selectedRel },
     { id: "model-delete-relationship", keys: "Delete", also: "Backspace", label: "Delete relationship", group: "Edit", run: () => selectedRel && edit("Delete relationship", () => [{ op: "removeRelationship", relationship: selectedRel.id }]), enabled: () => !!selectedRel && !dialog },
-    { id: "model-fit", keys: "Ctrl+0", label: "Fit diagram", group: "View", run: fit },
-    { id: "model-date-table", keys: "", label: "New date table", group: "Edit", run: () => setDateTable(true) },
-    { id: "model-arrange", keys: "", label: "Arrange the diagram", group: "View", run: () => resetLayout() },
-    { id: "model-zoom-in", keys: "", label: "Zoom in", group: "View", run: () => zoomBy(1.2) },
-    { id: "model-zoom-out", keys: "", label: "Zoom out", group: "View", run: () => zoomBy(1 / 1.2) },
+    cmd("model-fit", { run: fit }),
+    cmd("model-date-table", { run: () => setDateTable(true) }),
+    cmd("model-arrange", { run: () => resetLayout() }),
+    cmd("model-zoom-in", { run: () => zoomBy(1.2) }),
+    cmd("model-zoom-out", { run: () => zoomBy(1 / 1.2) }),
   );
 
   const onPointerMove = (e: ReactPointerEvent) => {
@@ -231,32 +236,23 @@ export function ModelView({ model: whole }: { model: Model }) {
 
   return (
     <div className="model-view">
-      <div className="model-toolbar">
-        <Hideable id="model-new-relationship">
-          <Button size="sm" icon={<Link2 size={14} />} onPress={() => newRelationship()}>
-            {t("New relationship")}
-          </Button>
-        </Hideable>
-        <Hideable id="model-date-table">
-          <Button size="sm" variant="ghost" icon={<CalendarDays size={14} />} onPress={() => setDateTable(true)}>
-            {t("New date table")}
-          </Button>
-        </Hideable>
-        <Hideable id="model-arrange">
-          <Button size="sm" variant="ghost" icon={<LayoutGrid size={14} />} onPress={resetLayout}>
-            {t("Arrange")}
-          </Button>
-        </Hideable>
-        <span className="model-toolbar-gap" />
-        <Hideable id="model-zoom">
-          <IconButton label={t("Zoom out")} icon={<Minus size={15} />} onPress={() => zoomBy(1 / 1.2)} />
-          <span className="model-zoom tabular">{Math.round(view.zoom * 100)}%</span>
-          <IconButton label={t("Zoom in")} icon={<Plus size={15} />} onPress={() => zoomBy(1.2)} />
-        </Hideable>
-        <Hideable id="model-fit">
-          <IconButton label={t("Fit diagram")} shortcut="Ctrl+0" icon={<Maximize size={15} />} onPress={fit} />
-        </Hideable>
-      </div>
+      <Toolbar
+        label={t("Model view toolbar")}
+        groups={primary ? [DATA_GROUP, MODEL_GROUP] : [MODEL_GROUP]}
+        steps={MODEL_STEPS}
+        end={
+          <div className="toolbar-group" role="group" aria-label={t("Zoom")}>
+            {!hidden.includes("model-zoom") && (
+              <>
+                <CommandButton id="model-zoom-out" />
+                <span className="model-zoom tabular">{Math.round(view.zoom * 100)}%</span>
+                <CommandButton id="model-zoom-in" />
+              </>
+            )}
+            {!hidden.includes("model-fit") && <CommandButton id="model-fit" />}
+          </div>
+        }
+      />
       <div className="model-body">
         <div
           ref={canvas}

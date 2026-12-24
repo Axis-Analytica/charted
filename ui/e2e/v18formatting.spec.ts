@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { pickColor, workPage } from "./sample";
 
 // Area charts, and the title, background and border settings imported reports bring.
 
@@ -63,16 +63,7 @@ async function formatSection(page: Page, name: string) {
 }
 
 const css = (l: Locator, name: string) => l.evaluate((el, n) => getComputedStyle(el).getPropertyValue(n), name);
-const pick = (box: Locator, name: string, value: string) =>
-  box
-    .getByRole("radiogroup", { name, exact: true })
-    .getByLabel("Custom color")
-    .evaluate((el, v) => {
-      const input = el as HTMLInputElement;
-      input.value = v;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    }, value);
+const pick = (box: Locator, name: string, value: string) => pickColor(box.page(), box, name, value);
 
 type Series = { type: string; stack?: string; areaStyle?: { opacity?: number }; data: ({ value: number | null } | number | null)[] };
 const series = (visual: Locator) =>

@@ -219,7 +219,7 @@ test("on macOS the menus go to the system's menu bar and the top bar drops what 
   // The menu bar, as sent: the Mac's menus, with charted's own Quit.
   await expect.poll(async () => (await menuItem(page, "menu:file"))?.label).toBe("File");
   const menus = await page.evaluate(() => (window as unknown as { __chartedMenu: { menus: Item[] } }).__chartedMenu.menus.map((m) => m.label));
-  expect(menus).toEqual(["charted", "File", "Edit", "View", "Window", "Help"]);
+  expect(menus).toEqual(["charted", "File", "Edit", "View", "Insert", "Arrange", "Window", "Help"]);
   expect(await menuItem(page, "quit")).toMatchObject({ kind: "command", label: "Quit charted", accelerator: "CmdOrCtrl+Q", enabled: true });
   expect(await menuItem(page, "close")).toMatchObject({ label: "Close project", accelerator: "CmdOrCtrl+W", enabled: true });
   expect(await menuItem(page, "report-view")).toMatchObject({ checked: true, accelerator: "CmdOrCtrl+1" });

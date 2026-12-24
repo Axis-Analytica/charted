@@ -1,8 +1,8 @@
 // F6 and Shift+F6 move the keyboard focus between the window's regions — the top
-// bar, the view rail, the canvas or view, each pane, the status bar — as in Power BI
+// bar, the view rail, the toolbar, the canvas or view, each pane, the status bar, as in Power BI
 // and most desktop apps.
-const REGIONS = "header.topbar, nav.rail, .report-center, main.main:not(:has(.report-center)), section.pane, aside.qe-settings, aside.qe-queries, footer.statusbar";
-const FOCUSABLE = "button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])";
+const REGIONS = "header.topbar, nav.rail, .toolbar, .report-center, main.main:not(:has(.report-center)), section.pane, aside.qe-settings, aside.qe-queries, footer.statusbar";
+const FOCUSABLE = "button:not([disabled]):not([tabindex='-1']), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])";
 
 export function cycleRegion(back: boolean) {
   const regions = [...document.querySelectorAll<HTMLElement>(REGIONS)].filter((r) => r.offsetParent !== null && !r.closest("[inert]"));

@@ -216,6 +216,6 @@ compared with Power BI's own answers: all 3,550 queries with a recorded answer a
 480 newer ones, for FORMAT, errors, table variables and GENERATE, haven't been run in Power BI yet.
 
 [dax-support.md](dax-support.md) lists the 218 functions that are evaluated and the few
-that are recognised but not yet evaluated. The commonest gaps today are DATATABLE,
-CROSSJOIN and dynamic format strings. FORMAT and IFERROR are not yet checked against
-Power BI.
+that are recognised but not yet evaluated. Not every evaluated function was in the
+queries compared with Power BI: FORMAT, IFERROR and GENERATE, among others, are not yet
+checked. The commonest gaps today are DATATABLE, CROSSJOIN and dynamic format strings.

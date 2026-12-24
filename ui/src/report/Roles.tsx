@@ -1,7 +1,7 @@
 // Row-level security: the Manage roles dialog (each role's DAX filters per table and
 // its members), View as (preview the report as one or more roles see it) and the
 // banner shown while viewing.
-import { Eye, Filter, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Eye, Filter, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { errorMessage, transport } from "../bridge";
@@ -12,7 +12,6 @@ import type { Role } from "../bridge/generated/Role";
 import { useT } from "../i18n";
 import { Button, IconButton } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
-import { Menu } from "../kit/Menu";
 import { useApp } from "../state/app";
 import { dataJson } from "../state/dataview";
 import { newId } from "../state/report";
@@ -28,24 +27,6 @@ export const useRolesDialog = create<{ open: "manage" | "viewAs" | null; set(ope
 }));
 
 const roleList = (model: Model): Role[] => model.roles ?? [];
-
-/** The Security menu in the report toolbar. */
-export function RolesMenu({ model }: { model: Model }) {
-  const { t } = useT();
-  const open = useRolesDialog((s) => s.set);
-  const viewing = useViewedRoles();
-  return (
-    <Menu
-      label={t("Security")}
-      trigger={<ShieldCheck size={15} />}
-      items={[
-        { id: "manage-roles", label: t("Manage roles…"), icon: <Filter size={14} />, run: () => open("manage") },
-        { id: "view-as", label: t("View as…"), icon: <Eye size={14} />, disabled: !roleList(model).length, run: () => open("viewAs") },
-        ...(viewing.length ? [{ id: "stop-viewing", label: t("Stop viewing"), run: () => useViewAs.getState().stop() }] : []),
-      ]}
-    />
-  );
-}
 
 /** Shown above the canvas while the report is viewed as roles. */
 export function ViewAsBanner({ model }: { model: Model }) {

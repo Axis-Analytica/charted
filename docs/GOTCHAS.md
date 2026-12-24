@@ -122,6 +122,8 @@ section for the area you are about to change. The layout of the code is in
   as SQLite and PostgreSQL. Import doesn't load them; the first Refresh asks.
 - **Arrow JS decodes DECIMAL poorly.** `Session::preview` casts DECIMAL and HUGEINT to
   DOUBLE for display only. Do the same in any display query.
+- **Tags of data jobs are shared by the whole process**, not by one `App`. Tests in one
+  binary that cancel by tag need tags of their own, or they stop each other's queries.
 - **Locks.** The project lock is per process, and DuckDB allows one writer. A running
   `charted-headless serve` that opened a project makes `charted open` of it fail with
   "already open", and the command line cannot open a project the app has open. Tests
@@ -354,6 +356,15 @@ section for the area you are about to change. The layout of the code is in
   `data-chosen`), and each option its place (`aria-posinset`, `aria-setsize`). Look
   membership up in a `Set`: scanning the selection once per row made a redraw of
   thousands of chosen values take seconds.
+- **A pinch on a trackpad is a wheel event with `ctrlKey`** in Chromium and WebView2, and
+  `gesturestart`/`gesturechange` in WebKit on a Mac. The wheel listener must not be
+  passive, or the web view zooms the window.
+- **Scroll bars appear just after a zoom** and make the canvas smaller, so the point that
+  was kept still has to be kept once more. Headless Chromium hides scroll bars: to see
+  it, pass `ignoreDefaultArgs: ["--hide-scrollbars"]`.
+- **A click on the canvas must take the keyboard off the page tabs**, or Delete deletes
+  the page instead of the visual.
+- **A menu inside the page is scaled with it.** `ContextMenu` is drawn on the body.
 - **A request's round trip, timed in the browser, includes the page's own work.** The
   answer waits until the main thread is free, so a slow redraw looks like a slow core
   (a slicer's 40 ms commit read as 4 to 9 s). Time the core in the core

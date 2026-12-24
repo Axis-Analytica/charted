@@ -293,7 +293,7 @@ test("a Western European, semicolon-separated CSV reads right, and its settings 
   await page.keyboard.press("ControlOrMeta+4");
   await expect(page.locator(".qe")).toBeVisible();
   await pick(page, file);
-  await page.locator(".qe-ribbon").getByRole("button", { name: "New source" }).click();
+  await page.getByRole("toolbar", { name: "Transform data" }).getByRole("button", { name: "New source" }).click();
   await page.getByRole("menuitem", { name: "Text/CSV" }).click();
   const body = page.locator(".qe-preview tbody");
   await expect(body.locator("tr").first()).toContainText("Café crème");
