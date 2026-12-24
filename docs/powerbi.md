@@ -36,8 +36,9 @@ report say when that refresh was, if the file does.
 - **Calculated columns and tables show the values Power BI stored** until you edit or
   refresh something they read. Then charted computes them. The import report lists those
   where the two differ.
-- The import has not been checked against Power BI itself. Compare a few totals before you
-  rely on them.
+- Three Microsoft samples and one real report were compared with the Power BI Service in
+  December 2026. Nearly all the numbers compared agreed, and the ones that didn't were traced
+  and fixed. Compare a few totals of your own before you rely on them.
 
 Some files can't be opened, and charted says which kind it is and what to do:
 
@@ -125,8 +126,9 @@ imported again; settings Power BI didn't touch come back from the annotation. On
 settings work that way: a visual moved or given other fields in Power BI still comes back
 as charted wrote it.
 
-None of this has been compared with Power BI on screen. The mapping follows the files
-Power BI writes, nine sample reports and Microsoft's schemas.
+The mapping follows the files Power BI writes, nine sample reports and Microsoft's schemas.
+Four reports were compared with the Power BI Service on screen in December 2026: the look
+comes close, with known differences ([KNOWN-LIMITS.md](KNOWN-LIMITS.md#how-it-looks)).
 
 ### Power Query charted can't run
 
@@ -278,9 +280,9 @@ The report export is checked against Microsoft's schemas, its formatting against
 Microsoft's theme schema, and a whole export round-trips through charted. Filters, slicer
 choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files.
 
-**Not verified yet:** how an export looks in Power BI Desktop. One opened there without file
-errors; its pages weren't compared. That leaves the report (PBIR) as Power BI draws it, and the M charted writes for Excel, Folder and
-other file sources and for the two JSON column steps, unchecked in Power BI.
+**In Power BI Desktop**, one export has been opened, in December 2026. It opened without
+errors, but no data was loaded. How the report (PBIR) looks there, and the M charted writes
+for Excel, Folder and other file sources and for the two JSON column steps, are unchecked.
 
 ## DAX
 
