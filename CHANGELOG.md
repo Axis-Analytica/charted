@@ -242,6 +242,18 @@ afterwards from the Git history and the docs.
 - Power BI import: a picture set to stretch comes in stretched, not fitted, and a page
   background "Normal" comes in fitted, as Power BI draws it. Edited interactions and
   bookmarks' filters that have names come across.
+- Many-to-many relationships filter. They were kept but ignored, so numbers across one were
+  wrong. As in Power BI, a row counts once however many rows match it, and rows without a
+  match are in the total only. This follows Microsoft's documentation; it hasn't been compared
+  with Power BI yet.
+- A one-to-one relationship no longer counts as two paths between its tables, which refused
+  another relationship that met it.
+- `CALCULATE ( …, FILTER ( ALL ( Product ), … ) )` replaces the filters on Product, and a filter
+  over several columns loses only the ones another filter replaces. Both could give wrong
+  numbers, for instance `FILTER ( Product, … )` around a measure that iterates categories.
+- `ALL ( Product )` no longer clears the filters on a table that also filters Product.
+- New in DAX: ISCROSSFILTERED, CROSSJOIN, DATATABLE, ROW, and tables with columns of several
+  tables as filters.
 - A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
   had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
   [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
@@ -263,7 +275,7 @@ afterwards from the Git history and the docs.
   shape or picture less than 20 pixels high keeps its height: thin lines were bands.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
 - CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (480 newer ones have none yet).
+  DAX queries with a recorded Power BI answer now agree (650 newer ones have none yet).
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

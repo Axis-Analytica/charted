@@ -180,6 +180,13 @@ section for the area you are about to change. The layout of the code is in
 - **CALCULATE uses its rows up.** Its expression can read the current rows (`spent`) but they
   don't become filters again, or `CALCULATE ( [m], ALL ( T[c] ) )` in a row would give the
   row's value.
+- **Filters hold columns, not tables.** Take one off with `take_off`, never by dropping the
+  whole filter: the other columns stay. A `CFilter` of `FILTER ( T, condition )` is only the
+  condition while the context it was read in lasts; `settle` computes its rows once a key or
+  filter of that context is gone. New code that removes keys or filters must end with it.
+- **A graph hop is not always a lookup.** `Reach::with` is where filters come from,
+  `Reach::expanded` what a row has one row of (RELATED, ALL ( T )), `Reach::secured` where
+  role filters come from. Many-to-many hops are only in the first and the last.
 - **What Power BI does, and charted matches.** Probe before assuming otherwise:
   - Result rows are every combination of the grouped columns' values (existing ones
     within a table, crossed between tables), minus rows where every value is blank.

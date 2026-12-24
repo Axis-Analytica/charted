@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use charted_model::{Cardinality, DataType, Id, Model, Table};
+use charted_model::{Cardinality, DataType, Id, Model, Relationship, Table};
 
 use crate::library::LibFn;
 use crate::parser::{BinaryOp, Expr, ExprKind, UnaryOp};
@@ -114,6 +114,8 @@ pub enum InfoFunc {
     HasOneValue,
     /// The column (or any column of the table) is filtered.
     IsFiltered,
+    /// The column's table, or a table that filters it, is filtered.
+    IsCrossFiltered,
     /// The column is a grouping level of the current visual row.
     IsInScope,
     /// LOOKUPVALUE's result: the column's only visible value, the alternate when there
@@ -256,9 +258,11 @@ pub enum TableExpr {
     /// definition, for its shape only.
     Var { name: String, value: Arc<TableExpr> },
     /// GENERATE: each row of `left` with every row `right` has in that row's context.
+    /// CROSSJOIN, when not `per_row`: with every row `right` has.
     Generate {
         left: Box<TableExpr>,
         right: Box<TableExpr>,
+        per_row: bool,
     },
 }
 
@@ -279,7 +283,7 @@ impl TableExpr {
             | TableExpr::SelectColumns { source, .. }
             | TableExpr::Summarize { source, .. } => source.table(),
             TableExpr::Var { value, .. } => value.table(),
-            TableExpr::Generate { left, right } => left.table().or_else(|| right.table()),
+            TableExpr::Generate { left, right, .. } => left.table().or_else(|| right.table()),
             TableExpr::SummarizeColumns { group, .. } => group.first().map(|(t, _)| t),
             TableExpr::List(_) | TableExpr::Calendar { .. } | TableExpr::GenerateSeries { .. } => {
                 None
@@ -374,7 +378,27 @@ impl TableExpr {
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. } => source.distinct(),
             TableExpr::Var { value, .. } => value.distinct(),
+            TableExpr::Generate { left, right, .. } => left.distinct() && right.distinct(),
             _ => false,
+        }
+    }
+
+    /// Model tables whose whole rows these rows have.
+    fn whole_tables(&self) -> Vec<&Id> {
+        match self {
+            TableExpr::Generate { left, right, .. } => {
+                let mut out = left.whole_tables();
+                out.extend(right.whole_tables());
+                out
+            }
+            TableExpr::Filter { source, .. }
+            | TableExpr::Keep { source }
+            | TableExpr::TopN { source, .. }
+            | TableExpr::CalculateTable { source, .. }
+            | TableExpr::AddColumns { source, .. } => source.whole_tables(),
+            TableExpr::Var { value, .. } => value.whole_tables(),
+            _ if self.columns().is_none() => self.table().into_iter().collect(),
+            _ => Vec::new(),
         }
     }
 
@@ -387,6 +411,7 @@ impl TableExpr {
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. } => source.reads_var(),
+            TableExpr::Generate { left, right, .. } => left.reads_var() || right.reads_var(),
             _ => false,
         }
     }
@@ -463,7 +488,7 @@ impl TableExpr {
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. } => source.shape(model),
             TableExpr::Var { value, .. } => value.shape(model),
-            TableExpr::Generate { left, right } => {
+            TableExpr::Generate { left, right, .. } => {
                 let mut s = left.shape(model);
                 s.extend(right.shape(model));
                 s
@@ -499,7 +524,7 @@ impl TableExpr {
             | TableExpr::TopN { source, .. }
             | TableExpr::CalculateTable { source, .. } => source.ext_names(),
             TableExpr::Var { value, .. } => value.ext_names(),
-            TableExpr::Generate { left, right } => {
+            TableExpr::Generate { left, right, .. } => {
                 let mut s = left.ext_names();
                 s.extend(right.ext_names());
                 s
@@ -529,7 +554,7 @@ impl TableExpr {
             | TableExpr::CalculateTable { source, .. }
             | TableExpr::AddColumns { source, .. } => source.filter_columns(model),
             TableExpr::Var { value, .. } => value.filter_columns(model),
-            TableExpr::Generate { left, right } => {
+            TableExpr::Generate { left, right, .. } => {
                 let mut columns = left.filter_columns(model);
                 columns.extend(right.filter_columns(model));
                 columns
@@ -689,7 +714,7 @@ pub enum Bound {
     Info {
         func: InfoFunc,
         table: Id,
-        /// Empty for ISFILTERED on a whole table.
+        /// Empty for ISFILTERED and ISCROSSFILTERED on a whole table.
         column: Option<Id>,
         alternate: Option<Box<Bound>>,
     },
@@ -763,6 +788,10 @@ pub const SUPPORTED: &[&str] = &[
     "COALESCE",
     "CONCATENATE",
     "CONCATENATEX",
+    "CROSSJOIN",
+    "DATATABLE",
+    "ROW",
+    "ISCROSSFILTERED",
     "COUNT",
     "COUNTA",
     "COUNTBLANK",
@@ -985,8 +1014,11 @@ const TABLE_FUNCTIONS: &[&str] = &[
     "SUMMARIZE",
     "SUMMARIZECOLUMNS",
     "CALENDAR",
+    "CROSSJOIN",
+    "DATATABLE",
     "GENERATE",
     "GENERATESERIES",
+    "ROW",
     "SAMEPERIODLASTYEAR",
     "DATEADD",
     "PARALLELPERIOD",
@@ -1008,6 +1040,43 @@ const TABLE_FUNCTIONS: &[&str] = &[
 /// Tables whose rows are being iterated, innermost last.
 type Rows<'a, 'b> = &'b [&'a Table];
 
+/// One way a relationship looks a row up: each row of the many side (or of either side
+/// of a one-to-one relationship) has at most one row on the one side, which is part of
+/// its expanded table, and the one side gets a blank row for keys it lacks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ToOne<'m> {
+    pub many: &'m Id,
+    pub many_column: &'m Id,
+    pub one: &'m Id,
+    pub one_column: &'m Id,
+}
+
+/// The lookups a relationship gives. A many-to-many relationship gives none: it only
+/// passes filters on (Power BI calls it limited).
+pub fn to_one(r: &Relationship) -> impl Iterator<Item = ToOne<'_>> {
+    let forward = ToOne {
+        many: &r.from_table,
+        many_column: &r.from_column,
+        one: &r.to_table,
+        one_column: &r.to_column,
+    };
+    let backward = ToOne {
+        many: &r.to_table,
+        many_column: &r.to_column,
+        one: &r.from_table,
+        one_column: &r.from_column,
+    };
+    let (f, b) = match (r.from_cardinality, r.to_cardinality) {
+        (Cardinality::Many, Cardinality::One) => (true, false),
+        (Cardinality::One, Cardinality::Many) => (false, true),
+        (Cardinality::One, Cardinality::One) => (true, true),
+        (Cardinality::Many, Cardinality::Many) => (false, false),
+    };
+    f.then_some(forward)
+        .into_iter()
+        .chain(b.then_some(backward))
+}
+
 /// Whether `to` is on the one side of a chain of active relationships from `from`.
 pub fn reaches(model: &Model, from: &str, to: &str) -> bool {
     let mut seen = vec![from.to_string()];
@@ -1015,13 +1084,7 @@ pub fn reaches(model: &Model, from: &str, to: &str) -> bool {
     while i < seen.len() {
         let t = seen[i].clone();
         for r in model.relationships.iter().filter(|r| r.active) {
-            let next = match (r.from_cardinality, r.to_cardinality) {
-                (Cardinality::Many, Cardinality::One) if r.from_table == t => Some(&r.to_table),
-                (Cardinality::One, Cardinality::Many) if r.to_table == t => Some(&r.from_table),
-                (Cardinality::One, Cardinality::One) if r.from_table == t => Some(&r.to_table),
-                (Cardinality::One, Cardinality::One) if r.to_table == t => Some(&r.from_table),
-                _ => None,
-            };
+            let next = to_one(r).find(|x| *x.many == t).map(|x| x.one);
             if let Some(n) = next
                 && !seen.contains(n)
             {
@@ -1832,15 +1895,17 @@ impl<'a> Binder<'a> {
     /// table), which matters once the context isn't the one it was made in. charted
     /// doesn't do that, so it says so rather than give a wrong number.
     fn as_filter(&mut self, t: TableExpr, span: Span) -> Option<FilterArg> {
-        let whole = t.columns().is_none();
         if t.reads_var()
-            && whole
-            && let Some(name) = t.table().and_then(|id| self.model.table(id)).filter(|x| {
-                self.model
-                    .tables
-                    .iter()
-                    .any(|other| other.id != x.id && reaches(self.model, &x.id, &other.id))
-            })
+            && let Some(name) = t
+                .whole_tables()
+                .iter()
+                .filter_map(|id| self.model.table(id))
+                .find(|x| {
+                    self.model
+                        .tables
+                        .iter()
+                        .any(|other| other.id != x.id && reaches(self.model, &x.id, &other.id))
+                })
         {
             let message = format!(
                 "charted can't yet filter by a table variable that holds whole rows of '{}' inside another CALCULATE or iterator; use the columns you need, such as SUMMARIZE ( … ) or VALUES ( … )",
@@ -1964,6 +2029,12 @@ impl<'a> Binder<'a> {
                         let mut group = Vec::new();
                         for a in &args[1..first] {
                             let (t, c) = self.column_arg(a)?;
+                            // The table's own columns and those it can look up (its
+                            // expanded table): a many-to-many relationship looks up none.
+                            let own = source.table().is_none_or(|x| *x == t.id || reaches(self.model, x, &t.id));
+                            if !own && !source.carried(self.model).contains(&c.id) {
+                                return self.err(a.span, format!("SUMMARIZE can't group by '{}'[{}]: the table has no such column, and no many-to-one relationship leads to it", t.name, c.name)).and(None);
+                            }
                             group.push((t.id.clone(), c.id.clone()));
                         }
                         let table = Box::new(TableExpr::Summarize { source: Box::new(source), group });
@@ -2004,8 +2075,48 @@ impl<'a> Binder<'a> {
                         if let Some((_, n)) = r.iter().find(|c| l.contains(c)) {
                             return self.err(e.span, format!("GENERATE's tables both have the column [{n}]; rename one with SELECTCOLUMNS")).and(None);
                         }
-                        Some(TableExpr::Generate { left: Box::new(left), right: Box::new(right) })
+                        Some(TableExpr::Generate { left: Box::new(left), right: Box::new(right), per_row: true })
                     }
+                    "CROSSJOIN" => {
+                        if !self.arity(&upper, args, e.span, 2, usize::MAX) {
+                            return None;
+                        }
+                        let tables: Vec<Option<TableExpr>> = args.iter().map(|a| self.table_expr(a, rows)).collect();
+                        let mut joined: Option<TableExpr> = None;
+                        for (t, a) in tables.into_iter().zip(args) {
+                            let right = t?;
+                            let Some(left) = joined else {
+                                joined = Some(right);
+                                continue;
+                            };
+                            let shape = left.shape(self.model);
+                            if let Some((_, n)) = right.shape(self.model).iter().find(|c| shape.contains(c)) {
+                                return self.err(a.span, format!("CROSSJOIN's tables both have the column [{n}]; rename one with SELECTCOLUMNS")).and(None);
+                            }
+                            joined = Some(TableExpr::Generate { left: Box::new(left), right: Box::new(right), per_row: false });
+                        }
+                        joined
+                    }
+                    "ROW" => {
+                        if !self.arity(&upper, args, e.span, 2, usize::MAX) {
+                            return None;
+                        }
+                        if !args.len().is_multiple_of(2) {
+                            return self.err(e.span, "ROW takes names and expressions in pairs").and(None);
+                        }
+                        let mut cols = Vec::new();
+                        for pair in args.chunks(2) {
+                            let ExprKind::Text(name) = &pair[0].kind else {
+                                return self.err(pair[0].span, "the new column's name, as text").and(None);
+                            };
+                            cols.push((name.clone(), self.expr(&pair[1], rows)?));
+                        }
+                        Some(TableExpr::SelectColumns {
+                            source: Box::new(TableExpr::List(vec![vec![Bound::Whole(1)]])),
+                            cols,
+                        })
+                    }
+                    "DATATABLE" => self.data_table(args, e.span),
                     "CALENDAR" => {
                         if !self.arity(&upper, args, e.span, 2, 2) {
                             return None;
@@ -2102,6 +2213,90 @@ impl<'a> Binder<'a> {
                 .err(e.span, "this needs a table, such as Sales, VALUES ( Product[Category] ) or FILTER ( … )")
                 .and(None),
         }
+    }
+
+    /// DATATABLE ( name, type, …, { { value, … }, … } ): a table written out, its values
+    /// constants of the types given.
+    fn data_table(&mut self, args: &[Expr], span: Span) -> Option<TableExpr> {
+        if args.len() < 3 || args.len().is_multiple_of(2) {
+            return self
+                .err(span, "DATATABLE takes names and types in pairs, then the rows as { { value, … }, … }")
+                .and(None);
+        }
+        let (columns, rows) = args.split_at(args.len() - 1);
+        let mut types = Vec::new();
+        for pair in columns.chunks(2) {
+            let ExprKind::Text(name) = &pair[0].kind else {
+                return self
+                    .err(pair[0].span, "the new column's name, as text")
+                    .and(None);
+            };
+            let keyword = match &pair[1].kind {
+                ExprKind::Table(t) => t.to_ascii_uppercase(),
+                _ => String::new(),
+            };
+            let ty = match keyword.as_str() {
+                "INTEGER" => DataType::Int64,
+                "DOUBLE" | "CURRENCY" => DataType::Double,
+                "STRING" => DataType::String,
+                "BOOLEAN" => DataType::Boolean,
+                "DATETIME" => DataType::DateTime,
+                _ => {
+                    return self
+                        .err(
+                            pair[1].span,
+                            "the type is INTEGER, DOUBLE, STRING, BOOLEAN, CURRENCY or DATETIME",
+                        )
+                        .and(None);
+                }
+            };
+            types.push((name.clone(), ty));
+        }
+        let ExprKind::List(items) = &rows[0].kind else {
+            return self
+                .err(
+                    rows[0].span,
+                    "DATATABLE's rows are written { { value, … }, … }",
+                )
+                .and(None);
+        };
+        let mut out = Vec::new();
+        for item in items {
+            let ExprKind::List(cells) = &item.kind else {
+                return self
+                    .err(item.span, "each row is written { value, … }")
+                    .and(None);
+            };
+            if cells.len() != types.len() {
+                return self
+                    .err(item.span, format!("every row needs {} values", types.len()))
+                    .and(None);
+            }
+            let mut row = Vec::new();
+            for (cell, (_, ty)) in cells.iter().zip(&types) {
+                let Some(value) = constant(cell, *ty) else {
+                    return self
+                        .err(cell.span, "DATATABLE takes constants of the column's type")
+                        .and(None);
+                };
+                row.push(value);
+            }
+            out.push(row);
+        }
+        if out.is_empty() {
+            return self
+                .err(rows[0].span, "charted's DATATABLE needs at least one row")
+                .and(None);
+        }
+        let names = list_names(&out);
+        Some(TableExpr::SelectColumns {
+            source: Box::new(TableExpr::List(out)),
+            cols: types
+                .into_iter()
+                .zip(names)
+                .map(|((name, _), from)| (name, Bound::Ext { name: from }))
+                .collect(),
+        })
     }
 
     /// ALL/REMOVEFILTERS/ALLSELECTED arguments: a table, or columns of one table.
@@ -2215,11 +2410,11 @@ impl<'a> Binder<'a> {
                 "TREATAS" => return self.treatas(args, e.span, rows),
                 "FILTER" | "VALUES" | "DISTINCT" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE"
                 | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS"
-                | "GENERATE" | "FIRSTNONBLANK" | "LASTNONBLANK" | "SAMEPERIODLASTYEAR"
-                | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD"
-                | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH"
-                | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER"
-                | "NEXTYEAR" => {
+                | "GENERATE" | "CROSSJOIN" | "FIRSTNONBLANK" | "LASTNONBLANK"
+                | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD"
+                | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY"
+                | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY"
+                | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
                     let t = self.table_expr(e, rows)?;
                     return self.as_filter(t, e.span);
                 }
@@ -2703,7 +2898,7 @@ impl<'a> Binder<'a> {
                         }),
                         right: Box::new(Bound::Var(name)),
                     };
-                    let key = self.model.relationships.iter().find(|r| r.to_table == st.id).map(|r| r.to_column.clone());
+                    let key = self.model.relationships.iter().flat_map(to_one).find(|x| *x.one == st.id).map(|x| x.one_column.clone());
                     let columns = match key {
                         Some(key) => {
                             condition = Bound::Binary {
@@ -2776,7 +2971,7 @@ impl<'a> Binder<'a> {
                     _ => Bound::Text(String::new()),
                 })
             }
-            "SELECTEDVALUE" | "HASONEVALUE" | "ISINSCOPE" | "ISFILTERED" => {
+            "SELECTEDVALUE" | "HASONEVALUE" | "ISINSCOPE" | "ISFILTERED" | "ISCROSSFILTERED" => {
                 let (min, max) = if upper == "SELECTEDVALUE" { (1, 2) } else { (1, 1) };
                 if !self.arity(&upper, args, span, min, max) {
                     return None;
@@ -2785,9 +2980,10 @@ impl<'a> Binder<'a> {
                     "SELECTEDVALUE" => InfoFunc::SelectedValue,
                     "HASONEVALUE" => InfoFunc::HasOneValue,
                     "ISINSCOPE" => InfoFunc::IsInScope,
+                    "ISCROSSFILTERED" => InfoFunc::IsCrossFiltered,
                     _ => InfoFunc::IsFiltered,
                 };
-                if func == InfoFunc::IsFiltered
+                if matches!(func, InfoFunc::IsFiltered | InfoFunc::IsCrossFiltered)
                     && let ExprKind::Table(tn) = &args[0].kind
                 {
                     let t = self.table(tn, args[0].span)?;
@@ -2962,7 +3158,7 @@ impl<'a> Binder<'a> {
                     param: None,
                 })
             }
-            "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATE" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
+            "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATE" | "CROSSJOIN" | "ROW" | "DATATABLE" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
             | "USERELATIONSHIP" | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => self.err(
                 span,
                 format!("{upper} returns a table; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS"),
@@ -3180,6 +3376,83 @@ fn order_keyword(e: &Expr) -> Option<bool> {
     }
 }
 
+/// A constant of DATATABLE as a value of its column's type.
+fn constant(e: &Expr, ty: DataType) -> Option<Bound> {
+    let negative = matches!(
+        &e.kind,
+        ExprKind::Unary {
+            op: UnaryOp::Neg,
+            ..
+        }
+    );
+    let inner = match &e.kind {
+        ExprKind::Unary {
+            op: UnaryOp::Neg | UnaryOp::Plus,
+            expr,
+        } => &expr.kind,
+        kind => kind,
+    };
+    if let ExprKind::Call { name, args } = inner
+        && args.is_empty()
+    {
+        return match name.to_ascii_uppercase().as_str() {
+            "BLANK" => Some(Bound::Blank),
+            "TRUE" if ty == DataType::Boolean => Some(Bound::Bool(true)),
+            "FALSE" if ty == DataType::Boolean => Some(Bound::Bool(false)),
+            _ => None,
+        };
+    }
+    let sign = if negative { -1 } else { 1 };
+    match (inner, ty) {
+        (ExprKind::Whole(n), DataType::Int64) => Some(Bound::Whole(sign * n)),
+        (ExprKind::Whole(n), DataType::Double) => Some(Bound::Number((sign * n) as f64)),
+        (ExprKind::Number(n), DataType::Double) => Some(Bound::Number(f64::from(sign as i32) * n)),
+        (ExprKind::Bool(b), DataType::Boolean) => Some(Bound::Bool(*b)),
+        (ExprKind::Text(t), DataType::String) => Some(Bound::Text(t.clone())),
+        (ExprKind::Text(t), DataType::DateTime) => moment(t),
+        _ => None,
+    }
+}
+
+/// `2025-01-31` or `2025-01-31 10:30:00` as the date and time it is.
+fn moment(text: &str) -> Option<Bound> {
+    let (day, time) = text
+        .trim()
+        .split_once([' ', 'T'])
+        .unwrap_or((text.trim(), "0:0:0"));
+    let parts = |t: &str, by: char| -> Option<Vec<i64>> {
+        let p: Vec<i64> = t.split(by).map(|x| x.parse().ok()).collect::<Option<_>>()?;
+        p.iter().all(|x| *x >= 0).then_some(p)
+    };
+    let (d, mut t) = (parts(day, '-')?, parts(time, ':')?);
+    t.resize(3, 0);
+    let days = match d.get(1)? {
+        4 | 6 | 9 | 11 => 30,
+        2 if d[0] % 4 == 0 && (d[0] % 100 != 0 || d[0] % 400 == 0) => 29,
+        2 => 28,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if d.len() != 3
+        || !(1900..=9999).contains(&d[0])
+        || !(1..=days).contains(&d[2])
+        || t[0] > 23
+        || t[1] > 59
+        || t[2] > 59
+    {
+        return None;
+    }
+    let call = |func, v: &[i64]| Bound::Call {
+        func,
+        args: v.iter().map(|x| Bound::Whole(*x)).collect(),
+    };
+    Some(Bound::Binary {
+        op: BinaryOp::Add,
+        left: Box::new(call(ScalarFunc::Date, &d)),
+        right: Box::new(call(ScalarFunc::Lib(LibFn::Time), &t)),
+    })
+}
+
 /// A table constructor's column names: `Value`, or `Value1`, `Value2`… for rows of
 /// several values.
 fn list_names(rows: &[Vec<Bound>]) -> Vec<String> {
@@ -3209,7 +3482,7 @@ fn walk_table(t: &TableExpr, f: &mut dyn FnMut(&Bound)) {
             filters.iter().for_each(|fa| walk_filter(fa, f));
             cols.iter().for_each(|(_, x)| walk(x, f));
         }
-        TableExpr::Generate { left, right } => {
+        TableExpr::Generate { left, right, .. } => {
             walk_table(left, f);
             walk_table(right, f);
         }

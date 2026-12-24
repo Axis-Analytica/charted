@@ -101,6 +101,8 @@ FIXED|Number; [Decimals]; [NoCommas]|Text|A number rounded to a number of decima
 FLOOR|Number; Significance|Math|Rounds down to the nearest multiple of significance.
 FORMAT|Value; FormatString; [LocaleName]|Text|Converts a value to text with a format string.
 GCD|Number1; Number2|Math|The greatest common divisor of two integers.
+CROSSJOIN|Table1; Table2; [Table3…]|Table|Every row of one table with every row of the others.
+DATATABLE|ColumnName; DataType; [ColumnName; DataType…]; Data|Table|A table written out as constants: { { value, … }, … }.
 GENERATE|Table1; Table2|Table|The cross join of each row of Table1 with Table2 evaluated in its context.
 GENERATESERIES|StartValue; EndValue; [IncrementValue]|Table|A table with one column, Value, of the numbers from the start value to the end value.
 GEOMEANX|Table; Expression|Statistical|The geometric mean of an expression evaluated for each row.
@@ -115,6 +117,7 @@ ISEMPTY|Table|Information|Whether a table has no rows.
 ISERROR|Value|Information|TRUE when the value is an error.
 ISEVEN|Number|Information|Whether a number, rounded, is even.
 ISFILTERED|TableOrColumn|Information|TRUE when the column (or any column of the table) is filtered directly.
+ISCROSSFILTERED|TableOrColumn|Information|TRUE when the column's table, or a table that filters it, is filtered.
 ISINSCOPE|Column|Information|TRUE when the column is a grouping level of the current row in the visual.
 ISLOGICAL|Value|Information|Whether a value is TRUE or FALSE.
 ISNONTEXT|Value|Information|Whether a value isn't text (blank isn't text).
@@ -209,6 +212,7 @@ STDEVX.P|Table; Expression|Statistical|The standard deviation of a population, f
 STDEVX.S|Table; Expression|Statistical|The standard deviation of a sample, from an expression per row.
 SUBSTITUTE|Text; OldText; NewText; [InstanceNumber]|Text|Replaces text by matching.
 SUM|Column|Aggregation|The sum of a column's numbers.
+ROW|Name; Expression; [Name; Expression…]|Table|A table of one row.
 SUMMARIZE|Table; GroupByColumn…; [Name; Expression]…|Table|A table grouped by columns, with optional expressions.
 SUMMARIZECOLUMNS|GroupByColumn…; [Filter]…; [Name; Expression]…|Table|A table grouped by columns with expressions, as visuals use.
 SUMX|Table; Expression|Aggregation|The sum of an expression evaluated for each row of a table.
@@ -313,8 +317,11 @@ pub fn support_markdown() -> String {
          - **Relationships.** Active many-to-one and one-to-one relationships filter from the one \
            side to the many side; *Both* also filters the other way. USERELATIONSHIP switches an \
            inactive relationship on inside CALCULATE. Changes that would give filters two active \
-           paths between tables are refused, as in Power BI. Many-to-many relationships are \
-           stored and exported but do not filter yet.\n\
+           paths between tables are refused, as in Power BI. A many-to-many \
+           relationship filters by its keys, from its *to* table to its *from* table or both \
+           ways: a row counts once however many rows match it, rows that match none are left \
+           out of any filter through it (there is no blank row), and RELATED, SUMMARIZE and \
+           ALL of the table don't follow it. Not checked against Power BI yet.\n\
          - **Calculated columns** are evaluated per row of their table with no filters, and \
            stored with the data. They may aggregate: `CALCULATE ( SUM ( Sales[Amount] ) )` and \
            measures transition the row into a filter (on every column the row has), \
@@ -368,14 +375,22 @@ pub fn support_markdown() -> String {
          - **Table variables** (`VAR top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated \
            in the filter context where they are defined and keep those rows wherever they are \
            used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a \
-           CALCULATE filter, inside another CALCULATE or iterator too. There, two kinds can be \
-           iterated but are refused as filters: whole rows of a table on the many side of a \
-           relationship (Power BI also filters the related tables by them) and tables with \
-           columns of several tables. Not checked against Power BI yet.\n\
+           CALCULATE filter, inside another CALCULATE or iterator too. There, whole rows \
+           of a table on the many side of a relationship can be iterated but are refused as a \
+           filter (Power BI also filters the related tables by them). Not checked against Power BI yet.\n\
          - **IN** takes a list of values or a table expression with as many columns as values.\n\
          - **GENERATE** evaluates its second table in the row context of each row of the \
-           first, and leaves out rows with nothing in the second. Not checked against Power BI \
-           yet.\n\
+           first, and leaves out rows with nothing in the second. **CROSSJOIN** has \
+           every combination of its tables' rows. Not checked against Power BI yet.\n\
+         - **DATATABLE** takes constants of its column types; dates are written \
+           `\"2025-01-31\"` or `\"2025-01-31 10:30:00\"`. **ROW** is a table of one row.\n\
+         - **Filters over several columns**, of one table or more (`FILTER ( Product, … )`, \
+           `SUMMARIZE ( Sales, Product[Category], 'Date'[Year] )`), lose only the columns a \
+           later filter or row replaces, and keep the values the others have.\n\
+         - **ISFILTERED** is about filters on the column itself (or any column of the table), \
+           **ISCROSSFILTERED** also about those on the rest of its table and on tables that \
+           filter it. After context transition only the key column of a related table counts \
+           as filtered. Not checked against Power BI yet.\n\
          - **CALCULATE in a row context** turns the current rows into filters once; its own \
            filters may then replace them, for the measures inside it too \
            (`SUMX ( VALUES ( T[c] ), CALCULATE ( [Sales], ALL ( T[c] ) ) )` adds up the total).\n\

@@ -30,7 +30,7 @@ All of it is now merged, and `main` is the only trunk.
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
 Conformance is 3,550 of the 3,550 queries with a recorded answer (3,547 until the
-CONCATENATEX tie orders were solved on 2026-12-25); 480 newer queries, for FORMAT,
+CONCATENATEX tie orders were solved on 2026-12-25); 650 newer queries, for FORMAT,
 errors, table variables and GENERATE, still wait for Power BI's answers. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
@@ -40,7 +40,7 @@ preview now builds without the hardened runtime; it comes back with Developer ID
 signing (stage 6). Installers built before that fix do not open on a Mac.
 
 Still open from the old plan: M11.7 (IFERROR and DAX errors), M11.8 (one FORMAT engine),
-M11.9 (dynamic format strings), M11.10 (DATATABLE, CROSSJOIN), and all of M12
+M11.9 (dynamic format strings), and all of M12
 (formatting depth). Their specs are in [PLAN.md](PLAN.md).
 
 ### What is strong
@@ -424,11 +424,17 @@ Conformance runs need the owner's Power BI sign-in.*
   (`crates/dax/src/ties.rs`). It is checked for lists of up to nine items.
 - **Built 2026-12-25, not yet checked in Power BI:** a table variable used inside CALCULATE
   or an iterator, with the rows it had where it was defined; `IN` a table; GENERATE. 210 of
-  the queries without answers are for these. Two kinds of variable are still refused as
-  filters in another context, with a message: whole rows of a fact table, and columns of
-  several tables (KNOWN-LIMITS.md).
-- Open: M11.9: dynamic format strings. M11.10: DATATABLE, CROSSJOIN. Many-to-many
-  filtering, or a clear warning where it is ignored.
+  the queries without answers are for these. A variable that holds whole rows of a
+  fact table is still refused as a filter in another context, with a message
+  (KNOWN-LIMITS.md).
+- **Built 2026-12-25, not yet checked in Power BI:** many-to-many relationships filter;
+  one-to-one relationships no longer count as two paths; ISCROSSFILTERED; M11.10
+  (DATATABLE, CROSSJOIN, and ROW); filters with columns of several tables. On the way,
+  filters over several columns were found to be kept or dropped whole when one column was
+  replaced, and `FILTER ( ALL ( T ), … )` not to replace the filters on T: wrong numbers,
+  now fixed. 170 of the queries without answers are for these; relationships need a
+  conformance model of their own.
+- Open: M11.9: dynamic format strings.
 
 **Stage 16. Formatting that survives import (M12).** *Should; area charts are launch.
 L. Strong for the mapping, standard for settings.*
