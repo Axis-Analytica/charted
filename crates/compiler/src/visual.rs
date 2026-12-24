@@ -239,6 +239,8 @@ pub(crate) const DATE_SHIFT_GAP: &str = "DATEADD and SAMEPERIODLASTYEAR expect a
 
 #[derive(Debug, Clone, PartialEq)]
 struct CFilter {
+    /// Its table; of a value set with columns of several (SUMMARIZE, CROSSJOIN), the
+    /// first one's (`Compiler::filter_tables` has them all).
     table: Id,
     /// The columns it filters (replaced by a later filter on any of them).
     columns: Vec<Id>,
@@ -2295,7 +2297,7 @@ impl<'a> Compiler<'a> {
                 for (c, i) in f.pred.matched() {
                     conds.push(format!(
                         "s.v{i} IS NOT DISTINCT FROM {}",
-                        self.column_sql(&f.table, c)?.0
+                        self.set_column(f, c)?
                     ));
                 }
                 for k in keys {
@@ -2314,17 +2316,51 @@ impl<'a> Compiler<'a> {
         })
     }
 
+    /// The tables a filter's columns are of.
+    fn filter_tables(&self, f: &CFilter) -> Vec<Id> {
+        let mut out: Vec<Id> = Vec::new();
+        for c in &f.columns {
+            let t = self.table_of(c).unwrap_or_else(|| f.table.clone());
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        }
+        out
+    }
+
+    /// What a filter is to the tables `reached`: itself, or the values its rows have in
+    /// their columns when it has columns of others as well.
+    fn reaching(&self, f: &CFilter, reached: impl Fn(&str) -> bool) -> Option<CFilter> {
+        let tables = self.filter_tables(f);
+        let there = tables.iter().filter(|t| reached(t)).count();
+        if there == 0 {
+            return None;
+        }
+        let mut f = f.clone();
+        if there < tables.len() {
+            let here = |c: &Id| self.table_of(c).is_some_and(|t| reached(&t));
+            f.columns.retain(here);
+            if let Pred::InSet { columns, .. } = &mut f.pred {
+                columns.retain(|(c, _)| here(c));
+            }
+        }
+        Some(f)
+    }
+
+    /// The SQL of a column of a value set, whichever table it is of.
+    fn set_column(&self, f: &CFilter, column: &Id) -> Result<String> {
+        let t = self.table_of(column).unwrap_or_else(|| f.table.clone());
+        Ok(self.column_sql(&t, column)?.0)
+    }
+
     /// Tables a filter's condition needs joined (its table, and RELATED lookups). The keys
     /// a value set was made for come with the set, not from their tables.
-    fn pred_tables(f: &CFilter) -> Vec<Id> {
-        let mut out = vec![f.table.clone()];
-        match &f.pred {
-            Pred::Cond(b) => {
-                let mut rel = Vec::new();
-                related_refs(b, &mut rel);
-                out.extend(rel.into_iter().map(|(t, _)| t));
-            }
-            _ => {}
+    fn pred_tables(&self, f: &CFilter) -> Vec<Id> {
+        let mut out = self.filter_tables(f);
+        if let Pred::Cond(b) = &f.pred {
+            let mut rel = Vec::new();
+            related_refs(b, &mut rel);
+            out.extend(rel.into_iter().map(|(t, _)| t));
         }
         out
     }
@@ -2502,15 +2538,14 @@ impl<'a> Compiler<'a> {
         let filters: Vec<CFilter> = if apply_ctx {
             ctx.filters
                 .iter()
-                .filter(|f| reach.reaches(base, &f.table))
-                .cloned()
+                .filter_map(|f| self.reaching(f, |t| reach.reaches(base, t)))
                 .collect()
         } else {
             Vec::new()
         };
         let mut needed: Vec<Id> = keys.iter().map(|k| k.table.clone()).collect();
         for f in &filters {
-            needed.extend(Self::pred_tables(f));
+            needed.extend(self.pred_tables(f));
         }
         needed.extend(extra_tables.iter().cloned());
         // Row-level security on this table and the tables it reaches, whatever the context.
@@ -2562,7 +2597,7 @@ impl<'a> Compiler<'a> {
                 for (c, i) in &matched {
                     on.push(format!(
                         "{s}.v{i} IS NOT DISTINCT FROM {}",
-                        self.column_sql(&f.table, c)?.0
+                        self.set_column(f, c)?
                     ));
                 }
                 for k in set_keys {
@@ -2993,8 +3028,10 @@ impl<'a> Compiler<'a> {
                     self.table_filter(t, keep, &outer, frame, rows, &mut added)?;
                     // A filter on a date table's date column replaces all its filters.
                     for (f, _) in &added[before..] {
-                        if !keep && crate::replaces_date_table(self.model, &f.table, &f.columns) {
-                            date_tables.push(f.table.clone());
+                        for t in self.filter_tables(f) {
+                            if !keep && crate::replaces_date_table(self.model, &t, &f.columns) {
+                                date_tables.push(t);
+                            }
                         }
                     }
                 }
@@ -3005,8 +3042,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        c.keys.retain(|k| !date_tables.contains(&k.table));
-        c.filters.retain(|f| !date_tables.contains(&f.table));
+        self.take_off(&mut c, |t, _| date_tables.contains(t))?;
         // Filter arguments replace the filters already there, and are ANDed together.
         for (f, keep) in &added {
             if !keep {
@@ -3432,7 +3468,7 @@ impl<'a> Compiler<'a> {
             let gone: Vec<Id> = f
                 .columns
                 .iter()
-                .filter(|x| off(&f.table, x))
+                .filter(|x| off(&self.table_of(x).unwrap_or_else(|| f.table.clone()), x))
                 .cloned()
                 .collect();
             if gone.len() == f.columns.len() {
@@ -3480,11 +3516,10 @@ impl<'a> Compiler<'a> {
                 .keys
                 .iter()
                 .all(|k| !reach.reaches(table, &k.table) || c.keys.contains(k))
-                && read_in
-                    .ctx
-                    .filters
-                    .iter()
-                    .all(|f| !reach.reaches(table, &f.table) || c.filters.contains(f))
+                && read_in.ctx.filters.iter().all(|f| {
+                    let reached = |t: &str| reach.reaches(table, t);
+                    self.reaching(f, reached).is_none() || c.filters.contains(f)
+                })
                 && read_in.ctx.use_rels == c.use_rels;
             if !lasts {
                 c.filters[i] = self.condition_set(&c.filters[i].clone())?;
@@ -3777,8 +3812,7 @@ impl<'a> Compiler<'a> {
             let tables = || std::iter::once(&r.table).chain(&r.also);
             for t in tables() {
                 if !r.keep && crate::replaces_date_table(self.model, t, &r.covers) {
-                    c.keys.retain(|k| &k.table != t);
-                    c.filters.retain(|f| &f.table != t);
+                    self.take_off(&mut c, |x, _| x == t)?;
                 }
             }
             if !r.keep {
@@ -3809,16 +3843,7 @@ impl<'a> Compiler<'a> {
                     continue;
                 }
                 let one = rel.one;
-                let cols: Vec<&Id> = self
-                    .model
-                    .table(one)
-                    .map(|t| t.columns.iter().map(|c| &c.id).collect())
-                    .unwrap_or_default();
-                c.keys
-                    .retain(|k| &k.table != one && !cols.contains(&&k.column));
-                c.filters.retain(|f| {
-                    &f.table != one && !f.columns.iter().any(|col| cols.contains(&col))
-                });
+                self.take_off(&mut c, |t, _| t == one)?;
                 // A day can't be told from a key with a time; the row's own columns
                 // filter its table all the same.
                 if self.timed_key(rel.many, rel.many_column, one) {
@@ -3916,8 +3941,41 @@ impl<'a> Compiler<'a> {
                 .0
             })
             .collect();
-        let (agg, _) = agg_sql(func, Some((val_sql, ty)));
         let keys: Vec<String> = frame.keys.iter().map(|k| k.name.clone()).collect();
+        // A date shift over a gap in some row is an error of the whole, raised where the
+        // whole is used: this query runs for the branches that aren't taken as well.
+        let gap = format!("error({})", string(DATE_SHIFT_GAP));
+        if val_sql.contains(&gap)
+            && let Ok(tried) = try_sql(&val_sql)
+        {
+            let mut inner: Vec<String> = keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
+            inner.push(format!("{tried} AS tried"));
+            let mut sql = format!("SELECT {} FROM {from}", inner.join(", "));
+            if !cond_sql.is_empty() {
+                sql.push_str(&format!(" WHERE {}", cond_sql.join(" AND ")));
+            }
+            let (agg, _) = agg_sql(func, Some(("(t.tried).v".into(), ty)));
+            let mut select = keys.clone();
+            select.push(format!(
+                "struct_pack(v := {agg}, gap := bool_or(t.tried IS NULL)) AS v"
+            ));
+            let mut out = format!("SELECT {} FROM ({sql}) AS t", select.join(", "));
+            if !keys.is_empty() {
+                out.push_str(&format!(" GROUP BY {}", keys.join(", ")));
+            }
+            let i = self.add_cte(out, keys);
+            return Ok(Scalar {
+                sql: format!(
+                    "(CASE WHEN (\u{1}{i}\u{1}).gap THEN {gap} ELSE (\u{1}{i}\u{1}).v END)"
+                ),
+                ty: if matches!(func, AggFunc::Min | AggFunc::Max) {
+                    ty
+                } else {
+                    ValueType::Number
+                },
+            });
+        }
+        let (agg, _) = agg_sql(func, Some((val_sql, ty)));
         let mut select: Vec<String> = keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
         select.push(format!("{agg} AS v"));
         let mut out = format!("SELECT {} FROM {from}", select.join(", "));
@@ -4038,14 +4096,14 @@ impl<'a> Compiler<'a> {
 
     /// See the comment on [`Compiler::top_rows`]. Group-by columns are keys, so a
     /// filter here is a slicer or a CALCULATE filter, not the visual's grouping.
-    fn topn_bare_measure_ties(expr: &Bound, ctx: &Ctx, row: &RowBinding) -> bool {
+    fn topn_bare_measure_ties(&self, expr: &Bound, ctx: &Ctx, row: &RowBinding) -> bool {
         if !matches!(expr, Bound::Measure { .. }) {
             return false;
         }
         ctx.filters.iter().any(|f| {
-            f.table == row.table
-                && !f.columns.is_empty()
-                && f.columns.iter().all(|c| !row.covers.contains(c))
+            let on = |t: &str| t == row.table;
+            self.reaching(f, on)
+                .is_some_and(|f| f.columns.iter().all(|c| !row.covers.contains(c)))
         })
     }
 
@@ -4082,7 +4140,7 @@ impl<'a> Compiler<'a> {
         let binding = rf.rows.last().cloned().expect("the iterated row");
         let mut parts = Vec::new();
         for (o, _) in order {
-            let (order_frame, order_rows) = if Self::topn_bare_measure_ties(o, ctx, &binding) {
+            let (order_frame, order_rows) = if self.topn_bare_measure_ties(o, ctx, &binding) {
                 (frame, rows)
             } else {
                 (&rf.frame, rf.rows.as_slice())
@@ -4442,14 +4500,6 @@ impl<'a> Compiler<'a> {
                 "a table of only new columns as a filter".into(),
             ));
         };
-        if columns
-            .iter()
-            .any(|c| self.table_of(c).as_ref() != Some(&table))
-        {
-            return Err(CompileError::Unsupported(
-                "a filter by a table with columns of several tables".into(),
-            ));
-        }
         let mut select: Vec<String> = keys
             .iter()
             .map(|k| format!("f.{0} AS {0}", k.name))
@@ -4563,17 +4613,22 @@ impl<'a> Compiler<'a> {
             }
             // GENERATE: the right table's rows over the left one's frame, then the two
             // rows as one.
-            TableExpr::Generate { left, right } => {
+            TableExpr::Generate {
+                left,
+                right,
+                per_row,
+            } => {
                 let mut related: Vec<&Bound> = exprs.to_vec();
                 related.extend(&conds);
                 let l = self.row_frame(left, &related, ctx, frame, rows)?;
                 let left_row = l.rows.last().cloned().expect("the left row");
-                let mut rf = self.row_frame(right, &related, ctx, &l.frame, &l.rows)?;
+                // CROSSJOIN's right table doesn't see the left one's row.
+                let seen = if *per_row { l.rows.as_slice() } else { rows };
+                let mut rf = self.row_frame(right, &related, ctx, &l.frame, seen)?;
                 let right_row = rf.rows.pop().expect("the right row");
                 rf.conds.extend(l.conds);
-                if let Some(both) = rf.rows.last_mut() {
-                    *both = left_row.with(right_row);
-                }
+                rf.rows.truncate(rows.len());
+                rf.rows.push(left_row.with(right_row));
                 return self.add_columns(rf, Vec::new(), false, None, conds, ctx, frame, rows);
             }
             TableExpr::AddColumns { source, cols } | TableExpr::SelectColumns { source, cols } => {
@@ -4781,6 +4836,11 @@ impl<'a> Compiler<'a> {
                     // An integer literal and a double (a measure, a blank) share a
                     // column as doubles. Anything else mixed is still rejected.
                     let numeric = |t: ValueType| t == ValueType::Number || t == ValueType::Integer;
+                    // A blank is of the other values' type.
+                    let known = cells.iter().find(|r| !untyped(&r[i].sql)).map(|r| r[i].ty);
+                    for r in cells.iter_mut().filter(|r| untyped(&r[i].sql)) {
+                        r[i].ty = known.unwrap_or(ValueType::Number);
+                    }
                     let ty = if cells.iter().all(|r| numeric(r[i].ty)) {
                         if cells.iter().any(|r| r[i].ty == ValueType::Number) {
                             ValueType::Number
@@ -5552,11 +5612,21 @@ impl<'a> Compiler<'a> {
                     .to_uppercase(),
                     ValueType::Bool,
                 ),
+                InfoFunc::IsCrossFiltered => {
+                    let reach = Reach::with(self.model, table, &ctx.use_rels);
+                    let hit = ctx.keys.iter().any(|k| reach.reaches(table, &k.table))
+                        || ctx
+                            .filters
+                            .iter()
+                            .any(|f| self.reaching(f, |t| reach.reaches(table, t)).is_some());
+                    lit(hit.to_string().to_uppercase(), ValueType::Bool)
+                }
                 InfoFunc::IsFiltered => {
                     let hit = ctx.keys.iter().any(|k| {
                         &k.table == table && column.as_ref().is_none_or(|c| &k.column == c)
                     }) || ctx.filters.iter().any(|f| {
-                        &f.table == table && column.as_ref().is_none_or(|c| f.columns.contains(c))
+                        self.filter_tables(f).contains(table)
+                            && column.as_ref().is_none_or(|c| f.columns.contains(c))
                     });
                     lit(hit.to_string().to_uppercase(), ValueType::Bool)
                 }

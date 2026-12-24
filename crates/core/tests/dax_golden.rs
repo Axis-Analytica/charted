@@ -938,7 +938,7 @@ const VAR_TABLES: &[(&str, bool)] = &[
     ("Targets", false),
     (
         "SUMMARIZE ( Sales, Product[Category], Store[Region] )",
-        false,
+        true,
     ),
     (
         "SELECTCOLUMNS ( VALUES ( Product[Product] ), \"q\", [Quantity] )",
@@ -946,11 +946,15 @@ const VAR_TABLES: &[(&str, bool)] = &[
     ),
     (
         "GENERATE ( VALUES ( Product[Category] ), TOPN ( 1, VALUES ( Store[Region] ), [Quantity] ) )",
-        false,
+        true,
     ),
     (
         "GENERATE ( VALUES ( Date[Year] ), CALCULATETABLE ( VALUES ( Product[Color] ) ) )",
-        false,
+        true,
+    ),
+    (
+        "CROSSJOIN ( VALUES ( Product[Category] ), FILTER ( ALL ( Store[Region] ), [Orders] > 25 ) )",
+        true,
     ),
 ];
 
@@ -994,6 +998,8 @@ fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> Strin
         "ROUNDUP ( [Sales Amount] / 13, 1 )",
         "SQRT ( [Quantity] )",
         "MROUND ( [Orders], 3 )",
+        "IF ( ISCROSSFILTERED ( Sales ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 )",
+        "IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISFILTERED ( Date ), 1, 0 )",
         "LOG ( [Sales Amount] + 1, 2 )",
         "LEN ( FIXED ( [Sales Amount], 1 ) )",
         "WEEKNUM ( MAX ( Date[Date] ) )",
@@ -1030,6 +1036,9 @@ fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> Strin
         "FILTER ( Product, Product[ListPrice] > 50 )",
         "FILTER ( ALL ( Product ), Product[ListPrice] > 50 )",
         "FILTER ( Product, [Quantity] > 30 )",
+        "SUMMARIZE ( Sales, Product[Category], Date[Year] )",
+        "FILTER ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), [Orders] > 5 )",
+        "FILTER ( CROSSJOIN ( ALL ( Product[Category] ), ALL ( Date[Year] ) ), [Quantity] > 40 )",
         "FILTER ( Sales, Sales[Qty] > 3 )",
         "FILTER ( ALL ( Date[Year], Date[MonthNumber] ), Date[Year] * 100 + Date[MonthNumber] >= 202501 )",
         "FILTER ( ALL ( Product[Category], Product[Color] ), [Quantity] > 20 )",
@@ -1037,6 +1046,7 @@ fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> Strin
         "DATESINPERIOD ( Date[Date], EOMONTH ( MAX ( Date[Date] ), -1 ), -2, MONTH )",
         "TOPN ( 3, ALL ( Product[Product] ), [Sales Amount] )",
         "CALCULATETABLE ( VALUES ( Product[Category] ), Store[Region] <> \"South\" )",
+        "CROSSJOIN ( TOPN ( 1, ALL ( Product[Category] ), [Quantity] ), VALUES ( Store[Region] ) )",
     ];
     const ITERS: &[&str] = &[
         "SUMX ( VALUES ( Product[Category] ), {} )",
@@ -1049,6 +1059,9 @@ fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> Strin
         "AVERAGEX ( DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -3, MONTH ), {} )",
         "SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), {} )",
         "MAXX ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), {} )",
+        "MAXX ( CROSSJOIN ( VALUES ( Product[Category] ), VALUES ( Date[Year] ) ), {} )",
+        "MAXX ( ROW ( \"x\", {} ), [x] )",
+        "SUMX ( DATATABLE ( \"n\", INTEGER, { { 1 }, { 3 } } ), [n] * ( {} ) )",
         "SUMX ( CALCULATETABLE ( VALUES ( Store[Region] ), Product[Category] = \"Camping\" ), {} )",
     ];
     const VAR_LEAVES: &[&str] = &[
@@ -1986,6 +1999,9 @@ const TABLES: &[&str] = &[
     "TOPN ( 2, ADDCOLUMNS ( VALUES ( Product[Category] ), \"Q\", [Quantity] ), [Q] )",
     "GENERATE ( VALUES ( Product[Category] ), TOPN ( 1, VALUES ( Store[Region] ), [Quantity] ) )",
     "GENERATE ( VALUES ( Date[Year] ), SUMMARIZECOLUMNS ( Product[Color], \"Q\", [Quantity] ) )",
+    "CROSSJOIN ( VALUES ( Product[Category] ), VALUES ( Store[Region] ), { 1, 2 } )",
+    "ROW ( \"Quantity\", [Quantity], \"Best\", MAXX ( VALUES ( Product[Category] ), [Quantity] ) )",
+    "DATATABLE ( \"Name\", STRING, \"Size\", INTEGER, \"Price\", CURRENCY, \"New\", BOOLEAN, \"Since\", DATETIME, { { \"a\", 1, 2.5, TRUE, \"2025-01-31\" }, { BLANK (), -3, 4, FALSE, BLANK () } } )",
     "GENERATE ( GENERATESERIES ( 1, 3 ), FILTER ( VALUES ( Product[ProductKey] ), Product[ProductKey] <= [Value] ) )",
 ];
 

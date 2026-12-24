@@ -1569,6 +1569,76 @@ pub const MEASURES: &[(&str, &str)] = &[
         "Row Then Sales Rows",
         "SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], FILTER ( Sales, Sales[Qty] > 3 ) ) )",
     ),
+    // ISCROSSFILTERED, filters over several columns of which one is replaced, CROSSJOIN,
+    // ROW and DATATABLE.
+    (
+        "Is Cross Filtered",
+        "IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Sales ), 1, 0 ) + 4 * IF ( ISCROSSFILTERED ( Date ), 1, 0 )",
+    ),
+    (
+        "Is Filtered",
+        "IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISFILTERED ( Product ), 1, 0 ) + 4 * IF ( ISFILTERED ( Sales ), 1, 0 )",
+    ),
+    (
+        "Filtered By Rows",
+        "CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 ) + 4 * IF ( ISCROSSFILTERED ( Sales[Qty] ), 1, 0 ), FILTER ( Product, Product[ListPrice] > 50 ) )",
+    ),
+    (
+        "Filtered By A Row",
+        "SUMX ( TOPN ( 1, Sales, Sales[OrderId] ), CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + 2 * IF ( ISCROSSFILTERED ( Product[Color] ), 1, 0 ) ) )",
+    ),
+    (
+        "Filter Rows Then Row",
+        "CALCULATE ( SUMX ( VALUES ( Product[Category] ), [Quantity] ), FILTER ( Product, Product[ListPrice] > 50 ) )",
+    ),
+    (
+        "Filter All Rows",
+        "CALCULATE ( [Quantity], FILTER ( ALL ( Product ), Product[ListPrice] > 50 ) )",
+    ),
+    (
+        "Filter Values Then All",
+        "CALCULATE ( CALCULATE ( [Quantity], ALL ( Product[Category] ) ), FILTER ( VALUES ( Product[Category] ), Product[Category] <> \"Camping\" ) )",
+    ),
+    (
+        "Filter Months Then Row",
+        "CALCULATE ( SUMX ( VALUES ( Date[MonthNumber] ), [Quantity] ), FILTER ( ALL ( Date[Year], Date[MonthNumber] ), Date[Year] * 100 + Date[MonthNumber] >= 202503 ) )",
+    ),
+    (
+        "Crossjoin Squares",
+        "SUMX ( CROSSJOIN ( VALUES ( Product[Category] ), VALUES ( Store[Region] ) ), [Quantity] ^ 2 )",
+    ),
+    (
+        "Crossjoin Filter",
+        "CALCULATE ( [Quantity], CROSSJOIN ( TOPN ( 1, ALL ( Product[Category] ), [Quantity] ), FILTER ( ALL ( Store[Region] ), Store[Region] <> \"North\" ) ) )",
+    ),
+    (
+        "Filter By Two Tables",
+        "CALCULATE ( [Quantity], FILTER ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), [Quantity] > 25 ) )",
+    ),
+    (
+        "Var By Two Tables",
+        "VAR big = FILTER ( CROSSJOIN ( ALL ( Product[Category] ), ALL ( Date[Year] ) ), [Quantity] > 40 ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], big ) )",
+    ),
+    (
+        "Two Tables Then All",
+        "CALCULATE ( CALCULATE ( [Quantity], ALL ( Product ) ), SUMMARIZE ( FILTER ( Sales, Sales[Qty] > 4 ), Product[Category], Date[MonthNumber] ) )",
+    ),
+    (
+        "Row Table",
+        "SUMX ( ROW ( \"a\", [Quantity], \"b\", 2 ), [a] * [b] )",
+    ),
+    (
+        "Data Table Bands",
+        "VAR bands = DATATABLE ( \"Band\", STRING, \"From\", INTEGER, \"To\", INTEGER, { { \"small\", 0, 30 }, { \"big\", 31, 1000 } } ) RETURN CONCATENATEX ( VALUES ( Product[Category] ), VAR q = [Quantity] RETURN MAXX ( FILTER ( bands, [From] <= q && q <= [To] ), [Band] ), \",\", Product[Category] )",
+    ),
+    (
+        "Data Table Types",
+        "CONCATENATEX ( DATATABLE ( \"D\", DATETIME, \"B\", BOOLEAN, \"N\", DOUBLE, { { \"2025-01-31\", TRUE, 1.5 }, { \"2024-02-29 10:30:00\", FALSE, BLANK () } } ), FORMAT ( [D], \"yyyy-mm-dd hh:nn\" ) & IF ( [B], \"y\", \"n\" ) & [N], \";\", [D] )",
+    ),
+    (
+        "Untaken Shift In Rows",
+        "IF ( [Quantity] > 1000000, SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], SAMEPERIODLASTYEAR ( Date[Date] ) ) ), [Quantity] )",
+    ),
 ];
 
 /// The visual shapes every measure is evaluated in.

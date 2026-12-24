@@ -564,6 +564,9 @@ fn expression(r: &mut Rng, depth: usize) -> String {
         "FILTER ( Sales, Sales[Qty] > 3 )",
         "ALLEXCEPT ( Reps, Reps[Team] )",
         "REMOVEFILTERS ()",
+        "SUMMARIZE ( Sales, Product[Category], Sales[Region] )",
+        "FILTER ( SUMMARIZE ( Reps, Reps[Region], Team[Lead] ), [Qty] > 5 )",
+        "CROSSJOIN ( VALUES ( Reps[Team] ), TOPN ( 2, ALL ( Product[Category] ), [Qty] ) )",
     ];
     const ITERS: &[&str] = &[
         "SUMX ( VALUES ( Reps[Rep] ), {} )",
