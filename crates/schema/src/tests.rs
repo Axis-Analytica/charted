@@ -703,3 +703,12 @@ fn the_window_knows_every_message() {
         );
     }
 }
+
+#[test]
+fn text_after_the_bracket_that_closes_a_table_is_passed_over() {
+    let r = read("Sales (\n  Amount decimal(10,2),\n  Total int) é\n\nStore\n  City text\n");
+    let names: Vec<_> = (r.schema.tables.iter())
+        .map(|t| (t.name.as_str(), t.columns.len()))
+        .collect();
+    assert_eq!(names, [("Sales", 2), ("Store", 1)]);
+}

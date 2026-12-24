@@ -309,11 +309,10 @@ fn blocks(lines: &Lines, out: &mut SchemaRead, links: &mut Vec<Link>) {
             let end = l.trim_end_matches(';').trim_end();
             // The bracket that closes the table, not one of a type.
             let closes = end.matches(')').count() > end.matches('(').count();
-            l = if closes {
-                end[..end.len() - 1].trim()
-            } else {
-                l
-            };
+            // Anything can follow it on its line (") // sales").
+            if closes && let Some(at) = end.rfind(')') {
+                l = end[..at].trim();
+            }
             if let Some(b) = &mut now {
                 columns(l, line, b, out, links);
             }
