@@ -160,7 +160,8 @@ export const COMMANDS = defs({
   "format-paste": { label: "Paste formatting", icon: PaintRoller, keys: "Ctrl+Alt+V", group: "Edit" },
   "visual-focus": { label: "Focus mode", icon: Focus, group: "View" },
   "visual-table": { label: "Show as a table", icon: Sheet, group: "View" },
-  "visual-export": { label: "Export data", icon: Download, group: "File" },
+  "visual-sql": { label: "Show SQL…", icon: Code2, group: "View" },
+  "visual-export": { label: "Export data…", icon: Download, group: "File" },
   // The canvas. Their keys are the web view's own for zooming the whole window, so they
   // are taken first, wherever the keyboard is. "+" is Shift and "=" on many keyboards.
   "zoom-in": { label: "Zoom in", icon: ZoomIn, keys: "Ctrl+=", also: "Ctrl++", group: "View", global: true },

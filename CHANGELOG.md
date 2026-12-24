@@ -8,6 +8,19 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- *Export data* writes every row of a visual to CSV, Excel or Parquet, with no row limit,
+  under the filters, slicers, selections and roles that apply to it. Values are written in
+  full, not as displayed; Excel keeps the number formats and goes on to further sheets
+  past 1,048,576 rows. A long export can be cancelled, and leaves no half-written file. In
+  a CSV, text that a spreadsheet would run as a formula gets an apostrophe in front; the
+  dialog says so and can turn it off.
+- Columns of tables and matrices are made wider and narrower by dragging their edge or
+  with the arrow keys, and a double-click fits the content. The widths are saved with the
+  report, undone like any change, and go to Power BI on export. A column of numbers stops
+  at its widest number.
+- *Show SQL* on a visual's right-click menu and in the formula bar: the query behind a
+  visual or a measure, and the value of each `VAR` for the row, cell or point you choose.
+- Right-clicking a cell of a matrix offers drill-through for its row and column.
 - Zoom and pan on the report page: Ctrl/Cmd with +, -, 0 (actual size) and 9 (fit to
   window), a pinch or Ctrl and the wheel about the pointer, dragging with Space or the
   middle button, and a control at the end of the page tabs. The zoom is not saved in the

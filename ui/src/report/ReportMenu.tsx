@@ -5,27 +5,27 @@ import { ArrowDown, ArrowUp, CornerDownRight } from "lucide-react";
 import { create } from "zustand";
 import { commandEntry, useCommands } from "../app/commandViews";
 import type { CommandId } from "../app/catalog";
-import { errorMessage, transport } from "../bridge";
 import type { Model } from "../bridge/generated/Model";
 import type { Page } from "../bridge/generated/Page";
 import type { Projection } from "../bridge/generated/Projection";
 import type { Visual } from "../bridge/generated/Visual";
-import { t as translate, useT } from "../i18n";
+import { useT } from "../i18n";
 import { ContextMenu, type ContextMenuItem } from "../kit/ContextMenu";
 import type { MenuEntry } from "../kit/Menu";
-import { useApp } from "../state/app";
 import { drillInto, drillUp, hierarchy } from "../state/drill";
 import { drillTargets, drillThrough } from "../state/drillthrough";
 import { useReport, visualTitle } from "../state/report";
-import { isDataVisual, selectionEffect, useSelection } from "../state/selection";
-import { toast } from "../state/toasts";
-import { useViewAs, viewedRoles } from "../state/viewas";
+import { isDataVisual } from "../state/selection";
+import { askExport } from "./ExportDialog";
 import { visualDef } from "./registry";
+import { askSql } from "./SqlDialog";
 
 /** A data point that was right-clicked: its fields and their values. */
 export interface MenuPoint {
   fields: Projection[];
   tuple: (string | null)[];
+  /** The value under the pointer, where the point has several (a table's cell). */
+  value?: Projection;
 }
 
 interface Target {
@@ -66,22 +66,6 @@ export function openMenuByKey(root: Element | null) {
 /** Whether there are data behind a visual to show as a table or export. */
 export const showsData = (v: Visual) => isDataVisual(v.visualType) && Object.values(v.roles).some((r) => r && r.length > 0);
 
-/** Saves a visual's data, as it is filtered now, as a CSV file. */
-export async function exportVisualData(model: Model, page: Page, visual: Visual) {
-  const t = translate;
-  const title = visualTitle(model, visual, t) || t(visualDef(visual.visualType)?.label ?? "Visual");
-  const path = await transport.pick({ title: t("Export data"), saveAs: `${title.replace(/[/\\?%*:|"<>]/g, "-")}.csv`, filters: [{ name: "CSV", extensions: ["csv"] }] });
-  if (!path) return;
-  const filters = selectionEffect(useSelection.getState().selection, page, visual).filters;
-  const roles = viewedRoles(useViewAs.getState(), useApp.getState().state?.project?.path);
-  try {
-    await transport.rpc({ type: "exportVisualCsv", visual: visual.id, path, filters, roles });
-    toast({ kind: "success", title: t("Exported the data"), detail: path });
-  } catch (e) {
-    toast({ kind: "error", title: errorMessage(e) });
-  }
-}
-
 export const focusVisual = (v: Visual, table: boolean) => useReport.getState().set({ focus: { visual: v.id, table } });
 
 export function ReportMenu({ model, page, slot }: { model: Model; page: Page; slot: 0 | 1 }) {
@@ -120,7 +104,8 @@ function Open({ target, model, page }: { target: Target; model: Model; page: Pag
       ? [
           ...(target.standalone ? [] : [own("visual-focus", () => focusVisual(visual, false))]),
           own("visual-table", () => focusVisual(visual, true)),
-          own("visual-export", () => void exportVisualData(model, page, visual)),
+          own("visual-sql", () => askSql(page, visual, target.point)),
+          own("visual-export", () => askExport(page, visual)),
         ]
       : [];
   const edit: ContextMenuItem[] =

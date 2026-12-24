@@ -1,4 +1,5 @@
 import type { Rectangle } from "@glideapps/glide-data-grid";
+import { copyToClipboard } from "../../kit/copy";
 import { FunnelX, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../../bridge";
@@ -28,27 +29,6 @@ const MAX_COPY_ROWS = 1_000_000;
 
 function tsvCell(s: string): string {
   return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-/** Puts text on the clipboard. The text may still be loading: a ClipboardItem holding a
- * promise keeps the keypress's permission to write while the rows arrive. */
-async function copyToClipboard(text: Promise<string>): Promise<void> {
-  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((s) => new Blob([s], { type: "text/plain" })) })]);
-      return;
-    } catch {
-      // Fall through to the plain API (older engines reject promised items).
-    }
-  }
-  const s = await text;
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(s);
-  const area = document.createElement("textarea");
-  area.value = s;
-  document.body.append(area);
-  area.select();
-  document.execCommand("copy");
-  area.remove();
 }
 
 export function DataView({ project, table }: { project: ProjectSnapshot; table: Table }) {

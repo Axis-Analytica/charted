@@ -23,6 +23,11 @@ pub enum DbError {
         path: PathBuf,
         source: std::io::Error,
     },
+    /// An export that can't be written as asked (see `export`), in words for the user.
+    #[error("{0}")]
+    Export(String),
+    #[error("cancelled")]
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -284,22 +289,22 @@ impl Database {
         Ok(query_arrow_ipc(&conn, sql)?)
     }
 
-    /// Like `arrow`, on a connection whose interrupt handle is handed to `register`
-    /// first, so the query can be cancelled from another thread. The query doesn't run,
-    /// and the answer is `None`, when `register` returns false.
+    /// Runs `f` on a connection of its own, whose interrupt handle is handed to `register`
+    /// first, so its queries can be cancelled from another thread. `f` doesn't run, and
+    /// the answer is `None`, when `register` returns false.
     ///
     /// DuckDB forgets an interrupt that arrives before the statement starts executing,
     /// so whoever holds the handle must keep interrupting until this returns.
-    pub fn arrow_interruptible(
+    pub fn interruptible<T, E: From<DbError>>(
         &self,
-        sql: &str,
         register: impl FnOnce(Arc<InterruptHandle>) -> bool,
-    ) -> Result<Option<Vec<u8>>, DbError> {
+        f: impl FnOnce(&Connection) -> Result<T, E>,
+    ) -> Result<Option<T>, E> {
         let conn = self.connection()?;
         if !register(conn.interrupt_handle()) {
             return Ok(None);
         }
-        Ok(Some(query_arrow_ipc(&conn, sql)?))
+        f(&conn).map(Some)
     }
 
     /// Runs `sql` and returns each row as a JSON object (via DuckDB's `to_json`).
@@ -423,6 +428,17 @@ impl Database {
     pub fn interrupt_handle(&self) -> Arc<InterruptHandle> {
         self.lock().interrupt_handle()
     }
+}
+
+/// Runs `sql`, whose `columns` columns are all VARCHAR, and returns its rows.
+pub fn text_rows(
+    conn: &Connection,
+    sql: &str,
+    columns: usize,
+) -> Result<Vec<Vec<Option<String>>>, DbError> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |r| (0..columns).map(|i| r.get(i)).collect())?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 #[cfg(test)]

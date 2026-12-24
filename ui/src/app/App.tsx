@@ -19,6 +19,8 @@ import { useLanguage, useT } from "../i18n";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { Toasts } from "../kit/Toasts";
+import { ExportDialog } from "../report/ExportDialog";
+import { SqlDialog } from "../report/SqlDialog";
 import { AgentSetup } from "../agent/AgentSetup";
 import { useGetData } from "../query/getDataState";
 import { initAgent, useAgent } from "../state/agent";
@@ -212,6 +214,8 @@ export function App() {
         onAlternative={() => void answer("discard")}
         onConfirm={() => void answer("save")}
       />
+      <ExportDialog />
+      <SqlDialog />
       <Toasts />
       {dirty && <span className="visually-hidden">{t("Unsaved changes")}</span>}
     </I18nProvider>

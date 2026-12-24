@@ -605,6 +605,24 @@ makes is left out and named in the import report.
 - Tests: `crates/core/tests/jsoncolumns.rs`, `ui/src/query/json.test.ts`,
   `ui/e2e/jsoncolumns.spec.ts`. Demo: [demos/json-columns.md](demos/json-columns.md).
 
+### Small wins (launch stage 19, not merged)
+
+- **Export.** `DataRequest::ExportVisual` compiles the visual with no limits
+  (`visualq::export_query`) under the same filters, highlight and roles as the one on
+  screen; an unknown role is refused. `crates/engine/src/export.rs` runs it into a
+  temporary table, writes a `.part` file beside the target and renames it at the end, so a
+  cancelled or failed export leaves nothing. The UI holds no rows
+  (`ui/src/report/ExportDialog.tsx`).
+- **Column widths** are `objects.columnFormats[key].width`, the setting the import of
+  Power BI's `columnWidth` fills. `ui/src/report/visuals/columnWidths.tsx` moves the edge
+  with a style sheet while dragging and commits once at the end.
+- **Show SQL.** `crates/dax/src/vars.rs` turns each `VAR` into a formula of its own, with
+  the variables before it. `crates/core/src/explain.rs` adds these as measures to the
+  visual's own query and picks the chosen point's row out of the result, so ALLSELECTED
+  sees what it does in the visual. `ui/src/report/SqlDialog.tsx` shows them.
+- Tests: `crates/core/tests/interactivity.rs`, `ui/e2e/v19wins.spec.ts`. Demo:
+  [demos/small-wins.md](demos/small-wins.md).
+
 ## Performance numbers
 
 Measured on an aarch64 Linux VM, release builds, on the 10-million-row sample. More in

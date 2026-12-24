@@ -94,7 +94,7 @@
   overflow: auto;
 }
 .modal[data-entering] { animation: rise var(--motion) ease-out; }
-.dialog { outline: none; display: grid; }
+.dialog { outline: none; display: grid; grid-template-columns: minmax(0, 1fr); }
 .dialog-title { margin: 0; padding: 16px 18px 4px; font-size: var(--text-lg); font-weight: 600; color: var(--fg-strong); }
 .dialog-body { padding: 8px 18px 16px; color: var(--fg); }
 .dialog-message { margin: 0; color: var(--fg-muted); line-height: 1.55; }
@@ -128,7 +128,7 @@
 .toast-success { border-inline-start-color: var(--success); }
 .toast-success > svg { color: var(--success); }
 .toast-title { font-weight: 500; }
-.toast-detail { color: var(--fg-muted); font-size: var(--text-sm); margin-top: 2px; }
+.toast-detail { color: var(--fg-muted); font-size: var(--text-sm); margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; }
 .toast-close { border: 0; background: transparent; color: var(--fg-faint); padding: 2px; display: grid; }
 .toast-close:hover { color: var(--fg); }
 

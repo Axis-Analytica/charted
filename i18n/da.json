@@ -629,7 +629,6 @@
   "Expand %1": "Udvid %1",
   "Expand all": "Udvid alle",
   "Export data": "Eksportér data",
-  "Exported the data": "Dataene blev eksporteret",
   "Field": "Felt",
   "Fill": "Udfyldning",
   "Filter": "Filtrer",
@@ -1716,5 +1715,62 @@
   "Zoom: %1": "Zoom: %1",
   "Make a date table in the Model view, and use its year, quarter and month instead.": "Opret en datotabel i modelvisningen, og brug dens år, kvartal og måned i stedet.",
   "About charted": "Om charted",
-  "charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.": "charted arbejder med Power BI-projektfiler. Det er hverken tilknyttet eller godkendt af Microsoft. Power BI er et varemærke tilhørende Microsoft."
+  "charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.": "charted arbejder med Power BI-projektfiler. Det er hverken tilknyttet eller godkendt af Microsoft. Power BI er et varemærke tilhørende Microsoft.",
+  "%1 (hidden)": "%1 (skjult)",
+  "%n texts that look like formulas have an apostrophe in front.": {
+    "one": "%n tekst, der ligner en formel, har fået en apostrof foran.",
+    "other": "%n tekster, der ligner formler, har fået en apostrof foran."
+  },
+  "%n values that an Excel cell can't hold are written as text.": {
+    "one": "%n værdi, som en Excel-celle ikke kan rumme, er skrevet som tekst.",
+    "other": "%n værdier, som en Excel-celle ikke kan rumme, er skrevet som tekst."
+  },
+  "A calculation item changes this value. The variables are shown as they are without it.": "Et beregningselement ændrer denne værdi. Variablerne vises, som de er uden det.",
+  "As seen by %1: the queries hold the roles' filters.": "Som set af %1: forespørgslerne indeholder rollernes filtre.",
+  "At": "Ved",
+  "CSV": "CSV",
+  "Choose where to save…": "Vælg, hvor der skal gemmes…",
+  "Copied the SQL": "SQL kopieret",
+  "Copy SQL": "Kopiér SQL",
+  "Definition": "Definition",
+  "Drag to resize, double-click to fit": "Træk for at ændre bredden, dobbeltklik for at tilpasse",
+  "Every row behind \"%1\", under the filters, slicers and selections that apply to it now. Totals are left out.": "Alle rækker bag \"%1\" med de filtre, udsnitsværktøjer og markeringer, der gælder for den nu. Totaler er udeladt.",
+  "Export data…": "Eksportér data…",
+  "Exported %n rows": {
+    "one": "%n række eksporteret",
+    "other": "%n rækker eksporteret"
+  },
+  "Exporting the data…": "Eksporterer dataene…",
+  "File format": "Filformat",
+  "In the context of": "I konteksten af",
+  "No single value: it is worked out inside %1": "Ingen enkelt værdi: den beregnes inde i %1",
+  "Protect against formulas": "Beskyt mod formler",
+  "Puts an apostrophe before text that starts with =, +, - or @, which a spreadsheet would run. Numbers stay as they are. Turn it off for a program that needs the exact text.": "Sætter en apostrof foran tekst, der starter med =, +, - eller @, som et regneark ville udføre. Tal forbliver, som de er. Slå det fra til et program, der skal bruge den nøjagtige tekst.",
+  "Real numbers and dates, with their number formats. Rows past the 1,048,576 of a sheet go on further sheets.": "Rigtige tal og datoer med deres talformater. Rækker ud over et arks 1.048.576 fortsætter på flere ark.",
+  "Resize column": "Ændr kolonnebredde",
+  "Result": "Resultat",
+  "SQL and variables of the measure": "Målingens SQL og variabler",
+  "SQL behind \"%1\"": "SQL bag \"%1\"",
+  "Show SQL and variables": "Vis SQL og variabler",
+  "Show SQL…": "Vis SQL…",
+  "Small and exact, with types: for DuckDB, Python, R and other data tools.": "Lille og nøjagtig, med typer: til DuckDB, Python, R og andre dataværktøjer.",
+  "Split over %n sheets, since a sheet holds 1,048,576 rows.": {
+    "one": "På %n ark.",
+    "other": "Fordelt på %n ark, da et ark rummer 1.048.576 rækker."
+  },
+  "Summed or counted from a column: it has no formula.": "Summeret eller talt fra en kolonne: den har ingen formel.",
+  "Table of %n rows": {
+    "one": "Tabel med %n række",
+    "other": "Tabel med %n rækker"
+  },
+  "Text that any program reads. Numbers and dates are written in full, not as the visual shows them.": "Tekst, som alle programmer kan læse. Tal og datoer skrives fuldt ud, ikke som visualiseringen viser dem.",
+  "The export was cancelled. No file was written.": "Eksporten blev annulleret. Der blev ikke skrevet nogen fil.",
+  "The formula has no variables (VAR).": "Formlen har ingen variabler (VAR).",
+  "The list has the first 200 points. Right-click any other in the visual to see it here.": "Listen har de første 200 punkter. Højreklik på et andet i visualiseringen for at se det her.",
+  "The page: its filters and slicers": "Siden: dens filtre og udsnitsværktøjer",
+  "The visual's query": "Visualiseringens forespørgsel",
+  "The whole visual (its total)": "Hele visualiseringen (dens total)",
+  "This value alone": "Kun denne værdi",
+  "Which query": "Hvilken forespørgsel",
+  "Width of %1": "Bredde på %1"
 }

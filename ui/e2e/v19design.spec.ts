@@ -361,6 +361,8 @@ test("right-click menus on a visual and the canvas, by mouse and by keyboard", a
   await page.keyboard.press("ArrowUp");
   await expect(menu.getByRole("menuitem", { name: "Export data" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("menuitem", { name: "Show SQL" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Show as a table" })).toBeVisible();
   await page.getByRole("button", { name: "Back to report" }).click();

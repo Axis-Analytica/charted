@@ -42,3 +42,40 @@
 .page-tooltip-visual { position: absolute; display: flex; }
 .page-tooltip-visual > .visual { flex: 1; }
 .page-tab.is-tooltip .page-tab-tip { margin-inline-start: 4px; color: var(--fg-faint); vertical-align: -1px; }
+
+/* Export data */
+.export-formats { display: grid; gap: 6px; margin: 14px 0; }
+.export-format { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.export-format:hover { background: var(--bg-hover); }
+.export-format.is-on { border-color: var(--accent); }
+.export-format input { margin: 3px 0 0; accent-color: var(--accent); }
+.export-format-name { display: block; font-weight: 500; }
+.export-format-about { display: block; color: var(--fg-muted); font-size: var(--text-sm); line-height: 1.45; }
+.check.export-guard { align-items: start; }
+.check.export-guard input { margin-top: 3px; }
+
+/* Show SQL */
+.sql-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; margin-bottom: 10px; }
+.sql-choices:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.sql-choices .select { width: 100%; }
+.sql-choices > .spinner { justify-self: start; margin-bottom: 8px; }
+.sql-note { margin: 8px 0; color: var(--fg-muted); font-size: var(--text-sm); }
+.sql-values { max-height: 38vh; overflow: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.sql-values.is-stale { opacity: 0.55; }
+.sql-values table { width: 100%; border-collapse: collapse; }
+.sql-values :is(th, td) { padding: 6px 10px; text-align: start; vertical-align: top; font-weight: 400; }
+.sql-values thead th { position: sticky; top: 0; background: var(--bg-raised); color: var(--fg-muted); font-size: var(--text-sm); border-bottom: 1px solid var(--border); }
+.sql-values tbody tr + tr > * { border-top: 1px solid var(--border); }
+.sql-values tbody th { font-weight: 500; white-space: nowrap; }
+.sql-values tbody td:nth-child(2) { white-space: nowrap; }
+.sql-values tbody td:nth-child(2):has(.sql-bad) { white-space: normal; min-width: 180px; }
+.sql-values .sql-note { margin: 0; padding: 8px 10px; border-top: 1px solid var(--border); }
+.sql-values code { font-family: var(--font-mono); font-size: 12px; color: var(--fg-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sql-result > * { background: var(--accent-soft); }
+.sql-result th, .sql-result td:nth-child(2) { font-weight: 600; }
+.sql-faint { color: var(--fg-muted); }
+.sql-bad { color: var(--danger); }
+.sql-which { display: flex; width: max-content; margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.sql-which button { height: 28px; padding: 0 12px; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: var(--text-sm); }
+.sql-which button.is-on { background: var(--accent-soft); color: var(--fg-strong); }
+.sql-text { max-height: 34vh; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-family: var(--font-mono); font-size: 12px; line-height: 1.5; color: var(--fg); white-space: pre; user-select: text; text-align: left; }

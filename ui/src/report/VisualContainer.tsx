@@ -9,6 +9,7 @@ import {
   Ban,
   ChevronsDownUp,
   ChevronsUpDown,
+  Code2,
   Copy,
   Download,
   Filter,
@@ -39,7 +40,9 @@ import { prop, type VisualDef, visualDef } from "./registry";
 import { clear as seeThrough } from "./backdrop";
 import { CanvasScale } from "./scale";
 import { ReportSlot } from "./slot";
-import { exportVisualData, type MenuPoint, useReportMenu } from "./ReportMenu";
+import { askExport } from "./ExportDialog";
+import { type MenuPoint, useReportMenu } from "./ReportMenu";
+import { askSql } from "./SqlDialog";
 import { VisualBoundary } from "./VisualBoundary";
 import { ActionButton, PageNavigator } from "./visuals/Buttons";
 import { Card } from "./visuals/Card";
@@ -114,7 +117,7 @@ function useInteract(visual: Visual, page: Page, model: Model, onMenu: (m: MenuP
   return useMemo(
     () => ({
       drill: drillMode && canDown ? (keys) => void drillInto(page.id, visual, keys) : undefined,
-      menu: (fields, tuple) => onMenu({ fields, tuple }),
+      menu: (fields, tuple, _at, value) => onMenu({ fields, tuple, value }),
       choose: (fields, tuple, additive) => useSelection.getState().choose(page.id, visual.id, fields, tuple, additive),
       clear: () => {
         if (useSelection.getState().selection?.source === visual.id) useSelection.getState().clear();
@@ -132,6 +135,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const select = useReport((s) => s.select);
   const setReport = useReport((s) => s.set);
   const editingInteractions = useReport((s) => s.editInteractions);
+  const reading = useReport((s) => s.reading);
   const chosenVisuals = useReport((s) => s.selected);
   const touched = useAgent((s) => (s.touched[visual.id] ?? 0) > Date.now());
   const ref = useRef<HTMLDivElement>(null);
@@ -187,6 +191,8 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const sortBy = (role: string, index: number, descending: boolean) =>
     useApp.getState().edit("Sort visual", editVisual(page.id, visual.id, (v) => ({ ...v, sort: { role, index, descending } })));
 
+  const resizing = useMemo(() => (standalone || reading ? undefined : { page: page.id, selected }), [standalone, reading, page.id, selected]);
+
   const body = () => {
     if (!def) return <div className="visual-message">{t("Unknown visual type \"%1\"", visual.visualType)}</div>;
     switch (visual.visualType) {
@@ -228,11 +234,12 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
             model={model}
             data={data}
             interact={interact}
+            resizing={resizing}
             onSort={(i) => sortBy("columns", i, visual.sort?.role === "columns" && visual.sort.index === i ? !visual.sort.descending : false)}
           />
         );
       case "matrix":
-        return <Matrix visual={shown} model={model} data={data} interact={interact} />;
+        return <Matrix visual={shown} model={model} data={data} interact={interact} resizing={resizing} />;
       case "pieChart":
       case "donutChart":
         return <Scaled render={(k) => <Pie key={k} visual={shown} model={model} data={data} interact={interact} />} />;
@@ -279,7 +286,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
         if (isTyping(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
-        const { reading, selected: chosen } = useReport.getState();
+        const { selected: chosen } = useReport.getState();
         if (!standalone && !reading && !chosen.includes(visual.id)) select([visual.id]);
         // Afterwards the keyboard is on the visual, as after a click.
         if (!standalone && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
@@ -387,8 +394,11 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
                   <button type="button" role="menuitem" onClick={() => (setMenu(false), setReport({ focus: { visual: visual.id, table: true } }))}>
                     <Sheet size={13} /> {t("Show as a table")}
                   </button>
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), void exportVisualData(model, page, visual))}>
-                    <Download size={13} /> {t("Export data")}
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), askSql(page, visual))}>
+                    <Code2 size={13} /> {t("Show SQL…")}
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), askExport(page, visual))}>
+                    <Download size={13} /> {t("Export data…")}
                   </button>
                 </div>
               )}

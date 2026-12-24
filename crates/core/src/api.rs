@@ -187,17 +187,6 @@ pub enum Request {
         path: String,
         theme: charted_model::ReportTheme,
     },
-    /// Writes a report visual's data as CSV, named after its fields, with `filters`
-    /// added (a selection elsewhere filtering it).
-    ExportVisualCsv {
-        visual: Id,
-        path: String,
-        #[serde(default)]
-        filters: Vec<QueryFilter>,
-        /// The roles the report is viewed as (row-level security).
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        roles: Vec<Id>,
-    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -323,6 +312,33 @@ pub enum DataRequest {
         /// The roles the report is viewed as: only the rows they see count.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         roles: Vec<Id>,
+    },
+    /// Writes every row of a report visual to a file (JSON `ExportedFile`), filtered as it
+    /// is drawn: `filters` and `highlight` as for `ReportVisual`. `Cancel` with its `tag`
+    /// stops it, and then or after an error no file is left. See `charted_engine::export`
+    /// for what each format does.
+    ExportVisual {
+        visual: Id,
+        path: String,
+        format: ExportFormat,
+        /// CSV: put an apostrophe before text that a spreadsheet would run as a formula.
+        guard: bool,
+        #[serde(default)]
+        filters: Vec<QueryFilter>,
+        #[serde(default)]
+        highlight: Vec<QueryFilter>,
+        /// The roles the report is viewed as: the file has only the rows they see.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        roles: Vec<Id>,
+        /// Its own. Closing the project stops it too.
+        tag: String,
+    },
+    /// *Show SQL*: the SQL behind a measure, its value and that of each of its variables,
+    /// in the filter context of a visual or of one point of it (JSON `Explained`).
+    Explain {
+        #[serde(flatten)]
+        what: crate::explain::ExplainRequest,
+        tag: String,
     },
     /// Stops the tagged queries nobody is waiting for any more (the visuals of a page the
     /// user left): running ones are interrupted, and ones not started yet don't start.
@@ -455,6 +471,42 @@ fn json<T: Serialize>(value: Result<T, CoreError>) -> Result<Vec<u8>, ApiError> 
     Ok(serde_json::to_vec(&value?).unwrap_or_default())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ExportFormat {
+    Csv,
+    Excel,
+    Parquet,
+}
+
+/// What an export wrote.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ExportedFile {
+    pub path: String,
+    #[ts(type = "number")]
+    pub rows: u64,
+    /// Sheets of an Excel file: a sheet holds 1,048,576 rows.
+    pub sheets: u32,
+    /// CSV texts with an apostrophe put in front.
+    #[ts(type = "number")]
+    pub guarded: u64,
+    /// Numbers and dates that an Excel cell can't hold, written as text.
+    #[ts(type = "number")]
+    pub as_text: u64,
+}
+
+/// An export ready to run: see `DataRequest::ExportVisual`.
+pub struct ExportJob {
+    sql: String,
+    columns: Vec<charted_engine::export::FileColumn>,
+    format: charted_engine::export::FileFormat,
+    path: PathBuf,
+    spill: PathBuf,
+}
+
 /// A data request resolved against the open project, runnable without the `App`.
 pub enum DataJob {
     View(Box<View>, Box<DataRequest>),
@@ -464,6 +516,9 @@ pub enum DataJob {
     /// A query that a later one with the same tag cancels, and `DataRequest::Cancel`
     /// too. The number orders it among the tagged queries.
     Tagged(Database, String, Running, String, u64),
+    /// Cancelled as a tagged query is.
+    Export(Database, Box<ExportJob>, Running, String, u64),
+    Explain(Database, Box<crate::explain::Plan>, Running, String, u64),
     FieldValues(Database, String),
     Relationship(Database, String),
     Ready(Vec<u8>),
@@ -531,46 +586,37 @@ impl DataJob {
             DataJob::View(v, r) => (v, r),
             DataJob::Arrow(db, sql) => return Ok(db.arrow(&sql).map_err(CoreError::from)?),
             DataJob::Tagged(db, sql, running, tag, id) => {
-                let cancelled = || ApiError {
-                    code: "cancelled".into(),
-                    message: "the request was cancelled, or a newer one replaced it".into(),
-                    detail: None,
-                };
-                if running.is_cancelled(&tag, id) {
-                    return Err(cancelled());
-                }
-                // Dropped when this job ends, which ends `RunningQuery::stop`.
-                let alive = Arc::new(());
-                let result = db.arrow_interruptible(&sql, |handle| {
-                    let mut m = running.lock();
-                    // A newer query with this tag got here first.
-                    if m.get(&tag).is_some_and(|q| q.id > id) {
-                        return false;
-                    }
-                    let query = RunningQuery {
-                        id,
-                        handle,
-                        alive: Arc::downgrade(&alive),
-                    };
-                    if let Some(old) = m.insert(tag.clone(), query) {
-                        old.stop();
-                    }
-                    drop(m);
-                    // Cancelled between the check above and here?
-                    !running.is_cancelled(&tag, id)
+                return running.run(&db, &tag, id, |conn, _| {
+                    charted_engine::query_arrow_ipc(conn, &sql)
+                        .map_err(|e| CoreError::from(charted_engine::DbError::from(e)))
                 });
-                drop(alive);
-                let mut m = running.lock();
-                if m.get(&tag).is_some_and(|q| q.id == id) {
-                    m.remove(&tag);
-                }
-                drop(m);
-                return match result {
-                    Ok(Some(bytes)) => Ok(bytes),
-                    Ok(None) => Err(cancelled()),
-                    Err(e) if e.to_string().contains("INTERRUPT") => Err(cancelled()),
-                    Err(e) => Err(CoreError::from(e).into()),
-                };
+            }
+            DataJob::Export(db, job, running, tag, id) => {
+                return running.run(&db, &tag, id, |conn, cancelled| {
+                    let w = charted_engine::export::write(
+                        conn,
+                        &job.sql,
+                        &job.columns,
+                        job.format,
+                        &job.path,
+                        &job.spill,
+                        cancelled,
+                    )?;
+                    let file = ExportedFile {
+                        path: job.path.display().to_string(),
+                        rows: w.rows,
+                        sheets: w.sheets,
+                        guarded: w.guarded,
+                        as_text: w.as_text,
+                    };
+                    Ok(serde_json::to_vec(&file).unwrap_or_default())
+                });
+            }
+            DataJob::Explain(db, plan, running, tag, id) => {
+                return running.run(&db, &tag, id, |conn, cancelled| {
+                    let found = plan.run(conn, cancelled)?;
+                    Ok(serde_json::to_vec(&found).unwrap_or_default())
+                });
             }
             DataJob::FieldValues(db, sql) => return json(visualq::run_field_values(&db, &sql)),
             DataJob::Relationship(db, sql) => return json(crate::relcheck::run(&db, &sql)),
@@ -617,6 +663,8 @@ pub struct App {
     session: Option<Session>,
     state_dir: PathBuf,
     running: Running,
+    /// Tags of the exports started since the project was opened, for `close` to stop.
+    exports: Mutex<Vec<String>>,
     revision: u64,
     layouts: crate::workspace::Layouts,
     commands: Vec<crate::workspace::CommandInfo>,
@@ -678,6 +726,79 @@ impl Running {
         DataJob::Tagged(db, sql, self.clone(), tag.to_string(), self.number())
     }
 
+    /// Runs `f` on a connection of its own as the query numbered `id` under `tag`: a
+    /// later one or `cancel` interrupts it, and `f` can ask whether that happened. The
+    /// error is then "cancelled".
+    fn run<T>(
+        &self,
+        db: &Database,
+        tag: &str,
+        id: u64,
+        f: impl FnOnce(&charted_engine::Connection, &(dyn Fn() -> bool + Sync)) -> Result<T, CoreError>,
+    ) -> Result<T, ApiError> {
+        let cancelled = || ApiError {
+            code: "cancelled".into(),
+            message: "the request was cancelled, or a newer one replaced it".into(),
+            detail: None,
+        };
+        if self.is_cancelled(tag, id) {
+            return Err(cancelled());
+        }
+        let stopping = || SHUTTING_DOWN.load(std::sync::atomic::Ordering::SeqCst);
+        // Dropped when this job ends, which ends `RunningQuery::stop`.
+        let alive = Arc::new(());
+        let result = db.interruptible(
+            |handle| {
+                let mut m = self.lock();
+                // A newer query with this tag got here first.
+                if m.get(tag).is_some_and(|q| q.id > id) {
+                    return false;
+                }
+                let query = RunningQuery {
+                    id,
+                    handle,
+                    alive: Arc::downgrade(&alive),
+                };
+                if let Some(old) = m.insert(tag.to_string(), query) {
+                    old.stop();
+                }
+                drop(m);
+                // Cancelled between the check above and here?
+                !self.is_cancelled(tag, id)
+            },
+            |conn| f(conn, &|| stopping() || self.is_cancelled(tag, id)),
+        );
+        drop(alive);
+        let mut m = self.lock();
+        if m.get(tag).is_some_and(|q| q.id == id) {
+            m.remove(tag);
+        }
+        drop(m);
+        match result {
+            Ok(Some(done)) => Ok(done),
+            Ok(None) | Err(CoreError::Db(charted_engine::DbError::Cancelled)) => Err(cancelled()),
+            Err(e) if e.to_string().contains("INTERRUPT") => Err(cancelled()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// `cancel`, waiting (up to two seconds) until the queries have ended.
+    fn stop(&self, tags: &[String]) {
+        let running: Vec<_> = {
+            let m = self.lock();
+            tags.iter()
+                .filter_map(|t| Some(m.get(t)?.alive.clone()))
+                .collect()
+        };
+        self.cancel(tags);
+        let start = std::time::Instant::now();
+        while running.iter().any(|alive| alive.strong_count() > 0)
+            && start.elapsed() < std::time::Duration::from_secs(2)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     /// Stops every query with one of these tags that was asked for before now.
     pub fn cancel(&self, tags: &[String]) {
         let mark = self.next.load(std::sync::atomic::Ordering::SeqCst);
@@ -718,6 +839,7 @@ impl App {
             session: None,
             state_dir,
             running: RUNNING.clone(),
+            exports: Default::default(),
             revision: 0,
             layouts,
             commands: Vec::new(),
@@ -738,7 +860,7 @@ impl App {
 
     pub fn open(&mut self, path: &Path) -> Result<(), CoreError> {
         // Release the current project's lock before taking the next one.
-        self.session = None;
+        self.close();
         let session = Session::open_with(path, crate::sources::Consent::read(&self.state_dir))?;
         recent::remember(
             &self.state_dir,
@@ -747,6 +869,13 @@ impl App {
         );
         self.session = Some(session);
         Ok(())
+    }
+
+    /// Closes the project. An export still running reads its database, so it stops first.
+    fn close(&mut self) -> Option<Session> {
+        let exports = std::mem::take(&mut *self.exports.lock().unwrap_or_else(|p| p.into_inner()));
+        self.running.stop(&exports);
+        self.session.take()
     }
 
     /// Imports a Power BI project or file as a new project under `parent` and opens it
@@ -906,9 +1035,9 @@ impl App {
                 let dir = crate::project::create_unique(&projects_dir(), &name)?;
                 self.open(&dir)?;
             }
-            Request::CloseProject => self.session = None,
+            Request::CloseProject => drop(self.close()),
             Request::DiscardAndClose => {
-                if let Some(s) = self.session.take() {
+                if let Some(s) = self.close() {
                     s.discard_changes();
                 }
             }
@@ -1032,39 +1161,6 @@ impl App {
             Request::ExportTheme { path, theme } => {
                 crate::reporttheme::write(Path::new(&path), &theme)?
             }
-            Request::ExportVisualCsv {
-                visual,
-                path,
-                filters,
-                roles,
-            } => {
-                let s = self.session_mut()?;
-                let security = crate::roles::security(&s.project.model, &roles);
-                let sql = visualq::report_visual_sql(
-                    &s.project.model,
-                    s.schema(),
-                    &visual,
-                    &visualq::VisualSqlOptions {
-                        filters: &filters,
-                        captions: true,
-                        security: &security,
-                        ..Default::default()
-                    },
-                )?;
-                // Written beside the target and moved into place, so the file is
-                // never seen half-written.
-                let part = format!("{path}.part");
-                s.database()
-                    .execute(&format!(
-                        "COPY ({sql}) TO {} (FORMAT csv, HEADER true)",
-                        charted_engine::sql::string(&part)
-                    ))
-                    .map_err(CoreError::from)?;
-                std::fs::rename(&part, &path).map_err(|e| {
-                    let _ = std::fs::remove_file(&part);
-                    CoreError::Invalid(format!("couldn't write {path}: {e}"))
-                })?;
-            }
         }
         Ok(())
     }
@@ -1148,6 +1244,63 @@ impl App {
                     Some(tag) => self.running.job(db, sql, tag),
                     None => DataJob::Arrow(db, sql),
                 });
+            }
+            DataRequest::ExportVisual {
+                visual,
+                path,
+                format,
+                guard,
+                filters,
+                highlight,
+                roles,
+                tag,
+            } => {
+                use charted_engine::export::FileFormat;
+                let security = crate::roles::strict_security(model, roles)?;
+                let (sql, columns) = visualq::export_query(
+                    model,
+                    s.schema(),
+                    visual,
+                    filters,
+                    highlight,
+                    &security,
+                )?;
+                let job = ExportJob {
+                    sql,
+                    columns,
+                    format: match format {
+                        ExportFormat::Csv => FileFormat::Csv { guard: *guard },
+                        ExportFormat::Excel => FileFormat::Excel,
+                        ExportFormat::Parquet => FileFormat::Parquet,
+                    },
+                    path: PathBuf::from(path),
+                    spill: s.project.cache_dir().join("spill"),
+                };
+                self.exports
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push(tag.clone());
+                let running = self.running.clone();
+                let id = running.number();
+                return Ok(DataJob::Export(
+                    s.database().clone(),
+                    Box::new(job),
+                    running,
+                    tag.clone(),
+                    id,
+                ));
+            }
+            DataRequest::Explain { what, tag } => {
+                let plan = crate::explain::plan(model, s.schema(), what)?;
+                let running = self.running.clone();
+                let id = running.number();
+                return Ok(DataJob::Explain(
+                    s.database().clone(),
+                    Box::new(plan),
+                    running,
+                    tag.clone(),
+                    id,
+                ));
             }
             DataRequest::FieldValues {
                 field,

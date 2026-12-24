@@ -5,6 +5,10 @@ export interface Toast {
   kind: "info" | "success" | "error";
   title: string;
   detail?: string;
+  /** Says something to act on: stays until dismissed, as an error does. */
+  stay?: boolean;
+  /** Something still going on, with a way to stop it: stays until dismissed in code. */
+  cancel?: () => void;
 }
 
 interface ToastStore {
@@ -23,9 +27,16 @@ const same = (a: Omit<Toast, "id">, b: Omit<Toast, "id">) => a.kind === b.kind &
 
 /** Shows a toast. Errors stay until dismissed; others fade after a few seconds. A toast
  * that says exactly what one on screen already says takes its place rather than
- * stacking under it (the same refusal twice is one message, shown anew). */
-export function toast(t: Omit<Toast, "id">) {
+ * stacking under it (the same refusal twice is one message, shown anew). Returns its id,
+ * for `dismiss`. */
+export function toast(t: Omit<Toast, "id">): number {
   const id = next++;
-  useToasts.setState((s) => ({ toasts: [...s.toasts.filter((o) => !same(o, t)).slice(-3), { ...t, id }] }));
-  if (t.kind !== "error") setTimeout(() => useToasts.getState().dismiss(id), 3500);
+  // At most four, but never at the cost of the way to stop something.
+  const room = (all: Toast[]) => {
+    const extra = all.filter((o) => !o.cancel).slice(0, Math.max(0, all.length - 3));
+    return all.filter((o) => !extra.includes(o));
+  };
+  useToasts.setState((s) => ({ toasts: [...room(s.toasts.filter((o) => o.cancel || t.cancel || !same(o, t))), { ...t, id }] }));
+  if (t.kind !== "error" && !t.stay && !t.cancel) setTimeout(() => useToasts.getState().dismiss(id), 3500);
+  return id;
 }

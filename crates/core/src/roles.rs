@@ -5,6 +5,8 @@ use charted_compiler::visual::RowFilter;
 use charted_dax::{Bound, Diagnostic, Span};
 use charted_model::{Id, Model};
 
+use crate::session::CoreError;
+
 /// Problems with a role's filter on `table`: it must bind as a condition on the table's
 /// rows, without measures, aggregations or variables (as the compiler requires).
 pub fn check_filter(model: &Model, table: &str, expression: &str) -> Vec<Diagnostic> {
@@ -102,6 +104,20 @@ pub fn security(model: &Model, roles: &[Id]) -> Vec<RowFilter> {
         });
     }
     out
+}
+
+/// `security` for what leaves the report (a file) or explains it: a role that doesn't
+/// exist any more is an error, where ignoring it would show more than was asked for.
+pub fn strict_security(model: &Model, roles: &[Id]) -> Result<Vec<RowFilter>, CoreError> {
+    if let Some(gone) = roles
+        .iter()
+        .find(|r| !model.roles.iter().any(|x| &x.id == *r))
+    {
+        return Err(CoreError::Invalid(format!(
+            "the report is viewed as a role that doesn't exist any more ({gone}); choose the roles again"
+        )));
+    }
+    Ok(security(model, roles))
 }
 
 #[cfg(test)]

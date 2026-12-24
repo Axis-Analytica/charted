@@ -1,5 +1,6 @@
 // v1.4, row-level security: a role made in Manage roles, the report viewed as it
 // (cards and slicers see only its rows), and back.
+import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { workPage } from "./sample";
 
@@ -118,6 +119,23 @@ test("roles: create one, view the report as it, stop viewing", async ({ page }) 
   const north = await cardMillions(card);
   expect(north).toBeGreaterThan(0);
   if (shots) await page.screenshot({ path: `${shots}/v14-02-view-as.png` });
+
+  // So do Show SQL, which says whose view it is, and the exported data.
+  await card.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Show SQL…" }).click();
+  const sql = page.getByRole("dialog", { name: /^SQL behind/ });
+  await expect(sql).toContainText("As seen by Asia only");
+  const value = sql.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Total Sales" }) }).getByRole("cell").first();
+  await expect.poll(async () => Number(await value.innerText()) / 1e6).toBeCloseTo(north, 1);
+  await sql.getByRole("button", { name: "Close" }).click();
+  const file = `${process.env.CHARTED_E2E_TMP}/role.csv`;
+  await page.evaluate((f) => ((window as unknown as { __chartedPick?: () => string }).__chartedPick = () => f), file);
+  await card.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Export data…" }).click();
+  await page.getByRole("button", { name: "Choose where to save…" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Exported 1 row" })).toBeVisible();
+  await page.evaluate(() => delete (window as unknown as { __chartedPick?: unknown }).__chartedPick);
+  expect(Number(readFileSync(file, "utf8").trim().split("\n")[1]) / 1e6).toBeCloseTo(north, 1);
 
   // Stop viewing: everything is back.
   await page.locator(".view-as-bar").getByRole("button", { name: "Stop viewing" }).click();

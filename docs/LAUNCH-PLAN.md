@@ -426,11 +426,13 @@ Standard. The check needs the owner and Power BI Desktop.*
 ### Phase F: answers to community pain
 
 **Stage 19. Small wins.** *Launch for the first three; the rest should. S each.
-Standard.*
-- Uncapped export of any visual to CSV, Excel and Parquet.
-- Matrix and table column widths saved with the report.
-- "Show SQL": the generated query and variable values for a measure, as a lightweight
-  DAX debugger.
+Standard. First three built 2026-12-24, not merged; test script in
+[demos/small-wins.md](demos/small-wins.md).*
+- **Done:** uncapped export of any visual to CSV, Excel and Parquet. Measurements in
+  [perf.md](perf.md).
+- **Done:** matrix and table column widths saved with the report.
+- **Done:** "Show SQL": the generated query and variable values for a measure, as a
+  lightweight DAX debugger.
 - Drag to reorder a custom sort, with no helper column.
 - A readable "what changed since the last save" view with restore.
 - Stretch: a self-contained HTML export for sharing without a service.

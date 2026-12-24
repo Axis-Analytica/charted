@@ -28,7 +28,9 @@ import { FormulaBar } from "./FormulaBar";
 import { QuickMeasureDialog } from "./QuickMeasure";
 import { PageTabs, useRenaming } from "./PageTabs";
 import { PrintLayout } from "./PrintLayout";
-import { exportVisualData, focusVisual as showAlone, openMenuByKey, ReportMenu, showsData, useReportMenu } from "./ReportMenu";
+import { askExport } from "./ExportDialog";
+import { askSql } from "./SqlDialog";
+import { focusVisual as showAlone, openMenuByKey, ReportMenu, showsData, useReportMenu } from "./ReportMenu";
 import { ManageRolesDialog, useRolesDialog, ViewAsBanner, ViewAsDialog } from "./Roles";
 import { ThemeEditor } from "./ThemeEditor";
 import { SelectionPane } from "./SelectionPane";
@@ -311,7 +313,8 @@ export function ReportView({ model }: { model: Model }) {
     cmd("visual-all", { run: () => page && select(page.visuals.filter((v) => !v.hidden).map((v) => v.id)), enabled: () => onScreen() && canvasFocused(), available: () => !reading && !!page?.visuals.length }),
     cmd("visual-focus", { run: () => one && showAlone(one, false), enabled: () => !!one && onScreen() }),
     cmd("visual-table", { run: () => one && showAlone(one, true), enabled: () => !!one && onScreen() }),
-    cmd("visual-export", { run: () => one && page && void exportVisualData(model, page, one), enabled: () => !!one && onScreen() }),
+    cmd("visual-sql", { run: () => one && page && askSql(page, one), enabled: () => !!one && onScreen() }),
+    cmd("visual-export", { run: () => one && page && askExport(page, one), enabled: () => !!one && onScreen() }),
     {
       id: "context-menu",
       keys: "Shift+F10",

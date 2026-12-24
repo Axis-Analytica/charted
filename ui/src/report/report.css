@@ -87,6 +87,12 @@
 .table-visual tbody tr + tr td { border-top: var(--row-line, 0); }
 .table-visual :is(td, th) + :is(td, th) { border-inline-start: var(--column-line, 0); }
 .table-visual.is-sized table { width: auto; }
+/* The edge of a header, to drag. */
+.table-visual .col-edge { position: absolute; inset-block: 0; inset-inline-end: 0; width: 8px; cursor: col-resize; touch-action: none; user-select: none; }
+.table-visual .col-edge::after { content: ""; position: absolute; inset-block: 3px; inset-inline-end: 0; width: 2px; border-radius: 1px; background: var(--accent); opacity: 0; }
+.table-visual .col-edge:is(:hover, :focus, :active)::after { opacity: 1; }
+.table-visual .col-edge:focus { outline: none; }
+.table-visual .col-edge:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .table-visual.is-banded tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--fg) 4%, transparent); }
 .table-visual tfoot td { background: var(--visual-bg, var(--bg-raised)); font-weight: 600; border-top: var(--outline, 1px solid var(--border-strong)); }
 

@@ -122,6 +122,8 @@ section for the area you are about to change. The layout of the code is in
   as SQLite and PostgreSQL. Import doesn't load them; the first Refresh asks.
 - **Arrow JS decodes DECIMAL poorly.** `Session::preview` casts DECIMAL and HUGEINT to
   DOUBLE for display only. Do the same in any display query.
+- **Tags of data jobs are shared by the whole process**, not by one `App`. Tests in one
+  binary that cancel by tag need tags of their own, or they stop each other's queries.
 - **Locks.** The project lock is per process, and DuckDB allows one writer. A running
   `charted-headless serve` that opened a project makes `charted open` of it fail with
   "already open", and the command line cannot open a project the app has open. Tests

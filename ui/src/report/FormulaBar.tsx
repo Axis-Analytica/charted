@@ -3,7 +3,7 @@
 // adds a line, Escape cancels. Quick measures write the DAX for common calculations.
 // In table mode (`table:<id>`, `table:new`) it edits a calculated table's DAX table
 // expression; what the core can't compute is shown under it when committing.
-import { Check, Sparkles, Trash2, WandSparkles, X } from "lucide-react";
+import { Check, Code2, Sparkles, Trash2, WandSparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { Change } from "../bridge/generated/Change";
@@ -15,7 +15,9 @@ import { useT } from "../i18n";
 import { IconButton } from "../kit/Button";
 import { useApp } from "../state/app";
 import { dataJson } from "../state/dataview";
-import { newId, useReport } from "../state/report";
+import { currentPage, newId, shownPage, useReport } from "../state/report";
+import { showsData } from "./ReportMenu";
+import { askMeasureSql } from "./SqlDialog";
 import { DaxEditor, type DaxEditorHandle } from "../dax/LazyDaxEditor";
 import { splitFormula } from "../dax/service";
 
@@ -206,6 +208,14 @@ function MeasureFormulaBar({ model }: { model: Model }) {
     if (await commit("New measure", [{ op: "addMeasure", table: home.id, measure: m, index: null }])) set({ formula: id, field: { kind: "measure", table: home.id, measure: id } });
   };
 
+  // As typed, saved or not, in the context of the visual selected, if there is one.
+  const showSql = () => {
+    const page = currentPage(model, shownPage());
+    const { selected } = useReport.getState();
+    const visual = selected.length === 1 ? page?.visuals.find((v) => v.id === selected[0] && v.visualType !== "slicer" && showsData(v)) : undefined;
+    if (page) askMeasureSql(page, visual ?? null, { table: home.id, measure: measure?.id ?? null, expression });
+  };
+
   return (
     <div className={`formula-bar ${problem ? "has-error" : ""}`} role="group" aria-label={t("Formula bar")}>
       <IconButton label={t("Cancel")} shortcut="Escape" icon={<X size={15} />} onPress={() => (isNew ? set({ formula: null }) : setText(initial))} />
@@ -245,6 +255,7 @@ function MeasureFormulaBar({ model }: { model: Model }) {
           </select>
         )}
         <IconButton label={t("Format DAX")} shortcut="Shift+Alt+F" icon={<WandSparkles size={15} />} onPress={() => ref.current?.format()} />
+        <IconButton label={t("Show SQL and variables")} icon={<Code2 size={15} />} isDisabled={!expression || !!problem} onPress={showSql} />
         <IconButton label={t("Quick measure")} icon={<Sparkles size={15} />} onPress={() => set({ quick: home.id })} />
         {measure && (
           <IconButton

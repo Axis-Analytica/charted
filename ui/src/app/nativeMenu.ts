@@ -241,6 +241,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         toggle("toolbar-reading-view"),
         command("visual-focus"),
         command("visual-table"),
+        command("visual-sql"),
         SEPARATOR,
         command("view-as"),
         command("stop-viewing"),
