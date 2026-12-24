@@ -146,6 +146,13 @@ const COMBO: &[&str] = &[
     "lineClusteredColumnComboChart",
     "lineStackedColumnComboChart",
 ];
+/// Charts whose axis can be a scale of numbers or dates.
+const SCALED: &[&str] = &[
+    "lineChart",
+    "areaChart",
+    "stackedAreaChart",
+    "hundredPercentStackedAreaChart",
+];
 const SCATTER: &[&str] = &["scatterChart"];
 const PIES: &[&str] = &["pieChart", "donutChart"];
 const FUNNEL: &[&str] = &["funnel"];
@@ -235,6 +242,7 @@ const SHAPES: Kind = Kind::Choice(&[
 ]);
 /// Where an axis starts and ends; empty for where the values do.
 const RANGE: Kind = Kind::Maybe(-1e15, 1e15, "D");
+const AXIS_TYPE: Kind = Kind::Choice(&[("Scalar", "continuous"), ("Categorical", "categorical")]);
 const SIDE: Kind = Kind::Choice(&[("Left", "left"), ("Right", "right")]);
 const LINES: Kind = Kind::Choice(&[
     ("solid", "solid"),
@@ -325,6 +333,7 @@ const ROWS: &[Row] = &[
     row(AXES, Own, ("categoryAxis", "showAxisTitle"), ("categoryAxis", "title"), Kind::Bool),
     row(AXES, Own, ("valueAxis", "showAxisTitle"), ("valueAxis", "title"), Kind::Bool),
     row(AXES, Own, ("categoryAxis", "show"), ("categoryAxis", "show"), Kind::Bool),
+    row(SCALED, Own, ("categoryAxis", "axisType"), ("categoryAxis", "type"), AXIS_TYPE),
     row(AXES, Own, ("categoryAxis", "gridlineShow"), ("categoryAxis", "gridlines"), Kind::Bool),
     row(AXES, Own, ("categoryAxis", "labelColor"), ("categoryAxis", "color"), Kind::Color),
     row(AXES, Own, ("categoryAxis", "fontSize"), ("categoryAxis", "fontSize"), Kind::Size),

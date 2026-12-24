@@ -16,7 +16,7 @@ import type { Projection } from "../../bridge/generated/Projection";
 import type { Visual } from "../../bridge/generated/Visual";
 import { useLanguage, useT } from "../../i18n";
 import { useApp } from "../../state/app";
-import { hierarchy } from "../../state/drill";
+import { continuousAxis, hierarchy } from "../../state/drill";
 import { projectionName } from "../../state/report";
 import { keysOf, type VisualData } from "../data";
 import { prop, visualDef } from "../registry";
@@ -24,7 +24,7 @@ import { CanvasScale, ThemeKey } from "../scale";
 import { axisParts, barLabel, gapFor, titleRoom, labelParts, legendParts, onColor } from "./chartParts";
 import { pointColor } from "./points";
 import { axisLabel, type FieldFormat, fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
-import { trend } from "./calc";
+import { periodLabels, trend } from "./calc";
 import { additive, type Interact } from "./interact";
 
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, TitleComponent, LabelLayout, CanvasRenderer]);
@@ -348,7 +348,7 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     const valGrid = prop<boolean>(o, def, "valueAxis", "gridlines");
     const catGrid = prop<boolean>(o, def, "categoryAxis", "gridlines");
     const catTitle = prop<boolean>(o, def, "categoryAxis", "title") && cat ? catLook.title(catFields.map((p) => projectionName(model, p, t)).join(", ")) : undefined;
-    const valTitle = prop<boolean>(o, def, "valueAxis", "title") ? valLook.title(shaped.meta.map((s) => s.name).slice(0, 2).join(", ")) : undefined;
+    const valTitle = prop<boolean>(o, def, "valueAxis", "title") ? valLook.title(ser ? vals.slice(0, 1).map((p) => projectionName(model, p, t)).join() : shaped.meta.map((s) => s.name).slice(0, 2).join(", ")) : undefined;
     const secondary = combo && shaped.lineMeta.length > 0 && prop<boolean>(o, def, "secondaryAxis", "show");
     const secTitle = secondary && prop<boolean>(o, def, "secondaryAxis", "title") ? secLook.title(shaped.lineMeta.map((s) => s.name).slice(0, 2).join(", ")) : undefined;
     const own = (i: number) => (ser && i < shaped.meta.length ? pointColor(visual, shaped.meta[i]!.key) : pointColor(visual, [...vals.slice(0, ser ? 1 : undefined), ...lineVals][ser ? i - shaped.meta.length + 1 : i]));
@@ -410,6 +410,9 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     });
     const titles = multiples ? panels.map((p, pi) => ({ text: p.name, left: cell(pi).x + 4, top: cell(pi).y, textStyle: { color: fg, fontSize: 11, fontWeight: 600, fontFamily: font }, padding: 0 })) : [];
 
+    // Beside the axis a label has up to two fifths of the chart, and takes what it needs.
+    const beside = multiples ? 60 : Math.max(90, W * 0.4);
+    const periods = continuousAxis(visual, model) ? periodLabels(shaped.keys.map((k) => k[0] ?? null), locale) : null;
     const categoryAxis = (pi: number) => ({
       type: "category" as const,
       gridIndex: pi,
@@ -418,13 +421,13 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
       inverse: horizontal,
       name: multiples ? undefined : catTitle,
       nameLocation: "middle" as const,
-      // Past the labels, which are cut at 90 pixels where they are beside the axis.
-      nameGap: horizontal ? (catShow ? gapFor(shaped.categories, catLook.size, 24, 90) : 8) : 17 + catLook.size,
+      // Past the labels, which are cut where they are beside the axis.
+      nameGap: horizontal ? (catShow ? gapFor(shaped.categories, catLook.size, 24, beside) : 8) : 17 + catLook.size,
       nameTextStyle: catLook.nameTextStyle,
       axisLine: { lineStyle: { color: border } },
       axisTick: { show: false },
       splitLine: { show: catGrid, lineStyle: catLook.grid },
-      axisLabel: { ...catLook.label, hideOverlap: true, width: horizontal ? (multiples ? 60 : 90) : undefined, overflow: "truncate" as const },
+      axisLabel: { ...catLook.label, hideOverlap: true, width: horizontal ? beside : undefined, overflow: "truncate" as const, ...(periods ? { formatter: (_: string, i: number) => periods[i] ?? "" } : {}) },
     });
     // The largest number, as its axis writes it: near enough for the room it takes.
     const longest = (list: Series[], look: typeof valLook, f: FieldFormat) => look.text(list.flatMap((s) => s.values).reduce<number>((m, v) => Math.max(m, Math.abs(v ?? 0)), 0), f, locale);

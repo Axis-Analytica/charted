@@ -33,7 +33,7 @@ import { msg, useLanguage, useT } from "../i18n";
 import { Spinner } from "../kit/misc";
 import { useAgent } from "../state/agent";
 import { useApp } from "../state/app";
-import { drillInto, drillNext, drillUp, expandDown, hierarchy, useDrillMode } from "../state/drill";
+import { continuousAxis, drillInto, drillNext, drillUp, expandDown, hierarchy, useDrillMode } from "../state/drill";
 import { drillTargets, drillThrough } from "../state/drillthrough";
 import { editVisual, isGrouping, newId, pageSettings, projectionName, useReport, visualTitle } from "../state/report";
 import { interaction, interactionKinds, isDataVisual, selectionEffect, useSelection } from "../state/selection";
@@ -49,7 +49,7 @@ import { fmt, projectionFormat } from "./visuals/common";
 import { Cartesian } from "./visuals/Cartesian";
 import { ImageVisual, placeImage, Shape, TextBox } from "./visuals/Decor";
 import type { Interact } from "./visuals/interact";
-import { Matrix, shapeMatrix, useExpansion } from "./visuals/Matrix";
+import { Matrix, useExpansion } from "./visuals/Matrix";
 import { Pie } from "./visuals/Pie";
 import { Scatter } from "./visuals/Scatter";
 import { Slicer } from "./visuals/Slicer";
@@ -184,8 +184,16 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   }, [menu]);
 
   const sortable = isDataVisual(visual.visualType) && ![...SINGLE, "slicer", "matrix", "kpi"].includes(visual.visualType) ? Object.entries(visual.roles).flatMap(([role, ps]) => (ps ?? []).map((p, index) => ({ role, index, name: projectionName(model, p, t) }))) : [];
+  // A scale has only its own order: to be sorted, the axis becomes one of categories.
   const sortBy = (role: string, index: number, descending: boolean) =>
-    useApp.getState().edit("Sort visual", editVisual(page.id, visual.id, (v) => ({ ...v, sort: { role, index, descending } })));
+    useApp.getState().edit(
+      "Sort visual",
+      editVisual(page.id, visual.id, (v) => ({
+        ...v,
+        sort: { role, index, descending },
+        ...(continuousAxis(v, model) && (role !== "category" || descending) ? { objects: { ...v.objects, categoryAxis: { ...v.objects?.categoryAxis, type: "categorical" } } } : {}),
+      })),
+    );
 
   const viewing = useViewedRoles();
   const exportData = async () => {
@@ -374,12 +382,12 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
                     role="menuitem"
                     onClick={() => {
                       setMenu(false);
-                      useExpansion.getState().setAll(visual.id, shapeMatrix(visual, model, data, "", "en").parents);
+                      useExpansion.getState().setAll(visual.id, true);
                     }}
                   >
                     <ChevronsUpDown size={13} /> {t("Expand all")}
                   </button>
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), useExpansion.getState().setAll(visual.id, []))}>
+                  <button type="button" role="menuitem" onClick={() => (setMenu(false), useExpansion.getState().setAll(visual.id, false))}>
                     <ChevronsDownUp size={13} /> {t("Collapse all")}
                   </button>
                 </div>

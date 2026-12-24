@@ -195,6 +195,12 @@ const axis = (name: "categoryAxis" | "valueAxis", label: string): ObjectDef => (
   ],
 });
 
+/** The axis of a line or area chart, which numbers and dates make a scale. */
+export const scaledAxis = (o: ObjectDef): ObjectDef => ({
+  ...o,
+  props: [...o.props.slice(0, 1), { name: "type", label: "Type", type: "select", default: "auto", options: [{ value: "auto", label: "Automatic" }, { value: "continuous", label: "Continuous" }, { value: "categorical", label: "Categorical" }] }, ...o.props.slice(1)],
+});
+
 const labelLook: PropDef[] = [
   { name: "fontSize", label: "Text size", type: "number", default: 11, min: 6, max: 96 },
   { name: "color", label: "Text color", type: "color", default: "" },
@@ -255,13 +261,13 @@ const tableLines: PropDef[] = [
   { name: "outlineColor", label: "Outline color", type: "color", default: "" },
   { name: "outlineWidth", label: "Outline width", type: "number", default: 1, min: 0, max: 20 },
   { name: "rowPadding", label: "Row padding (px)", type: "number", default: 4, min: 0, max: 60 },
+  { name: "imageHeight", label: "Image height (px)", type: "number", default: 75, min: 8, max: 500 },
 ];
 const tableHeaders: ObjectDef = { name: "headers", label: "Column headers", props: [...partLook, partFont, partAlign, partWrap] };
 const tableCells: ObjectDef = {
   name: "cells",
   label: "Values",
   props: [
-  { name: "imageHeight", label: "Image height (px)", type: "number", default: 75, min: 8, max: 500 },
     textColor,
     { name: "background", label: "Background color", type: "color", default: "" },
     { name: "altColor", label: "Text color, every second row", type: "color", default: "" },
@@ -381,7 +387,7 @@ export const VISUALS: VisualDef[] = [
     objects: [
       title,
       legend,
-      axis("categoryAxis", msg("X-axis")),
+      scaledAxis(axis("categoryAxis", msg("X-axis"))),
       axis("valueAxis", msg("Y-axis")),
       {
         name: "lines",
@@ -436,7 +442,7 @@ export const VISUALS: VisualDef[] = [
     label: "Scatter chart",
     icon: ChartScatter,
     roles: [
-      { name: "details", label: "Values", kind: "grouping", max: 1 },
+      { name: "details", label: "Values", kind: "grouping", autoMax: 1 },
       { name: "legend", label: "Legend", kind: "grouping", max: 1 },
       { name: "x", label: "X-axis", kind: "value", max: 1 },
       { name: "y", label: "Y-axis", kind: "value", max: 1 },
@@ -672,7 +678,7 @@ VISUALS.push(
   },
 );
 
-extendRegistry(VISUALS, VISUAL_KEYWORDS, { axisText, labelLook, title, background, legend, axis, dataLabels, colors, cartesianRoles, pointColors, decimals, textColor, labelText });
+extendRegistry(VISUALS, VISUAL_KEYWORDS, { axisText, labelLook, title, background, legend, axis, scaledAxis, dataLabels, colors, cartesianRoles, pointColors, decimals, textColor, labelText });
 // Buttons and page navigators (v1.3): they act when clicked in reading view, or
 // Ctrl+clicked while editing, as in Power BI.
 const buttonState = (name: string, label: string): ObjectDef => ({

@@ -303,7 +303,10 @@ pub fn report_visual_query(
         .chain(drill_filters)
         .chain(extra.iter().cloned())
         .collect();
-    if let Some(s) = &v.sort
+    if is_continuous(model, v, &q.groups) {
+        // The axis is a scale: its order is that of its values, whatever the sort. Groups
+        // ascend by themselves.
+    } else if let Some(s) = &v.sort
         && let Some(t) = slot.get(&(s.role.clone(), s.index))
     {
         q.order.push(OrderBy {
@@ -367,6 +370,32 @@ pub fn report_visual_query(
     });
     group_names.extend(value_names);
     Ok((q, group_names))
+}
+
+/// Whether a line or area chart's axis is a scale of numbers or dates, as Power BI has it
+/// unless the axis is set to be categorical: one field of such a type. Text (the names of
+/// months, say), and several levels side by side, are always categories.
+fn is_continuous(model: &Model, v: &charted_model::Visual, groups: &[Projection]) -> bool {
+    let line = matches!(
+        v.visual_type.as_str(),
+        "lineChart" | "areaChart" | "stackedAreaChart" | "hundredPercentStackedAreaChart"
+    );
+    let kind = v.objects.get("categoryAxis").and_then(|a| a.get("type"));
+    if !line || kind.and_then(Value::as_str) == Some("categorical") {
+        return false;
+    }
+    let on_axis = v.roles.get("category").map_or(&[][..], Vec::as_slice);
+    let mut shown = groups
+        .iter()
+        .filter(|g| on_axis.iter().any(|p| p.field == g.field));
+    let (Some(one), None) = (shown.next(), shown.next()) else {
+        return false;
+    };
+    let FieldRef::Column { table, column } = &one.field else {
+        return false;
+    };
+    let column = model.table(table).and_then(|t| t.column(column));
+    column.is_some_and(|c| c.data_type.is_numeric() || c.data_type.is_temporal())
 }
 
 /// The filters that the slicers on `page` put on `target`: each slicer's choice on

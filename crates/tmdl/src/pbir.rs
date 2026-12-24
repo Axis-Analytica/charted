@@ -23,6 +23,7 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+mod expansion;
 mod fields;
 mod format;
 mod look;
@@ -518,6 +519,8 @@ fn visual_json(
                 }
                 if let Some(s) = &shown {
                     x["active"] = json!(s.contains(&i));
+                } else if let Some(on) = expansion::active(v, ours, i) {
+                    x["active"] = json!(on);
                 }
                 Some(x)
             })
@@ -541,6 +544,7 @@ fn visual_json(
         visual["query"] = query;
         visual["drillFilterOtherVisuals"] = json!(true);
     }
+    expansion::write(model, v, &mut visual);
     // Formatting in Power BI's own objects, and what was written of it, so that an import
     // can tell what someone changed in Power BI from what is charted's own.
     let mut written = format::write(v, &mut visual, pictures);
@@ -1114,6 +1118,8 @@ fn import_visual(
     let mut roles: BTreeMap<String, Vec<Projection>> = BTreeMap::new();
     let mut lost = 0;
     let mut active: Vec<bool> = Vec::new();
+    // A matrix's levels: which of them are open.
+    let mut levels: [Vec<expansion::Level>; 2] = Default::default();
     if let Some(state) = vis
         .get("query")
         .and_then(|q| q.get("queryState"))
@@ -1146,8 +1152,18 @@ fn import_visual(
                             .get("displayName")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        let on = p.get("active").and_then(Value::as_bool) == Some(true);
                         if drill_role(ours) == Some(r) {
-                            active.push(p.get("active").and_then(Value::as_bool) == Some(true));
+                            active.push(on);
+                        }
+                        if ours == "matrix"
+                            && let Some(i) = ["rows", "columns"].iter().position(|x| *x == r)
+                        {
+                            let name = p.get("queryRef").and_then(Value::as_str);
+                            levels[i].push(expansion::Level {
+                                query_ref: name.unwrap_or_default().into(),
+                                active: on,
+                            });
                         }
                         roles.entry(r.into()).or_default().push(proj);
                     }
@@ -1204,6 +1220,24 @@ fn import_visual(
                 reason,
                 code: SkipCode::ImageNotRead,
             }),
+        }
+    }
+    if ours == "matrix" {
+        let fields = roles.get("rows").map_or(&[][..], Vec::as_slice);
+        let open = expansion::read(model, vis, &levels[0], &levels[1], fields);
+        if let Some(o) = open.object {
+            objects.insert(expansion::EXPANSION.into(), o);
+        }
+        if open.lost > 0 {
+            skipped.push(Skipped {
+                kind: "visual".into(),
+                name: format!("{page}: {ours}"),
+                reason: format!(
+                    "{} of its rows, opened or closed one by one, come in as the rest of their level",
+                    open.lost
+                ),
+                code: SkipCode::VisualShownAs,
+            });
         }
     }
     if ours == "slicer"
@@ -1599,6 +1633,7 @@ fn legacy_visual(i: usize, c: &Value, config: &Value, filters: Value) -> Value {
     out
 }
 
+        "expansionStates": part("expansionStates"),
 /// `SourceRef: {Source: alias}` → `SourceRef: {Entity: table}`, everywhere in `v`.
 fn resolve_aliases(v: &Value, aliases: &BTreeMap<String, String>) -> Value {
     match v {
