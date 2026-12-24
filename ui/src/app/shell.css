@@ -193,6 +193,14 @@
 .import-report-table td { padding: 5px 8px; border-top: 1px solid var(--border); vertical-align: top; color: var(--fg-muted); }
 .import-report-kind { width: 1%; white-space: nowrap; color: var(--fg-faint) !important; text-transform: capitalize; }
 .import-report-name { color: var(--fg) !important; font-weight: 550; overflow-wrap: anywhere; min-width: 140px; }
+.export-report { margin-top: 14px; }
+.export-report .is-refused, .export-report .is-refused svg { color: var(--danger); }
+.export-report-page h4 { margin: 8px 0 4px; font-size: var(--text-sm); font-weight: 600; color: var(--fg); }
+.export-report-visual { width: 32%; overflow-wrap: anywhere; }
+.export-report-visual span { display: block; color: var(--fg); font-weight: 550; }
+.export-report-what { color: var(--fg); font-weight: 550; }
+.export-report-names { margin-inline-start: 6px; overflow-wrap: anywhere; }
+.export-report .import-report-next { margin-top: 1px; }
 .dialog-body:has(.import-report) { max-height: 60vh; overflow: auto; }
 .crash-path { margin: 8px 0 0; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-faint); overflow-wrap: anywhere; }
 .new-project { display: grid; gap: 12px; }
