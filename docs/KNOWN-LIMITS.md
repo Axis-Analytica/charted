@@ -359,9 +359,6 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - A relationship has one column, so a foreign key of several columns is left out, and so is
   one to its own table. The reader names each.
 - Only a schema that gives no relationships at all gets suggestions from the names.
-- A one-to-one relationship is switched off when another relationship meets it, because
-  the ambiguity check (`charted_compiler::graph`) takes the way back through it for a
-  second way.
 - Made-up rows ignore defaults, computed columns and checks other than a list of values.
 - *Export Power BI project* writes made-up rows as ordinary data. The export dialog says
   so; the exported files don't. Nor does a page exported to PDF.
