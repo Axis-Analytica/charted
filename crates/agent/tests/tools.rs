@@ -525,6 +525,35 @@ fn the_agent_reshapes_the_layout_and_it_undoes_as_one() {
         "set_pane",
         json!({ "pane": "fields", "place": "float", "x": 40, "y": 60 }),
     );
+    ok(
+        &app,
+        &turn,
+        "set_pane",
+        json!({ "pane": "agent", "place": "bottom", "height": 300 }),
+    );
+    let step = ok(
+        &app,
+        &turn,
+        "set_pane",
+        json!({ "pane": "bookmarks", "place": "left", "near": "agent", "how": "tabs" }),
+    );
+    assert_eq!(
+        step.step.unwrap().text,
+        "Put the bookmarks and agent panes together as tabs"
+    );
+    err(
+        &app,
+        &turn,
+        "set_pane",
+        json!({ "pane": "sync", "place": "left", "near": "selection", "how": "before" }),
+    );
+    let described = ok(&app, &turn, "describe_workspace", json!({})).text;
+    assert!(
+        described.contains("pane bookmarks: bottom, tabs with agent (in front)")
+            && described.contains("pane agent: bottom, tabs with bookmarks\n")
+            && described.contains("bottom edge height: 300"),
+        "{described}"
+    );
     ok(&app, &turn, "split_view", json!({ "view": "model" }));
     // Buttons are known once the window lists them.
     assert!(
