@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- Made by site/build.mjs from site/pages/compatibility.html. Do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What opens in charted, and what doesn't</title>
+<meta name="description" content="What comes across when charted imports a Power BI file, what doesn't yet, and what an export holds.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-compatibility">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+<a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
+<nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html" aria-current="page">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
+</header>
+<main id="main">
+<h1>What opens, and what doesn't</h1>
+<p class="lead">charted opens Power BI files and brings in what it can. What it can't use is listed in a report at the end of every import.</p>
+<div class="note"><p><strong>These tables describe the next release</strong>, as it stands in the source code. The released version, 1.7.0, opens <code>.pbip</code> projects but not <code>.pbix</code> files, and brings in less of the formatting and of Power Query. The <a href="https://github.com/Axis-Analytica/charted/blob/main/CHANGELOG.md">changelog</a> has the difference.</p></div>
+<p>Three Microsoft samples and one real report were compared with the Power BI Service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't were traced and fixed. The look comes close, with <a href="limits.html">known differences</a>.</p>
+<ul class="jump"><li><a href="#comes">Comes across</a></li><li><a href="#stays">Doesn't yet</a></li><li><a href="#back">Going back</a></li><li><a href="#visuals">Visuals</a></li></ul>
+
+<h2 id="comes">Comes across</h2>
+<table role="table">
+<caption>What an import brings into charted</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Comes across</th><th scope="col" role="columnheader">Notes</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader">Tables, columns (types, formats, summarisation, sort by, data categories, display folders, hidden)</th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Measures and their DAX, formats and data categories</th><td role="cell" data-label="Notes">Measures that use DAX charted doesn't evaluate yet still come across; the report lists them (<a href="dax.html">what's supported</a>).</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Calculated columns and tables</th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Relationships (cardinality, cross-filter direction, active or inactive)</th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Hierarchies</th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Automatic date tables: <code>Sales[Date].[Month]</code> in formulas, and date hierarchies in visuals, filters, slicers and bookmarks</th><td role="cell" data-label="Notes">The hidden tables aren't listed; a date column has its hierarchy under it in the Fields pane. One that is missing or isn't what Power BI makes is left out, and the report lists the date column.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Roles with DAX row filters</th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Calculation groups, field parameters and what-if parameters</th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">Power Query that loads files: CSV, Excel, Parquet and JSON, on disk or on the web</th><td role="cell" data-label="Notes">Covers promoted headers, type changes, removed, selected and renamed columns, skipped and kept rows, sorted rows, distinct rows and grouped rows (<code>Table.Group</code> with sum, average, minimum, maximum and count). A file that has moved is reported; locate it in <em>Transform data</em>. Web files load when you <em>Refresh</em>, after asking.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Queries that start from another query (<em>Reference</em>), tables typed in with <em>Enter data</em>, and calendars built with <code>List.Dates</code></th><td role="cell" class="empty"></td></tr>
+<tr role="row"><th scope="row" role="rowheader">JSON columns: <em>Parse → JSON</em> (<code>Table.TransformColumns</code> with <code>Json.Document</code>), then <code>Table.ExpandRecordColumn</code> and <code>Table.ExpandListColumn</code> on the parsed column</th><td role="cell" data-label="Notes">They become charted's <em>Expanded JSON</em> and <em>Expanded JSON to Rows</em> steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Report pages and visuals of the types charted has, with their fields, position, sort and title</th><td role="cell" data-label="Notes">From PBIR and the older format alike. Visuals in a group come out of it, in the same place.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Filters on the report, pages and visuals, and what slicers have chosen</th><td role="cell" data-label="Notes">Lists of values, comparisons, contains, starts with, and two conditions with and/or.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Bookmarks</th><td role="cell" data-label="Notes">The page, its filters, slicer choices and sorting.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">The report's theme</th><td role="cell" data-label="Notes">Its custom theme, else the base theme it names, else Power BI's default colours of that time.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Formatting: titles, backgrounds (of pages too) and borders, text boxes, buttons and shapes, colours of series and points, cards, tables and matrices with column widths and conditional formatting, axes, legend, data labels, slicers</th><td role="cell" data-label="Notes">See <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/powerbi.md#formatting">Formatting</a>.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Pictures the file holds (PNG, JPEG, GIF, WebP, SVG), up to 5 MB each</th><td role="cell" data-label="Notes">A picture on the web is not fetched; the report lists it.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Area charts, stacked and 100% stacked too</th><td role="cell" class="empty"></td></tr>
+</tbody></table>
+
+<h2 id="stays">Doesn't come across yet</h2>
+<table role="table">
+<caption>What an import can't bring yet</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Doesn't come across yet</th><th scope="col" role="columnheader">What happens</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader">Other M (databases, APIs, custom functions, steps charted doesn't know)</th><td role="cell" data-label="What happens">The table comes in with its columns but no data (from a <code>.pbix</code>, with the rows it holds), and the M is <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/powerbi.md#power-query-charted-cant-run">kept for the export</a>. The report names the M function.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Tables with several partitions, or one that isn't M (an entity, a policy range, a query on a data source)</th><td role="cell" data-label="What happens">The same: no data here, and the partitions are kept for the export.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Visual types charted doesn't have (custom visuals, R and Python visuals, maps, and others)</th><td role="cell" data-label="What happens">Left out; the report lists each one by page.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Other formatting: shadows, padding, analytics lines, a legend's title, settings for one series' labels, chart colours by rule, colours taken from a field, icons in cells</th><td role="cell" data-label="What happens">charted's own look; the report counts the settings by kind.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">The new card and the button and list slicers</th><td role="cell" data-label="What happens">They come in as a multi-row card and a slicer (the button slicer as tiles); the report says how many. The card's reference labels come along when each value has as many. They go back as the older card and slicer, without the labels.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Fields a visual uses that aren't in the model, or have no matching role in charted</th><td role="cell" data-label="What happens">Left out of that visual; the report counts them.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Top N and relative date filters, and conditions on totals</th><td role="cell" data-label="What happens">The filter comes in without filtering; the report lists each one.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Bookmarks that show or hide visuals</th><td role="cell" data-label="What happens">The bookmark comes in without that part; the report lists them.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Binary columns inside a <code>.pbix</code></th><td role="cell" data-label="What happens">The column is empty; the report names it.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Dynamic format strings</th><td role="cell" data-label="What happens">The measure keeps its static format.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Perspectives and translations</th><td role="cell" data-label="What happens">Left out.</td></tr>
+<tr role="row"><th scope="row" role="rowheader">DirectQuery, composite models and live connections</th><td role="cell" data-label="What happens">charted is import-only (DuckDB). A DirectQuery table's partition is kept for the export; a report connected to a published dataset can't be imported.</td></tr>
+</tbody></table>
+
+<h2 id="back">Going back to Power BI</h2>
+<ul>
+<li>An export is a Power BI project (<code>.pbip</code>): the model as TMDL, the report as PBIR. charted reads <code>.pbix</code> files and never writes them.</li>
+<li>Power Query that charted can't run is kept and goes back word for word. What charted does run is written anew: the same columns, in charted's own M.</li>
+<li>Some of charted's settings have no place in Power BI's format. They travel in the file for charted, and don't show in Power BI.</li>
+<li>One export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model has been published to the Power BI Service and queried.</li>
+<li>A single template file (<code>.pbit</code>) to hand over is being built, and isn't in charted yet.</li>
+</ul>
+
+<h2 id="visuals">The visuals charted has</h2>
+<p>30, including text boxes, images, shapes and buttons. A visual of any other type is left out of an import, and the report names it.</p>
+<ul class="chips"><li>Card</li><li>Multi-row card</li><li>Clustered column chart</li><li>Clustered bar chart</li><li>Line chart</li><li>Area chart</li><li>Stacked area chart</li><li>100% stacked area chart</li><li>Line and clustered column chart</li><li>Line and stacked column chart</li><li>Stacked column chart</li><li>Stacked bar chart</li><li>100% stacked column chart</li><li>100% stacked bar chart</li><li>Pie chart</li><li>Donut chart</li><li>Scatter chart</li><li>Waterfall chart</li><li>Funnel</li><li>Treemap</li><li>Gauge</li><li>KPI</li><li>Table</li><li>Matrix</li><li>Slicer</li><li>Text box</li><li>Image</li><li>Shape</li><li>Button</li><li>Page navigator</li></ul>
+
+<p>This page is made from <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/powerbi.md">docs/powerbi.md</a>, which also covers formatting, Power Query and JSON columns in detail.</p>
+</main>
+<footer class="site">
+<p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>
+<p>charted is open source, under the <a href="https://github.com/Axis-Analytica/charted/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies, runs no scripts and loads nothing from anywhere else.</p>
+<ul><li><a href="https://github.com/Axis-Analytica/charted">Source</a></li><li><a href="https://github.com/Axis-Analytica/charted/releases">Releases</a></li><li><a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">Privacy</a></li><li><a href="https://github.com/Axis-Analytica/charted/issues/new/choose">Report a problem</a></li></ul>
+</footer>
+</body>
+</html>

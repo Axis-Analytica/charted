@@ -1,0 +1,380 @@
+<!doctype html>
+<!-- Made by site/build.mjs from site/pages/dax.html. Do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAX in charted: every function, and which were compared with Power BI</title>
+<meta name="description" content="The 218 DAX functions charted evaluates, and for each one whether its answers have been compared with the Power BI Service.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-dax">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+<a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
+<nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html" aria-current="page">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
+</header>
+<main id="main">
+<h1>DAX, function by function</h1>
+<p class="lead">charted evaluates 218 DAX functions with its own engine. For each one, this page says whether its answers have been compared with Power BI's.</p>
+<div class="note"><p><strong>This list is for the next release.</strong> The released version, 1.7.0, evaluates fewer functions, and was made before the comparison with Power BI.</p></div>
+
+<h2>What was compared</h2>
+<p>A small test model is published to the Power BI Service. The same DAX queries are run there and in charted, and the answers are compared. <strong>3,550 of 3,550 queries give the same answer.</strong> Power BI's answers are as of 3 November 2026; charted's are checked against them each time its tests run.</p>
+<ul>
+<li>Another 480 queries, for <code>FORMAT</code>, errors, table variables and <code>GENERATE</code>, have not been run in Power BI yet. They are not in the 3,550.</li>
+<li>This compares numbers and text from one test model through the service. It says nothing about how a report looks, or about a model charted hasn't seen.</li>
+</ul>
+<dl class="figures">
+<div><dt>183</dt><dd><span class="tag yes">Yes</span> Used in at least one query whose answer was compared.</dd></div>
+<div><dt>2</dt><dd><span class="tag part">Partly</span> <code>FORMAT</code> and <code>KEEPFILTERS</code>: some uses compared, others waiting.</dd></div>
+<div><dt>33</dt><dd><span class="tag no">Not yet</span> Follows Microsoft's documentation, and is not in any compared query.</dd></div>
+</dl>
+
+<h2>The functions</h2>
+<ul class="jump"><li><a href="#aggregation">Aggregation</a></li><li><a href="#bitwise">Bitwise</a></li><li><a href="#date-and-time">Date and time</a></li><li><a href="#filter">Filter</a></li><li><a href="#information">Information</a></li><li><a href="#logical">Logical</a></li><li><a href="#math">Math</a></li><li><a href="#other">Other</a></li><li><a href="#parent-and-child">Parent and child</a></li><li><a href="#relationships">Relationships</a></li><li><a href="#statistical">Statistical</a></li><li><a href="#table">Table</a></li><li><a href="#text">Text</a></li><li><a href="#time-intelligence">Time intelligence</a></li></ul>
+<section id="aggregation">
+<h3>Aggregation <span class="count">28</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Aggregation functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>APPROXIMATEDISTINCTCOUNT ( Column )</code></th><td role="cell" data-label="What it does">The number of distinct values in a column, not counting blank (exact in charted).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>AVERAGE ( Column )</code></th><td role="cell" data-label="What it does">The arithmetic mean of a column's numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>AVERAGEA ( Column )</code></th><td role="cell" data-label="What it does">The mean of a column, counting text as zero.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>AVERAGEX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The mean of an expression evaluated for each row of a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COUNT ( Column )</code></th><td role="cell" data-label="What it does">The number of non-blank values in a column.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COUNTA ( Column )</code></th><td role="cell" data-label="What it does">The number of non-blank values in a column.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COUNTAX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The number of rows where an expression is not blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COUNTBLANK ( Column )</code></th><td role="cell" data-label="What it does">The number of blank values in a column.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COUNTROWS ( [Table] )</code></th><td role="cell" data-label="What it does">The number of rows in a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COUNTX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The number of rows for which an expression is not blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DISTINCTCOUNT ( Column )</code></th><td role="cell" data-label="What it does">The number of distinct values in a column, counting blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DISTINCTCOUNTNOBLANK ( Column )</code></th><td role="cell" data-label="What it does">The number of distinct values in a column, not counting blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MAX ( ColumnOrValue, [Value2] )</code></th><td role="cell" data-label="What it does">The largest value in a column, or the larger of two values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MAXA ( Column )</code></th><td role="cell" data-label="What it does">The largest value, counting logical values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MAXX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The largest value of an expression evaluated for each row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MEDIAN ( Column )</code></th><td role="cell" data-label="What it does">The median of a column's numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MEDIANX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The median of an expression evaluated for each row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MIN ( ColumnOrValue, [Value2] )</code></th><td role="cell" data-label="What it does">The smallest value in a column, or the smaller of two values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MINA ( Column )</code></th><td role="cell" data-label="What it does">The smallest value, counting logical values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MINX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The smallest value of an expression evaluated for each row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PERCENTILE.EXC ( Column, K )</code></th><td role="cell" data-label="What it does">The k-th percentile, exclusive: k must leave a value on each side.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PERCENTILE.INC ( Column, K )</code></th><td role="cell" data-label="What it does">The k-th percentile, inclusive.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PERCENTILEX.EXC ( Table, Expression, K )</code></th><td role="cell" data-label="What it does">The k-th percentile of an expression evaluated for each row, exclusive.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PERCENTILEX.INC ( Table, Expression, K )</code></th><td role="cell" data-label="What it does">The k-th percentile of an expression evaluated for each row, inclusive.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PRODUCT ( Column )</code></th><td role="cell" data-label="What it does">The product of a column's numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PRODUCTX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The product of an expression evaluated for each row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SUM ( Column )</code></th><td role="cell" data-label="What it does">The sum of a column's numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SUMX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The sum of an expression evaluated for each row of a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="bitwise">
+<h3>Bitwise <span class="count">5</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Bitwise functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>BITAND ( Number1, Number2 )</code></th><td role="cell" data-label="What it does">The bitwise AND of two whole numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>BITLSHIFT ( Number, ShiftAmount )</code></th><td role="cell" data-label="What it does">A whole number shifted left by a number of bits.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>BITOR ( Number1, Number2 )</code></th><td role="cell" data-label="What it does">The bitwise OR of two whole numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>BITRSHIFT ( Number, ShiftAmount )</code></th><td role="cell" data-label="What it does">A whole number shifted right by a number of bits.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>BITXOR ( Number1, Number2 )</code></th><td role="cell" data-label="What it does">The bitwise exclusive OR of two whole numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="date-and-time">
+<h3>Date and time <span class="count">22</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Date and time functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>DATE ( Year, Month, Day )</code></th><td role="cell" data-label="What it does">A date from its parts.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATEDIFF ( Date1, Date2, Interval )</code></th><td role="cell" data-label="What it does">The number of interval boundaries between two dates.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATEVALUE ( DateText )</code></th><td role="cell" data-label="What it does">Converts text to a date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DAY ( Date )</code></th><td role="cell" data-label="What it does">The day of the month.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>EDATE ( StartDate, Months )</code></th><td role="cell" data-label="What it does">The date a number of months before or after.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>EOMONTH ( StartDate, Months )</code></th><td role="cell" data-label="What it does">The last day of the month a number of months away.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>HOUR ( DateTime )</code></th><td role="cell" data-label="What it does">The hour of a time.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MINUTE ( DateTime )</code></th><td role="cell" data-label="What it does">The minute of a time.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MONTH ( Date )</code></th><td role="cell" data-label="What it does">The month, 1 to 12.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NETWORKDAYS ( StartDate, EndDate, [Weekend] )</code></th><td role="cell" data-label="What it does">The number of working days between two dates, both included (charted doesn't take a holidays table yet).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NOW (  )</code></th><td role="cell" data-label="What it does">The current date and time.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>QUARTER ( Date )</code></th><td role="cell" data-label="What it does">The quarter, 1 to 4.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SECOND ( DateTime )</code></th><td role="cell" data-label="What it does">The seconds of a time, 0 to 59.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TIME ( Hour, Minute, Second )</code></th><td role="cell" data-label="What it does">A time from hours, minutes and seconds (hours past 24 wrap round).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TIMEVALUE ( TimeText )</code></th><td role="cell" data-label="What it does">A time from text such as 15:45 or 3:45 PM.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TODAY (  )</code></th><td role="cell" data-label="What it does">The current date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>UTCNOW (  )</code></th><td role="cell" data-label="What it does">The current date and time in UTC.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>UTCTODAY (  )</code></th><td role="cell" data-label="What it does">The current date in UTC.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>WEEKDAY ( Date, [ReturnType] )</code></th><td role="cell" data-label="What it does">The day of the week.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>WEEKNUM ( Date, [ReturnType] )</code></th><td role="cell" data-label="What it does">The week number in the year.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>YEAR ( Date )</code></th><td role="cell" data-label="What it does">The year of a date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>YEARFRAC ( StartDate, EndDate, [Basis] )</code></th><td role="cell" data-label="What it does">The fraction of a year between two dates.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="filter">
+<h3>Filter <span class="count">12</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Filter functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>ALL ( [TableOrColumn], [Column]… )</code></th><td role="cell" data-label="What it does">Removes filters from a table or columns. As a table, returns all rows or distinct values ignoring filters.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ALLEXCEPT ( Table, Column, [Column]… )</code></th><td role="cell" data-label="What it does">Removes all filters on a table except those on the listed columns.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ALLSELECTED ( [TableOrColumn], [Column]… )</code></th><td role="cell" data-label="What it does">Removes filters from inside the visual, keeping the filters from outside it (slicers, page and report filters).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CALCULATE ( Expression, [Filter]… )</code></th><td role="cell" data-label="What it does">Evaluates an expression in a filter context changed by the filters.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CALCULATETABLE ( Table, [Filter]… )</code></th><td role="cell" data-label="What it does">Evaluates a table in a filter context changed by the filters.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>EARLIER ( Column, [Number] )</code></th><td role="cell" data-label="What it does">A column's value in an outer row context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FILTER ( Table, FilterExpression )</code></th><td role="cell" data-label="What it does">The rows of a table for which the expression is TRUE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FIRSTNONBLANK ( Column, Expression )</code></th><td role="cell" data-label="What it does">The first value of a column for which the expression is not blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>KEEPFILTERS ( Filter )</code></th><td role="cell" data-label="What it does">Applies a CALCULATE filter on top of existing filters instead of replacing them.</td><td role="cell" data-label="Compared with Power BI"><span class="tag part">Partly</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LASTNONBLANK ( Column, Expression )</code></th><td role="cell" data-label="What it does">The last value of a column for which the expression is not blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>REMOVEFILTERS ( [TableOrColumn], [Column]… )</code></th><td role="cell" data-label="What it does">Removes filters from tables or columns (in CALCULATE).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TREATAS ( Table, Column… )</code></th><td role="cell" data-label="What it does">Applies the rows of a table as filters on unrelated columns.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="information">
+<h3>Information <span class="count">21</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Information functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>BLANK (  )</code></th><td role="cell" data-label="What it does">Returns blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ERROR ( ErrorText )</code></th><td role="cell" data-label="What it does">Raises an error with the given message.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>HASONEVALUE ( Column )</code></th><td role="cell" data-label="What it does">TRUE when the filter context leaves exactly one value of the column.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISBLANK ( Value )</code></th><td role="cell" data-label="What it does">TRUE when the value is blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISEMPTY ( Table )</code></th><td role="cell" data-label="What it does">Whether a table has no rows.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISERROR ( Value )</code></th><td role="cell" data-label="What it does">TRUE when the value is an error.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISEVEN ( Number )</code></th><td role="cell" data-label="What it does">Whether a number, rounded, is even.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISFILTERED ( TableOrColumn )</code></th><td role="cell" data-label="What it does">TRUE when the column (or any column of the table) is filtered directly.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISINSCOPE ( Column )</code></th><td role="cell" data-label="What it does">TRUE when the column is a grouping level of the current row in the visual.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISLOGICAL ( Value )</code></th><td role="cell" data-label="What it does">Whether a value is TRUE or FALSE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISNONTEXT ( Value )</code></th><td role="cell" data-label="What it does">Whether a value isn't text (blank isn't text).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISNUMBER ( Value )</code></th><td role="cell" data-label="What it does">Whether a value is a number (dates count as numbers).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISODD ( Number )</code></th><td role="cell" data-label="What it does">Whether a number, rounded, is odd.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISSELECTEDMEASURE ( Measure, [Measure]… )</code></th><td role="cell" data-label="What it does">In a calculation item, TRUE when the item is applied to one of these measures.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISTEXT ( Value )</code></th><td role="cell" data-label="What it does">Whether a value is text.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LOOKUPVALUE ( ResultColumn, SearchColumn, SearchValue, [SearchColumn, SearchValue]…, [AlternateResult] )</code></th><td role="cell" data-label="What it does">The value of a column in the row matching the search values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NAMEOF ( Value )</code></th><td role="cell" data-label="What it does">The name of a column or measure, as 'Table'[Name] (field parameters use it).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SELECTEDMEASURE (  )</code></th><td role="cell" data-label="What it does">In a calculation item, the measure the item is applied to.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SELECTEDMEASUREFORMATSTRING (  )</code></th><td role="cell" data-label="What it does">In a calculation item, the format string of the measure the item is applied to.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SELECTEDMEASURENAME (  )</code></th><td role="cell" data-label="What it does">In a calculation item, the name of the measure the item is applied to.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SELECTEDVALUE ( Column, [AlternateResult] )</code></th><td role="cell" data-label="What it does">The column's value when the filter context leaves exactly one, otherwise the alternate result.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="logical">
+<h3>Logical <span class="count">9</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Logical functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>AND ( Logical1, Logical2 )</code></th><td role="cell" data-label="What it does">TRUE when both arguments are TRUE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COALESCE ( Value1, Value2, [Value]… )</code></th><td role="cell" data-label="What it does">The first argument that is not blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FALSE (  )</code></th><td role="cell" data-label="What it does">The logical value FALSE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>IF ( LogicalTest, ResultIfTrue, [ResultIfFalse] )</code></th><td role="cell" data-label="What it does">Returns one value when a condition is TRUE and another when it is FALSE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>IFERROR ( Value, ValueIfError )</code></th><td role="cell" data-label="What it does">The value, or another when it is an error.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NOT ( Logical )</code></th><td role="cell" data-label="What it does">Reverses TRUE and FALSE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>OR ( Logical1, Logical2 )</code></th><td role="cell" data-label="What it does">TRUE when either argument is TRUE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SWITCH ( Expression, Value, Result, [Value, Result]…, [Else] )</code></th><td role="cell" data-label="What it does">Returns the result for the first value that matches the expression.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TRUE (  )</code></th><td role="cell" data-label="What it does">The logical value TRUE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="math">
+<h3>Math <span class="count">47</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Math functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>ABS ( Number )</code></th><td role="cell" data-label="What it does">The absolute value of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ACOS ( Number )</code></th><td role="cell" data-label="What it does">The arccosine of a number, in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ACOSH ( Number )</code></th><td role="cell" data-label="What it does">The inverse hyperbolic cosine of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ACOT ( Number )</code></th><td role="cell" data-label="What it does">The arccotangent of a number, in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ACOTH ( Number )</code></th><td role="cell" data-label="What it does">The inverse hyperbolic cotangent of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ASIN ( Number )</code></th><td role="cell" data-label="What it does">The arcsine of a number, in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ASINH ( Number )</code></th><td role="cell" data-label="What it does">The inverse hyperbolic sine of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ATAN ( Number )</code></th><td role="cell" data-label="What it does">The arctangent of a number, in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ATANH ( Number )</code></th><td role="cell" data-label="What it does">The inverse hyperbolic tangent of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CEILING ( Number, Significance )</code></th><td role="cell" data-label="What it does">Rounds up to the nearest multiple of significance.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COS ( Number )</code></th><td role="cell" data-label="What it does">The cosine of an angle in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COSH ( Number )</code></th><td role="cell" data-label="What it does">The hyperbolic cosine of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COT ( Number )</code></th><td role="cell" data-label="What it does">The cotangent of an angle in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>COTH ( Number )</code></th><td role="cell" data-label="What it does">The hyperbolic cotangent of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DEGREES ( Angle )</code></th><td role="cell" data-label="What it does">Converts radians to degrees.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DIVIDE ( Numerator, Denominator, [AlternateResult] )</code></th><td role="cell" data-label="What it does">Divides, returning the alternate result (blank by default) when the denominator is zero.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>EVEN ( Number )</code></th><td role="cell" data-label="What it does">Rounds a number away from zero to the nearest even integer.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>EXP ( Number )</code></th><td role="cell" data-label="What it does">e raised to a power.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FACT ( Number )</code></th><td role="cell" data-label="What it does">The factorial of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FLOOR ( Number, Significance )</code></th><td role="cell" data-label="What it does">Rounds down to the nearest multiple of significance.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>GCD ( Number1, Number2 )</code></th><td role="cell" data-label="What it does">The greatest common divisor of two integers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>INT ( Number )</code></th><td role="cell" data-label="What it does">Rounds down to an integer.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISO.CEILING ( Number, [Significance] )</code></th><td role="cell" data-label="What it does">Rounds a number up to the nearest multiple of significance, whatever the signs.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LCM ( Number1, Number2 )</code></th><td role="cell" data-label="What it does">The least common multiple of two integers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LN ( Number )</code></th><td role="cell" data-label="What it does">The natural logarithm.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LOG ( Number, [Base] )</code></th><td role="cell" data-label="What it does">The logarithm in a base (10 by default).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LOG10 ( Number )</code></th><td role="cell" data-label="What it does">The base-10 logarithm of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MOD ( Number, Divisor )</code></th><td role="cell" data-label="What it does">The remainder after division.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MROUND ( Number, Multiple )</code></th><td role="cell" data-label="What it does">Rounds a number to the nearest multiple.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ODD ( Number )</code></th><td role="cell" data-label="What it does">Rounds a number away from zero to the nearest odd integer.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PI (  )</code></th><td role="cell" data-label="What it does">The number π, 3.14159265358979.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>POWER ( Number, Power )</code></th><td role="cell" data-label="What it does">A number raised to a power.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>QUOTIENT ( Numerator, Denominator )</code></th><td role="cell" data-label="What it does">The integer part of a division.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>RADIANS ( Angle )</code></th><td role="cell" data-label="What it does">Converts degrees to radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>RAND (  )</code></th><td role="cell" data-label="What it does">A random number from 0 up to 1.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>RANDBETWEEN ( Bottom, Top )</code></th><td role="cell" data-label="What it does">A random integer between two numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ROUND ( Number, NumberOfDigits )</code></th><td role="cell" data-label="What it does">Rounds a number to the given number of digits.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ROUNDDOWN ( Number, NumberOfDigits )</code></th><td role="cell" data-label="What it does">Rounds towards zero.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ROUNDUP ( Number, NumberOfDigits )</code></th><td role="cell" data-label="What it does">Rounds away from zero.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SIGN ( Number )</code></th><td role="cell" data-label="What it does">1, 0 or -1 for the sign of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SIN ( Number )</code></th><td role="cell" data-label="What it does">The sine of an angle in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SINH ( Number )</code></th><td role="cell" data-label="What it does">The hyperbolic sine of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SQRT ( Number )</code></th><td role="cell" data-label="What it does">The square root.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SQRTPI ( Number )</code></th><td role="cell" data-label="What it does">The square root of a number times pi.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TAN ( Number )</code></th><td role="cell" data-label="What it does">The tangent of an angle in radians.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TANH ( Number )</code></th><td role="cell" data-label="What it does">The hyperbolic tangent of a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TRUNC ( Number, [NumberOfDigits] )</code></th><td role="cell" data-label="What it does">Truncates to an integer or digits.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="other">
+<h3>Other <span class="count">1</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Other functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>CURRENCY ( Value )</code></th><td role="cell" data-label="What it does">The value as a currency: rounded to 4 decimals.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="parent-and-child">
+<h3>Parent and child <span class="count">5</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Parent and child functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>PATH ( ID_ColumnName, Parent_ColumnName )</code></th><td role="cell" data-label="What it does">The ids from the top of a parent-child hierarchy down to the current row's, joined by vertical bars (in a calculated column).</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PATHCONTAINS ( Path, Item )</code></th><td role="cell" data-label="What it does">TRUE when an item is one of a path's ids.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PATHITEM ( Path, Position, [Type] )</code></th><td role="cell" data-label="What it does">The id at a position of a path, counting from the top; Type INTEGER returns it as a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PATHITEMREVERSE ( Path, Position, [Type] )</code></th><td role="cell" data-label="What it does">The id at a position of a path, counting from the end.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PATHLENGTH ( Path )</code></th><td role="cell" data-label="What it does">How many ids a path has.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="relationships">
+<h3>Relationships <span class="count">3</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Relationships functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>RELATED ( Column )</code></th><td role="cell" data-label="What it does">The value of a column in the related table on the one side of a relationship.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>RELATEDTABLE ( Table )</code></th><td role="cell" data-label="What it does">The rows of a table on the many side related to the current row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>USERELATIONSHIP ( ColumnName1, ColumnName2 )</code></th><td role="cell" data-label="What it does">Uses an inactive relationship for the duration of a CALCULATE.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="statistical">
+<h3>Statistical <span class="count">11</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Statistical functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>GEOMEAN ( Column )</code></th><td role="cell" data-label="What it does">The geometric mean of a column's numbers.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>GEOMEANX ( Table, Expression )</code></th><td role="cell" data-label="What it does">The geometric mean of an expression evaluated for each row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>RANKX ( Table, Expression, [Value], [Order], [Ties] )</code></th><td role="cell" data-label="What it does">The rank of a value among the values of an expression over a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>STDEV.P ( Column )</code></th><td role="cell" data-label="What it does">The standard deviation of a population.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>STDEV.S ( Column )</code></th><td role="cell" data-label="What it does">The standard deviation of a sample.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>STDEVX.P ( Table, Expression )</code></th><td role="cell" data-label="What it does">The standard deviation of a population, from an expression per row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>STDEVX.S ( Table, Expression )</code></th><td role="cell" data-label="What it does">The standard deviation of a sample, from an expression per row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>VAR.P ( Column )</code></th><td role="cell" data-label="What it does">The variance of a population.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>VAR.S ( Column )</code></th><td role="cell" data-label="What it does">The variance of a sample.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>VARX.P ( Table, Expression )</code></th><td role="cell" data-label="What it does">The variance of a population, from an expression per row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>VARX.S ( Table, Expression )</code></th><td role="cell" data-label="What it does">The variance of a sample, from an expression per row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+</tbody></table>
+</section>
+<section id="table">
+<h3>Table <span class="count">10</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Table functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>ADDCOLUMNS ( Table, Name, Expression, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">Adds calculated columns to a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CALENDAR ( StartDate, EndDate )</code></th><td role="cell" data-label="What it does">A table with one column, Date, of every date from the start date to the end date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DISTINCT ( ColumnOrTable )</code></th><td role="cell" data-label="What it does">The distinct values of a column (without the blank row), or the distinct rows of a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>GENERATE ( Table1, Table2 )</code></th><td role="cell" data-label="What it does">The cross join of each row of Table1 with Table2 evaluated in its context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>GENERATESERIES ( StartValue, EndValue, [IncrementValue] )</code></th><td role="cell" data-label="What it does">A table with one column, Value, of the numbers from the start value to the end value.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SELECTCOLUMNS ( Table, Name, Expression, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">A table with the given columns.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SUMMARIZE ( Table, GroupByColumn…, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">A table grouped by columns, with optional expressions.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SUMMARIZECOLUMNS ( GroupByColumn…, [Filter]…, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">A table grouped by columns with expressions, as visuals use.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TOPN ( N, Table, [OrderBy], [Order]… )</code></th><td role="cell" data-label="What it does">The top N rows of a table by an expression.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>VALUES ( TableOrColumn )</code></th><td role="cell" data-label="What it does">The distinct values of a column (with the blank row when unmatched rows exist), or a table's rows.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="text">
+<h3>Text <span class="count">23</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Text functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>COMBINEVALUES ( Delimiter, Expression, Expression, [Expression]… )</code></th><td role="cell" data-label="What it does">Joins two or more texts with a delimiter.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CONCATENATE ( Text1, Text2 )</code></th><td role="cell" data-label="What it does">Joins two text strings.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CONCATENATEX ( Table, Expression, [Delimiter], [OrderBy], [Order] )</code></th><td role="cell" data-label="What it does">Joins an expression evaluated for each row.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CONTAINSSTRING ( WithinText, FindText )</code></th><td role="cell" data-label="What it does">Whether text contains other text, ignoring case; ? and * are wildcards.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CONTAINSSTRINGEXACT ( WithinText, FindText )</code></th><td role="cell" data-label="What it does">Whether text contains other text, matching case.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>EXACT ( Text1, Text2 )</code></th><td role="cell" data-label="What it does">Whether two texts are the same, matching case.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FIND ( FindText, WithinText, [StartPosition], [NotFoundValue] )</code></th><td role="cell" data-label="What it does">The position of text within text (case-sensitive).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FIXED ( Number, [Decimals], [NoCommas] )</code></th><td role="cell" data-label="What it does">A number rounded to a number of decimals, as text with thousands separators.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FORMAT ( Value, FormatString, [LocaleName] )</code></th><td role="cell" data-label="What it does">Converts a value to text with a format string.</td><td role="cell" data-label="Compared with Power BI"><span class="tag part">Partly</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LEFT ( Text, [NumberOfCharacters] )</code></th><td role="cell" data-label="What it does">Characters from the start of text.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LEN ( Text )</code></th><td role="cell" data-label="What it does">The number of characters.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LOWER ( Text )</code></th><td role="cell" data-label="What it does">Text in lower case.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>MID ( Text, StartPosition, NumberOfCharacters )</code></th><td role="cell" data-label="What it does">Characters from the middle of text.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>REPLACE ( OldText, StartPosition, NumberOfCharacters, NewText )</code></th><td role="cell" data-label="What it does">Replaces part of text by position.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>REPT ( Text, NumberTimes )</code></th><td role="cell" data-label="What it does">Text repeated a number of times.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>RIGHT ( Text, [NumberOfCharacters] )</code></th><td role="cell" data-label="What it does">Characters from the end of text.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SEARCH ( FindText, WithinText, [StartPosition], [NotFoundValue] )</code></th><td role="cell" data-label="What it does">The position of text within text (not case-sensitive).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SUBSTITUTE ( Text, OldText, NewText, [InstanceNumber] )</code></th><td role="cell" data-label="What it does">Replaces text by matching.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TRIM ( Text )</code></th><td role="cell" data-label="What it does">Removes spaces from both ends and repeated spaces between words.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>UNICHAR ( Number )</code></th><td role="cell" data-label="What it does">The character with a Unicode number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>UNICODE ( Text )</code></th><td role="cell" data-label="What it does">The Unicode number of the first character of text.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>UPPER ( Text )</code></th><td role="cell" data-label="What it does">Text in upper case.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>VALUE ( Text )</code></th><td role="cell" data-label="What it does">Converts text to a number.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+<section id="time-intelligence">
+<h3>Time intelligence <span class="count">21</span></h3>
+<table role="table" class="dax quiet-caption">
+<caption>Time intelligence functions</caption>
+<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
+<tbody role="rowgroup">
+<tr role="row"><th scope="row" role="rowheader"><code>DATEADD ( Dates, NumberOfIntervals, Interval )</code></th><td role="cell" data-label="What it does">Dates shifted by a number of intervals.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATESBETWEEN ( Dates, StartDate, EndDate )</code></th><td role="cell" data-label="What it does">Dates between two dates.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATESINPERIOD ( Dates, StartDate, NumberOfIntervals, Interval )</code></th><td role="cell" data-label="What it does">Dates in a period starting at a date (ending at it when the number is negative).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATESMTD ( Dates )</code></th><td role="cell" data-label="What it does">Dates from the start of the month to the last date in context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATESQTD ( Dates )</code></th><td role="cell" data-label="What it does">Dates from the start of the quarter to the last date in context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>DATESYTD ( Dates, [YearEndDate] )</code></th><td role="cell" data-label="What it does">Dates from the start of the year to the last date in context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>FIRSTDATE ( Dates )</code></th><td role="cell" data-label="What it does">The first date in context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>LASTDATE ( Dates )</code></th><td role="cell" data-label="What it does">The last date in context.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NEXTDAY ( Dates )</code></th><td role="cell" data-label="What it does">The day after the last date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NEXTMONTH ( Dates )</code></th><td role="cell" data-label="What it does">The dates of the next month.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NEXTQUARTER ( Dates )</code></th><td role="cell" data-label="What it does">The dates of the next quarter.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>NEXTYEAR ( Dates )</code></th><td role="cell" data-label="What it does">The dates of the next year.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PARALLELPERIOD ( Dates, NumberOfIntervals, Interval )</code></th><td role="cell" data-label="What it does">The whole period a number of intervals away.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PREVIOUSDAY ( Dates )</code></th><td role="cell" data-label="What it does">The day before the first date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PREVIOUSMONTH ( Dates )</code></th><td role="cell" data-label="What it does">The dates of the previous month.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PREVIOUSQUARTER ( Dates )</code></th><td role="cell" data-label="What it does">The dates of the previous quarter.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>PREVIOUSYEAR ( Dates )</code></th><td role="cell" data-label="What it does">The dates of the previous year.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>SAMEPERIODLASTYEAR ( Dates )</code></th><td role="cell" data-label="What it does">The dates shifted back one year.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TOTALMTD ( Expression, Dates, [Filter] )</code></th><td role="cell" data-label="What it does">An expression over the month to date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TOTALQTD ( Expression, Dates, [Filter] )</code></th><td role="cell" data-label="What it does">An expression over the quarter to date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>TOTALYTD ( Expression, Dates, [Filter], [YearEndDate] )</code></th><td role="cell" data-label="What it does">An expression over the year to date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+</tbody></table>
+</section>
+
+<h2>Not there yet</h2>
+<p><code>CROSSFILTER</code> are known to the editor but not evaluated. Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations, user-defined functions, <code>DATATABLE</code>, <code>CROSSJOIN</code> and <code>UNION</code> are not there. A measure that needs one still comes across on import, and says what is missing when it is used.</p>
+<p>The fine print on filter context, blanks, ties and time intelligence is in <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/dax-support.md#semantics-and-limits">docs/dax-support.md</a>, and what is likely to differ in <a href="https://github.com/Axis-Analytica/charted/blob/main/docs/KNOWN-LIMITS.md#model-and-dax">docs/KNOWN-LIMITS.md</a>.</p>
+</main>
+<footer class="site">
+<p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>
+<p>charted is open source, under the <a href="https://github.com/Axis-Analytica/charted/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies, runs no scripts and loads nothing from anywhere else.</p>
+<ul><li><a href="https://github.com/Axis-Analytica/charted">Source</a></li><li><a href="https://github.com/Axis-Analytica/charted/releases">Releases</a></li><li><a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">Privacy</a></li><li><a href="https://github.com/Axis-Analytica/charted/issues/new/choose">Report a problem</a></li></ul>
+</footer>
+</body>
+</html>

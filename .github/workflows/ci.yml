@@ -168,6 +168,10 @@ jobs:
       - run: pnpm exec tsc --noEmit
         working-directory: ui
       - run: node tools/i18n-strings.mjs --check
+      # The website (built only, never published here): its tables match their sources, and
+      # the links in it, the README and the docs lead somewhere.
+      - run: node site/build.mjs --check
+      - run: node site/check.mjs
       # macOS and Windows file systems ignore case: FileDrop.tsx beside fileDrop.ts
       # builds here and fails there.
       - name: No two modules whose names differ only by case
