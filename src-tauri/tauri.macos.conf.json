@@ -53,6 +53,16 @@
         "description": "Power BI project",
         "role": "Editor",
         "mimeType": "application/x-powerbi-project"
+      },
+      {
+        "ext": [
+          "pbix",
+          "pbit"
+        ],
+        "name": "Power BI Desktop file",
+        "description": "Power BI Desktop file",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ],
     "resources": {
