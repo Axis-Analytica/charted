@@ -162,6 +162,61 @@ test("Match system follows the system's light or dark mode, live", async ({ page
   await expect(theme(page)).toHaveAttribute("data-theme", "evergreen");
 });
 
+/** Every theme the window has shown since, in order. */
+async function watchThemes(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: string[] };
+    w.seen = [];
+    new MutationObserver(() => w.seen.push(document.documentElement.dataset.theme!)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+  return () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+}
+
+test("going from one theme to the next, and choosing one, doesn't flash the theme before", async ({ page }) => {
+  await openSample(page);
+  const gallery = await openThemes(page);
+  const middle = async (name: string) => {
+    const b = (await themeCard(page, "App theme", name).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  };
+  await themeCard(page, "App theme", "Paper").hover();
+  await expect(theme(page)).toHaveAttribute("data-theme", "paper");
+  const seen = await watchThemes(page);
+  // Across the space between the cards, slowly enough to be in it.
+  await page.mouse.move(...(await middle("Harbor")), { steps: 40 });
+  await expect(theme(page)).toHaveAttribute("data-theme", "harbor");
+  expect(await seen()).not.toContain("pine");
+  // Chosen, it stays: Pine doesn't come back while the core stores it.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(themeCard(page, "App theme", "Harbor")).toHaveAttribute("aria-checked", "true");
+  await gallery.getByRole("heading", { name: "Themes" }).hover();
+  await expect(page.getByTestId("status-theme")).toHaveText(/^\s*Harbor\s*$/);
+  expect(await seen()).not.toContain("pine");
+
+  // The same for the report's own theme, watched at every frame.
+  await themeCard(page, "This report", "Ember").hover();
+  await expect.poll(() => reportPage(page)).toBe(EMBER.page);
+  await page.evaluate(() => {
+    const w = window as unknown as { pages: Set<string> };
+    w.pages = new Set();
+    const look = () => {
+      w.pages.add(getComputedStyle(document.querySelector('[data-testid="report-page"]')!).backgroundColor);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(themeCard(page, "This report", "Ember")).toHaveAttribute("aria-checked", "true");
+  await gallery.getByRole("heading", { name: "Themes" }).hover();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => [...(window as unknown as { pages: Set<string> }).pages])).toEqual([EMBER.page]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => reportPage(page)).toBe(HARBOR.page);
+});
+
 test("the DAX editor's suggestions read in every theme, and the list fits its frame", async ({ page }) => {
   await openSample(page);
   await page.locator(".toolbar").getByRole("button", { name: "New measure", exact: true }).click();
