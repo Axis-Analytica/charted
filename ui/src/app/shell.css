@@ -123,7 +123,8 @@
 .tree-madeup { flex: none; display: grid; color: var(--warning); }
 .rename-input { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--fg-strong); }
 
-.main { min-width: 0; min-height: 0; background: var(--bg); }
+/* The element too: Monaco has a `.main` in every row of its lists. */
+main.main { min-width: 0; min-height: 0; background: var(--bg); }
 .main-empty { height: 100%; display: grid; place-items: center; color: var(--fg-faint); }
 .preview { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 .preview > * { flex: none; }
