@@ -3,8 +3,8 @@
 
 use charted_core::visualq;
 use charted_model::{
-    Bookmark, Change, FieldRef, FilterKind, Model, Page, PageSettings, Position, Projection,
-    ReportFilter, ReportTheme, Visual, VisualState,
+    Bookmark, Change, Condition, DataType, FieldRef, FilterKind, FilterOp, Model, Page,
+    PageSettings, Position, Projection, ReportFilter, ReportTheme, Visual, VisualState,
 };
 use serde_json::{Map, Value, json};
 
@@ -100,7 +100,7 @@ pub fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "set_filter",
-            description: "Sets (or with filter null, removes) a filter on a field for the report, a page or a visual. filter is {\"kind\": \"basic\", \"values\": [\"Europe\"], \"exclude\": false} | {\"kind\": \"advanced\", \"conditions\": [{\"op\": \"greater\", \"value\": \"100\"}], \"or\": false} (ops: equals, notEquals, contains, notContains, startsWith, endsWith, less, lessOrEqual, greater, greaterOrEqual, between (value2), isBlank, isNotBlank) | {\"kind\": \"topN\", \"count\": 5, \"bottom\": false, \"by\": \"[Total Sales]\"} | {\"kind\": \"relativeDate\", \"period\": \"last|this|next\", \"count\": 3, \"unit\": \"days|weeks|months|years\"}.".into(),
+            description: "Sets (or with filter null, removes) a filter on a field for the report, a page or a visual. filter is {\"kind\": \"basic\", \"values\": [\"Europe\"], \"exclude\": false} | {\"kind\": \"advanced\", \"conditions\": [{\"op\": \"greater\", \"value\": 100}], \"or\": false} (ops: equals, notEquals, contains, notContains, startsWith, endsWith, less, lessOrEqual, greater, greaterOrEqual, between (value2), isBlank, isNotBlank) | {\"kind\": \"topN\", \"count\": 5, \"bottom\": false, \"by\": \"[Total Sales]\"} | {\"kind\": \"relativeDate\", \"period\": \"last|this|next\", \"count\": 3, \"unit\": \"days|weeks|months|years\"}. Values are what the column holds: text, numbers, true or false, dates as \"2025-01-31\", null for blank.".into(),
             input_schema: schema(
                 json!({
                     "scope": { "type": "string", "enum": ["report", "page", "visual"] },
@@ -968,14 +968,194 @@ fn arrange_page(cx: &Cx, args: &Value) -> Res<Done> {
     })
 }
 
-/// A filter as the agent writes it, with `by` (top N) as a field name.
-fn filter_kind(m: &Model, f: &Value) -> Res<FilterKind> {
+/// A filter on `field` as the agent writes it: `by` (top N) is a field name, and the values
+/// to compare with are written as what they are (text, numbers, true or false, dates).
+fn filter_kind(m: &Model, field: &Projection, f: &Value) -> Res<FilterKind> {
     let mut f = f.clone();
     if let Some(by) = f.get("by").and_then(Value::as_str) {
         let p = names::field(m, by)?;
         f["by"] = serde_json::to_value(p)?;
     }
+    let column = match &field.field {
+        FieldRef::Column { table, column } if field.aggregation.is_none() => {
+            m.table(table).and_then(|t| t.column(column))
+        }
+        _ => None,
+    };
+    let holds = Holds {
+        field: format_projection(m, field),
+        type_: column.map_or(DataType::Unknown, |c| c.data_type),
+    };
+    for c in f
+        .get_mut("conditions")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        // A part of the text, whatever the column holds.
+        let part = c["op"]
+            .as_str()
+            .is_some_and(|op| op.to_lowercase().contains("contains") || op.ends_with("With"));
+        for k in ["value", "value2"] {
+            if let Some(v) = c.get_mut(k).filter(|v| !v.is_null()) {
+                let text = match &*v {
+                    Value::Number(n) if part => n.to_string(),
+                    Value::String(s) if part => s.clone(),
+                    v => holds.text(v)?,
+                };
+                *v = Value::String(text);
+            }
+        }
+    }
+    if f["kind"] == "basic" {
+        let values = match f.get("values") {
+            Some(Value::Array(a)) => a.clone(),
+            // One value on its own is a list of it.
+            Some(v @ (Value::String(_) | Value::Number(_) | Value::Bool(_))) => vec![v.clone()],
+            _ => {
+                return fail(
+                    "a basic filter lists its values, such as {\"kind\": \"basic\", \"values\": [\"Europe\", \"Asia\"]}",
+                );
+            }
+        };
+        let values = values
+            .iter()
+            .map(|v| (!v.is_null()).then(|| holds.text(v)).transpose())
+            .collect::<Res<Vec<Option<String>>>>()?;
+        let exclude = f["exclude"] == true;
+        if matches!(holds.type_, DataType::Double | DataType::Decimal) {
+            return holds.decimals(&values, exclude);
+        }
+        f["values"] = json!(values);
+    }
     serde_json::from_value(f).map_err(|e| Fail(format!("filter: {e}")))
+}
+
+/// What a filtered field holds, to write the values of a filter on it the way they are
+/// compared (as the text DuckDB gives them), and to say so when one can't be there.
+struct Holds {
+    field: String,
+    type_: DataType,
+}
+
+impl Holds {
+    fn text(&self, v: &Value) -> Res<String> {
+        let given = match v {
+            Value::String(s) => s.trim().to_string(),
+            Value::Number(n) => n.to_string(),
+            Value::Bool(b) => b.to_string(),
+            _ => {
+                return fail(format!(
+                    "a filter's values are text, numbers, true or false, dates (\"2025-01-31\") or null for blank, not {v}"
+                ));
+            }
+        };
+        let what = match self.type_ {
+            DataType::Int64 => match given.parse::<i64>() {
+                Ok(n) => return Ok(n.to_string()),
+                // 2025.0 is a whole number too.
+                Err(_) => match given.parse::<f64>() {
+                    Ok(n) if n.fract() == 0.0 && n.abs() < 1e15 => return Ok(format!("{n:.0}")),
+                    _ => "whole numbers, such as 2025",
+                },
+            },
+            DataType::Double | DataType::Decimal => match given.parse::<f64>() {
+                Ok(n) if n.is_finite() => return Ok(given),
+                _ => "numbers, such as 12.5",
+            },
+            DataType::Boolean => match given.to_lowercase().as_str() {
+                b @ ("true" | "false") => return Ok(b.to_string()),
+                _ => "true or false",
+            },
+            DataType::Date => match date(&given) {
+                Some((day, time)) if time.as_deref().is_none_or(|t| t == "00:00:00") => {
+                    return Ok(day.to_string());
+                }
+                _ => "dates, written \"2025-01-31\"",
+            },
+            DataType::DateTime | DataType::DateTimeTz => match date(&given) {
+                Some((day, None)) => return Ok(day.to_string()),
+                Some((day, Some(time))) => return Ok(format!("{day} {time}")),
+                None => "dates with a time, written \"2025-01-31\" or \"2025-01-31 09:30:00\"",
+            },
+            // Text is compared as it is, with its spaces.
+            _ => return Ok(v.as_str().map_or(given, str::to_string)),
+        };
+        fail(format!("{} holds {what}: {v} isn't there", self.field))
+    }
+
+    /// A list of decimal numbers, as conditions: the same number is written in more than one
+    /// way as text (12.5 and 12.5000), and a list compares text.
+    fn decimals(&self, values: &[Option<String>], exclude: bool) -> Res<FilterKind> {
+        if values.is_empty() || values.len() > 2 {
+            return fail(format!(
+                "{} holds decimal numbers: list one or two values, or give a range ({{\"kind\": \"advanced\", \"conditions\": [{{\"op\": \"between\", \"value\": 10, \"value2\": 20}}]}})",
+                self.field
+            ));
+        }
+        let op = |v: &Option<String>| match (v, exclude) {
+            (Some(_), false) => FilterOp::Equals,
+            (Some(_), true) => FilterOp::NotEquals,
+            (None, false) => FilterOp::IsBlank,
+            (None, true) => FilterOp::IsNotBlank,
+        };
+        Ok(FilterKind::Advanced {
+            conditions: values
+                .iter()
+                .map(|v| Condition {
+                    op: op(v),
+                    value: v.clone(),
+                    value2: None,
+                })
+                .collect(),
+            or: !exclude,
+        })
+    }
+}
+
+/// An ISO date, and its time to the second if it has one: `2025-01-31`, `2025-01-31T09:30`.
+/// A time in another zone (`+02:00`) or with a part of a second isn't one: dropping either
+/// would filter on another moment than was asked for.
+fn date(s: &str) -> Option<(&str, Option<String>)> {
+    let s = s.strip_suffix('Z').unwrap_or(s);
+    let (day, time) = match s.split_once(['T', ' ']) {
+        Some((day, time)) => (day, Some(time)),
+        None => (s, None),
+    };
+    let numbers = |part: &str, by: char, widths: &[usize]| -> Option<Vec<u32>> {
+        let parts: Vec<&str> = part.split(by).collect();
+        (parts.len() == widths.len()).then_some(())?;
+        parts
+            .iter()
+            .zip(widths)
+            .map(|(p, w)| {
+                (p.len() == *w && p.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| p.parse().ok())
+                    .flatten()
+            })
+            .collect()
+    };
+    let d = numbers(day, '-', &[4, 2, 2])?;
+    let leap = d[0] % 4 == 0 && (d[0] % 100 != 0 || d[0] % 400 == 0);
+    let days = match d[1] {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    (1..=days).contains(&d[2]).then_some(())?;
+    let Some(time) = time else {
+        return Some((day, None));
+    };
+    let time = match time.split_once('.') {
+        Some((whole, part)) if !part.is_empty() && part.bytes().all(|b| b == b'0') => whole,
+        _ => time,
+    };
+    let t = numbers(time, ':', &[2, 2, 2]).or_else(|| numbers(time, ':', &[2, 2]))?;
+    let second = t.get(2).copied().unwrap_or(0);
+    (t[0] < 24 && t[1] < 60 && second < 60)
+        .then(|| (day, Some(format!("{:02}:{:02}:{second:02}", t[0], t[1]))))
 }
 
 fn upsert(list: &mut Vec<ReportFilter>, field: Projection, filter: Option<FilterKind>) {
@@ -1000,7 +1180,7 @@ fn set_filter(cx: &Cx, args: &Value) -> Res<Done> {
         }
         let filter = match args.get("filter") {
             None | Some(Value::Null) => None,
-            Some(f) => Some(filter_kind(m, f)?),
+            Some(f) => Some(filter_kind(m, &field, f)?),
         };
         let shown = format_projection(m, &field);
         let what = match &filter {
@@ -1190,4 +1370,33 @@ fn bookmark(cx: &Cx, args: &Value) -> Res<Done> {
             },
         ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::date;
+
+    #[test]
+    fn dates_and_times_are_read_whole_or_not_at_all() {
+        let at = |t: &str| Some(("2025-01-31", Some(t.to_string())));
+        assert_eq!(date("2025-01-31"), Some(("2025-01-31", None)));
+        assert_eq!(date("2025-01-31T09:30"), at("09:30:00"));
+        assert_eq!(date("2025-01-31 09:30:15"), at("09:30:15"));
+        assert_eq!(date("2025-01-31T09:30:15.000Z"), at("09:30:15"));
+        assert_eq!(date("2024-02-29"), Some(("2024-02-29", None)));
+        for no in [
+            "2025-02-29",
+            "2025-04-31",
+            "2025-13-01",
+            "2025-1-31",
+            "31/01/2025",
+            "2025-01-31T09:30:00+02:00",
+            "2025-01-31T09:30:15.250",
+            "2025-01-31T24:00",
+            "2025-01-31T",
+            "",
+        ] {
+            assert_eq!(date(no), None, "{no}");
+        }
+    }
 }
