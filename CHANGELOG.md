@@ -246,6 +246,9 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- An agent's filter takes numbers, true or false and dates as well as text (a year as 2025,
+  not only "2025"). A list of decimal numbers, which matched nothing, now filters, and a value
+  the column can't have is refused in words that say what it holds.
 - *Transform data*: the buttons of the chosen step, and the end of the *Name* box, were cut
   off at the edge of the window.
 - A number in thousands or millions keeps the dollar sign and the plus of a format like
