@@ -28,6 +28,8 @@ struct ReportFile {
     diagram: std::collections::BTreeMap<String, charted_model::DiagramPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     theme: Option<charted_model::ReportTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_theme: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     bookmarks: Vec<charted_model::Bookmark>,
 }
@@ -90,6 +92,7 @@ pub fn read(project_dir: &Path) -> Result<Report, ProjectError> {
         filters: file.filters,
         diagram: file.diagram,
         theme: file.theme,
+        base_theme: file.base_theme,
         bookmarks: file.bookmarks,
     };
     for id in file.pages.iter().filter(|id| safe(id)) {
@@ -173,6 +176,7 @@ pub fn write(project_dir: &Path, report: &Report) -> Result<Vec<PathBuf>, Projec
             filters: report.filters.clone(),
             diagram: report.diagram.clone(),
             theme: report.theme.clone(),
+            base_theme: report.base_theme.clone(),
             bookmarks: report.bookmarks.clone(),
         },
     )? {

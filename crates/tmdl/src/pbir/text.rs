@@ -334,6 +334,24 @@ pub(super) fn written_paragraphs(text: &Value) -> Option<Value> {
     Some(list.collect())
 }
 
+/// The least height Power BI shows a text box's text in without a scroll bar, however wide
+/// the box: a line of Segoe UI is 4/3 of its size and 17 pixels at the least, and the box
+/// keeps 5 pixels free above and below. Measured in the Power BI Service. `size` is that of
+/// text that doesn't say, in pixels.
+pub(super) fn least_height(text: &Value, size: f64) -> f64 {
+    let mut text = text.clone();
+    if text.get("fontSize").and_then(Value::as_f64).is_none() {
+        text["fontSize"] = json!(size);
+    }
+    let paragraphs = written_paragraphs(&text).unwrap_or_default();
+    let lines = paragraphs.as_array().into_iter().flatten().map(|p| {
+        let sizes = text_runs(p).filter_map(|r| r.pointer("/textStyle/fontSize")?.as_str());
+        let tallest = sizes.filter_map(pixels).fold(0.0, f64::max);
+        (tallest * 4.0 / 3.0).max(17.0)
+    });
+    lines.sum::<f64>() + 10.0
+}
+
 /// A line without the mark of a heading, and its level from 0.
 fn heading(line: &str) -> (&str, Option<usize>) {
     match line.split_once(' ') {

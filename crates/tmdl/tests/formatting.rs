@@ -524,9 +524,9 @@ fn mapped() -> Vec<Mapped> {
         own(
             "actionButton",
             ["shape", "roundEdge"],
-            lit("30D"),
+            lit("30L"),
             ["button", "radius"],
-            json!(30.0),
+            json!(30),
         ),
         own(
             "shape",
@@ -587,9 +587,16 @@ fn mapped() -> Vec<Mapped> {
         own(
             "shape",
             ["shape", "roundEdge"],
-            lit("6D"),
+            lit("6L"),
             ["shape", "radius"],
-            json!(6.0),
+            json!(6),
+        ),
+        own(
+            "areaChart",
+            ["dataPoint", "transparency"],
+            lit("85D"),
+            ["area", "transparency"],
+            json!(85.0),
         ),
         own(
             "columnChart",
@@ -2576,6 +2583,52 @@ fn hostile_axes_legends_and_slicers_are_bounded() {
         read("slicer", one("data", "mode", "'Tile'")).get("slicer"),
         None
     );
+}
+
+/// Desktop writes the theme's word for a colour until someone picks another, so a table
+/// whose data bars nobody touched has two of them.
+#[test]
+fn a_themes_words_are_colors() {
+    let word = |w: &str| json!({ "Literal": { "Value": format!("'{w}'") } });
+    let solid = |w: &str| json!({ "solid": { "color": { "expr": word(w) } } });
+    let bars = json!({ "positiveColor": color("#112233"), "negativeColor": solid("minColor"), "axisColor": solid("foreground"), "reverseDirection": lit("false"), "hideText": lit("false") });
+    let gradient = json!({ "FillRule": { "Input": sum_of("V"), "FillRule": { "linearGradient2": {
+        "min": { "color": word("minColor") }, "max": { "color": word("maxColor") },
+        "nullColoringStrategy": { "strategy": word("asZero") },
+    } } } });
+    let (got, back, skipped) = read_table(json!({
+        "values": [cells("backColor", gradient)],
+        "columnFormatting": [{ "properties": { "dataBars": bars }, "selector": { "metadata": "Sum(T.V)" } }],
+    }));
+    let rules = &got["conditionalFormatting"][SUM];
+    assert_eq!(rules["dataBars"]["negative"], "#DEEFFF");
+    assert_eq!(rules["background"]["minColor"], "#DEEFFF");
+    assert_eq!(rules["background"]["maxColor"], "#118DFF");
+    assert_eq!(back["conditionalFormatting"], got["conditionalFormatting"]);
+    assert!(formatting(&skipped).is_empty(), "{skipped:?}");
+
+    // The report's own theme has the last word, under the name a theme's file gives it.
+    let fill =
+        json!({ "fill": props(json!({ "show": lit("true"), "fillColor": solid("maxColor") })) });
+    let mut g = visuals(vec![("shape", fill, json!({}))]);
+    g.themes = json!({ "customTheme": { "name": "T.json", "type": "RegisteredResources" } });
+    g.resources = vec![(
+        "RegisteredResources",
+        "T.json",
+        "T.json",
+        json!({ "name": "T", "maximum": "#ABCDEF" }).to_string(),
+    )];
+    let (r, _) = g.pbir();
+    assert_eq!(r.pages[0].visuals[0].objects["shape"]["fill"], "#ABCDEF");
+}
+
+#[test]
+fn a_relative_date_picker_is_a_relative_slicer() {
+    let mode = |m: &str| json!({ "data": props(json!({ "mode": lit(m) })) });
+    for m in ["'Relative'", "'RelativeDatePicker'"] {
+        let got = read_one("slicer", mode(m), json!({}));
+        assert_eq!(got["slicer"]["style"], "relative", "{m}");
+    }
 }
 
 #[test]

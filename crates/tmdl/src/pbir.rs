@@ -23,6 +23,14 @@ pub const VERSION_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/f
 pub const BOOKMARK_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/1.4.0/schema.json";
 pub const BOOKMARKS_SCHEMA: &str = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json";
 
+/// The base theme of a report made in charted: Power BI's own of October 2024. Every Desktop
+/// that reads this format has it, and it has none of the borders, padding and smooth lines
+/// that came with Fluent 2 in 2026. Only its name is written, as in Microsoft's samples of
+/// 2026: Power BI has the file.
+const BASE_THEME: &str = "CY24SU10";
+/// What reports with that base theme say in this format, a text until schema 3.
+const THEME_VERSION: &str = "5.61";
+
 mod check;
 mod conditions;
 mod drawn;
@@ -347,7 +355,7 @@ fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>, on: On) 
         ..f.field.clone()
     };
     let (field, _, _) = field_expr(model, &plain)?;
-    let mut out = json!({ "name": short(&f.id), "field": field });
+    let mut out = json!({ "name": short(&f.id), "field": field, "type": conditions::untold(&f.filter, &plain) });
     if let Some(h) = how {
         out["howCreated"] = json!(h);
     }
@@ -427,6 +435,13 @@ fn button_json(v: &Visual, visual: &mut Value) {
     let tooltip = text_of("action", "tooltip");
     if !tooltip.is_empty() {
         link.insert("tooltip".into(), json!({ "expr": text_literal(tooltip) }));
+    } else if drawn::made_here(&v.id) {
+        // Or Power BI shows "Click here to follow", which charted doesn't. There is a
+        // `suppressDefaultTooltip` too, and it does nothing.
+        link.insert(
+            "showDefaultTooltip".into(),
+            json!({ "expr": { "Literal": { "Value": "false" } } }),
+        );
     }
     if !visual["visualContainerObjects"].is_object() {
         visual["visualContainerObjects"] = json!({});
@@ -621,10 +636,15 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
         "definition/version.json".into(),
         pretty(&json!({ "$schema": VERSION_SCHEMA, "version": "2.0.0" })),
     ));
+    let mut own = json!({ "filters": r.filters, "bookmarks": r.bookmarks, "theme": r.theme });
+    // Said only when there is one: see the settings below.
+    if let Some(base) = &r.base_theme {
+        own["baseTheme"] = json!(base);
+    }
     let mut report = json!({
         "$schema": REPORT_SCHEMA,
         "themeCollection": {},
-        "annotations": [annotation("chartedReport", &json!({ "filters": r.filters, "bookmarks": r.bookmarks, "theme": r.theme }))],
+        "annotations": [annotation("chartedReport", &own)],
     });
     let filters: Vec<Value> = r
         .filters
@@ -636,15 +656,33 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
     }
     // The theme, and the pages' pictures.
     let mut resources = Vec::new();
+    let mut shared = None;
     // Nothing is drawn in a report without visuals.
     if r.theme.is_some() || r.pages.iter().any(|p| !p.visuals.is_empty()) {
+        // As in the reports Power BI saves today: the newer header over a visual, and the
+        // newer tooltips. Not in an empty report: the conformance model is one, and a change
+        // to its files makes every recorded answer stale.
+        report["settings"] = json!({
+            "useStylableVisualContainerHeader": true,
+            "defaultDrillFilterOtherVisuals": true,
+            "useEnhancedTooltips": true,
+        });
         let file = format!("{}.json", short(&theme.name.replace(' ', "_")));
-        report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": "5.61", "type": "RegisteredResources" } });
+        report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": THEME_VERSION, "type": "RegisteredResources" } });
+        // Pages that came from Power BI without a base theme go back without one.
+        let made_here = r.pages.iter().all(|p| drawn::made_here(&p.id));
+        let base = r.base_theme.as_deref().or(made_here.then_some(BASE_THEME));
+        if let Some(name) = base {
+            report["themeCollection"]["baseTheme"] = json!({ "name": name, "reportVersionAtImport": THEME_VERSION, "type": "SharedResources" });
+            shared = Some(
+                json!({ "name": name, "path": format!("BaseThemes/{name}.json"), "type": "BaseTheme" }),
+            );
+        }
         resources.push(json!({ "name": file, "path": file, "type": "CustomTheme" }));
         files.push((
             format!("StaticResources/RegisteredResources/{file}"),
             // Pages that came from Power BI look as its defaults have them.
-            pretty(&match r.pages.iter().all(|p| drawn::made_here(&p.id)) {
+            pretty(&match made_here {
                 true => drawn::themed(&theme),
                 false => theme.json.clone(),
             }),
@@ -729,6 +767,7 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
                     filters.push(c);
                 }
             }
+            page["type"] = json!("Drillthrough");
             page["pageBinding"] = json!({
                 "name": format!("{}-binding", short(&p.id)),
                 "type": "Drillthrough",
@@ -773,8 +812,17 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
         resources.push(json!({ "name": name, "path": name, "type": "Image" }));
         files.push((format!("StaticResources/RegisteredResources/{name}"), src));
     }
+    let mut packages = Vec::new();
+    if let Some(theme) = shared {
+        packages.push(
+            json!({ "name": "SharedResources", "type": "SharedResources", "items": [theme] }),
+        );
+    }
     if !resources.is_empty() {
-        report["resourcePackages"] = json!([{ "name": "RegisteredResources", "type": "RegisteredResources", "items": resources }]);
+        packages.push(json!({ "name": "RegisteredResources", "type": "RegisteredResources", "items": resources }));
+    }
+    if !packages.is_empty() {
+        report["resourcePackages"] = json!(packages);
     }
     files.insert(at, ("definition/report.json".into(), pretty(&report)));
     if !r.bookmarks.is_empty() {
@@ -1419,6 +1467,7 @@ pub fn read_pbir(
             out.filters = serde_json::from_value(o["filters"].clone()).unwrap_or_default();
             out.bookmarks = serde_json::from_value(o["bookmarks"].clone()).unwrap_or_default();
             out.theme = serde_json::from_value(o["theme"].clone()).unwrap_or_default();
+            out.base_theme = o["baseTheme"].as_str().and_then(look::theme_name);
         }
         None => {
             out.filters = parts::plain_filters(
@@ -1429,6 +1478,7 @@ pub fn read_pbir(
                 skipped,
             );
             out.theme = Some(reading.look.report_theme());
+            out.base_theme = reading.look.base_theme();
         }
     }
     let mut ids = parts::Ids::default();
@@ -1563,6 +1613,7 @@ pub fn read_legacy(
             skipped,
         ),
         theme: Some(reading.look.report_theme()),
+        base_theme: reading.look.base_theme(),
         ..Default::default()
     };
     let mut ids = parts::Ids::default();

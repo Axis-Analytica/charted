@@ -477,6 +477,9 @@ fn write_rule(model: &Model, r: &Value, own: &Value) -> Option<Value> {
             Some(_) => "linearGradient3",
             None => "linearGradient2",
         };
+        // Said in every gradient of Power BI's own files. A blank cell has no colour here.
+        stops["nullColoringStrategy"] =
+            json!({ "strategy": { "Literal": { "Value": "'noColor'" } } });
         json!({ "FillRule": { "Input": input, "FillRule": { name: stops } } })
     } else {
         let mut cases = Vec::new();
@@ -583,6 +586,7 @@ pub(super) fn write(model: &Model, v: &Visual, visual: &mut Value) {
     if is_table(&v.visual_type) {
         write_columns(model, v, visual, &all);
     }
+    color_of_line(v, visual, &all);
     if has_points(&v.visual_type)
         && let Some(points) = v.objects.get(POINTS).and_then(Value::as_object)
     {
@@ -606,6 +610,26 @@ pub(super) fn write(model: &Model, v: &Visual, visual: &mut Value) {
                 push(visual, "dataPoint", json!({ "fill": fill }), s);
             }
         }
+    }
+}
+
+/// The colour of a chart's only line, said for its measure. Power BI doesn't colour a line
+/// by a colour said for the whole chart, though it does columns.
+fn color_of_line(v: &Visual, visual: &mut Value, all: &[Field]) {
+    if !super::format::LINES_ONLY.contains(&v.visual_type.as_str())
+        || all.iter().any(|f| f.role == "Series")
+    {
+        return;
+    }
+    let mut values = all.iter().filter(|f| f.role == "Y");
+    let (Some(f), None) = (values.next(), values.next()) else {
+        return;
+    };
+    let colors = v.objects.get("colors").and_then(|c| c.get("fill"));
+    let own = v.objects.get(POINTS).and_then(|p| p.get(key_of(&f.is)));
+    if let (Some(fill), None) = (colors.and_then(|c| Kind::Color.write(c)), own) {
+        let s = json!({ "metadata": f.reference });
+        push(visual, "dataPoint", json!({ "fill": fill }), s);
     }
 }
 

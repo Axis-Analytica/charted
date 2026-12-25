@@ -246,6 +246,18 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Power BI export: the colour of a line (a chart's only one) went unseen, how see-through an
+  area is and the constant line of bar charts weren't exported, and the filter pane and every
+  other row of a table could be unreadable beside a dark page. A button without a tooltip no
+  longer has Power BI's "Click here to follow". Every filter says its type, and a gradient
+  what a blank cell is, as in Power BI's own files.
+- A Power BI export names a base theme, as Power BI's own files do, and a report from Power BI
+  keeps the one it had. Titles are the theme's colour in a dark report, a legend has no name
+  before it, and the space around the page is the page's colour, as in charted.
+- The export report names text that is higher than its box, which Power BI scrolls.
+- Power BI import: data bars and colour scales whose colours nobody had picked were left out,
+  and buttons and shapes in one of the theme's shades lost it. The newer relative date slicer
+  comes in as a relative one, not a list.
 - Themes: the theme in use no longer flashes between two cards the pointer goes across,
   nor when one is chosen.
 - The DAX editor's suggestions: the chosen one was white on a pale row in the light themes,
