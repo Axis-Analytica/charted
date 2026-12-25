@@ -1,9 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <style>g { color: #1b5e3a } @media (prefers-color-scheme: dark) { g { color: #4fbf7f } }</style>
-  <g fill="currentColor">
-    <path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
-    <rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/>
-    <rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/>
-    <rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/>
-  </g>
+  <style>g { color: #1b5e3a } .dot { fill: #e8791f } @media (prefers-color-scheme: dark) { g { color: #4fbf7f } .dot { fill: #f08a3c } }</style>
+  <g><path d="M7.6 5.70V20.6M3.40 16.4H18.30" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M7.6 1.85L10.90 6.0H4.30ZM22.15 16.4L18.00 19.70V13.10Z" fill="currentColor" stroke="currentColor" stroke-width=".9" stroke-linejoin="round"/><circle class="dot" cx="15.6" cy="8.5" r="3.2"/></g>
 </svg>

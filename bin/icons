@@ -3,14 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 svg=pkgbuild/charted.svg
-r() { rsvg-convert -w "$1" -h "$1" "$svg" -o "$2"; }
 cp "$svg" ui/public/favicon.svg
-for s in 32 64 128 256; do r "$s" "pkgbuild/icons/$s.png"; done
-r 32 src-tauri/icons/32x32.png
-r 64 src-tauri/icons/64x64.png
-r 128 src-tauri/icons/128x128.png
-r 256 src-tauri/icons/128x128@2x.png
-r 512 src-tauri/icons/icon.png
+node tools/render-icons.mjs "$svg" \
+  32:pkgbuild/icons/32.png 64:pkgbuild/icons/64.png 128:pkgbuild/icons/128.png 256:pkgbuild/icons/256.png \
+  32:src-tauri/icons/32x32.png 64:src-tauri/icons/64x64.png 128:src-tauri/icons/128x128.png \
+  256:src-tauri/icons/128x128@2x.png 512:src-tauri/icons/icon.png
 # Windows (.ico) and macOS (.icns) from the largest PNG, through the Tauri CLI.
 tmp="$(mktemp -d)"
 ui/node_modules/.bin/tauri icon src-tauri/icons/icon.png -o "$tmp" >/dev/null

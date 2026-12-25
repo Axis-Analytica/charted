@@ -8,6 +8,18 @@ export interface Tokens {
   [name: string]: string;
 }
 
+/** The orange point on charted's mark. */
+const MARK_DOT = { dark: "#f08a3c", light: "#e8791f" };
+
+/**
+ * The colours of charted's mark. The point is always orange; the axes have the accent, or
+ * the text's colour in a theme whose accent is too close to the point's.
+ */
+export function markTokens(accent: string, fg: string, bg: string, dark: boolean): Tokens {
+  const dot = ensureContrast(dark ? MARK_DOT.dark : MARK_DOT.light, bg, 2.5);
+  return { "--mark-axes": distance(accent, dot) < 20 ? fg : ensureContrast(accent, bg, 3), "--mark-dot": dot };
+}
+
 /**
  * Derives the app's semantic design tokens from an Omarchy theme (the named app themes
  * supply theirs: appThemes.ts), and a report page's from a report theme's colours. Keys missing from a
@@ -52,6 +64,7 @@ export function deriveTokens(theme: Theme, desktop: Desktop): Tokens {
     "--accent-fg": accentFg,
     "--accent-soft": mix(bg, accent, dark ? 0.16 : 0.14),
     "--accent-text": ensureContrast(accent, bg, 4.5),
+    ...markTokens(accent, fg, bg, dark),
     "--danger": ensureContrast(c.red ?? "#e5484d", bg, 3),
     "--warning": ensureContrast(c.yellow ?? "#f5a524", bg, 3),
     "--success": ensureContrast(c.green ?? "#30a46c", bg, 3),

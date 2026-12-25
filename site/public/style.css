@@ -38,7 +38,9 @@ main { display: grid; grid-template-columns: minmax(var(--pad), 1fr) minmax(0, 7
 main > * { grid-column: 2; min-width: 0; }
 header.site { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 2rem; padding-block: 1.1rem; }
 .brand { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.2rem; letter-spacing: -.02em; color: var(--text); text-decoration: none; padding: .3rem 0; }
-.mark { color: var(--accent); fill: currentColor; }
+.mark { color: var(--accent); }
+.mark .dot { fill: #e8791f; }
+@media (prefers-color-scheme: dark) { .mark .dot { fill: #f08a3c; } }
 nav ul { display: flex; flex-wrap: wrap; gap: 0 1.35rem; list-style: none; padding: 0; margin: 0; }
 nav li + li { margin: 0; }
 nav a { display: inline-block; padding: .45rem 0; color: var(--text); text-decoration: none; font-size: .975rem; }

@@ -2,12 +2,13 @@
 // undo, redo and save at the start; finding a command, the layout, help and getting the
 // report out at the end. What works on the open view is in the toolbar under it
 // (Toolbar.tsx). In a narrow window the words go first, then the name is shortened.
-import { ChartColumnBig, ChevronDown, CircleHelp, Command, Share } from "lucide-react";
+import { ChevronDown, CircleHelp, Command, Share } from "lucide-react";
 import { useRef } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import { useT } from "../i18n";
 import { Kbd } from "../kit/Kbd";
+import { Mark } from "../kit/Mark";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { useRoving } from "../kit/roving";
 import { useFit } from "../kit/useFit";
@@ -47,7 +48,7 @@ export function TopBar({ project }: { project: ProjectSnapshot }) {
         {!nativeMenu && (
           <>
             <div className="topbar-title">
-              <ChartColumnBig size={18} className="topbar-mark" />
+              <Mark size={18} className="topbar-mark" />
               <span className="project-name">{project.name}</span>
               {project.dirty && <span className="dirty-dot" title={t("Unsaved changes")} aria-label={t("Unsaved changes")} />}
             </div>
