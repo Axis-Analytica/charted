@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Made by site/build.mjs from site/pages/schema.html. Do not edit. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start a report from a schema, in charted</title>
+<meta name="description" content="Paste your table definitions, design the report on made-up rows, and hand it to someone who has the data. For when you can't show the data, or don't have it yet.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-schema">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site">
+<a class="brand" href="index.html"><svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>charted</a>
+<nav aria-label="Pages"><ul><li><a href="install.html">Install</a></li><li><a href="coming-from-power-bi.html">From Power BI</a></li><li><a href="compatibility.html">What opens</a></li><li><a href="dax.html">DAX</a></li><li><a href="agents.html">AI agents</a></li><li><a href="limits.html">Known limits</a></li><li><a href="https://github.com/Axis-Analytica/charted">GitHub</a></li></ul></nav>
+</header>
+<main id="main">
+<section class="hero">
+<div class="pitch">
+<h1>A report before the data</h1>
+<p class="lead">You may not show the data to an AI, or you don't have it yet. The table definitions are enough to start: charted makes up rows that fit, and you design the report on those.</p>
+<p class="small">One of <a href="index.html#start">three ways to start</a> in charted. <span class="tag next">Next release</span></p>
+</div>
+<figure class="names">
+<figcaption>This goes in</figcaption>
+<pre tabindex="0" aria-label="A schema as a plain list: four tables of a clinic, with their columns and relationships"><code><b>visit</b>
+  visit_id       int  PK
+  date_key       int  -&gt; dim_date
+  service_id     int  -&gt; service
+  clinic_id      int  -&gt; clinic
+  status         text
+  amount_billed  decimal
+  days_waited    int
+
+<b>service</b>
+  service_id     int  PK
+  service        text
+
+<b>clinic</b>
+  clinic_id      int  PK
+  region         text
+
+<i>-- and dim_date, a calendar</i></code></pre>
+<p class="tab">This comes out</p>
+</figure>
+</section>
+<figure class="shot">
+<picture><source srcset="img/clinic-small-dark.webp" media="(max-width: 40rem) and (prefers-color-scheme: dark)" width="998" height="720"><source srcset="img/clinic-small-light.webp" media="(max-width: 40rem)" width="998" height="720"><source srcset="img/clinic-dark.webp" media="(prefers-color-scheme: dark)" width="2720" height="1700"><img src="img/clinic-light.webp" width="2720" height="1700" alt="A report open in charted, called Clinic visits: four headline numbers, a line chart of fees by month against the year before, bars by service, a ring by status and a table by region. The status bar says Made-up data."></picture>
+<figcaption>A page on made-up rows. No clinic's data was used, and every number is invented. The schema was pasted as SQL, with its lists of allowed services, regions and statuses. charted's agent tools built the page, driven by a script and not by an AI.</figcaption>
+</figure>
+
+<h2>From a schema to Power BI</h2>
+<ol class="steps">
+<li>
+<div><h3>Give it the schema</h3>
+<p>Paste your <code>CREATE TABLE</code> statements, or a plain list of tables and columns. charted shows the types and relationships it read, and names each line it couldn't read. Correct what's wrong and create the project.</p>
+<p>The text is read on your computer. It is never run, and no database is contacted.</p></div>
+<figure><picture><source srcset="img/schema-dark.webp" media="(prefers-color-scheme: dark)" width="2156" height="1444"><img src="img/schema-light.webp" width="2156" height="1444" alt="The Start from a schema window: pasted CREATE TABLE statements on the left, and on the right the four tables, 17 columns and three relationships charted read, each column with a type you can change"></picture></figure>
+</li>
+<li>
+<div><h3>Design on made-up rows</h3>
+<p>charted fills the tables with rows that fit. Keys match, dates fall in recent years, and names and cities look like names and cities. Charts draw and totals add up, so you can judge a page by eye.</p>
+<p>The rows are marked <em>Made-up data</em> in every view for as long as they are.</p></div>
+<div><h3>Yourself, or with your agent</h3>
+<p>Drag fields onto the page. Or ask Claude Code or Codex for the page you want, and watch it appear. One Undo takes a whole request back.</p>
+<p>While every row is made up, the only real things the agent can read are your schema and what you type.</p></div>
+</li>
+<li>
+<div><h3>Hand it over to Power BI</h3>
+<p>Export a Power BI project. It holds the pages, the measures and the relationships as text files. Someone who may see the data opens it in Power BI Desktop, and puts the real source in place of the made-up tables.</p>
+<p>Today they do that by hand, table by table. A single template file that asks for the server is an experiment: nobody has opened one in Power BI yet.</p></div>
+<figure><picture><source srcset="img/export-dark.webp" media="(prefers-color-scheme: dark)" width="1276" height="1212"><img src="img/export-light.webp" width="1276" height="1212" alt="The Export Power BI project window. It warns that the project has made-up data, which Power BI shows like any other, and asks you to say so to whoever gets the export. Below, it lists what Power BI shows differently, by visual, with what to do about it"></picture>
+<figcaption>Before it exports, charted names the tables with made-up rows, and what Power BI will show differently.</figcaption></figure>
+</li>
+</ol>
+<p>Exporting is optional. A project started this way is an ordinary charted project: load your real data into it when you have it, and carry on.</p>
+<p>What an agent reads, by default and only if you allow it, is on <a href="agents.html#sees">AI agents</a>.</p>
+</main>
+<footer class="site">
+<p class="notice">charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.</p>
+<p>charted is open source, under the <a href="https://github.com/Axis-Analytica/charted/blob/main/LICENSE">Apache License 2.0</a>. This site sets no cookies, runs no scripts and loads nothing from anywhere else.</p>
+<ul><li><a href="https://github.com/Axis-Analytica/charted">Source</a></li><li><a href="https://github.com/Axis-Analytica/charted/releases">Releases</a></li><li><a href="https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md">Privacy</a></li><li><a href="https://github.com/Axis-Analytica/charted/issues/new/choose">Report a problem</a></li></ul>
+</footer>
+</body>
+</html>

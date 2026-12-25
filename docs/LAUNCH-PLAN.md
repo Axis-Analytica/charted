@@ -180,7 +180,7 @@ has had a run by hand on Windows** (stage 28).
 | 19 Small wins | Launch parts in | The rest is after launch |
 | 19a Large slicers | **Done** | |
 | 20 Security and hygiene | Mostly done | Confirm the audits in its last line |
-| 21 The front door | README done; the site is rewritten for the new headline, not published | The owner's eye on the site; videos; where it is published; the repository's description and topics |
+| 21 The front door | README and site lead with the whole tool, not published | The owner's eye on the new order; videos; where it is published; the repository's description and topics |
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | `charted export pbit` writes one, as an experiment | Power BI Desktop has to open one; then a button in the app |
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
@@ -540,20 +540,21 @@ Standard.*
 2026-12-25.*
 - The README first, without waiting for the site: the new headline, what works today, and
   current pictures. The videos of the old look go.
-- The website (in #40) is split off and rewritten for the new headline. Its first page
-  shows the lead demo, then the rest: Power BI files on a Mac, your own data, your own agent.
+- The website (in #40) is split off and rewritten for the new headline. Its first page leads
+  with the whole tool on Mac, Windows and Linux, as the README does (owner, 2026-12-25, after
+  seeing a first version that led with the schema): what it is, data to model to report, the
+  samples, three ways to start, making it yours, your own agent and what it sees, open files,
+  and how far to trust it. The schema demo has a page of its own.
 - New videos, once the toolbar is approved. `bin/demo` records the agent at work in a hidden
   browser; the launch video is separate.
 - Repo description and topics updated.
 - Say plainly what a cloud AI sees: names, and the totals visuals show, by default.
 - The trademark footer: works with Power BI project files; not affiliated with Microsoft.
 - **Progress (2026-12-25).** The notice about Microsoft is in the README and, with #40, in
-  *About charted*. The website is rewritten for the new headline (branch
-  `site-new-headline`): the lead story from a schema to an export, what a cloud AI sees, then
-  the rest. Its tables are made from the repo's sources, with a check that they are current,
-  and its pictures by `ui/demo/site.shots.ts`. Nothing is published. It says what the branch
-  `schema-start` does, so it goes in after that. When the `.pbit` export is in, step 3 of the
-  home page and the last list on *What opens* change. Left: videos, where it is published, and
+  *About charted*. The website's tables are made from the repo's sources, with a check that
+  they are current, and its pictures by `ui/demo/site.shots.ts` and the sample gallery's own.
+  Nothing is published. When Power BI has opened a `.pbit` export, step 3 of
+  `site/pages/schema.html` and the last list on *What opens* change. Left: videos, where it is published, and
   the repo's description and topics.
 
 **Stage 22. Beta, then the post.** *Launch. Owner. Changed 2026-12-25.*

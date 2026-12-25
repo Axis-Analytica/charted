@@ -1,15 +1,15 @@
 # charted
 
-**The AI-native BI tool that runs on your computer.** Shape your data, model it, and design
-interactive reports, yourself or with the AI agent you already have. Then hand them over as a
-Power BI project. Free, open source, and no account.
+**The AI-native BI tool that runs on your computer.** Shape your data, model it in DAX, and
+design interactive reports, on Mac, Windows and Linux. Work by hand, or with the AI agent you
+already have. Free, open source, and no account.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/report-dark.png">
   <img src="docs/screenshots/report-light.png" alt="A sales report open in charted: four headline numbers beside their change on the year before, a line chart of sales by month, bars by category, a donut by region, and a table of the best-selling products">
 </picture>
 
-<sub>The sample project that comes with charted. Its data is made up.</sub>
+<sub>One of the sample reports that come with charted. Its data is made up.</sub>
 
 > **Where it stands.** Work is under way towards the first release for Mac and Windows. The
 > latest release, 1.7.0, is for Linux only and is well behind this page: to try what you see
@@ -18,29 +18,36 @@ Power BI project. Free, open source, and no account.
 
 ## What it does
 
-**The report before the data.** You know your tables but may not show their data to an AI? Paste
-the table definitions, and design on made-up rows, by hand or with your agent. charted marks the
-rows as made up in every view. Hand the result over as a Power BI project; whoever has access
-puts the real source in place of the made-up tables. A single file that asks for the source by
-itself is an experiment: nobody has opened one in Power BI yet.
-
-**Your agent builds the report.** Ask Claude Code or Codex, inside charted, for a page, a
-measure or a new look. Each change appears as you watch, and one Undo takes a whole request
-back. You install the agent and sign in with its own program; charted never sees a password,
-key or token.
-
-**It opens Power BI files, on a Mac too.** `.pbix` files come in with the data they hold, and
-`.pbip` projects with their model and report. Every import ends with a list of what didn't come
-across and what to do next. Work goes back out as a Power BI project, in text files that diff
-in git.
-
-**It is a full report builder without an agent as well.**
+**From raw data to a finished report.**
 
 - **Data:** CSV, Excel, JSON, Parquet, SQLite and PostgreSQL, cleaned in applied steps, each
   with its SQL and Power Query.
-- **Model:** relationships, roles, calculation groups, date tables, and measures in DAX.
+- **Model:** relationships, roles, calculation groups, date tables, and measures in DAX, with the
+  SQL behind any of them.
 - **Reports:** charts, tables, matrices, slicers, cross-filtering, drill-through, bookmarks and
-  themes.
+  themes, and every row behind a visual out to CSV, Excel or Parquet. Five sample reports to
+  learn from, or to use as templates.
+
+**Three ways to start.**
+
+- **Your data:** drop a file on the window, look at its first rows, and load it.
+- **A Power BI file, on a Mac too:** `.pbix` files come in with the data they hold, and `.pbip`
+  projects with their model and report. Every import ends with a list of what didn't come across
+  and what to do next.
+- **A schema:** no data yet, or none you may show to an AI? Paste the table definitions, and
+  design on made-up rows, which charted marks as made up in every view.
+
+**Make it yours.** Drag panes to any edge, put the model beside the page, hide the buttons you
+don't use, pick one of seven themes, and save it as a layout.
+
+**Bring your own agent.** Ask Claude Code or Codex, inside charted, for a page, a measure, a new
+look or another layout. Each change appears as you watch, and one Undo takes a whole request
+back. You install the agent and sign in with its own program; charted never sees a password,
+key or token.
+
+**Your work is in files you can read.** A project is a folder of text that diffs in git, with the
+data beside it. It goes back to Power BI as a Power BI project, after a list of what Power BI will
+show differently.
 
 | | |
 |---|---|
