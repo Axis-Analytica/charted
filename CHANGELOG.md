@@ -246,6 +246,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- *Transform data*: the buttons of the chosen step, and the end of the *Name* box, were cut
+  off at the edge of the window.
 - A number in thousands or millions keeps the dollar sign and the plus of a format like
   `+\$#,0;-\$#,0`: "+$232K" and not "232K".
 - A bar below zero is round at its own end and has its label past that end, not at zero.
