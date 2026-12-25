@@ -153,6 +153,11 @@ pub fn draft(purpose: For) -> Draft {
         months,
         matrix,
     ];
-    d.page("Costs against budget", vec![], visuals);
+    // One year, as the sample has: the made-up rows are of three.
+    let year = match purpose {
+        For::Sample => vec![],
+        For::Template => vec![(d.col("Date", "Year"), is("2025"))],
+    };
+    d.page("Costs against budget", year, visuals);
     d
 }

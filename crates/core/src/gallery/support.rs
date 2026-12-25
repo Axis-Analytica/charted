@@ -144,6 +144,11 @@ pub fn draft(purpose: For) -> Draft {
         ),
         table,
     ];
-    d.page("Support desk", vec![], visuals);
+    // One year, as the sample has: the made-up rows are of three.
+    let year = match purpose {
+        For::Sample => vec![],
+        For::Template => vec![(d.col("Date", "Year"), is("2025"))],
+    };
+    d.page("Support desk", year, visuals);
     d
 }

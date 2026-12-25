@@ -457,6 +457,11 @@ section for the area you are about to change. The layout of the code is in
   checked against the data there too, so changing a generator can fail them. After a change,
   take the pictures again: `tools/gallery-pictures.mjs`. A page is drawn for a sample and for
   a template (`For`): titles, names and colours about the made-up company are for the first.
+- **Made-up rows depend on the month** (`rows::last_day`), so a template's numbers can be
+  fine today and not in February. `madeup::on_day` makes them as of another day; the bands in
+  `tests/gallery.rs` hold for several. Numbers that are compared are tied together in
+  `crates/schema/src/rows/agree.rs`, by name and relationship, never by sample.
+  `CHARTED_SHOW_GALLERY=1` prints what every visual of a sample and of its template gets.
 - **The sample opens on its designed page** (*Sales overview*: twelve visuals, sixteen
   queries), and the specs build on the blank page after it. Drawing the overview at
   every start of every test cost seconds each on CI's slower machines and starved the

@@ -334,6 +334,30 @@ pub fn create(parent: &Path, name: &str, schema: &Schema) -> Result<PathBuf, Cor
     Ok(dir)
 }
 
+thread_local! {
+    static DAY: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+/// For tests: does `f` as if today were this day (days since 1970-01-01).
+#[doc(hidden)]
+pub fn on_day<T>(day: i64, f: impl FnOnce() -> T) -> T {
+    let was = DAY.replace(Some(day));
+    let out = f();
+    DAY.set(was);
+    out
+}
+
+fn today() -> i64 {
+    DAY.get()
+        .unwrap_or_else(|| (crate::session::now() / 86_400) as i64)
+}
+
+/// The last day that rows made up now have, as text.
+pub(crate) fn last_day() -> String {
+    let (y, m, d) = civil_from_days(rows::last_day(today()));
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 /// Makes up the rows of `schema` and writes them into the project's folder. Gives the
 /// queries that load them, in the schema's order.
 pub(crate) fn write(
@@ -341,8 +365,7 @@ pub(crate) fn write(
     project_dir: &Path,
     taken: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<Query>, CoreError> {
-    let today = (crate::session::now() / 86_400) as i64;
-    let made = rows::make(schema, SEED, today);
+    let made = rows::make(schema, SEED, today());
     let dir = project_dir.join(DIR);
     let failed =
         |e: std::io::Error| CoreError::Invalid(format!("couldn't write the made-up rows: {e}"));

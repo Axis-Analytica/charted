@@ -5,7 +5,8 @@ use charted_model::DataType::{
 };
 
 use super::*;
-use crate::rows::{Cell, Rows, make};
+use crate::rows::{Cell, Rows, last_day, make};
+use charted_samplegen::calendar::civil_from_days as civil;
 
 /// 2026-12-25.
 const TODAY: i64 = 20_812;
@@ -572,6 +573,10 @@ fn holds_together(s: &Schema, rows: &[Rows]) {
             "{l:?} repeats"
         );
         for v in column(s, rows, &l.from_table, &l.from_column) {
+            // A date that something isn't done by yet; the types above say where it may be.
+            if *v == Cell::Null {
+                continue;
+            }
             assert!(to.contains(&text(v)), "{l:?}: {v:?} has no row");
         }
     }
@@ -745,4 +750,223 @@ fn values_that_a_column_can_have_are_short_and_told_apart() {
         .map(|c| c.values.clone())
         .collect();
     assert_eq!(values, [vec!["new", "old"], vec!["a"]]);
+}
+
+// Numbers that are compared.
+
+/// Their sum by a text or key of the same row, or all of them under "".
+fn sums(s: &Schema, rows: &[Rows], table: &str, number: &str, by: &str) -> HashMap<String, f64> {
+    let mut out = HashMap::new();
+    let numbers = column(s, rows, table, number);
+    for (i, n) in numbers.iter().enumerate() {
+        let n = match n {
+            Cell::Int(n) => *n as f64,
+            Cell::Num(n) => *n,
+            other => panic!("{table}.{number} holds {other:?}"),
+        };
+        let key = if by.is_empty() {
+            String::new()
+        } else {
+            text(&column(s, rows, table, by)[i])
+        };
+        *out.entry(key).or_insert(0.0) += n;
+    }
+    out
+}
+
+/// A plan is compared with what was done, in all and by group.
+fn agrees(s: &Schema, rows: &[Rows], actual: (&str, &str), plan: (&str, &str), by: &str) {
+    let all = |x: (&str, &str)| sums(s, rows, x.0, x.1, "")[""];
+    let off = all(actual) / all(plan) - 1.0;
+    assert!(off.abs() < 0.1, "{actual:?} is {off} off {plan:?}");
+    let (a, p) = (
+        sums(s, rows, actual.0, actual.1, by),
+        sums(s, rows, plan.0, plan.1, by),
+    );
+    let mut offs = Vec::new();
+    for (k, a) in &a {
+        let off = a / p[k] - 1.0;
+        assert!(off.abs() < 0.3, "{actual:?} of {k} is {off} off {plan:?}");
+        offs.push(off);
+    }
+    assert!(
+        offs.iter().any(|o| *o > 0.0) && offs.iter().any(|o| *o < 0.0),
+        "all of {plan:?} go one way: {offs:?}"
+    );
+}
+
+/// The ends of months, a short February and the turn of the year.
+fn days() -> impl Iterator<Item = i64> {
+    (0..12).map(|m| TODAY - 360 + 31 * m)
+}
+
+#[test]
+fn a_plan_in_a_table_of_its_own_is_near_what_it_is_for() {
+    // By month and what both refer to; as whole numbers, with keys, and under other names.
+    for (sql, actual, plan, by) in [
+        (
+            "CREATE TABLE rep (id int PRIMARY KEY, name varchar(40)); \
+             CREATE TABLE sales (id int PRIMARY KEY, rep_id int REFERENCES rep, sold_on date, amount decimal(12,2)); \
+             CREATE TABLE sales_target (id int PRIMARY KEY, rep_id int REFERENCES rep, month date, target_amount int);",
+            ("sales", "amount"),
+            ("sales_target", "target_amount"),
+            "rep_id",
+        ),
+        // The actual rows get there through the order and the product.
+        (
+            "CREATE TABLE category (id int PRIMARY KEY, name varchar(40)); \
+             CREATE TABLE product (id int PRIMARY KEY, name varchar(40), category_id int REFERENCES category); \
+             CREATE TABLE customer (id int PRIMARY KEY, name varchar(40)); \
+             CREATE TABLE orders (id int PRIMARY KEY, customer_id int REFERENCES customer, order_date date); \
+             CREATE TABLE order_line (order_id int REFERENCES orders, line int, product_id int REFERENCES product, quantity int, line_total decimal(12,2), PRIMARY KEY (order_id, line)); \
+             CREATE TABLE forecast (category_id int REFERENCES category, month date, amount decimal(12,2), PRIMARY KEY (category_id, month));",
+            ("order_line", "line_total"),
+            ("forecast", "amount"),
+            "category_id",
+        ),
+        // No relationships at all: the same column in both.
+        (
+            "CREATE TABLE expenses (spent_on date, department varchar(40), amount decimal(12,2)); \
+             CREATE TABLE budget (year int, department varchar(40), amount decimal(12,2));",
+            ("expenses", "amount"),
+            ("budget", "amount"),
+            "department",
+        ),
+    ] {
+        let s = clean(sql);
+        assert!(days().any(|d| civil(last_day(d)).1 == 11));
+        for today in days() {
+            let rows = make(&s, 24, today);
+            holds_together(&s, &rows);
+            // Plans go to the end of the year, so whole years are compared: the last month
+            // there are rows for is November.
+            if civil(last_day(today)).1 != 11 {
+                continue;
+            }
+            let there = s.table(actual.0).unwrap().column(by).is_some();
+            let by = if there { by } else { "" };
+            if by.is_empty() {
+                let all = |x: (&str, &str)| sums(&s, &rows, x.0, x.1, "")[""];
+                let off = all(actual) / all(plan) - 1.0;
+                assert!(off.abs() < 0.12, "{off}");
+            } else {
+                agrees(&s, &rows, actual, plan, by);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_plan_beside_the_actual_number_or_on_what_it_refers_to_is_near_it() {
+    let s = clean(
+        "CREATE TABLE rep (id int PRIMARY KEY, name varchar(40), annual_quota decimal(12,2)); \
+         CREATE TABLE project (id int PRIMARY KEY, name varchar(40), budget decimal(12,2)); \
+         CREATE TABLE work (id int PRIMARY KEY, rep_id int REFERENCES rep, project_id int REFERENCES project, done_on date, amount decimal(12,2)); \
+         CREATE TABLE monthly (month date, region varchar(20), revenue decimal(12,2), budget decimal(12,2), cost decimal(12,2), revenue_last_year decimal(12,2), planned_cost int, planned_hours int, actual_hours int, gross_margin decimal(12,2));",
+    );
+    for today in days() {
+        let rows = make(&s, 24, today);
+        holds_together(&s, &rows);
+        agrees(
+            &s,
+            &rows,
+            ("monthly", "revenue"),
+            ("monthly", "budget"),
+            "region",
+        );
+        agrees(
+            &s,
+            &rows,
+            ("monthly", "cost"),
+            ("monthly", "planned_cost"),
+            "region",
+        );
+        let all = |t: &str, c: &str| sums(&s, &rows, t, c, "")[""];
+        let hours = all("monthly", "actual_hours") / all("monthly", "planned_hours");
+        assert!((0.8..1.2).contains(&hours), "{hours}");
+        let growth = all("monthly", "revenue") / all("monthly", "revenue_last_year") - 1.0;
+        assert!((0.02..0.15).contains(&growth), "{growth}");
+        let margin = all("monthly", "gross_margin") / all("monthly", "revenue");
+        assert!((0.2..0.6).contains(&margin), "{margin}");
+        assert!((all("project", "budget") / all("work", "amount") - 1.0).abs() < 0.1);
+        let (y, m, _) = civil(last_day(today));
+        let years = 2.0 + f64::from(m) / 12.0;
+        let quota = all("rep", "annual_quota") * years / all("work", "amount");
+        assert!((quota - 1.0).abs() < 0.1, "{quota} in {y}-{m}");
+    }
+}
+
+#[test]
+fn nothing_sells_for_less_than_it_costs() {
+    let s = clean(
+        "CREATE TABLE product (id int PRIMARY KEY, name varchar(40), list_price decimal(9,2), unit_cost decimal(9,2)); \
+         CREATE TABLE sales (id int PRIMARY KEY, product_id int REFERENCES product, sold_on date, quantity int, unit_price decimal(9,2), unit_cost decimal(9,2), amount decimal(9,2), cost decimal(9,2));",
+    );
+    let rows = make(&s, 24, TODAY);
+    let of = |t: &str, c: &str| -> Vec<f64> {
+        (column(&s, &rows, t, c).iter())
+            .map(|c| match c {
+                Cell::Num(n) => *n,
+                Cell::Int(n) => *n as f64,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let (price, cost) = (of("product", "list_price"), of("product", "unit_cost"));
+    assert!(price.iter().zip(&cost).all(|(p, c)| c < p));
+    let (sold, amount, total) = (
+        of("sales", "product_id"),
+        of("sales", "amount"),
+        of("sales", "cost"),
+    );
+    let (each, one) = (of("sales", "unit_price"), of("sales", "unit_cost"));
+    let ids = of("product", "id");
+    for i in 0..sold.len() {
+        assert!(total[i] < amount[i], "{} for {}", total[i], amount[i]);
+        // It has the product's price.
+        let p = ids.iter().position(|id| *id == sold[i]).unwrap();
+        assert_eq!((each[i], one[i]), (price[p], cost[p]));
+    }
+}
+
+#[test]
+fn what_is_not_done_yet_has_no_date_and_the_rows_end_with_a_month() {
+    let s = clean(
+        "CREATE TABLE ticket (id int PRIMARY KEY, opened date, closed date, status varchar(20), priority varchar(10), reply_hours decimal(6,1), due_hours int);",
+    );
+    for today in days() {
+        let last = last_day(today);
+        assert!(last < today && today - last <= 62 && civil(last + 1).2 == 1);
+        assert_ne!(civil(last).1, 12, "a month of the year is left");
+        let rows = make(&s, 24, today);
+        let mut open = 0;
+        let mut in_time = 0;
+        let of = |c: &str| column(&s, &rows, "ticket", c);
+        for i in 0..rows[0].count {
+            let Cell::Day(from) = of("opened")[i] else {
+                panic!()
+            };
+            assert!(from <= last);
+            let done = match of("closed")[i] {
+                Cell::Null => {
+                    open += 1;
+                    false
+                }
+                Cell::Day(to) => {
+                    assert!(from <= to && to <= last);
+                    true
+                }
+                _ => panic!(),
+            };
+            assert_eq!(of("status")[i] == Cell::Text("Completed".into()), done);
+            let (Cell::Num(took), Cell::Int(due)) = (&of("reply_hours")[i], &of("due_hours")[i])
+            else {
+                panic!()
+            };
+            in_time += usize::from(*took <= *due as f64);
+        }
+        assert!(open > 5 && open < rows[0].count / 20, "{open} open");
+        let share = in_time as f64 / rows[0].count as f64;
+        assert!((0.8..0.97).contains(&share), "{share} in time");
+    }
 }

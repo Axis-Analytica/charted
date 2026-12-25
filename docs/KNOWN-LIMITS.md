@@ -383,6 +383,11 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - A relationship has one column, so a foreign key of several columns is left out, and so is
   one to its own table. The reader names each.
 - Only a schema that gives no relationships at all gets suggestions from the names.
+- Made-up rows end with the last whole month (in January, with November), so a report of
+  the last few days or of this month is empty on them. Budgets and targets go on to the end
+  of the year: compared without a date filter, they are ahead by the months to come.
+- What a made-up number should be near is taken from the columns' names, which are read in
+  English, and from the relationships.
 - Made-up rows ignore defaults, computed columns and checks other than a list of values.
 - *Export Power BI project* writes made-up rows as ordinary data. The export report names
   the tables; the exported files don't mark them. Nor does a page exported to PDF.

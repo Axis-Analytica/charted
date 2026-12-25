@@ -235,6 +235,7 @@ fn start(app: &mut App, dir: &std::path::Path, id: &str, schema: Schema) {
 
 #[test]
 fn every_sample_is_a_template_whose_page_draws_on_made_up_rows() {
+    let show = std::env::var_os("CHARTED_SHOW_GALLERY").is_some();
     for id in ids() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = App::new(dir.path().join("state"));
@@ -253,6 +254,12 @@ fn every_sample_is_a_template_whose_page_draws_on_made_up_rows() {
         assert_eq!(pages.len(), 1, "{id}: only the sample's page");
         for v in pages[0].visuals.iter().filter(|v| !v.roles.is_empty()) {
             let got = rows(&app, &pages[0], v);
+            if show {
+                println!("== {id} {}", v.visual_type);
+                for r in got.iter().take(30) {
+                    println!("   {}", r.join(" | "));
+                }
+            }
             let filled = got.iter().skip(1).flatten().any(|c| !c.is_empty());
             assert!(filled, "{id}: a {} without data", v.visual_type);
         }
@@ -305,4 +312,176 @@ fn a_template_keeps_what_the_schema_has_and_says_what_it_lacks() {
         rows(&app, page, v);
     }
     assert_eq!(told(&app), ["Tables with made-up rows"]);
+}
+
+/// What a page shows is what such a company could have: this is what a template is judged
+/// by before there is any real data in it.
+fn is_believable(app: &App, id: &str, case: &str) {
+    let session = app.session().unwrap();
+    let page = &session.project.model.report.pages[0];
+    let data: Vec<(String, Vec<Vec<String>>)> = (page.visuals.iter())
+        .filter(|v| !v.roles.is_empty() && v.visual_type != "slicer")
+        .map(|v| {
+            let got = rows(app, page, v).into_iter().skip(1).collect();
+            (v.visual_type.clone(), got)
+        })
+        .collect();
+    let n = |s: &String| s.parse::<f64>().unwrap_or(f64::NAN);
+    let within = |what: &str, value: &String, from: f64, to: f64| {
+        let v = n(value);
+        assert!(v >= from && v <= to, "{case}: {what} is {value:?}");
+    };
+    // The numbers a chart shows, whichever of its fields they are in.
+    let shown = |rows: &[Vec<String>], from: usize, to: usize| -> Vec<f64> {
+        (rows.iter())
+            .filter_map(|r| r[from..to].iter().map(n).find(|v| !v.is_nan()))
+            .collect()
+    };
+    let both_ways = |what: &str, v: &[f64]| {
+        let up = v.iter().filter(|v| **v > 0.0).count();
+        assert!(up > 0 && up < v.len(), "{case}: {what} go one way: {v:?}");
+    };
+    for (kind, rows) in &data {
+        assert!(!rows.is_empty(), "{case}: an empty {kind}");
+        if ["barChart", "donutChart", "waterfallChart"].contains(&kind.as_str()) {
+            let v = shown(rows, 1, 2);
+            assert!((3..=12).contains(&v.len()), "{case}: {kind} of {}", v.len());
+            let (low, high) =
+                (v.iter().copied()).fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+            assert!(high > low * 1.1, "{case}: a flat {kind}: {v:?}");
+        }
+        for cell in rows.iter().flatten() {
+            let coded = cell.len() == 8 && cell.as_bytes()[3] == b'-' && !cell.contains(' ');
+            assert!(!coded, "{case}: {cell} in a {kind}");
+        }
+    }
+    let first = |i: usize| &data[i].1[0];
+    match id {
+        "executive-summary" => {
+            let h = first(0);
+            within("revenue's change", &h[1], -0.2, 0.25);
+            within("profit's change", &h[3], -0.25, 0.3);
+            within("the margin", &h[4], 0.2, 0.6);
+            within("the margin's change", &h[5], -5.0, 5.0);
+            assert_eq!(data[1].1.len(), 12, "{case}: whole years");
+            for m in &data[1].1 {
+                within("a month's profit", &m[1], n(&m[2]) * 0.4, n(&m[2]) * 2.2);
+            }
+            both_ways("the product lines", &shown(&data[2].1, 1, 2));
+        }
+        "sales-target" => {
+            let h = first(0);
+            within("the distance", &h[3], -0.15, 0.2);
+            within("a month's need", &h[5], n(&h[4]) * 0.4, n(&h[4]) * 2.5);
+            let months = shown(&data[1].1, 1, 3);
+            if months.len() > 6 {
+                both_ways("the months", &months);
+            }
+            for v in shown(&data[2].1, 1, 3) {
+                assert!(v.abs() < 0.25, "{case}: a region at {v}");
+            }
+            let people = &data[3].1;
+            assert!((8..=40).contains(&people.len()), "{case}");
+            for p in people.iter().filter(|p| !p[0].is_empty()) {
+                within("a person's distance", &p[5], -0.3, 0.4);
+            }
+        }
+        "budget-variance" => {
+            within("the variance", &first(0)[1], -0.1, 0.1);
+            both_ways("the departments", &shown(&data[1].1, 1, 2));
+            both_ways("the months", &shown(&data[2].1, 1, 3));
+            // Every department: the rows of the first level.
+            for d in data[3].1.iter().filter(|r| r[0] == "1") {
+                within("a department's variance", d.last().unwrap(), -0.2, 0.25);
+            }
+        }
+        "support-desk" => {
+            let h = first(0);
+            within("the share in time", &h[0], 0.8, 0.99);
+            within("open tickets", &h[2], 10.0, 200.0);
+            within("the old ones", &h[3], 1.0, n(&h[2]) / 2.0);
+            within("a first reply", &h[5], 1.0, 24.0);
+            let teams = &data[3].1;
+            assert!((3..=8).contains(&teams.len()), "{case}");
+            for t in teams {
+                within("a team in time", &t[1], 0.7, 1.0);
+            }
+        }
+        _ => {
+            within("sales growth", &first(0)[1], -0.2, 0.25);
+            within("orders growth", &first(1)[1], -0.2, 0.25);
+            within("the margin", &first(2)[0], 0.2, 0.6);
+            within("the margin's change", &first(2)[1], -5.0, 5.0);
+            within("the order value's change", &first(3)[1], -0.2, 0.25);
+            assert_eq!(data[4].1.len(), 12, "{case}: whole years");
+        }
+    }
+}
+
+fn day(year: i32, month: u32, day: u32) -> i64 {
+    charted_samplegen::calendar::days_from_civil(year, month, day)
+}
+
+#[test]
+fn a_template_shows_believable_numbers_whenever_it_is_used() {
+    for id in ids() {
+        for today in [
+            day(2026, 1, 5),
+            day(2026, 2, 2),
+            day(2026, 7, 14),
+            day(2026, 12, 26),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut app = App::new(dir.path().join("state"));
+            let schema = schema_of(&app, id);
+            charted_core::madeup::on_day(today, || start(&mut app, dir.path(), id, schema));
+            is_believable(&app, id, &format!("{id} on day {today}"));
+        }
+    }
+}
+
+#[test]
+fn a_template_shows_believable_numbers_on_tables_with_other_names() {
+    for (id, renamed) in [
+        (
+            "executive-summary",
+            [("Orders", "Transactions"), ("Shop", "Branch")],
+        ),
+        (
+            "sales-target",
+            [("Product group", "Brand"), ("Month", "Period")],
+        ),
+        (
+            "budget-variance",
+            [("Cost type", "Expense type"), ("Month", "Period")],
+        ),
+        (
+            "support-desk",
+            [("Channel", "Source"), ("Ticket", "Case number")],
+        ),
+        (
+            HARBOR,
+            [
+                ("CustomerKey", "ClientKey"),
+                ("ShipDateKey", "DeliveryDateKey"),
+            ],
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::new(dir.path().join("state"));
+        let text: String = ask(&app, DataRequest::TemplateSchema { sample: id.into() });
+        let calendar = text.find("CREATE TABLE \"Date\"").unwrap();
+        let after = calendar + text[calendar..].find(";").unwrap();
+        // The calendar keeps its names: the page asks for its months.
+        let mut other = [&text[..calendar], &text[after + 1..]].concat();
+        for (from, to) in renamed {
+            assert!(other.contains(&format!("\"{from}\"")), "{id}: {from}");
+            other = other.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        }
+        let text = format!("{}{other}", &text[calendar..=after]);
+        let read: SchemaRead = ask(&app, DataRequest::ReadSchema { text });
+        let today = day(2026, 10, 8);
+        charted_core::madeup::on_day(today, || start(&mut app, dir.path(), id, read.schema));
+        is_believable(&app, id, &format!("{id} renamed"));
+    }
 }
