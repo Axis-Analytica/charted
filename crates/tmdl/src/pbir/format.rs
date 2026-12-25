@@ -179,7 +179,9 @@ const COMBO: &[&str] = &[
     "lineStackedColumnComboChart",
 ];
 /// Charts whose axis can be a scale of numbers or dates.
-const SCALED: &[&str] = &[
+const SCALED: &[&str] = LINES_ONLY;
+/// Charts of lines and nothing else.
+pub(super) const LINES_ONLY: &[&str] = &[
     "lineChart",
     "areaChart",
     "stackedAreaChart",
@@ -239,6 +241,12 @@ const LINED: &[&str] = &[
     "hundredPercentStackedAreaChart",
     "lineClusteredColumnComboChart",
     "lineStackedColumnComboChart",
+];
+/// The same with the space under them filled.
+const AREAS: &[&str] = &[
+    "areaChart",
+    "stackedAreaChart",
+    "hundredPercentStackedAreaChart",
 ];
 const GAUGE: &[&str] = &["gauge"];
 const KPI: &[&str] = &["kpi"];
@@ -345,6 +353,8 @@ const MODE: Kind = Kind::Choice(&[
     ("Dropdown", "dropdown"),
     ("Between", "between"),
     ("Relative", "relative"),
+    // The newer one, with a box to pick a period in.
+    ("RelativeDatePicker", "relative"),
 ]);
 const PERCENT: Kind = Kind::Number(0.0, 100.0);
 pub(super) const UNITS: Kind = Kind::Units(&[
@@ -358,6 +368,8 @@ pub(super) const UNITS: Kind = Kind::Units(&[
 pub(super) const PLACES: Kind = Kind::Maybe(0.0, 10.0, "L");
 /// Widths of lines, and corners.
 const PIXELS: Kind = Kind::Number(0.0, 100.0);
+/// How round a button's or a shape's corners are: a whole number there.
+const ROUND: Kind = Kind::Whole(0.0, 100.0);
 /// How a picture fits. Its words aren't those of Power BI's menu, where `Normal` is "Fit"
 /// and `Fit` is "Stretch" (Microsoft's theme schema has both).
 const SCALING: Kind = Kind::Choice(&[("Normal", "contain"), ("Fit", "fill"), ("Fill", "cover")]);
@@ -524,6 +536,7 @@ const ROWS: &[Row] = &[
     older(row(FILLED, Own, ("dataPoint", "defaultColor"), ("colors", "fill"), Kind::Color)),
     older(row(FILLED, Own, ("dataPoint", "defaultCategoryColor"), ("colors", "fill"), Kind::Color)),
     row(FILLED, Own, ("dataPoint", "fill"), ("colors", "fill"), Kind::Color),
+    row(AREAS, Own, ("dataPoint", "transparency"), ("area", "transparency"), PERCENT),
     row(GAUGE, Own, ("dataPoint", "target"), ("colors", "target"), Kind::Color),
     row(GAUGE, Own, ("calloutValue", "show"), ("callout", "show"), Kind::Bool),
     row(GAUGE, Own, ("calloutValue", "color"), ("callout", "color"), Kind::Color),
@@ -667,7 +680,7 @@ const ROWS: &[Row] = &[
     row(BUTTON, Normal, ("outline", "weight"), ("button", "borderWidth"), PIXELS),
     row(BUTTON, Normal, ("outline", "transparency"), ("button", "borderTransparency"), PERCENT),
     older(row(BUTTON, Normal, ("outline", "roundEdge"), ("button", "radius"), PIXELS)),
-    row(BUTTON, Normal, ("shape", "roundEdge"), ("button", "radius"), PIXELS),
+    row(BUTTON, Normal, ("shape", "roundEdge"), ("button", "radius"), ROUND),
     row(BUTTON, Hover, ("fill", "fillColor"), ("hover", "fill"), Kind::Color),
     row(BUTTON, Hover, ("fill", "transparency"), ("hover", "transparency"), PERCENT),
     row(BUTTON, Hover, ("text", "fontColor"), ("hover", "color"), Kind::Color),
@@ -688,7 +701,8 @@ const ROWS: &[Row] = &[
     older(row(SHAPE, Own, ("line", "transparency"), ("shape", "outlineTransparency"), PERCENT)),
     row(SHAPE, Normal, ("outline", "transparency"), ("shape", "outlineTransparency"), PERCENT),
     older(row(SHAPE, Own, ("line", "roundEdge"), ("shape", "radius"), PIXELS)),
-    row(SHAPE, Normal, ("shape", "roundEdge"), ("shape", "radius"), PIXELS),
+    // A shape has one outline whatever its state, beside `tileShape`; a button one for each.
+    row(SHAPE, Own, ("shape", "roundEdge"), ("shape", "radius"), ROUND),
     row(IMAGE, Container, ("general", "altText"), ("image", "alt"), Kind::Text),
     older(row(IMAGE, Own, ("image", "fit"), ("image", "fit"), IMAGE_FIT)),
     row(IMAGE, Own, ("imageScaling", "imageScalingType"), ("image", "fit"), SCALING),

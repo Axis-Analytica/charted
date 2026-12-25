@@ -782,6 +782,194 @@ fn choices_interactions_tooltips_and_bookmarks_are_carried() {
     assert_eq!(unknown(&dictionary, &chart).collect::<Vec<_>>(), [""; 0]);
 }
 
+/// Every filter of Power BI's own files says its type, also one that filters nothing, and a
+/// page to drill through to says what it is.
+#[test]
+fn every_filter_has_a_type() {
+    let relative = FilterKind::RelativeDate {
+        period: RelativePeriod::This,
+        count: 1,
+        unit: DateUnit::Months,
+    };
+    for (field, kind, ty) in [
+        (of("region"), FilterKind::All, "Categorical"),
+        (measure("m1"), FilterKind::All, "Advanced"),
+        (of("day"), relative, "RelativeDate"),
+    ] {
+        let mut m = model(visual(def("card"), json!({})));
+        m.report.pages[0].visuals[0].filters = vec![filter(field, kind)];
+        let v = visual_of(&files(&m));
+        assert_eq!(v["filterConfig"]["filters"][0]["type"], json!(ty));
+    }
+    let mut m = model(visual(def("card"), json!({})));
+    m.report.pages[0].settings.drillthrough = vec![of("region")];
+    let files = files(&m);
+    schemas::validate(files.iter().filter(|(p, _)| p.starts_with("definition/")));
+    let page = &files[&format!("definition/pages/{PAGE}/page.json")];
+    let page: Value = serde_json::from_str(page).unwrap();
+    assert_eq!(page["type"], json!("Drillthrough"));
+    assert_eq!(
+        page["filterConfig"]["filters"][0]["type"],
+        json!("Categorical")
+    );
+}
+
+/// Power BI doesn't colour a line by a colour said for the whole chart, only by one said
+/// for its measure.
+#[test]
+fn the_color_of_a_line_is_said_for_its_measure() {
+    let red = json!({ "colors": { "fill": "#ff0000" } });
+    let of_measure = |v: &Value| {
+        let entries = v["visual"]["objects"]["dataPoint"].as_array().unwrap();
+        let said = |e: &&Value| e["selector"] == json!({ "metadata": "Sales.Revenue" });
+        let own: Vec<_> = entries.iter().filter(said).collect();
+        assert!(own.len() < 2, "{own:?}");
+        own.first()
+            .map(|e| e["properties"]["fill"]["solid"]["color"]["expr"]["Literal"]["Value"].clone())
+    };
+    for ty in ["lineChart", "areaChart"] {
+        let v = visual_of(&files(&model(visual(def(ty), red.clone()))));
+        assert_eq!(of_measure(&v), Some(json!("'#ff0000'")), "{ty}");
+    }
+    let bars = visual_of(&files(&model(visual(def("columnChart"), red.clone()))));
+    assert_eq!(of_measure(&bars), None);
+    // A colour of its own goes first, and several lines have the theme's.
+    let mut own = red.clone();
+    own["pointColors"] = json!({ "m:t:m1|": "#00ff00" });
+    let v = visual_of(&files(&model(visual(def("lineChart"), own))));
+    assert_eq!(of_measure(&v), Some(json!("'#00ff00'")));
+    let mut two = visual(def("lineChart"), red);
+    two.roles.get_mut("values").unwrap().push(measure("m2"));
+    let m = model(two);
+    assert_eq!(of_measure(&visual_of(&files(&m))), None);
+    // Nothing of it is left behind in charted's own report.
+    let kept: Files = report_files(&m).into_iter().collect();
+    let back = read_pbir(&base(), &kept, &mut vec![]).unwrap();
+    assert_eq!(back.pages[0].visuals[0], m.report.pages[0].visuals[0]);
+}
+
+/// The constant line is on the axis of the values, which is the horizontal one of bars.
+#[test]
+fn a_constant_line_goes_along_on_bars_too() {
+    for ty in ["columnChart", "barChart", "stackedBarChart"] {
+        let line = json!({ "analytics": { "constant": true, "constantValue": 5 } });
+        let m = model(visual(def(ty), line));
+        assert_eq!(what(&check(&m, vec![], true)), [], "{ty}");
+        let v = visual_of(&files(&m));
+        let line = &v["visual"]["objects"]["y1AxisReferenceLine"][0];
+        assert_eq!(line["selector"], json!({ "id": "1" }), "{ty}");
+        assert_eq!(
+            line["properties"]["value"]["expr"]["Literal"]["Value"],
+            json!("5D")
+        );
+    }
+}
+
+/// Every gradient Power BI writes says what a blank is coloured as.
+#[test]
+fn a_gradient_says_what_blanks_are() {
+    let rule = json!({ "mode": "gradient", "field": null, "min": { "kind": "lowest", "value": 0 }, "max": { "kind": "highest", "value": 0 }, "mid": null, "minColor": "#ffffff", "maxColor": "#ff0000", "rules": [] });
+    let table = json!({ "conditionalFormatting": { "m:t:m1|": { "background": rule } } });
+    let mut v = visual(def("table"), table);
+    v.roles = [("columns".to_string(), vec![measure("m1")])].into();
+    let v = visual_of(&files(&model(v)));
+    let values = v["visual"]["objects"]["values"].as_array().unwrap();
+    let fill = values.iter().find_map(|e| {
+        e.pointer("/properties/backColor/solid/color/expr/FillRule/FillRule/linearGradient2")
+    });
+    assert_eq!(
+        fill.unwrap()["nullColoringStrategy"],
+        json!({ "strategy": { "Literal": { "Value": "'noColor'" } } })
+    );
+}
+
+/// Power BI has a tooltip of its own on a button that goes somewhere.
+#[test]
+fn a_button_without_a_tooltip_has_none_there() {
+    let button = |tooltip: &str, id: &str| {
+        let action = json!({ "action": { "type": "back", "tooltip": tooltip } });
+        let mut v = visual(def("actionButton"), action);
+        v.id = id.into();
+        let v = visual_of(&files(&model(v)));
+        v["visual"]["visualContainerObjects"]["visualLink"][0]["properties"].clone()
+    };
+    let none = button("", VISUAL);
+    assert_eq!(
+        none["showDefaultTooltip"],
+        json!({ "expr": { "Literal": { "Value": "false" } } })
+    );
+    assert_eq!(none["show"]["expr"]["Literal"]["Value"], json!("true"));
+    let some = button("Go back", VISUAL);
+    assert_eq!(some.get("showDefaultTooltip"), None);
+    // One that came from Power BI goes back as it came.
+    let theirs = button("", "143a9f40e6397414f4d5");
+    assert_eq!(theirs.get("showDefaultTooltip"), None);
+}
+
+/// Beside a dark page the filter pane would be white, and every other row of a table have
+/// dark text.
+#[test]
+fn a_dark_theme_is_dark_all_over() {
+    let styles = |background: &str| {
+        let mut m = model(visual(def("card"), json!({})));
+        m.report.theme = Some(ReportTheme {
+            name: "Mine".into(),
+            json: json!({ "name": "Mine", "background": background, "backgroundLight": "#202020", "foreground": "#eeeeee" }),
+        });
+        theme_of(&files(&m))["visualStyles"].clone()
+    };
+    let all = styles("#101010");
+    let dark = &all["page"]["*"];
+    let color = |c: &str| json!({ "solid": { "color": c } });
+    let own = &dark["outspacePane"][0];
+    assert_eq!(own["backgroundColor"], color("#202020"));
+    assert_eq!(own["foregroundColor"], color("#eeeeee"));
+    let cards = dark["filterCard"].as_array().unwrap();
+    let states: Vec<_> = cards.iter().map(|c| c["$id"].as_str().unwrap()).collect();
+    assert_eq!(states, ["Applied", "Available"]);
+    for table in ["tableEx", "pivotTable"] {
+        let values = &all[table]["*"]["values"][0];
+        for row in ["fontColorPrimary", "fontColorSecondary"] {
+            assert_eq!(values[row], color("#eeeeee"), "{table} {row}");
+        }
+    }
+    assert_eq!(
+        all["pivotTable"]["*"]["rowHeaders"][0]["fontColor"],
+        color("#eeeeee")
+    );
+    let light = styles("#ffffff");
+    assert_eq!(light["page"]["*"].get("outspacePane"), None);
+}
+
+/// Power BI scrolls text that a box is too low for, however wide it is. The heights are
+/// those measured in the Power BI Service, with 5 pixels free above and below.
+#[test]
+fn text_higher_than_its_box_is_named() {
+    let noted = |content: &str, points: f64, height: f64| {
+        let text = json!({ "text": { "content": content, "fontSize": points / 0.75 } });
+        let mut v = visual(def("textbox"), text);
+        v.position.height = height;
+        let notes = check(&model(v), vec![], true);
+        let is = notes.iter().any(|n| n.what == "Text higher than its box");
+        assert_eq!(notes.len(), usize::from(is), "{notes:?}");
+        is
+    };
+    for (points, least) in [
+        (8.0, 27.0),
+        (10.0, 27.0),
+        (12.0, 31.0),
+        (14.0, 35.0),
+        (18.0, 42.0),
+        (24.0, 53.0),
+    ] {
+        assert!(!noted("Hpg", points, least), "{points}pt in {least}");
+        assert!(noted("Hpg", points, least - 3.0), "{points}pt, 3 less");
+    }
+    assert!(noted("One\nTwo", 12.0, 31.0));
+    assert!(noted("# Large", 12.0, 31.0));
+    assert!(noted("One [large]{size=60} word", 12.0, 31.0));
+}
+
 /// Each thing Power BI has nothing for, and where the report says it is.
 #[test]
 fn what_is_left_is_named_with_its_place() {

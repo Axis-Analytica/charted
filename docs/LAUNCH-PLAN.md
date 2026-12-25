@@ -184,7 +184,7 @@ has had a run by hand on Windows** (stage 28).
 | 22 Beta | **Changed** | Testers come from a public call |
 | 23 `.pbit` export | `charted export pbit` writes one, as an experiment | Power BI Desktop has to open one; then a button in the app |
 | 24 Start from a schema | Built | A check on a Mac and Windows, and Claude Code and Codex starting this way (stage 28). The export is stages 23 and 25 |
-| 25 Export that survives | The export report and its test are built: 1517 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
+| 25 Export that survives | The export report and its test are built: 1526 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
 | 26 Draggable panes | Built, tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | Built: five reports, each openable and usable as a template | The owner's eye on the pages; the exports opened in Power BI |
 | 28 Deep testing | **New** | All of it |

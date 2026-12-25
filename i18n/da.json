@@ -1920,9 +1920,6 @@
   "An axis of its own for each small chart": "En akse til hvert lille diagram",
   "The small charts share one axis in Power BI.": "De små diagrammer deler én akse i Power BI.",
   "In Power BI, turn off the shared y-axis in the visual's format settings.": "Slå den delte y-akse fra i visualiseringens formatindstillinger i Power BI.",
-  "How see-through the areas are": "Hvor gennemsigtige områderne er",
-  "Power BI uses its own transparency.": "Power BI bruger sin egen gennemsigtighed.",
-  "Set it in Power BI, under Shade area.": "Angiv den i Power BI under Skyggelæg område (Shade area).",
   "The size of the points": "Punkternes størrelse",
   "Power BI uses its own size: it counts in other units.": "Power BI bruger sin egen størrelse: den regner i andre enheder.",
   "Set it in Power BI, under Markers.": "Angiv den i Power BI under Mærker (Markers).",
@@ -1935,9 +1932,6 @@
   "A picture at its own size": "Et billede i sin egen størrelse",
   "Power BI fits the picture to where it is.": "Power BI tilpasser billedet til stedet.",
   "Set the picture to fit or to fill.": "Indstil billedet til at passe eller fylde.",
-  "The constant line": "Den konstante linje",
-  "It isn't exported for bars that lie down.": "Den eksporteres ikke for liggende søjler.",
-  "Use a column chart, or add the line in Power BI's Analytics pane.": "Brug et søjlediagram, eller tilføj linjen i Power BI's analyserude (Analytics).",
   "The average, min or max line": "Gennemsnits-, minimum- eller maksimumlinjen",
   "Power BI has no such line for each series, nor on stacked and combined charts.": "Power BI har ikke sådan en linje for hver serie, og heller ikke i stablede og kombinerede diagrammer.",
   "Leave the series out, or show the number in a card.": "Udelad serien, eller vis tallet i et kort.",
@@ -2045,5 +2039,8 @@
   "and %n more": {
     "one": "og %n til",
     "other": "og %n til"
-  }
+  },
+  "Text higher than its box": "Tekst, der er højere end sit felt",
+  "Power BI shows a scroll bar beside it.": "Power BI viser en rullebjælke ved siden af den.",
+  "Make the box higher, or the text smaller.": "Gør feltet højere eller teksten mindre."
 }

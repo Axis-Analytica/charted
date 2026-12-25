@@ -243,22 +243,6 @@ const LOST: &[Lost] = &[
         ),
     },
     Lost {
-        types: &[
-            "areaChart",
-            "stackedAreaChart",
-            "hundredPercentStackedAreaChart",
-        ],
-        object: "area",
-        names: &["transparency"],
-        when: When::Changed,
-        only: Only::Always,
-        text: (
-            "How see-through the areas are",
-            "Power BI uses its own transparency.",
-            "Set it in Power BI, under Shade area.",
-        ),
-    },
-    Lost {
         types: &["scatterChart"],
         object: "markers",
         names: &["size"],
@@ -309,10 +293,10 @@ const OWN_SIZE: Text = (
     "Power BI fits the picture to where it is.",
     "Set the picture to fit or to fill.",
 );
-const LINE_ON_BARS: Text = (
-    "The constant line",
-    "It isn't exported for bars that lie down.",
-    "Use a column chart, or add the line in Power BI's Analytics pane.",
+const TALL_TEXT: Text = (
+    "Text higher than its box",
+    "Power BI shows a scroll bar beside it.",
+    "Make the box higher, or the text smaller.",
 );
 const LINE_OF_VALUES: Text = (
     "The average, min or max line",
@@ -437,7 +421,7 @@ const TWO_ACTIVE: Text = (
 
 const OTHERS: &[Text] = &[
     OWN_SIZE,
-    LINE_ON_BARS,
+    TALL_TEXT,
     LINE_OF_VALUES,
     TREND,
     NO_TREND,
@@ -750,7 +734,7 @@ fn visual(model: &Model, p: &Page, v: &Visual, notes: &mut Notes) {
     let Visual {
         id,
         visual_type,
-        position: _,
+        position,
         roles,
         filters,
         sort: _,
@@ -832,7 +816,6 @@ fn visual(model: &Model, p: &Page, v: &Visual, notes: &mut Notes) {
     for l in lines {
         say(
             match l {
-                "constant" => LINE_ON_BARS,
                 "trend" => TREND,
                 "trends" => NO_TREND,
                 _ => LINE_OF_VALUES,
@@ -842,6 +825,15 @@ fn visual(model: &Model, p: &Page, v: &Visual, notes: &mut Notes) {
     }
     for (field, kind) in fields::unwritten(model, v) {
         say(if kind == "icons" { ICONS } else { RULE }, vec![field]);
+    }
+    if visual_type == "textbox" && made_here(id) && !truth(get("text", "fit")) {
+        let size = get("text", "fontSize").and_then(Value::as_f64);
+        let least = objects
+            .get("text")
+            .map(|t| text::least_height(t, size.unwrap_or(16.0)));
+        if least.is_some_and(|h| h > position.height + 1.0) {
+            say(TALL_TEXT, vec![]);
+        }
     }
     if visual_type == "matrix" {
         let on = |name: &str| truth(get("totals", name));

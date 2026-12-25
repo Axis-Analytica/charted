@@ -39,6 +39,22 @@ impl Era {
         }
     }
 
+    /// The colours of its base themes that a report's own theme needn't have.
+    fn color(self, name: &str) -> Option<&'static str> {
+        let fluent = self == Era::Fluent;
+        Some(match name {
+            "minimum" if fluent => "#FCE4D6",
+            "center" if fluent => "#FAFAFA",
+            "maximum" if fluent => "#D4EDFC",
+            "backgroundLight" if fluent => "#C8C6C4",
+            "minimum" => "#DEEFFF",
+            "center" => "#D9B300",
+            "maximum" => "#118DFF",
+            "backgroundLight" => "#F3F2F1",
+            _ => return None,
+        })
+    }
+
     fn theme(self) -> Value {
         let (name, colors, ink) = match self {
             Era::Old => ("Power BI (before 2019)", OLD_COLORS, "#333333"),
@@ -238,10 +254,18 @@ impl Look {
         if name.len() > 40 {
             return None;
         }
+        // The ends of a scale have other names in a theme's file.
+        let name = match name {
+            "minColor" => "minimum",
+            "midColor" => "center",
+            "maxColor" => "maximum",
+            n => n,
+        };
         let own = self
             .themes()
             .find_map(|t| hex(t.get(name)?.as_str()?).map(str::to_string));
         own.or_else(|| hex(self.era.theme().get(name)?.as_str()?).map(str::to_string))
+            .or_else(|| self.era.color(name).map(str::to_string))
     }
 
     /// The data colours a visual's colour can point to.
@@ -278,8 +302,11 @@ impl Look {
             };
             return Some(shade(&c, percent));
         }
+        // A colour, or the theme's word for one: what Desktop writes until someone picks
+        // another (`minColor` for the bars of numbers below zero).
         let text = literal_text(e)??;
-        hex(text.trim().trim_matches('\'')).map(str::to_string)
+        let text = text.trim().trim_matches('\'');
+        hex(text).map(str::to_string).or_else(|| self.named(text))
     }
 }
 

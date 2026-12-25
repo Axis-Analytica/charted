@@ -347,7 +347,7 @@ fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>, on: On) 
         ..f.field.clone()
     };
     let (field, _, _) = field_expr(model, &plain)?;
-    let mut out = json!({ "name": short(&f.id), "field": field });
+    let mut out = json!({ "name": short(&f.id), "field": field, "type": conditions::untold(&f.filter, &plain) });
     if let Some(h) = how {
         out["howCreated"] = json!(h);
     }
@@ -427,6 +427,13 @@ fn button_json(v: &Visual, visual: &mut Value) {
     let tooltip = text_of("action", "tooltip");
     if !tooltip.is_empty() {
         link.insert("tooltip".into(), json!({ "expr": text_literal(tooltip) }));
+    } else if drawn::made_here(&v.id) {
+        // Or Power BI shows "Click here to follow", which charted doesn't. There is a
+        // `suppressDefaultTooltip` too, and it does nothing.
+        link.insert(
+            "showDefaultTooltip".into(),
+            json!({ "expr": { "Literal": { "Value": "false" } } }),
+        );
     }
     if !visual["visualContainerObjects"].is_object() {
         visual["visualContainerObjects"] = json!({});
@@ -624,6 +631,13 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
     let mut report = json!({
         "$schema": REPORT_SCHEMA,
         "themeCollection": {},
+        // As in the reports Power BI saves today: the newer header over a visual, and the
+        // newer tooltips.
+        "settings": {
+            "useStylableVisualContainerHeader": true,
+            "defaultDrillFilterOtherVisuals": true,
+            "useEnhancedTooltips": true,
+        },
         "annotations": [annotation("chartedReport", &json!({ "filters": r.filters, "bookmarks": r.bookmarks, "theme": r.theme }))],
     });
     let filters: Vec<Value> = r
@@ -729,6 +743,7 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
                     filters.push(c);
                 }
             }
+            page["type"] = json!("Drillthrough");
             page["pageBinding"] = json!({
                 "name": format!("{}-binding", short(&p.id)),
                 "type": "Drillthrough",

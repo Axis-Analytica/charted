@@ -57,6 +57,7 @@ pub(super) struct Colors {
     pub accent: String,
     /// The accent, faint: what a shape is filled with.
     pub soft: String,
+    pub dark: bool,
 }
 
 impl Colors {
@@ -82,6 +83,7 @@ impl Colors {
             page,
             ink,
             accent,
+            dark,
         }
     }
 }
@@ -187,6 +189,36 @@ pub(super) fn themed(theme: &ReportTheme) -> Value {
     for table in ["tableEx", "pivotTable"] {
         for name in ["backColorPrimary", "backColorSecondary"] {
             say([table, "*", "values"], name, fill(&c.card));
+        }
+        // Beside colours of its own for the rows, Power BI doesn't take the text's from the
+        // theme: every other row was dark on dark in a dark report.
+        for name in ["fontColorPrimary", "fontColorSecondary"] {
+            say([table, "*", "values"], name, fill(&c.ink));
+        }
+    }
+    say(["pivotTable", "*", "rowHeaders"], "fontColor", fill(&c.ink));
+    if c.dark {
+        // The filter pane is white in Power BI unless told, beside a dark page too. The
+        // places are those of `SoftDark`, a dark theme of Power BI's own.
+        let look = [
+            ("backgroundColor", &c.card),
+            ("foregroundColor", &c.ink),
+            ("borderColor", &c.line),
+            ("inputBoxColor", &c.line),
+        ];
+        for (name, color) in look {
+            say(["page", "*", "outspacePane"], name, fill(color));
+        }
+        let page = &mut json["visualStyles"]["page"]["*"];
+        if page.get("filterCard").is_none() {
+            let card = |state: &str| {
+                let mut out = json!({ "$id": state });
+                for (name, color) in look {
+                    out[name] = fill(color);
+                }
+                out
+            };
+            page["filterCard"] = json!([card("Applied"), card("Available")]);
         }
     }
     json
