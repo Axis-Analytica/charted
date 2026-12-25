@@ -1,70 +1,108 @@
 <!--
 title: charted: the AI-native BI tool that runs on your computer
-description: Design a Power BI report from table names alone, on made-up rows, yourself or with Claude Code or Codex. Free, open source, and no account.
+description: Shape your data, model it in DAX and design interactive reports, on Mac, Windows and Linux. By hand, or with the AI agent you already have. Free, open source, and no account.
 -->
-<section class="hero">
-<div class="pitch">
+<section class="hero whole">
 <h1>The AI-native BI tool that runs on your computer.</h1>
-<p class="lead">Give charted the names of your tables and how they relate. Design the report on made-up rows, yourself or with Claude Code or Codex. Then hand it over to Power&nbsp;BI.</p>
-<div class="actions"><a class="button main" href="install.html">Install charted</a><a class="button" href="#story">How it works</a></div>
-<p class="small">Free, open source, and no account.</p>
-</div>
-<figure class="names">
-<figcaption>This goes in</figcaption>
-<pre tabindex="0" aria-label="A schema as a plain list: four tables of a clinic, with their columns and relationships"><code><b>visit</b>
-  visit_id     int  PK
-  date_key     int  -&gt; dim_date
-  service_id   int  -&gt; service
-  clinic_id    int  -&gt; clinic
-  status       text
-  fee_amount   decimal
-  days_waited  int
-
-<b>service</b>
-  service_id   int  PK
-  service      text
-
-<b>clinic</b>
-  clinic_id    int  PK
-  region       text
-
-<i>-- and dim_date, a calendar</i></code></pre>
-<p class="tab">This comes out</p>
-</figure>
+<p class="lead">Shape your data, model it in DAX, and design interactive reports, on Mac, Windows and Linux. Work by hand, or with the AI agent you already have.</p>
+<div class="act"><div class="actions"><a class="button main" href="install.html">Install charted</a><a class="button" href="#work">What it does</a></div>
+<p class="small">Free, open source, and no account.{{#unreleased}} There is no Mac or Windows download yet: <a href="install.html">how to run it today</a>.{{/unreleased}}</p></div>
 </section>
 <figure class="shot">
-{{picture clinic | A report open in charted, called Clinic visits: four headline numbers, a line chart of fees by month against the year before, bars by service, a ring by status and a table by region. The status bar says Made-up data.}}
-<figcaption>A page on made-up rows. No clinic's data was used, and every number is invented. The schema was pasted as SQL, with its lists of allowed services, regions and statuses. charted's agent tools built the page, driven by a script and not by an AI.</figcaption>
+{{picture summary | A finished report open in charted, titled Revenue grew 6% in 2025, but gross profit fell 3%: headline numbers against the year before, a line chart of gross profit by month, bars of the change by product line, and a table of every product line. The fields of the model are on the right.}}
+<figcaption>The executive summary, one of five sample reports. The company and its numbers are made up.{{#unreleased}} What is marked {{next}} below is in the source code, and not in the released version {{version}}.{{/unreleased}}</figcaption>
 </figure>
-{{#unreleased}}
-<div class="note"><p><strong>Where it stands.</strong> The Mac and Windows apps are not released yet. The latest release, {{version}}, is for Linux and is well behind this page. What is marked {{next}} is in the source code, or joins it before that release. To try it today, <a href="install.html#source">build charted yourself</a>.</p></div>
-{{/unreleased}}
 
-<h2 id="story">The report before the data {{next}}</h2>
-<p class="intro">Suppose you may not show your company's data to an AI, but you may show it what the tables are called. That is enough to design the report.</p>
+<h2 id="work">From raw data to a finished report</h2>
 <ol class="steps">
 <li>
-<div><h3>Give it the schema</h3>
-<p>Paste your <code>CREATE TABLE</code> statements, or a plain list of tables and columns. charted shows the types and relationships it read, and names each line it couldn't read. Correct what's wrong and create the project.</p>
-<p>The text is read on your computer. It is never run, and no database is contacted.</p></div>
-<figure>{{picture schema | The Start from a schema window: pasted CREATE TABLE statements on the left, and on the right the four tables, 17 columns and three relationships charted read, each column with a type you can change}}</figure>
+<div><h3>Get the data and shape it</h3>
+<p>Load CSV, Excel, JSON, Parquet, SQLite or PostgreSQL. Each change is an applied step that you can edit, move or take out again.</p>
+<ul>
+<li>Split, merge, append, group and unpivot</li>
+<li>See what is valid, empty and distinct in every column</li>
+<li>Read each query as SQL, and as the Power Query it becomes in Power BI</li>
+</ul></div>
+<figure>{{picture transform | The query editor: a store list with eight applied steps on the right, the Power Query they stand for above the table, and over each column how many values are valid, empty and distinct}}</figure>
 </li>
 <li>
-<div><h3>Design on made-up rows</h3>
-<p>charted fills the tables with rows that fit. Keys match, dates fall in recent years, and names and cities look like names and cities. Charts draw and totals add up, so you can judge a page by eye.</p>
-<p>The rows are marked <em>Made-up data</em> in every view for as long as they are.</p></div>
-<div><h3>Yourself, or with your agent</h3>
-<p>Drag fields onto the page. Or ask Claude Code or Codex for the page you want, and watch it appear. One Undo takes a whole request back.</p>
-<p>While every row is made up, the only real things the agent can read are your schema and what you type.</p></div>
+<div><h3>Model it, and write DAX</h3>
+<p>Draw relationships between tables, and write measures with {{functions}} DAX functions, completed and checked as you type.</p>
+<ul>
+<li>Roles with row filters, and <em>View as</em> to try them</li>
+<li>Hierarchies, date tables, calculation groups and what-if parameters</li>
+<li>The SQL behind any measure, with the value of each variable {{next}}</li>
+</ul></div>
+<figure>{{picture model | The model view: a Sales table in the middle, joined to Customer, Date, Product and Store, and a list of the six relationships}}
+<pre tabindex="0" aria-label="A measure in DAX"><code>Sales Growth % =
+DIVIDE (
+  [Total Sales] - [Sales Last Year],
+  [Sales Last Year]
+)</code></pre>
+<figcaption>The sample's model, and one of its measures.</figcaption></figure>
 </li>
 <li>
-<div><h3>Hand it over to Power BI</h3>
-<p>Export a Power BI project. It holds the pages, the measures and the relationships as text files. Someone who may see the data opens it in Power BI Desktop, and puts the real source in place of the made-up tables.</p>
-<p>Today they do that by hand, table by table. A single template file that asks for the server is an experiment: nobody has opened one in Power BI yet.</p></div>
-<figure>{{picture export | The Export Power BI project window. It warns that the project has made-up data, which Power BI shows like any other, and asks you to say so to whoever gets the export. Below, it lists what Power BI shows differently, by visual, with what to do about it}}
-<figcaption>Before it exports, charted names the tables with made-up rows, and what Power BI will show differently.</figcaption></figure>
+<div><h3>Design the report</h3>
+<p>{{visualCount}} kinds of visual, from cards and charts to matrices, slicers and buttons. Click a bar, and the rest of the page follows it.</p>
+<ul>
+<li>Cross-filtering, drill-down, drill-through and tooltip pages</li>
+<li>Bookmarks, buttons and slicers that stay in step across pages</li>
+<li>Conditional formatting, and report themes, Power BI's theme files among them</li>
+<li>Every row behind a visual out to CSV, Excel or Parquet, with no limit {{next}}</li>
+</ul></div>
+<figure>{{picture design | A sales page with one bar chosen in the chart by category, the other visuals showing that category's share, and the Format pane open on the right}}</figure>
 </li>
 </ol>
+
+<section class="gallery" aria-labelledby="samples">
+<h2 id="samples">Five reports to learn from {{next}}</h2>
+<p class="intro">Each answers one question, and names the design idea it follows and where that idea is from. Open one and take it apart, or use it as a template for your own tables.</p>
+{{gallery}}
+</section>
+
+<h2 id="start">Three ways to start</h2>
+<div class="ways">
+<section>
+<figure>{{picture way-data | The Get data window: a place to drop a file, a list of sources, and the first rows of a customer file with their types}}</figure>
+<h3>Your data</h3>
+<p>Drop a file on the window, or choose a source. You see the first rows and their types before anything loads. Then tick a few fields, and there is a chart.</p>
+<p><a href="limits.html#data">What it can read</a></p>
+</section>
+<section>
+<figure>{{picture way-powerbi | An import report: six tables, 12 measures and 11 visuals came in, and one visual didn't}}</figure>
+<h3>A Power BI file</h3>
+<p>Open a <code>.pbip</code> project, or a <code>.pbix</code> {{next}} with the rows it holds. It works on a Mac too. The import ends with a list of what didn't come across, and what to do about it.</p>
+<p><a href="coming-from-power-bi.html">Coming from Power BI</a></p>
+</section>
+<section>
+<figure>{{picture way-schema | The tables and columns charted read from pasted table definitions, each with a type you can change}}</figure>
+<h3>A schema {{next}}</h3>
+<p>No data yet, or none you may show? Paste the table definitions. charted makes up rows that fit, marks them as made up, and you design on those.</p>
+<p><a href="schema.html">A report before the data</a></p>
+</section>
+</div>
+
+<h2 id="yours">Make it yours</h2>
+<div class="yours">
+<div><p>Drag a pane to any edge, stack it with another, or let it float {{next}}. Put the model beside the page, or two pages side by side. Hide the buttons you never use. Save it all as a layout, and switch between layouts as the work changes.</p>
+<p>Your agent can do all of it too. Ask, and it rearranges charted for you.</p></div>
+<div><p id="themes">{{themeCount}} themes, for the app and the reports in it:</p>
+{{themes}}</div>
+</div>
+<figure class="wide">{{picture own | The same project arranged another way: the fields on the left, the report in the middle and its model on the right, in another theme}}
+<figcaption>Fields on the left, the model beside the page, and another theme.</figcaption></figure>
+
+<h2 id="agent">Bring your own agent</h2>
+<div class="yours">
+<div><p>charted sells no AI. You install Claude Code or Codex, sign in with its own program, and use it on your own plan. charted never sees a password, key or token.</p>
+<p>The agent works with charted's own tools. Each change shows as it is made, and one Undo takes a whole request back.</p>
+<p><a href="agents.html">AI agents in charted</a></p></div>
+<div class="ask"><p>For example, you type</p><ul>
+<li>Build a page with sales by month as a line, and a region slicer.</li>
+<li>Add a measure for sales against last year, and put it in the table.</li>
+<li>Put the model beside the page, and hide the buttons I never use.</li>
+</ul></div>
+</div>
 
 <section class="sees" aria-labelledby="sees">
 <div>
@@ -90,27 +128,25 @@ description: Design a Power BI report from table names alone, on made-up rows, y
 </div>
 </section>
 
-<h2>Not only for reports without data</h2>
-<div class="also">
-<section>
-<div><h3>Power BI files, on a Mac too</h3>
-<p>Open a <code>.pbix</code> {{next}} with the rows it holds, or a <code>.pbip</code> project with its model and report. No Windows computer is needed. Every import ends with a list of what didn't come across and what to do next.</p>
-<p><a href="coming-from-power-bi.html">Coming from Power BI</a></p></div>
-<figure>{{picture import | charted's import report: six tables, 12 measures and 11 visuals came in, and one visual didn't, because charted has no visual of that type}}</figure>
-</section>
-<section>
-<div><h3>Your own data</h3>
-<p>Load CSV, Excel, JSON, Parquet, SQLite or PostgreSQL, and clean it in steps you can read. Relate the tables, write measures in DAX, and build pages with charts, tables, slicers and drill-through.</p>
-<p>None of it needs an agent or an account.</p></div>
-<figure>{{picture report | charted's sample project, a sales report: four headline numbers with their change on the year before, sales by month, by category and by region, and the best-selling products}}
-<figcaption>The sample that comes with charted. Its data is made up.</figcaption></figure>
-</section>
-<section>
-<div><h3>Your own agent</h3>
-<p>charted sells no AI. You install Claude Code or Codex, sign in with its own program, and use it on your own plan. charted never sees a password, key or token.</p>
-<p><a href="agents.html">AI agents in charted</a></p></div>
-<div class="ask"><p>For example, you type</p><p>Build a page with sales by month as a line, and a region slicer.</p></div>
-</section>
+<h2 id="files">Your work is in files you can read</h2>
+<div class="yours">
+<div><p>A project is a folder: the model, the queries and the report as text, with the data beside them. Git shows what changed, line by line.</p>
+<ul>
+<li>A <strong>bundle</strong> packs the project into one file to send.</li>
+<li>A <strong>Power BI project</strong> takes the pages, measures and relationships back to Power BI. Before it is written, charted lists what Power BI will show differently {{next}}.</li>
+</ul></div>
+<figure class="names">
+<pre tabindex="0" aria-label="The files of a project, and what git shows after a measure was changed"><code><b>Harbor &amp; Pine/</b>
+  Harbor &amp; Pine.charted
+  model.ossie.yaml
+  queries/  sales.json  store.json
+  report/   report.json  pages/
+  data/     sales.parquet  store.csv
+
+<i>$ git diff model.ossie.yaml</i>
+<del>- DIVIDE ( [Total Sales], [Orders] )</del>
+<ins>+ DIVIDE ( [Total Sales], [Orders], 0 )</ins></code></pre>
+</figure>
 </div>
 
 <h2>How far to trust it</h2>
@@ -119,13 +155,14 @@ description: Design a Power BI report from table names alone, on made-up rows, y
 <div><dt>4</dt><dd>imported reports were compared with Power BI. Nearly all the numbers compared agreed, and the ones that didn't were traced and fixed.</dd></div>
 <div><dt>1</dt><dd>export has been opened in Power BI Desktop. It opened without errors, but no data was loaded. How it looks there hasn't been checked.</dd></div>
 </dl>
-<p>Two more things nobody has done yet: use charted by hand on Windows, and have an agent build a whole report from a schema alone, start to finish. Compare a few totals before you rely on them, and keep your original file.</p>
+<p>charted runs its tests on Mac, Windows and Linux, but nobody has used it by hand on Windows yet. Nor has an agent built a whole report from a schema alone, start to finish. Compare a few totals before you rely on them, and keep your original file.</p>
 
 <h3>Not there</h3>
 <ul>
 <li>Saving a <code>.pbix</code>. Work goes back as a Power BI project.</li>
 <li>Custom visuals, maps, and R and Python visuals.</li>
 <li>DirectQuery, live connections, publishing and scheduled refresh.</li>
-<li>Reading SQL Server, Snowflake or SharePoint. You can still design for them from a schema.</li>
+<li>Reading SQL Server, Snowflake or SharePoint.</li>
+<li>Some of Power BI's formatting. The Format pane has the settings most reports use, not all of them.</li>
 </ul>
 <p><a href="limits.html">All the known limits</a></p>
