@@ -26,6 +26,10 @@ pub struct Report {
     /// The report theme; `None` follows the app theme (the user's choice, or the Omarchy desktop's) live.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<ReportTheme>,
+    /// The base theme a report from Power BI names (`CY24SU10`), which says how what its
+    /// visuals leave unsaid looks there. An export names it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_theme: Option<String>,
     /// Saved views of the report, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bookmarks: Vec<Bookmark>,

@@ -57,6 +57,8 @@ pub(super) struct Colors {
     pub accent: String,
     /// The accent, faint: what a shape is filled with.
     pub soft: String,
+    /// Text that stands back: the labels of an axis.
+    pub muted: String,
     pub dark: bool,
 }
 
@@ -79,6 +81,7 @@ impl Colors {
                 .unwrap_or_else(|| mix(&page, &ink, if dark { 0.05 } else { 0.0 })),
             line: get("backgroundNeutral")
                 .unwrap_or_else(|| mix(&page, &ink, if dark { 0.16 } else { 0.14 })),
+            muted: get("foregroundNeutralSecondary").unwrap_or_else(|| mix(&ink, &page, 0.36)),
             soft: mix(&page, &accent, if dark { 0.16 } else { 0.14 }),
             page,
             ink,
@@ -159,30 +162,80 @@ fn oklab(c: [f64; 3]) -> [f64; 3] {
     ]
 }
 
+/// Says a property of a theme's styles where it isn't said, at a visual type, a style and an
+/// object.
+fn say_in(json: &mut Value, at: [&str; 3], name: &str, v: Value) {
+    let mut o = json;
+    for k in ["visualStyles", at[0], at[1]] {
+        if !o[k].is_object() {
+            o[k] = json!({});
+        }
+        o = &mut o[k];
+    }
+    let list = &mut o[at[2]];
+    if !list.is_array() || list.as_array().is_some_and(Vec::is_empty) {
+        *list = json!([{}]);
+    }
+    if let Some(first) = list[0].as_object_mut() {
+        first.entry(name).or_insert(v);
+    }
+}
+
 /// The theme's file with the colours charted works out from it, where the theme doesn't
 /// say them itself.
 pub(super) fn themed(theme: &ReportTheme) -> Value {
     let c = Colors::of(theme);
     let mut json = theme.json.clone();
     let fill = |c: &str| json!({ "solid": { "color": c } });
-    let mut say = |at: [&str; 3], name: &str, v: Value| {
-        let mut o = &mut json;
-        for k in ["visualStyles", at[0], at[1]] {
-            if !o[k].is_object() {
-                o[k] = json!({});
-            }
-            o = &mut o[k];
+    // What the base theme says, charted draws otherwise and a report's own theme has to say
+    // against it. Its text classes have colours of their own, so with `foreground` alone the
+    // titles of a dark report are near black.
+    let face = json.pointer("/textClasses/label/fontFace").cloned();
+    let face = face.unwrap_or(json!("Segoe UI"));
+    for class in ["callout", "title", "header", "label"] {
+        if !json["textClasses"].is_object() {
+            json["textClasses"] = json!({});
         }
-        let list = &mut o[at[2]];
-        if !list.is_array() || list.as_array().is_some_and(Vec::is_empty) {
-            *list = json!([{}]);
+        let of = &mut json["textClasses"][class];
+        if !of.is_object() {
+            *of = json!({});
         }
-        if let Some(first) = list[0].as_object_mut() {
-            first.entry(name).or_insert(v);
+        if let Some(of) = of.as_object_mut() {
+            of.entry("color").or_insert(json!(c.ink));
+            of.entry("fontFace").or_insert(face.clone());
         }
-    };
+    }
+    if let Some(top) = json.as_object_mut() {
+        for (name, color) in [
+            ("foreground", &c.ink),
+            ("foregroundNeutralSecondary", &c.muted),
+            ("background", &c.page),
+            ("backgroundLight", &c.card),
+            ("backgroundNeutral", &c.line),
+            ("tableAccent", &c.accent),
+        ] {
+            top.entry(name).or_insert(json!(color));
+        }
+    }
+    let mut say = |at: [&str; 3], name: &str, v: Value| say_in(&mut json, at, name, v);
     say(["*", "*", "background"], "color", fill(&c.card));
     say(["*", "*", "border"], "color", fill(&c.line));
+    say(["*", "*", "title"], "titleWrap", json!(false));
+    for axis in ["categoryAxis", "valueAxis"] {
+        say(["*", "*", axis], "gridlineColor", fill(&c.line));
+        say(["*", "*", axis], "labelColor", fill(&c.muted));
+    }
+    say(["*", "*", "legend"], "labelColor", fill(&c.muted));
+    // charted has no name before a legend, no lines between small charts, and no frame round
+    // the values of a card.
+    say(["*", "*", "legend"], "showTitle", json!(false));
+    say(
+        ["*", "*", "smallMultiplesLayout"],
+        "gridLineShow",
+        json!(false),
+    );
+    say(["multiRowCard", "*", "card"], "outlineStyle", json!(0));
+    say(["page", "*", "outspace"], "color", fill(&c.page));
     // A page says neither in Power BI unless told, and is white.
     say(["page", "*", "background"], "color", fill(&c.page));
     say(["page", "*", "background"], "transparency", json!(0));
@@ -209,6 +262,17 @@ pub(super) fn themed(theme: &ReportTheme) -> Value {
         for (name, color) in look {
             say(["page", "*", "outspacePane"], name, fill(color));
         }
+        // The bar over a visual, and the values of a slicer.
+        for (name, color) in [
+            ("background", &c.card),
+            ("foreground", &c.ink),
+            ("border", &c.line),
+        ] {
+            say(["*", "*", "visualHeader"], name, fill(color));
+        }
+        say(["slicer", "*", "items"], "fontColor", fill(&c.ink));
+        say(["slicer", "*", "items"], "background", fill(&c.card));
+        say(["slicer", "*", "header"], "fontColor", fill(&c.ink));
         let page = &mut json["visualStyles"]["page"]["*"];
         if page.get("filterCard").is_none() {
             let card = |state: &str| {

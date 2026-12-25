@@ -919,6 +919,82 @@ fn a_button_without_a_tooltip_has_none_there() {
     assert_eq!(theirs.get("showDefaultTooltip"), None);
 }
 
+/// What the base theme says of visuals and charted draws otherwise is said against it.
+#[test]
+fn the_theme_answers_the_base_theme() {
+    let files = files(&model(visual(def("lineChart"), json!({}))));
+    let theme = theme_of(&files);
+    let all = &theme["visualStyles"]["*"]["*"];
+    assert_eq!(all["title"][0]["titleWrap"], json!(false));
+    assert_eq!(all["legend"][0]["showTitle"], json!(false));
+    assert_eq!(all["smallMultiplesLayout"][0]["gridLineShow"], json!(false));
+    let page = json!({ "solid": { "color": theme["background"] } });
+    assert_eq!(
+        theme["visualStyles"]["page"]["*"]["outspace"][0]["color"],
+        page
+    );
+    // In words Microsoft's schema has.
+    let known = dictionary();
+    for (object, entries) in all.as_object().unwrap() {
+        for name in entries[0].as_object().unwrap().keys() {
+            let has = |t: &str| known[t][object].get(name).is_some();
+            assert!(has("*") || has("lineChart"), "{object}.{name}");
+        }
+    }
+}
+
+/// Every report of Power BI's names a base theme: one made here a plain one that every
+/// Desktop reading this format has, one from Power BI its own, and one that came without
+/// goes back without.
+#[test]
+fn a_report_names_a_base_theme() {
+    let made = model(visual(def("card"), json!({})));
+    let base_of = |m: &Model| {
+        let files = files(m);
+        schemas::validate(files.iter().filter(|(p, _)| p.starts_with("definition/")));
+        let report: Value = serde_json::from_str(&files["definition/report.json"]).unwrap();
+        let theme = report["themeCollection"].get("baseTheme").cloned();
+        let shared = report["resourcePackages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "SharedResources");
+        (theme, shared.map(|p| p["items"].clone()), files)
+    };
+    let (theme, items, files) = base_of(&made);
+    assert_eq!(
+        theme.unwrap(),
+        json!({ "name": "CY24SU10", "reportVersionAtImport": "5.61", "type": "SharedResources" })
+    );
+    assert_eq!(
+        items.unwrap(),
+        json!([{ "name": "CY24SU10", "path": "BaseThemes/CY24SU10.json", "type": "BaseTheme" }])
+    );
+    assert!(!files.keys().any(|p| p.contains("BaseThemes")));
+
+    let mut theirs = made.clone();
+    theirs.report.pages[0].id = "ReportSection1".into();
+    assert_eq!(base_of(&theirs).0, None);
+    theirs.report.base_theme = Some("Fluent2-CY26SU08".into());
+    let (theme, _, files) = base_of(&theirs);
+    assert_eq!(theme.unwrap()["name"], json!("Fluent2-CY26SU08"));
+    // Read back from Power BI's own words, and from charted's.
+    let kept: Files = report_files(&theirs).into_iter().collect();
+    for files in [files, kept] {
+        let back = read_pbir(&base(), &files, &mut vec![]).unwrap();
+        assert_eq!(back.base_theme, theirs.report.base_theme);
+    }
+    // charted's own report has none of its own, and a name that isn't one is dropped.
+    let kept: Files = report_files(&made).into_iter().collect();
+    let back = read_pbir(&base(), &kept, &mut vec![]).unwrap();
+    assert_eq!(back.base_theme, None);
+    let mut odd = self::files(&theirs);
+    let report = odd.get_mut("definition/report.json").unwrap();
+    *report = report.replace("Fluent2-CY26SU08", "../../up");
+    let back = read_pbir(&base(), &odd, &mut vec![]).unwrap();
+    assert_eq!(back.base_theme, None);
+}
+
 /// Beside a dark page the filter pane would be white, and every other row of a table have
 /// dark text.
 #[test]
@@ -950,6 +1026,18 @@ fn a_dark_theme_is_dark_all_over() {
         all["pivotTable"]["*"]["rowHeaders"][0]["fontColor"],
         color("#eeeeee")
     );
+    // The base theme has colours of its own for each class of text, which are dark.
+    let mut m = model(visual(def("card"), json!({})));
+    m.report.theme = Some(ReportTheme {
+        name: "Mine".into(),
+        json: json!({ "name": "Mine", "background": "#101010", "foreground": "#eeeeee", "textClasses": { "title": { "fontSize": 20 }, "label": { "fontFace": "Georgia" } } }),
+    });
+    let text = theme_of(&files(&m))["textClasses"].clone();
+    for class in ["callout", "title", "header", "label"] {
+        assert_eq!(text[class]["color"], json!("#eeeeee"), "{class}");
+        assert_eq!(text[class]["fontFace"], json!("Georgia"), "{class}");
+    }
+    assert_eq!(text["title"]["fontSize"], json!(20));
     let light = styles("#ffffff");
     assert_eq!(light["page"]["*"].get("outspacePane"), None);
 }

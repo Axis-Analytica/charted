@@ -70,7 +70,15 @@ pub(super) struct Look {
     custom: Option<ReportTheme>,
     /// The base theme's file, when the report has it.
     base: Value,
+    /// Its name.
+    name: Option<String>,
     era: Era,
+}
+
+/// The name of a base theme, which becomes part of a path.
+pub(super) fn theme_name(s: &str) -> Option<String> {
+    let ok = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    (!s.is_empty() && s.len() <= 60 && s.bytes().all(ok)).then(|| s.to_string())
 }
 
 /// `#rgb`, `#rrggbb` or `#rrggbbaa`: the only colours taken from a file.
@@ -108,7 +116,13 @@ impl Look {
             custom,
             base: base.unwrap_or_default(),
             era: Era::of(name.as_deref()),
+            name: name.as_deref().and_then(theme_name),
         }
+    }
+
+    /// The base theme the report names.
+    pub(super) fn base_theme(&self) -> Option<String> {
+        self.name.clone()
     }
 
     /// The theme the report comes in with: its custom one, else the base theme it names,
@@ -353,6 +367,7 @@ mod tests {
                 json: custom,
             }),
             base: Value::Null,
+            name: None,
             era: Era::of(Some(base)),
         }
     }

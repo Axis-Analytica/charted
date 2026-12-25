@@ -35,7 +35,7 @@ not about charted's page.
 | Bookmarks | `explorationState` with filters `byName`, the slicer's filter under `objects.merge`, `orderBy` | In files. charted's, with only the visuals that have a state, is a Guess |
 | Synced slicers, interactions, open rows of a matrix | `syncGroup`, `visualInteractions`, `expansionStates` | In files. `drillState` is refused |
 | Theme | `customTheme.name`, the resource's `name` and `path` all the file's name with `.json` | Drawn. Without the ending the theme is dropped in silence |
-| No base theme | `themeCollection` has only `customTheme` | Guess. Every file from Power BI has a `baseTheme`, so what it does with settings nobody said isn't known |
+| Base theme | `themeCollection.baseTheme` by name, listed in the `SharedResources` package, without the file. `CY24SU10` for a report made here, its own for one from Power BI | In files: all ten in this format name one. Microsoft's six 2026 samples without the file name a newer one, so `CY24SU10` without its file is a Guess: the public projects that name it carry it |
 | Report settings | `useStylableVisualContainerHeader`, `defaultDrillFilterOtherVisuals`, `useEnhancedTooltips`, in a report with visuals | In files, Drawn |
 | Dark filter pane | In the theme: `page` → `outspacePane` and `filterCard` | In files: Power BI's own *Soft Dark*. Per page it was Drawn |
 | Text of table rows | In the theme: `fontColorPrimary` and `fontColorSecondary` | Drawn on a visual, where leaving out the second made every other row dark on dark. In the theme, Schema |
@@ -67,6 +67,21 @@ not about charted's page.
 | Pictures | `general.imageUrl`, a registered resource; `imageScaling` | In files, Drawn. `'Fit'` (stretch) is Schema |
 | Text boxes | `general.paragraphs` | In files, Drawn |
 
+## The base theme
+
+`CY24SU10` is Power BI's own of October 2024. It is what Fabric's command line gives a blank
+report, with the same `reportVersionAtImport`, `"5.61"`; schema 2.1.0 wants a text there. Every
+Desktop that reads this format is newer, so none lacks it. The base themes seen after it are
+`CY26SU05` and `Fluent2-CY26SU04`, `08` and `11`. An older Desktop hasn't got those, what it does
+then isn't known, and Fluent 2 brings borders with round corners, padding, smooth lines and
+legends at the bottom, which charted doesn't draw.
+
+What `CY24SU10` says and charted draws otherwise, each visual says or the report's theme does
+(`drawn::themed`): text sizes, axis titles, gridlines, the colours and font of each class of text,
+one line for a title, no name before a legend, no lines between small charts, the space around the
+page. What stays the base theme's: the padding of a slicer's values, and how see-through a KPI's
+trend is.
+
 ## Traps
 
 - **A button's fill or outline that does nothing.** `show` inside the entry of a state isn't
@@ -89,7 +104,8 @@ not about charted's page.
 
 ## What only a look in Power BI can settle
 
-1. A page as a whole: a report without a base theme, and charted's sizes beside Power BI's.
+1. A page as a whole: charted's sizes beside Power BI's, and that naming a base theme without its
+   file is enough in a project.
 2. The Schema and Guess rows above, the second axis and small multiples first.
 3. That a dark theme's filter pane and tables take their colours from the theme.
 4. A slicer with *the last n months* chosen: that its boxes show it.

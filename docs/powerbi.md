@@ -216,7 +216,9 @@ Visuals that came from Power BI go back with what they said and nothing else.
 
 **The theme.** A report without a theme of its own follows charted's, and is exported in the
 theme it is seen in. The command line can't know which that is: it uses Pine, and says so.
-With a dark theme, Power BI's filter pane is dark too.
+With a dark theme, Power BI's filter pane is dark too. Under it the export names one of Power
+BI's base themes: its own for a report that came from Power BI, a plain one (`CY24SU10`) for one
+made in charted.
 
 ### JSON columns
 

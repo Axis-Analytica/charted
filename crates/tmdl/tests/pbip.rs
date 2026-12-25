@@ -592,6 +592,7 @@ fn reported() -> Model {
         },
     ];
     model.report = Report {
+        base_theme: Some("CY24SU10".into()),
         pages: vec![
             Page {
                 id: "p-overview".into(),

@@ -557,6 +557,8 @@ pub fn check(model: &Model, made_up: Vec<String>, themed: bool) -> Vec<ExportNot
         // Where charted's model view has the tables: Power BI lays out its own.
         diagram: _,
         theme,
+        // Named again in the export.
+        base_theme: _,
         bookmarks,
     } = &model.report;
     let follows = theme
