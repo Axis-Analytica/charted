@@ -160,7 +160,7 @@ const limits = must(/<!-- site:limits -->([\s\S]*?)<!-- \/site:limits -->/.exec(
   .map((part) => {
     const [title, ...body] = part.trim().split("\n");
     const items = body.join("\n").split(/^- /m).slice(1).map((i) => `<li>${inline(i.replace(/\s*\n\s*/g, " ").trim(), "docs/KNOWN-LIMITS.md")}</li>`);
-    return `<section>\n<h2>${esc(title)}</h2>\n<ul>\n${items.join("\n")}\n</ul>\n</section>`;
+    return `<section>\n<h2 id="${title.toLowerCase().replace(/[^a-z]+/g, "-")}">${esc(title)}</h2>\n<ul>\n${items.join("\n")}\n</ul>\n</section>`;
   })
   .join("\n");
 const n = (x) => x.toLocaleString("en-US");
@@ -194,8 +194,30 @@ function picture(name, alt) {
   return `<picture>${sources.join("")}<img src="${file(`${name}-light`)}" width="${w}" height="${h}" alt="${esc(alt)}"></picture>`;
 }
 
+/** The sample gallery, as the app has it: the titles and questions of samples.ts and the
+ * pictures beside it, copied here so that they are never older than the app's. */
+const samples = [...read("ui/src/gallery/samples.ts").matchAll(/ id: "([^"]+)",\s*title: msg\("([^"]+)"\),\s*company: "([^"]+)",[^?]*?question: msg\("([^"]+)"\)/g)].map(([, id, title, company, question]) => ({ id, title, company, question }));
+if (samples.length !== 5) fail(`read ${samples.length} samples from ui/src/gallery/samples.ts; index.html says five`);
+const copies = new Map(samples.flatMap((s) => ["light", "dark"].map((mode) => [`img/gallery-${s.id}-${mode}.webp`, readFileSync(join(root, `ui/src/gallery/pictures/${s.id}-${mode}.webp`))])));
+const gallery = `<ul class="samples" tabindex="0" aria-label="The sample reports">\n${samples
+  .map((s) => {
+    const at = `img/gallery-${s.id}`;
+    return `<li><picture><source srcset="${at}-dark.webp" media="(prefers-color-scheme: dark)"><img src="${at}-light.webp" width="640" height="360" loading="lazy" alt="The page of the sample ${esc(s.title)}"></picture><strong>${esc(s.title)}</strong> <span>${esc(s.question)}</span></li>`;
+  })
+  .join("\n")}\n</ul>`;
+
+// The app's themes, for the row of them on the home page.
+const themes = read("ui/src/design/appThemes.ts");
+const named = [...themes.matchAll(/\n {4}id: "(\w+)",\n {4}name: "(\w+)"/g)].map(([, id, name]) => ({ id, name }));
+const colour = (id, k) => must(new RegExp(`id: "${id}",[\\s\\S]*?\\b${k}: "(#[0-9a-f]{6})"`).exec(themes), `${id}'s ${k}`)[1];
+const swatches = named.map(({ id }) => `.themes .t-${id} { background: ${colour(id, "panel")}; color: ${colour(id, "text")}; border-color: ${colour(id, "line")}; } .t-${id}::before { background: ${colour(id, "accent")}; }`).join("\n");
+const NUMBER = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
 const values = {
   repo: REPO,
+  gallery,
+  themes: `<ul class="themes">${named.map((t) => `<li class="t-${t.id}">${t.name}</li>`).join("")}</ul>`,
+  themeCount: NUMBER[named.length] ?? String(named.length),
   version,
   next: released ? "" : '<span class="tag next">Next release</span>',
   agree: n(answered.length - differ),
@@ -279,12 +301,11 @@ for (const f of readdirSync(join(root, "site/pages")).filter((f) => f.endsWith("
 }
 
 // The app's own colours: Pine in light, Evergreen in dark (ui/src/design/appThemes.ts).
-const themes = read("ui/src/design/appThemes.ts");
 const tokens = (id) => {
   const t = must(new RegExp(`id: "${id}",([\\s\\S]*?)\\n  \\}`).exec(themes), `the ${id} theme`)[1];
   return ["app", "panel", "line", "text", "muted", "accent", "on", "page", "card", "up", "down"].map((k) => `--${k}: ${must(new RegExp(`\\b${k}: "(#[0-9a-f]{6})"`).exec(t), `${id}'s ${k}`)[1]};`).join(" ");
 };
-out.set("style.css", `/* Made by site/build.mjs from site/style.css and ui/src/design/appThemes.ts. Do not edit. */\n:root { color-scheme: light dark; ${tokens("pine")} }\n@media (prefers-color-scheme: dark) { :root { ${tokens("evergreen")} } }\n${read("site/style.css")}`);
+out.set("style.css", `/* Made by site/build.mjs from site/style.css and ui/src/design/appThemes.ts. Do not edit. */\n:root { color-scheme: light dark; ${tokens("pine")} }\n@media (prefers-color-scheme: dark) { :root { ${tokens("evergreen")} } }\n${read("site/style.css")}\n/* The themes on the home page. */\n${swatches}\n`);
 
 // The same numbers, written by hand where nothing generates them.
 for (const f of ["README.md", "docs/powerbi.md", "docs/demos/launch-video.md"]) {
@@ -300,12 +321,13 @@ const dest = arg("--out") ?? join(root, "site/public");
 if (arg("--as") && !arg("--out")) fail("--as is a preview: give it an --out folder");
 if (process.argv.includes("--check")) {
   const stale = [...out].filter(([f, text]) => !existsSync(join(dest, f)) || readFileSync(join(dest, f), "utf8").replace(/\r\n/g, "\n") !== text).map(([f]) => f);
+  for (const [f, bytes] of copies) if (!existsSync(join(dest, f)) || !readFileSync(join(dest, f)).equals(bytes)) stale.push(f);
   const extra = readdirSync(dest).filter((f) => /\.(html|css)$/.test(f) && !out.has(f));
   if (stale.length || extra.length) fail(`site/public is out of date (${[...stale, ...extra].join(", ")}): run node site/build.mjs`);
   console.log(`site: ${out.size} files up to date`);
 } else {
   mkdirSync(dest, { recursive: true });
   if (arg("--out")) for (const d of ["img", "fonts"]) cpSync(join(root, "site/public", d), join(dest, d), { recursive: true });
-  for (const [f, text] of out) writeFileSync(join(dest, f), text);
+  for (const [f, text] of [...out, ...copies]) writeFileSync(join(dest, f), text);
   console.log(`site: ${out.size} files written to ${dest}; ${values.functions} functions, ${count("Yes")} compared, ${count("Partly")} partly, ${count("Not yet")} not; ${values.agree} of ${values.asked} answers agree, ${waiting} wait`);
 }

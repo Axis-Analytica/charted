@@ -1,7 +1,8 @@
 # The launch video and the Mac pictures
 
-A shot list for the owner. **It was written for the old headline** (Power BI files on a Mac);
-the website now leads with a report made from a schema, and the script is still to follow. The video is 60 to 90 seconds, recorded on a Mac, in Pine. The
+A shot list for the owner. It tells what the website and the README tell, in the same order:
+a whole BI tool, on your own computer (owner, 2026-12-25). Starting from a schema is one of the
+ways in, and has a longer video of its own to come. The video is 60 to 90 seconds, recorded on a Mac, in Pine. The
 pictures replace those in the README and on the website, which are taken in a hidden browser.
 
 ## Rules for every shot
@@ -34,11 +35,11 @@ pictures replace those in the README and on the website, which are taken in a hi
 
 | Shot | Time | On screen | Voice |
 |---|---|---|---|
-| 1 | 0:00 to 0:08 | The Mac desktop. charted opens from the Dock on the *Sales overview* page of the sample. | "This is a sales report, with its measures written in DAX. And this is a Mac." |
-| 2 | 0:08 to 0:18 | Pick another year in the slicer; the cards and lines move. Click *Camping* in the bars; the rest filters. | "charted is a free, open-source report editor. Everything runs on this computer." |
-| 3 | 0:18 to 0:32 | *Open a Power BI project*, choose `Harbor sales.pbix`. The pages draw, the import report opens. Rest on the report for three seconds. | "It opens Power BI files, with the data inside, and lists what didn't come across." Without a `.pbix`: "It opens Power BI projects, and lists what didn't come across." |
+| 1 | 0:00 to 0:08 | The Mac desktop. charted opens from the Dock on the *Executive summary* sample, then *Sales overview*. | "This is charted: a BI tool that runs on your computer. Mac, Windows or Linux, free and open source." |
+| 2 | 0:08 to 0:18 | Pick another year in the slicer; the cards and lines move. Click *Camping* in the bars; the rest filters. | "The report follows every click. It all runs on this computer." |
+| 3 | 0:18 to 0:32 | The Welcome screen, with its three ways to start. *Open a Power BI project*, choose `Harbor sales.pbix`. The pages draw, the import report opens. Rest on the report for three seconds. | "Start from your data, or from a schema, with made-up rows. Or open a Power BI file, with the data inside: charted lists what didn't come across." Without a `.pbix`: "Or open a Power BI project: charted lists what didn't come across." |
 | 4 | 0:32 to 0:46 | *New measure*. Type `Sales Growth % 2 = DIVIDE ( [Total Sales] - [Sales Last Year], [Sales Last Year] )` with the completions showing. Drop it in a table. | "Measures are DAX. On our test model, 3,550 of 3,550 queries gave the same answer as the Power BI Service." |
-| 5 | 0:46 to 0:52 | *Themes*: point at Harbor, then Evergreen, and back to Pine. | "Make it look the way you like." |
+| 5 | 0:46 to 0:52 | Drag the Fields pane to the left. *Layout*, *The model beside it*. *Themes*: Harbor, and back to Pine. | "Arrange it the way you work." |
 | 6 | 0:52 to 1:08 | The Agent pane. Type "Add a page with sales by month and a region slicer". The page builds itself, marked "sped up". One Undo takes it back, one Redo returns it. | "Or ask the AI agent you already use. It works through charted's own tools, and one Undo takes it all back." |
 | 7 | 1:08 to 1:16 | *Export Power BI project*. Finder shows the folder of text files. | "Your work goes back out as a Power BI project, in plain text files." |
 | 8 | 1:16 to 1:22 | A still: the charted mark, the site's address, and the notice below in readable type. | "charted. Free, for Mac, Windows and Linux. Tell us what doesn't open." |
@@ -64,9 +65,9 @@ window capture), 1360 by 850 points on a Retina display, so 2720 pixels wide.
 
 | # | Picture | Replaces | Used in |
 |---|---|---|---|
-| 1 | The page made from a schema, light (Pine), Fields pane open; `ui/demo/site.clinic.ts` makes it | `site/public/img/clinic-light.webp` | Home page |
-| 2 | The same, dark (Evergreen) | `site/public/img/clinic-dark.webp` | Home page |
-| 3 | The sample's *Sales overview*, light and dark | `site/public/img/report-*.webp` | README, home page |
+| 1 | The *Executive summary* sample, light (Pine), Fields pane open | `site/public/img/summary-light.webp` | Home page |
+| 2 | The same, dark (Evergreen) | `site/public/img/summary-dark.webp` | Home page |
+| 3 | The *Sales overview* sample, light and dark | `docs/screenshots/report-*.png` | README |
 | 4 | The Agent pane beside a page it has just built. No account name, no cost, no model name. | Nothing yet | AI agents page, if you want one |
 | 5 | The first-start message and *Open Anyway* in System Settings, from the real download | Nothing yet | Install page, and to check its wording against what macOS really says |
 

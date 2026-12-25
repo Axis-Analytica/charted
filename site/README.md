@@ -1,8 +1,9 @@
 # The website
 
-Seven plain pages: no scripts, no tracking, nothing loaded from anywhere else. The first
-tells one story, from table names to a Power BI project; its headline and order are the
-owner's decisions 1 and 1a in [docs/LAUNCH-IDEAS.md](../docs/LAUNCH-IDEAS.md#decisions). Light and
+Eight plain pages: no scripts, no tracking, nothing loaded from anywhere else. The first leads
+with the whole tool, on Mac, Windows and Linux; its headline and order are the owner's
+decisions 1 and 1a in [docs/LAUNCH-IDEAS.md](../docs/LAUNCH-IDEAS.md#decisions). Starting from
+a schema has a page of its own, `schema.html`. Light and
 dark follow the visitor's system. **Nothing here is published, and nothing publishes it.**
 
 | Path | What it is |
@@ -32,6 +33,8 @@ python3 -m http.server -d site/public 8000    # look at it
 | What comes across | the two tables in `docs/powerbi.md` |
 | Visuals | `crates/agent/src/catalog.json`, made from the UI's registry |
 | Agents, their sign-in commands and pages | `crates/agent/src/provider.rs` |
+| The sample gallery and its pictures | `ui/src/gallery/samples.ts` and `ui/src/gallery/pictures`, which `tools/gallery-pictures.mjs` takes |
+| The themes on the home page | `ui/src/design/appThemes.ts` |
 | Known limits | the part of `docs/KNOWN-LIMITS.md` marked `site:limits` |
 | Version, and what is not released yet | `CHANGELOG.md` |
 
@@ -50,8 +53,9 @@ and dark:
 
 | Picture | What it shows |
 |---|---|
-| `schema`, `clinic`, `export` | The lead story. `ui/demo/site.clinic.ts` has the schema, and builds the page on made-up rows through `charted mcp`: the tools an agent gets, called by a script. No AI runs. |
-| `report`, `import` | charted's own sample, and its import report after one visual was changed to a kind charted doesn't have. |
+| `summary`, `transform`, `model`, `design`, `own` | The home page: samples of the gallery, the query editor, the model, a page with one bar chosen, and a window arranged another way. |
+| `way-*`, `import` | The three ways to start, and the import report after one visual of the sample was changed to a kind charted doesn't have. |
+| `schema`, `clinic`, `export` | From a schema to an export. `ui/demo/site.clinic.ts` has the schema, and builds the page on made-up rows through `charted mcp`: the tools an agent gets, called by a script. No AI runs. |
 
 ```sh
 bin/heavy cargo build -p charted-cli
