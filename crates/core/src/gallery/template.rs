@@ -17,6 +17,8 @@ use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use super::For;
+use super::draft::LATEST;
+use crate::madeup;
 use crate::session::{CoreError, Session};
 
 /// What a template keeps of its sample on a schema.
@@ -105,7 +107,8 @@ pub fn create(parent: &Path, name: &str, id: &str, schema: &Schema) -> Result<Pa
 }
 
 /// A page's filters and slicer choices with values the data has: the sample's year is
-/// not a year of the made-up rows, and would leave the page empty. The latest is taken.
+/// not a year of the made-up rows, and would leave the page empty. The latest that is over
+/// is taken, as a whole year can't be compared with a part of one; [`LATEST`] is the latest.
 fn chosen(s: &Session, mut page: Page) -> Page {
     let model = &s.project.model;
     let settle = |field: &Projection, kind: &mut FilterKind| {
@@ -125,11 +128,26 @@ fn chosen(s: &Session, mut page: Page) -> Page {
                 "SELECT count(*) FROM {from} WHERE CAST({column} AS VARCHAR) IN ({})",
                 known.join(", ")
             );
-            if known.is_empty() || s.database().query_u64(&has).ok()? > 0 {
+            // The sample's year can be one of the calendar's by chance, half over or without
+            // a year before it.
+            let year = t.is_date_table && c.name.eq_ignore_ascii_case("year");
+            if known.is_empty() || !year && s.database().query_u64(&has).ok()? > 0 {
                 return None;
             }
-            let latest = format!("SELECT CAST(max({column}) AS VARCHAR) FROM {from}");
-            s.database().query_text(&latest).ok().flatten()
+            let latest = |but: &str| {
+                let sql = format!("SELECT CAST(max({column}) AS VARCHAR) FROM {from}{but}");
+                s.database().query_text(&sql).ok().flatten()
+            };
+            let day = (t.columns.iter())
+                .find(|c| t.is_date_table && c.data_type == DataType::Date)
+                .filter(|_| !values.contains(&Some(LATEST.into())));
+            let over = day.and_then(|day| {
+                let (day, last) = (sql::ident(&day.name), sql::string(&madeup::last_day()));
+                latest(&format!(
+                    " WHERE {column} NOT IN (SELECT {column} FROM {from} WHERE {day} > {last} AND {column} IS NOT NULL)"
+                ))
+            });
+            over.or_else(|| latest(""))
         });
         if let Some(v) = latest {
             *values = vec![Some(v)];
@@ -149,6 +167,25 @@ fn chosen(s: &Session, mut page: Page) -> Page {
         }
     }
     page
+}
+
+/// Millions suit the sample's numbers; those of other tables can be of any size.
+fn any_size(objects: &mut Map<String, Value>) {
+    let mut fit = |of: &mut Value| {
+        if let Value::Object(of) = of
+            && of.remove("displayUnits").is_some()
+        {
+            of.remove("decimals");
+        }
+    };
+    for (name, of) in objects.iter_mut() {
+        match of {
+            Value::Object(columns) if name == "columnFormats" => {
+                columns.values_mut().for_each(&mut fit);
+            }
+            _ => fit(of),
+        }
+    }
 }
 
 /// Where the sample's tables and columns are in the other model: ids to ids.
@@ -220,6 +257,7 @@ impl Places<'_> {
                 out.roles.insert(role.clone(), kept);
             }
         }
+        any_size(&mut out.objects);
         out.filters = self.filters(&v.filters);
         whole &= out.filters.len() == v.filters.len();
         // Colours, widths and rules are kept by field; those of a value (`=North`) stay.

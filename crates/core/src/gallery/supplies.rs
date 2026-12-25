@@ -60,7 +60,7 @@ pub fn draft(purpose: For) -> Draft {
         ("Targets", "Total target", "SUM ( Targets[Target amount] )", DOLLARS, "The targets added up."),
         ("Sales", "Last day of sales", "CALCULATE ( MAX ( Sales[Date] ), ALL ( Sales ) )", "yyyy-mm-dd", "The last day there are sales for, whatever is chosen on the page."),
         ("Sales", "Sales so far", "VAR LastDay = [Last day of sales]\nRETURN\n    IF (\n        MIN ( 'Date'[Date] ) <= LastDay,\n        TOTALYTD ( [Total sales], 'Date'[Date] )\n    )", DOLLARS, "Sales added up from January. Empty for the months still to come."),
-        ("Targets", "Target so far", "VAR LastDay = [Last day of sales]\nRETURN\n    CALCULATE ( [Total target], 'Date'[Date] <= LastDay )", DOLLARS, "The target up to the last day of sales."),
+        ("Targets", "Target so far", "VAR LastDay = [Last day of sales]\nRETURN\n    CALCULATE ( [Total target], KEEPFILTERS ( 'Date'[Date] <= LastDay ) )", DOLLARS, "The target up to the last day of sales."),
         ("Targets", "Target added up", "TOTALYTD ( [Total target], 'Date'[Date] )", DOLLARS, "The target added up from January, for the whole year."),
         ("Targets", "Distance so far", "IF (\n    NOT ISBLANK ( [Sales so far] ),\n    [Sales so far] - [Target added up]\n)", DOLLARS_CHANGE, "How far sales are from the target, both added up from January."),
         ("Targets", "Ahead so far", "IF ( [Distance so far] >= 0, [Distance so far] )", DOLLARS_CHANGE, "The distance in the months it was ahead. A chart can give it a color of its own."),
@@ -170,6 +170,11 @@ pub fn draft(purpose: For) -> Draft {
         regions,
         people,
     ];
-    d.page("Sales against target", vec![], visuals);
+    // The year that is still going on: the made-up rows are of three.
+    let year = match purpose {
+        For::Sample => vec![],
+        For::Template => vec![(d.col("Date", "Year"), is(LATEST))],
+    };
+    d.page("Sales against target", year, visuals);
     d
 }

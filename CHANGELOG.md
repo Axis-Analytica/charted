@@ -248,6 +248,11 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Made-up rows agree with each other, so a sample used as a template, or a page on a schema,
+  starts with believable numbers. A target or budget is near what it is for, this year near
+  last year, costs below prices, and most tickets are answered in time; sales against target
+  used to open 73% behind. Tables of teams, departments and people have names, not codes,
+  and a template picks its units by the numbers. The rows now end with the last whole month.
 - Power BI export: the colour of a line (a chart's only one) went unseen, how see-through an
   area is and the constant line of bar charts weren't exported, and the filter pane and every
   other row of a table could be unreadable beside a dark page. A button without a tooltip no

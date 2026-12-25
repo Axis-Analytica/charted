@@ -445,6 +445,10 @@ pub fn headline_table(at: At, numbers: Vec<Headline>, widths: &[f64], more: Valu
     visual("table", at, json!({ "columns": columns }), objects)
 }
 
+/// In a template's filter: the latest value there is, though its rows may not go to its
+/// end. Any other value that the rows don't have becomes the latest one that is over.
+pub const LATEST: &str = "latest";
+
 pub fn is(value: &str) -> FilterKind {
     FilterKind::Basic {
         values: vec![Some(value.into())],

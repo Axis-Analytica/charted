@@ -1,6 +1,7 @@
 //! Makes up rows that fit a schema: every key is unique, every foreign key has its row,
 //! dates are in the last few years, and amounts, cities, names and statuses look like
-//! what their columns are called. The same schema, seed and day give the same rows.
+//! what their columns are called. Numbers that are compared are near each other
+//! ([`agree`]). The same schema, seed and month give the same rows.
 //!
 //! Names of people, companies and products are put together from syllables and invented
 //! words (`charted_samplegen::names`); only cities and countries are real. Email
@@ -19,6 +20,9 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::{Schema, SchemaColumn, SchemaTable, same, sqltypes, words};
 
+mod agree;
+use agree::{Against, spread_out};
+
 /// The most values made in all, so that the rows can travel in a file.
 const MAX_CELLS: usize = 300_000;
 /// Rows of a table that other tables look things up in, of one that joins others (orders)
@@ -26,8 +30,10 @@ const MAX_CELLS: usize = 300_000;
 const LOOKUP: usize = 8;
 const PARTY: usize = 240;
 const ENTITY: usize = 90;
-const HEADER: usize = 900;
-const FACT: usize = 2_400;
+/// Places, and the people who sell or answer.
+const FEW: usize = 24;
+const HEADER: usize = 2_000;
+const FACT: usize = 6_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
@@ -69,6 +75,18 @@ pub fn is_date_table(schema: &Schema, t: &SchemaTable) -> bool {
         })
 }
 
+/// The last day the rows are about: the end of the last whole month, so that a month's
+/// target is never held against a few days. A year always has a month left, as reports ask
+/// what is needed in the rest of it: in January the rows end in November.
+pub fn last_day(today: i64) -> i64 {
+    let (year, month, _) = civil_from_days(today);
+    if month == 1 {
+        days_from_civil(year - 1, 12, 1) - 1
+    } else {
+        days_from_civil(year, month, 1) - 1
+    }
+}
+
 /// Makes up rows for every table, in the schema's order. `today` is days since
 /// 1970-01-01. The schema must have passed `Schema::check`.
 pub fn make(schema: &Schema, seed: u64, today: i64) -> Vec<Rows> {
@@ -93,6 +111,7 @@ struct Link {
 struct Maker<'a> {
     schema: &'a Schema,
     rng: ChaCha8Rng,
+    /// The last day there are rows for ([`last_day`]).
     today: i64,
     /// The first day of the calendar.
     first: i64,
@@ -102,6 +121,16 @@ struct Maker<'a> {
     dates: Vec<bool>,
     counts: Vec<usize>,
     made: Vec<Vec<Option<Vec<Cell>>>>,
+    /// Per table: what it is the plan for.
+    against: Vec<Option<Against>>,
+    /// Per table, once filled: the row each link leads to, by column, and each row's day.
+    at: Vec<HashMap<usize, Vec<usize>>>,
+    when: Vec<Vec<i64>>,
+    /// Per table: how each of its rows differs from the others, from -1 to 1. What refers
+    /// to it grows faster, costs more or takes longer by that.
+    tilts: Vec<Vec<f64>>,
+    /// How much happens up to each day, added up.
+    busy: Vec<f64>,
 }
 
 impl<'a> Maker<'a> {
@@ -134,7 +163,9 @@ impl<'a> Maker<'a> {
                 });
             }
         }
+        let today = last_day(today);
         let (year, _, _) = civil_from_days(today);
+        let first = days_from_civil(year - 2, 1, 1);
         let mut m = Self {
             dates: schema
                 .tables
@@ -144,7 +175,7 @@ impl<'a> Maker<'a> {
             schema,
             rng: ChaCha8Rng::seed_from_u64(seed),
             today,
-            first: days_from_civil(year - 2, 1, 1),
+            first,
             links,
             targets,
             counts: vec![0; n],
@@ -153,8 +184,18 @@ impl<'a> Maker<'a> {
                 .iter()
                 .map(|t| vec![None; t.columns.len()])
                 .collect(),
+            against: vec![None; n],
+            at: vec![HashMap::new(); n],
+            when: vec![Vec::new(); n],
+            tilts: Vec::new(),
+            busy: busy(first, today),
         };
         m.count();
+        for i in 0..n {
+            let from = m.rng.random::<f64>();
+            let tilts = (0..m.counts[i]).map(|k| 2.0 * spread_out(from, k) - 1.0);
+            m.tilts.push(tilts.collect());
+        }
         m
     }
 
@@ -174,6 +215,7 @@ impl<'a> Maker<'a> {
                 let known = [PEOPLE, COMPANIES, PLACES, PRODUCTS]
                     .iter()
                     .any(|k| about.iter().any(|w| k.contains(&w.as_str())));
+                let few = is_place(&about) || is_staff(&about);
                 let referred = !self.targets[i].is_empty();
                 let dated = t.columns.iter().any(|c| c.data_type.is_temporal())
                     || self.links[i].iter().any(|l| self.dates[l.to]);
@@ -186,11 +228,13 @@ impl<'a> Maker<'a> {
                     (0, true) if names_of(&about).is_some() || t.columns.len() <= 2 && !known => {
                         names_of(&about).map_or(LOOKUP, |v| v.len().min(48))
                     }
+                    (0, true) if few => FEW,
                     (0, true) if is_party(&about) => PARTY,
                     (0, true) => ENTITY,
                     (0, false) if dated && numbers => FACT,
                     (0, false) => PARTY,
                     (n, true) if dated && (numbers || n > 1) => HEADER,
+                    (_, true) if few => FEW,
                     (_, true) if is_party(&about) => PARTY,
                     (_, true) => ENTITY,
                     // A table of pairs.
@@ -207,6 +251,14 @@ impl<'a> Maker<'a> {
             let most = links.iter().map(|l| want[l.to]).max().unwrap_or(0);
             if !links.is_empty() && want[i] <= most {
                 want[i] = most + most / 2;
+            }
+        }
+        // A plan has a row for each month of each thing it is about.
+        self.counts.clone_from(&want);
+        for (i, n) in want.iter_mut().enumerate() {
+            self.against[i] = self.against(i);
+            if let Some(a) = &self.against[i] {
+                *n = self.plan_count(a);
             }
         }
         let cells: usize = (tables.iter().zip(&want))
@@ -268,13 +320,16 @@ impl<'a> Maker<'a> {
         while !left.is_empty() {
             let done = |l: &Link| !left.contains(&l.to);
             let there = |l: &Link| self.made[l.to][l.to_column].is_some();
+            // Plans last: they follow the rows they are for.
             let next = (left.iter())
-                .position(|t| self.links[*t].iter().all(done))
+                .position(|t| self.against[*t].is_none() && self.links[*t].iter().all(done))
+                .or_else(|| (left.iter()).position(|t| self.links[*t].iter().all(done)))
                 .or_else(|| (left.iter()).position(|t| self.links[*t].iter().all(there)))
                 .unwrap_or(0);
             let t = left.remove(next);
             self.fill(t);
         }
+        self.settle_quotas();
     }
 
     /// The columns whose values are all different and don't come from another table.
@@ -326,8 +381,15 @@ impl<'a> Maker<'a> {
                         let named = w.last().is_some_and(|l| {
                             ["name", "title", "description", "email", "label"].contains(&l.as_str())
                         });
-                        let mut text = if named {
-                            let row = Row::new(self, i);
+                        // A team is called "Payments", not TEA-0001.
+                        let own = !is_key_like(&w)
+                            && w.iter().all(|x| about.contains(&words::singular(x)));
+                        let mut text = if let Some(v) = names_of(&w).filter(|_| own) {
+                            (v.get(i).cloned()).unwrap_or_else(|| {
+                                format!("{} {}", v[i % v.len()], i / v.len() + 1)
+                            })
+                        } else if named || own {
+                            let row = Row::new(self, i, &about, &[]);
                             self.words_for(&about, &w, &row, i)
                         } else {
                             code(&about, i, size)
@@ -366,22 +428,11 @@ impl<'a> Maker<'a> {
         )
     }
 
-    /// A day in the years the rows are about: more of them lately, and before the year
-    /// ends.
-    fn day(&mut self) -> i64 {
-        const SEASON: [f64; 12] = [
-            0.66, 0.62, 0.72, 0.74, 0.82, 0.86, 0.80, 0.74, 0.80, 0.86, 1.0, 0.98,
-        ];
-        let span = (self.today - self.first).max(1) as f64;
-        loop {
-            let at = self.rng.random::<f64>();
-            let day = self.first + (at * span) as i64;
-            let (_, month, _) = civil_from_days(day);
-            let chance = (0.62 + 0.38 * at) * SEASON[month as usize - 1];
-            if self.rng.random::<f64>() < chance {
-                return day;
-            }
-        }
+    /// The day that much (0 to 1) of everything has happened by.
+    fn day(&self, share: f64) -> i64 {
+        let all = self.busy.last().copied().unwrap_or(0.0);
+        let i = self.busy.partition_point(|s| *s <= share * all);
+        self.first + i.min(self.busy.len().saturating_sub(1)) as i64
     }
 
     /// The other columns of a table, once every key it refers to is there.
@@ -397,23 +448,76 @@ impl<'a> Maker<'a> {
             .map(|c| words::split(&c.name))
             .collect();
         let has = |w: &str| names.iter().flatten().any(|x| x == w);
-        let has_quantity = has("quantity") || has("qty") || has("units");
-        // Some customers and products sell more than others, so that charts have a shape.
-        let mut weights: HashMap<usize, Vec<f64>> = HashMap::new();
+        let has_quantity = QUANTITY.iter().any(|q| has(q));
+        let placed = is_place(&about) || has("city") || has("town") || has("country");
+        let likes = self.likes(t);
+        let planned = self.planned(t);
+        let first_year = i64::from(civil_from_days(self.first).0);
+        // Some customers and products sell more than others, so that charts have a shape,
+        // and some grow while others shrink: how much, added up, for each year.
+        let mut weights: HashMap<usize, Vec<Vec<f64>>> = HashMap::new();
         for l in &links {
             if self.dates[l.to] || weights.contains_key(&l.to) {
                 continue;
             }
-            let mut sum = 0.0;
-            let mut w: Vec<f64> = (0..self.counts[l.to])
-                .map(|_| 0.25 + self.rng.random::<f64>().powi(2) * 2.0)
+            let n = self.counts[l.to];
+            let from = self.rng.random::<f64>();
+            let w: Vec<f64> = (0..n)
+                .map(|i| {
+                    if n <= 12 {
+                        // None of a few is next to nothing.
+                        0.5 + 1.2 * spread_out(from, i)
+                    } else {
+                        0.25 + self.rng.random::<f64>().powi(2) * 2.0
+                    }
+                })
                 .collect();
-            for x in &mut w {
-                sum += *x;
-                *x = sum;
-            }
-            weights.insert(l.to, w);
+            let years = (0..3)
+                .map(|year| {
+                    let mut sum = 0.0;
+                    let grown = |i: usize| (1.0 + 0.13 * self.tilts[l.to][i]).powi(year);
+                    let each = w.iter().enumerate().map(|(i, w)| w * grown(i));
+                    each.map(|x| {
+                        sum += x;
+                        sum
+                    })
+                    .collect()
+                })
+                .collect();
+            weights.insert(l.to, years);
         }
+        // What tells the rows apart: the smallest list they refer to.
+        let group = (links.iter())
+            .filter(|l| !self.dates[l.to] && self.counts[l.to] > 1)
+            .min_by_key(|l| self.counts[l.to])
+            .copied();
+        // The day of an order's lines is that of the order.
+        let parent = (links.iter())
+            .find(|l| {
+                let about = words::about(&schema.tables[l.to].name);
+                !self.dates[l.to]
+                    && !self.when[l.to].is_empty()
+                    && self.links[l.to].iter().any(|x| !self.dates[x.to])
+                    && !is_party(&about)
+                    && !is_place(&about)
+                    && !about.iter().any(|w| PRODUCTS.contains(&w.as_str()))
+            })
+            .copied();
+        // Prices and costs that what is sold has already.
+        let of_product = |m: &Self, word: &str| {
+            links.iter().find_map(|l| {
+                let c = (schema.tables[l.to].columns.iter()).position(|c| {
+                    let w = words::split(&c.name);
+                    matches!(c.data_type, DataType::Double | DataType::Decimal)
+                        && w.iter().any(|x| x == word)
+                        && w.iter().all(|x| {
+                            [word, "unit", "list", "standard", "sales"].contains(&x.as_str())
+                        })
+                })?;
+                (m.links[l.to].iter().all(|x| x.column != c)).then_some((*l, c))
+            })
+        };
+        let (price, cost) = (of_product(self, "price"), of_product(self, "cost"));
         // The parts of a key of several columns; the last one that is only a number counts
         // up within the others (line 1, 2, 3 of an order).
         let key: Vec<usize> = if table.key.len() > 1 {
@@ -429,9 +533,19 @@ impl<'a> Maker<'a> {
                 && self.made[t][*k].is_none()
         });
         let mut seen: HashMap<String, i64> = HashMap::new();
-        let open: Vec<usize> = (0..names.len())
+        let mut open: Vec<usize> = (0..names.len())
             .filter(|i| self.made[t][*i].is_none())
             .collect();
+        // Numbers look at the texts of their row, and plans at the numbers.
+        open.sort_by_key(|i| {
+            let like = likes.iter().any(|l| l.column == *i);
+            (like, table.columns[*i].data_type != DataType::String)
+        });
+        let limit = limit_unit(&names, table);
+        let from: Vec<f64> = (0..links.len() + 3).map(|_| self.rng.random()).collect();
+        let steps = steps(from.len());
+        let mut at: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut whens: Vec<i64> = Vec::with_capacity(count);
         let singles: Vec<usize> = (links.iter())
             .map(|l| l.column)
             .filter(|c| self.single(t, *c))
@@ -444,27 +558,78 @@ impl<'a> Maker<'a> {
         let mut rows = 0;
         let mut tries = 0;
         while rows < count && tries < count * 6 + 100 {
+            // Evenly spread over days and over what is referred to, so that a year or a
+            // product has more than another because it should, not by luck.
+            let u: Vec<f64> = (from.iter().zip(&steps))
+                .map(|(f, s)| (f + tries as f64 * s).fract())
+                .collect();
+            let plan = match &planned {
+                Some(p) => match p.get(tries) {
+                    Some(p) => Some(p),
+                    None => break,
+                },
+                None => None,
+            };
             tries += 1;
-            let row = Row::new(self, rows);
+            let mut row = Row::new(self, rows, &about, &u);
+            row.placed = placed;
             let mut cells: HashMap<usize, Cell> = HashMap::new();
+            let mut went: Vec<(usize, usize)> = Vec::new();
             let mut later = 0;
-            for l in &links {
+            // The row this one belongs to says when; the others are looked up after it.
+            let spot = |m: &Self, i: usize, l: &Link, when: i64| {
+                let n = m.counts[l.to];
+                if singles.contains(&l.column) {
+                    return rows;
+                }
+                let year = i64::from(civil_from_days(when).0) - first_year;
+                let w = &weights[&l.to][year.clamp(0, 2) as usize];
+                let x = u[i + 3] * w.last().copied().unwrap_or(0.0);
+                w.partition_point(|s| *s <= x).min(n.saturating_sub(1))
+            };
+            if let Some(p) = plan {
+                row.when = p.when;
+            } else if let Some(p) = &parent {
+                let i = links.iter().position(|l| l.column == p.column);
+                let there = spot(self, i.unwrap_or(0), p, row.when);
+                went.push((p.column, there));
+                if let Some(day) = self.when[p.to].get(there) {
+                    row.when = *day;
+                }
+            }
+            for (i, l) in links.iter().enumerate() {
                 if self.made[t][l.column].is_some() {
                     continue;
                 }
                 let n = self.counts[l.to];
-                let at = if singles.contains(&l.column) {
-                    rows
-                } else if self.dates[l.to] {
-                    // The first date is when it happened; others follow it.
-                    let day = row.when + later;
-                    later += self.rng.random_range(1..=9);
+                let known = went.iter().find(|w| w.0 == l.column).map(|w| w.1);
+                let given = plan.and_then(|p| p.at.get(&l.column)).copied();
+                let at = if let Some(at) = known.or(given) {
+                    at
+                } else if self.dates[l.to] && !singles.contains(&l.column) {
+                    let w = &names[l.column];
+                    let day = if is_done(w) && !table.columns[l.column].required {
+                        // What isn't done yet has no date for it.
+                        match self.done(&row) {
+                            Some(day) => day,
+                            None => {
+                                cells.insert(l.column, Cell::Null);
+                                continue;
+                            }
+                        }
+                    } else {
+                        // The first date is when it happened; others follow it.
+                        let day = row.when + later;
+                        later += self.rng.random_range(1..=9);
+                        period_start(w, day)
+                    };
                     ((day - self.first).max(0) as usize).min(n.saturating_sub(1))
                 } else {
-                    let w = &weights[&l.to];
-                    let x = self.rng.random::<f64>() * w.last().copied().unwrap_or(0.0);
-                    w.partition_point(|s| *s <= x).min(n.saturating_sub(1))
+                    spot(self, i, l, row.when)
                 };
+                if known.is_none() {
+                    went.push((l.column, at));
+                }
                 let cell = (self.made[l.to][l.to_column].as_ref())
                     .and_then(|c| c.get(at))
                     .cloned()
@@ -472,12 +637,84 @@ impl<'a> Maker<'a> {
                     .unwrap_or_else(|| fallback(table.columns[l.column].data_type, at));
                 cells.insert(l.column, cell);
             }
+            let there = |l: &Link| went.iter().find(|w| w.0 == l.column).map(|w| w.1);
+            if let Some(g) = &group {
+                row.tilt = (there(g).and_then(|i| self.tilts[g.to].get(i)).copied()).unwrap_or(0.0);
+            }
+            let dear = self.rng.random::<f64>() - 0.5;
+            let mut numbers = false;
             for i in &open {
                 if cells.contains_key(i) || Some(*i) == counter {
                     continue;
                 }
+                if let Some(c) = plan.and_then(|p| p.cells.get(i)) {
+                    cells.insert(*i, c.clone());
+                    continue;
+                }
+                if table.columns[*i].data_type != DataType::String && !numbers {
+                    // Every text is there now.
+                    numbers = true;
+                    let text = |w: &[&str]| {
+                        let c = (open.iter())
+                            .find(|c| names[**c].iter().any(|x| w.contains(&x.as_str())))?;
+                        match cells.get(c) {
+                            Some(Cell::Text(t)) => Some(t.as_str()),
+                            _ => None,
+                        }
+                    };
+                    if group.is_none() {
+                        let kind = (open.iter())
+                            .filter(|c| names_of(&names[**c]).is_some())
+                            .find_map(|c| match cells.get(c) {
+                                Some(Cell::Text(t)) => Some(t),
+                                _ => None,
+                            });
+                        row.tilt = kind.map_or(0.0, |t| tilt_of(t));
+                    }
+                    let known = |x: Option<(Link, usize)>| {
+                        let (l, c) = x?;
+                        match self.made[l.to][c].as_ref()?.get(there(&l)?)? {
+                            Cell::Num(n) if *n > 0.0 => Some(*n),
+                            _ => None,
+                        }
+                    };
+                    if let Some(p) = known(price) {
+                        row.price = p;
+                    }
+                    let years = (row.when - self.first) as f64 / 365.25;
+                    let share = 0.55 + 0.08 * row.tilt + 0.05 * dear;
+                    let share = share + (0.004 - 0.012 * row.tilt) * years;
+                    row.cost = known(cost)
+                        .filter(|c| *c < row.price)
+                        .unwrap_or(row.price * share);
+                    let urgent = text(&["priority", "severity", "urgency"]);
+                    self.time_taken(&mut row, limit, urgent);
+                }
+                if let Some(l) = likes.iter().find(|l| l.column == *i)
+                    && let Some(of) = cells.get(&l.of).cloned()
+                {
+                    let made = self.near(*l, &of, row.tilt, &table.columns[*i]);
+                    cells.insert(*i, made);
+                    continue;
+                }
                 let made = self.cell(&about, &table.columns[*i], &names[*i], &row, has_quantity);
                 cells.insert(*i, made);
+            }
+            // What is done says so.
+            let done = (open.iter()).find(|c| is_done(&names[**c]) && cells.contains_key(c));
+            let status = (open.iter()).find(|c| {
+                names[**c].iter().any(|w| w == "status")
+                    && table.columns[**c].values.is_empty()
+                    && table.columns[**c].data_type == DataType::String
+            });
+            if let (Some(done), Some(status)) = (done, status) {
+                let now = match cells[done] {
+                    Cell::Null if row.quantity % 2 == 0 => "In progress",
+                    Cell::Null => "Open",
+                    _ => "Completed",
+                };
+                let now = self.fitted(&table.columns[*status], now.into());
+                cells.insert(*status, now);
             }
             if !key.is_empty() {
                 let of: Vec<Cell> = (key.iter().filter(|k| Some(**k) != counter))
@@ -499,10 +736,16 @@ impl<'a> Maker<'a> {
             for i in &open {
                 columns[*i].push(cells.remove(i).unwrap_or(Cell::Null));
             }
+            for (c, i) in went {
+                at.entry(c).or_default().push(i);
+            }
+            whens.push(row.when);
             rows += 1;
         }
         // A key with no more combinations left ends the table there.
         self.counts[t] = rows;
+        self.at[t] = at;
+        self.when[t] = whens;
         for i in 0..names.len() {
             match &mut self.made[t][i] {
                 Some(c) => c.truncate(rows),
@@ -536,7 +779,18 @@ impl<'a> Maker<'a> {
                         0.25
                     },
             ),
-            DataType::Date => Cell::Day(self.date(w, row)),
+            DataType::Date | DataType::DateTime | DataType::DateTimeTz
+                if is_done(w) && !c.required =>
+            {
+                match self.done(row) {
+                    None => Cell::Null,
+                    Some(d) if c.data_type == DataType::Date => Cell::Day(d),
+                    Some(d) => {
+                        Cell::Moment(d * 86_400 + self.rng.random_range(8 * 3_600..20 * 3_600))
+                    }
+                }
+            }
+            DataType::Date => Cell::Day(period_start(w, self.date(w, row))),
             DataType::DateTime | DataType::DateTimeTz => {
                 let seconds = self.rng.random_range(8 * 3_600..20 * 3_600);
                 Cell::Moment(self.date(w, row) * 86_400 + seconds)
@@ -544,7 +798,7 @@ impl<'a> Maker<'a> {
             DataType::Time => Cell::Clock(self.rng.random_range(8 * 60..20 * 60) * 60),
             DataType::Binary | DataType::Unknown => Cell::Null,
             DataType::Int64 => {
-                let n = self.whole(w, row);
+                let n = self.whole(w, row, has_quantity);
                 let most = sqltypes::number_limit(&c.sql_type).unwrap_or(f64::MAX);
                 Cell::Int(n.min(most as i64))
             }
@@ -575,6 +829,35 @@ impl<'a> Maker<'a> {
             let cut = cut.trim_end().to_string();
             if size <= 3 { cut.to_uppercase() } else { cut }
         })
+    }
+
+    /// The day something that was begun on the row's was done: soon for most, after weeks
+    /// for a few, and for the latest of them not yet.
+    fn done(&mut self, row: &Row) -> Option<i64> {
+        let x = self.rng.random::<f64>();
+        let slow = 1.0 + 0.4 * row.tilt;
+        let day = row.when + ((1.0 - x).ln() * -6.5 * slow) as i64;
+        (day <= self.today).then_some(day)
+    }
+
+    /// How long the row may take and took. Most are in time: nine of ten.
+    fn time_taken(&mut self, row: &mut Row, unit: f64, urgent: Option<&str>) {
+        let steps: [f64; 4] = match unit as i64 {
+            86_400 => [2.0, 3.0, 5.0, 10.0],
+            3_600 => [4.0, 8.0, 24.0, 48.0],
+            _ => [15.0, 30.0, 60.0, 120.0],
+        };
+        let urgent = urgent.map(str::to_lowercase);
+        let step = match urgent.as_deref() {
+            Some("urgent" | "critical" | "highest" | "1") => 0,
+            Some("high" | "2") => 1,
+            Some("low" | "lowest" | "4") => 3,
+            Some(_) => 2,
+            None => self.rng.random_range(0..4),
+        };
+        row.limit = steps[step] * unit;
+        let bell: f64 = (0..3).map(|_| self.rng.random::<f64>()).sum::<f64>() - 1.5;
+        row.took = row.limit * (-1.2 + 0.25 * row.tilt + 1.7 * bell).exp();
     }
 
     fn date(&mut self, w: &[String], row: &Row) -> i64 {
@@ -610,10 +893,10 @@ impl<'a> Maker<'a> {
         row.when + after
     }
 
-    fn whole(&mut self, w: &[String], row: &Row) -> i64 {
+    fn whole(&mut self, w: &[String], row: &Row, has_quantity: bool) -> i64 {
         let any = |xs: &[&str]| w.iter().any(|x| xs.contains(&x.as_str()));
         let (year, month, day) = civil_from_days(row.when);
-        if any(&["quantity", "qty", "units"]) {
+        if any(QUANTITY) {
             return row.quantity;
         }
         if any(&["year"]) {
@@ -651,8 +934,16 @@ impl<'a> Maker<'a> {
         ]) {
             return self.rng.random_range(5..=480);
         }
-        if any(MONEY) {
-            return (row.price * row.quantity as f64).round() as i64;
+        if any(MONEY)
+            || any(&[
+                "cost", "costs", "price", "profit", "margin", "tax", "salary",
+            ])
+            || agree::is_plan(w)
+            || unit_of(w).is_some()
+        {
+            // The same as it would be with cents, but at least one.
+            let n = self.number(w, row, has_quantity || any(MONEY));
+            return (n.round() as i64).max(1);
         }
         self.rng.random_range(1..=100)
     }
@@ -677,21 +968,20 @@ impl<'a> Maker<'a> {
             35.0 + self.rng.random::<f64>() * 25.0
         } else if any(&["longitude", "lng", "lon"]) {
             -10.0 + self.rng.random::<f64>() * 35.0
-        } else if any(&["quantity", "qty", "units"]) {
+        } else if any(QUANTITY) {
             row.quantity as f64
         } else if any(&["cost", "costs"]) {
-            let one = row.price * 0.58;
             if any(&["unit", "standard"]) {
-                one
+                row.cost
             } else {
-                one * quantity
+                row.cost * quantity
             }
         } else if any(&["price"]) || any(&["unit"]) {
             row.price
         } else if any(&["tax", "vat"]) {
             amount * 0.2
         } else if any(&["profit", "margin"]) {
-            amount - row.price * 0.58 * quantity
+            amount - row.cost * quantity
         } else if any(&["freight", "shipping", "fee"]) {
             4.0 + self.rng.random::<f64>() * 21.0
         } else if any(&["budget", "target", "forecast", "salary", "goal", "quota"]) {
@@ -700,6 +990,9 @@ impl<'a> Maker<'a> {
             1.0 + self.rng.random::<f64>() * 4.0
         } else if any(MONEY) {
             amount
+        } else if let Some(unit) = unit_of(w) {
+            // What it may take, or what it took.
+            (if any(LIMIT) { row.limit } else { row.took }) / unit
         } else {
             row.price
         };
@@ -738,7 +1031,7 @@ impl<'a> Maker<'a> {
         if is("country") && !is("code") {
             return place.1.into();
         }
-        if any(&["region", "continent", "territory", "area"]) {
+        if any(&["region", "continent", "territory", "area"]) && row.placed {
             return place.2.into();
         }
         if is("first") || is("given") || is("forename") {
@@ -876,7 +1169,9 @@ fn calendar_cell(c: &SchemaColumn, w: &[String], single: bool, day: i64, i: i64)
     let name = MONTHS[month as usize - 1];
     let weekday_name = DAYS[weekday(day) as usize - 1];
     match c.data_type {
-        DataType::Date => Cell::Day(day),
+        // The week's or the month's first day, beside the day itself.
+        DataType::Date if single => Cell::Day(day),
+        DataType::Date => Cell::Day(period_start(w, day)),
         DataType::DateTime | DataType::DateTimeTz => Cell::Moment(day * 86_400),
         DataType::Time => Cell::Clock(0),
         DataType::Boolean => Cell::Bool(match () {
@@ -924,35 +1219,145 @@ struct Row {
     first: String,
     last: String,
     price: f64,
+    /// What one costs the seller.
+    cost: f64,
     quantity: i64,
     discount: f64,
     kind: usize,
     word: usize,
+    /// Whether the table says more of the place than its region.
+    placed: bool,
+    /// How what it is about differs from the rest ([`Maker::tilts`]).
+    tilt: f64,
+    /// How long it may take and took, in seconds.
+    limit: f64,
+    took: f64,
 }
 
 impl Row {
-    fn new(m: &mut Maker, index: usize) -> Self {
-        let when = m.day();
+    /// `u` says where among all rows this one is: how late, how dear and how many, from 0
+    /// to 1 each. What isn't said is left to chance.
+    fn new(m: &mut Maker, index: usize, about: &[String], u: &[f64]) -> Self {
+        let mut at = |i: usize| (u.get(i).copied()).unwrap_or_else(|| m.rng.random());
+        let (late, dear, many) = (at(0), at(1), at(2));
+        let when = m.day(late);
         let r = &mut m.rng;
         let pick = |r: &mut ChaCha8Rng, v: &[&str]| v[r.random_range(0..v.len())].to_string();
         // Most things are cheap and a few are not.
-        let price = (8.0 * (r.random::<f64>() * 3.6).exp()).round() - 0.05;
+        let price = ((8.0 * (dear * 3.6).exp()).round() - 0.05).max(1.0);
         Self {
             index,
             when,
-            place: r.random_range(0..CITIES.len()),
+            place: if is_place(about) {
+                // Each city once before one comes again, and the same for all its columns.
+                index * 11 % CITIES.len()
+            } else {
+                r.random_range(0..CITIES.len())
+            },
             first: pick(r, FIRST_SYLLABLES) + &pick(r, FIRST_ENDINGS),
             last: pick(r, LAST_STARTS) + &pick(r, LAST_ENDS),
-            price: price.max(1.0),
-            quantity: [1, 1, 1, 2, 2, 3, 4, 5, 6, 10][r.random_range(0..10)],
+            price,
+            cost: price * 0.55,
+            quantity: [1, 1, 1, 2, 2, 3, 4, 5, 6, 10][((many * 10.0) as usize).min(9)],
             discount: [0.0, 0.0, 0.0, 0.0, 0.05, 0.1, 0.15, 0.25][r.random_range(0..8)],
             // Each category in turn, so that a short table has all of them.
             kind: index % CATEGORIES.len() + CATEGORIES.len() * r.random_range(0..200),
             word: r.random_range(0..1_000),
+            placed: true,
+            tilt: 0.0,
+            limit: 0.0,
+            took: 0.0,
         }
     }
 }
 
+/// How much happens up to each day, added up: a little more every year, and most before
+/// the year ends.
+fn busy(first: i64, today: i64) -> Vec<f64> {
+    const SEASON: [f64; 12] = [
+        0.66, 0.62, 0.72, 0.74, 0.82, 0.86, 0.80, 0.74, 0.80, 0.86, 1.0, 0.98,
+    ];
+    let mut sum = 0.0;
+    (first..=today.max(first))
+        .map(|day| {
+            let (_, month, _) = civil_from_days(day);
+            sum += SEASON[month as usize - 1] * (1.0 + 0.07 * (day - first) as f64 / 365.25);
+            sum
+        })
+        .collect()
+}
+
+/// How far to go in each direction from one row to the next so that any number of them is
+/// spread evenly (Roberts' sequence).
+fn steps(n: usize) -> Vec<f64> {
+    let mut g = 2.0f64;
+    for _ in 0..40 {
+        g = (1.0 + g).powf(1.0 / (n as f64 + 1.0));
+    }
+    (1..=n).map(|i| g.powi(-(i as i32))).collect()
+}
+
+/// What a kind of thing differs by, where no table lists it.
+fn tilt_of(text: &str) -> f64 {
+    let n = text
+        .bytes()
+        .fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b.into()));
+    2.0 * spread_out(0.0, (n % 10_000) as usize) - 1.0
+}
+
+/// The first day of the week, month, quarter or year, for a column that is called that.
+fn period_start(w: &[String], day: i64) -> i64 {
+    let is = |x: &str| w.iter().any(|y| y == x);
+    let (year, month, _) = civil_from_days(day);
+    if is("end") || is("day") || is("date") && !is("start") {
+        day
+    } else if is("week") {
+        day - i64::from(weekday(day)) + 1
+    } else if is("month") {
+        days_from_civil(year, month, 1)
+    } else if is("quarter") {
+        days_from_civil(year, (month - 1) / 3 * 3 + 1, 1)
+    } else if is("year") {
+        days_from_civil(year, 1, 1)
+    } else {
+        day
+    }
+}
+
+/// The date something was finished, which it may not be yet.
+fn is_done(w: &[String]) -> bool {
+    const DONE: &[&str] = &["solved", "resolved", "closed", "completed", "finished"];
+    w.iter().any(|x| DONE.contains(&x.as_str()))
+}
+
+/// The unit of a column that says how long something took, in seconds.
+fn unit_of(w: &[String]) -> Option<f64> {
+    w.iter().find_map(|x| match x.as_str() {
+        "days" => Some(86_400.0),
+        "hours" => Some(3_600.0),
+        "minutes" => Some(60.0),
+        "seconds" => Some(1.0),
+        _ => None,
+    })
+}
+
+/// The unit a table measures time in: that of what is due, if it says.
+fn limit_unit(names: &[Vec<String>], table: &SchemaTable) -> f64 {
+    let of = |due: bool| {
+        (names.iter().zip(&table.columns))
+            .filter(|(_, c)| c.data_type.is_numeric())
+            .filter(|(w, _)| !due || w.iter().any(|x| LIMIT.contains(&x.as_str())))
+            .find_map(|(w, _)| unit_of(w))
+    };
+    of(true).or_else(|| of(false)).unwrap_or(3_600.0)
+}
+
+/// How many: of an item, or of all the orders of a day.
+const QUANTITY: &[&str] = &["quantity", "qty", "units", "orders", "transactions"];
+/// Words for how long something may take.
+const LIMIT: &[&str] = &[
+    "due", "sla", "limit", "allowed", "promised", "max", "maximum",
+];
 const MONEY: &[&str] = &[
     "amount", "total", "sales", "revenue", "value", "net", "gross", "spend", "income", "expense",
     "balance", "subtotal", "turnover",
@@ -1036,6 +1441,31 @@ const DAYS: [&str; 7] = [
     "Sunday",
 ];
 
+/// People who work for the company, of whom there are fewer than customers.
+const STAFF: &[&str] = &[
+    "employee",
+    "staff",
+    "driver",
+    "agent",
+    "rep",
+    "representative",
+    "salesperson",
+    "seller",
+    "manager",
+    "assignee",
+];
+
+fn is_staff(about: &[String]) -> bool {
+    about.iter().any(|w| STAFF.contains(&w.as_str()))
+        || about.iter().any(|w| w == "person") && about.iter().any(|w| w == "sale" || w == "sales")
+}
+
+fn is_place(about: &[String]) -> bool {
+    about
+        .iter()
+        .any(|w| PLACES.contains(&w.as_str()) && w != "city")
+}
+
 fn is_party(about: &[String]) -> bool {
     about.iter().any(|w| PEOPLE.contains(&w.as_str()))
 }
@@ -1054,6 +1484,14 @@ fn names_of(w: &[String]) -> Option<Vec<String>> {
         .or(w.last())?;
     let of = words::singular(of);
     let kinds = w.last().is_some_and(|x| x == "type");
+    let any = |xs: &[&str]| w.iter().any(|x| xs.contains(&words::singular(x).as_str()));
+    // A kind of product or of cost, whichever word says it is a kind.
+    if any(&["line", "family", "range", "type", "group"]) && any(&["product", "item"]) {
+        return Some(CATEGORIES.iter().map(|c| c.0.to_string()).collect());
+    }
+    if any(&["type", "category", "kind", "group"]) && any(&["cost", "expense", "spend"]) {
+        return own(&["Salaries", "Materials", "Software", "Travel", "Rent"]);
+    }
     match of.as_str() {
         "status" | "state" if !kinds => {
             own(&["Completed", "Open", "In progress", "On hold", "Cancelled"])
@@ -1076,6 +1514,8 @@ fn names_of(w: &[String]) -> Option<Vec<String>> {
             "Support",
             "People",
         ]),
+        "team" => own(&["Accounts", "Payments", "Technical", "Onboarding", "Returns"]),
+        "scenario" => own(&["Actual", "Budget"]),
         "currency" => own(&["USD", "EUR", "GBP", "DKK", "SEK", "CAD"]),
         "gender" | "sex" => own(&["Female", "Male", "Other"]),
         "brand" => own(BRANDS),
