@@ -183,6 +183,18 @@ pub(super) fn definition(
     Some((ty, def))
 }
 
+/// The type of a filter that has nothing to say, or nothing Power BI has. Every filter in
+/// its own files has one, the fields of a drill-through page's too.
+pub(super) fn untold(kind: &FilterKind, p: &Projection) -> &'static str {
+    let column = matches!(p.field, FieldRef::Column { .. }) && p.aggregation.is_none();
+    match kind {
+        FilterKind::RelativeDate { .. } => "RelativeDate",
+        FilterKind::Advanced { .. } => "Advanced",
+        _ if column => "Categorical",
+        _ => "Advanced",
+    }
+}
+
 /// The field a slicer slices by.
 pub(super) fn sliced(v: &Visual) -> Option<&Projection> {
     v.roles.values().flatten().next()
@@ -257,7 +269,7 @@ fn state(model: &Model, list: &[ReportFilter], on: On) -> Option<Value> {
             continue;
         };
         let name = short(&f.id);
-        let mut c = json!({ "name": name, "type": "Categorical", "expression": expression, "howCreated": 1 });
+        let mut c = json!({ "name": name, "type": untold(&f.filter, &plain), "expression": expression, "howCreated": 1 });
         if let Some((ty, def)) = definition(model, &plain, &f.filter, on) {
             c["type"] = json!(ty);
             c["filter"] = def;

@@ -97,9 +97,9 @@ function Mini({ id, look, second, chrome = true }: { id: string; look: Look; sec
   );
 }
 
-function Card({ id, name, note, on, look, second, chrome, onPreview, onPick }: { id: string; name: string; note?: string; on: boolean; look: Look; second?: Look; chrome?: boolean; onPreview(on: boolean): void; onPick(): void }) {
+function Card({ id, name, note, on, look, second, chrome, onPreview, onPick }: { id: string; name: string; note?: string; on: boolean; look: Look; second?: Look; chrome?: boolean; onPreview(): void; onPick(): void }) {
   return (
-    <button type="button" role="radio" aria-label={name} aria-description={note} aria-checked={on} tabIndex={on ? 0 : -1} className={`theme-card ${on ? "is-on" : ""}`} data-theme-card={id} onClick={onPick} onPointerEnter={() => onPreview(true)} onPointerLeave={() => onPreview(false)} onFocus={() => onPreview(true)} onBlur={() => onPreview(false)}>
+    <button type="button" role="radio" aria-label={name} aria-description={note} aria-checked={on} tabIndex={on ? 0 : -1} className={`theme-card ${on ? "is-on" : ""}`} data-theme-card={id} onClick={onPick} onPointerEnter={onPreview} onFocus={onPreview}>
       <Mini id={id} look={look} second={second} chrome={chrome} />
       <span className="theme-swatches" aria-hidden>
         {[...look.charts.slice(0, second ? 3 : 6), ...(second ? second.charts.slice(0, 3) : [])].map((c, i) => (
@@ -115,8 +115,10 @@ function Card({ id, name, note, on, look, second, chrome, onPreview, onPick }: {
   );
 }
 
-/** A group of cards as one radio group: one tab stop, arrow keys between the cards. */
-function Group({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+/** A group of cards as one radio group: one tab stop, arrow keys between the cards.
+ * `onLeave` ends the preview when the pointer or the keyboard leaves the group, and not a
+ * card: between two cards the theme in use would flash. */
+function Group({ label, hint, onLeave, children }: { label: string; hint: string; onLeave(): void; children: ReactNode }) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -132,7 +134,7 @@ function Group({ label, hint, children }: { label: string; hint: string; childre
     <section className="theme-group">
       <h3>{label}</h3>
       <p className="theme-group-hint">{hint}</p>
-      <div className="theme-cards" role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
+      <div className="theme-cards" role="radiogroup" aria-label={label} onKeyDown={onKeyDown} onPointerLeave={onLeave} onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || onLeave()}>
         {children}
       </div>
     </section>
@@ -170,15 +172,19 @@ export function ThemeGallery() {
 
   // The choice in effect without the preview: a stored theme, else the desktop's default.
   const choice = appTheme(stored)?.id ?? (look.onOmarchy && stored !== SYSTEM ? OMARCHY : SYSTEM);
-  const pickApp = (id: string) => {
-    setApp(undefined);
-    void rpc({ type: "setAppTheme", theme: id });
+  // What is chosen stays previewed until the core has stored it: the theme before would
+  // flash in between. By then the pointer may be on another card, whose preview it is.
+  const pickApp = async (id: string) => {
+    setApp(id);
+    await rpc({ type: "setAppTheme", theme: id });
+    if (useThemeDraft.getState().app === id) setApp(undefined);
   };
   const own = model?.report.theme ?? null;
   const pinned = own && (own.json as { followDesktop?: unknown }).followDesktop !== true ? own : null;
-  const pickReport = (theme: ReportTheme | null) => {
-    setDraft(undefined);
-    if (JSON.stringify(theme) !== JSON.stringify(own)) void commit("Change theme", [{ op: "setTheme", theme }]);
+  const pickReport = async (theme: ReportTheme | null) => {
+    setDraft(theme);
+    if (JSON.stringify(theme) !== JSON.stringify(own)) await commit("Change theme", [{ op: "setTheme", theme }]);
+    if (useThemeDraft.getState().draft === theme) setDraft(undefined);
   };
   const light = appTheme(SYSTEM_LIGHT)!;
   const dark = appTheme(SYSTEM_DARK)!;
@@ -191,20 +197,20 @@ export function ThemeGallery() {
   return (
     <Dialog open={open} onOpenChange={setOpen} title={t("Themes")} width={640} side>
       <div className="theme-gallery">
-        <Group label={t("App theme")} hint={t("For charted itself, and for every report that follows it.")}>
-          <Card id="app-system" name={t("Match system")} note={t("%1 or %2", light.name, dark.name)} on={choice === SYSTEM} look={lookOf(light)} second={lookOf(dark)} onPreview={(on) => setApp(on ? SYSTEM : undefined)} onPick={() => pickApp(SYSTEM)} />
-          {look.onOmarchy && deskLook && <Card id="app-omarchy" name={t("Omarchy")} note={t("Follows the desktop")} on={choice === OMARCHY} look={deskLook} onPreview={(on) => setApp(on ? OMARCHY : undefined)} onPick={() => pickApp(OMARCHY)} />}
+        <Group label={t("App theme")} hint={t("For charted itself, and for every report that follows it.")} onLeave={() => setApp(undefined)}>
+          <Card id="app-system" name={t("Match system")} note={t("%1 or %2", light.name, dark.name)} on={choice === SYSTEM} look={lookOf(light)} second={lookOf(dark)} onPreview={() => setApp(SYSTEM)} onPick={() => void pickApp(SYSTEM)} />
+          {look.onOmarchy && deskLook && <Card id="app-omarchy" name={t("Omarchy")} note={t("Follows the desktop")} on={choice === OMARCHY} look={deskLook} onPreview={() => setApp(OMARCHY)} onPick={() => void pickApp(OMARCHY)} />}
           {APP_THEMES.map((th) => (
-            <Card key={th.id} id={`app-${th.id}`} name={th.name} note={th.mode === "light" ? t("Light") : t("Dark")} on={choice === th.id} look={lookOf(th)} onPreview={(on) => setApp(on ? th.id : undefined)} onPick={() => pickApp(th.id)} />
+            <Card key={th.id} id={`app-${th.id}`} name={th.name} note={th.mode === "light" ? t("Light") : t("Dark")} on={choice === th.id} look={lookOf(th)} onPreview={() => setApp(th.id)} onPick={() => void pickApp(th.id)} />
           ))}
         </Group>
         {model && (
           <>
-            <Group label={t("This report")} hint={t("Follows the app theme, or keeps a theme of its own: saved with the report and exported to Power BI.")}>
-              {following && <Card id="report-follow" name={t("Follow the app")} note={look.theme?.name ?? look.desktop?.name ?? t("Omarchy")} on={!pinned} look={following} chrome={false} onPreview={(on) => setDraft(on ? null : undefined)} onPick={() => pickReport(null)} />}
-              {imported && <Card id="report-current" name={imported.name} note={t("In this report")} on look={lookOfReport(imported)} chrome={false} onPreview={() => {}} onPick={() => {}} />}
+            <Group label={t("This report")} hint={t("Follows the app theme, or keeps a theme of its own: saved with the report and exported to Power BI.")} onLeave={() => setDraft(undefined)}>
+              {following && <Card id="report-follow" name={t("Follow the app")} note={look.theme?.name ?? look.desktop?.name ?? t("Omarchy")} on={!pinned} look={following} chrome={false} onPreview={() => setDraft(null)} onPick={() => void pickReport(null)} />}
+              {imported && <Card id="report-current" name={imported.name} note={t("In this report")} on look={lookOfReport(imported)} chrome={false} onPreview={() => setDraft(undefined)} onPick={() => {}} />}
               {BUILT_IN.map((th) => (
-                <Card key={th.name} id={`report-${th.name}`} name={th.name} on={pinned?.name === th.name} look={lookOfReport(th)} chrome={false} onPreview={(on) => setDraft(on ? th : undefined)} onPick={() => pickReport(th)} />
+                <Card key={th.name} id={`report-${th.name}`} name={th.name} on={pinned?.name === th.name} look={lookOfReport(th)} chrome={false} onPreview={() => setDraft(th)} onPick={() => void pickReport(th)} />
               ))}
             </Group>
             <div className="theme-actions">

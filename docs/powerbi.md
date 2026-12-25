@@ -126,7 +126,8 @@ imported again; settings Power BI didn't touch come back from the annotation. On
 settings work that way: a visual moved or given other fields in Power BI still comes back
 as charted wrote it.
 
-The mapping follows the files Power BI writes, nine sample reports and Microsoft's schemas.
+The mapping follows the files Power BI writes, Microsoft's 59 sample reports and its schemas
+([how each part is known](pbir-shapes.md)).
 Four reports were compared with the Power BI Service on screen in December 2026: the look
 comes close, with known differences ([KNOWN-LIMITS.md](KNOWN-LIMITS.md#how-it-looks)).
 
@@ -185,7 +186,7 @@ shows nothing extra.
 On the command line, `charted export pbip` prints the same list, and `--check` prints it
 without writing files.
 
-**Settings.** A test exports every visual with every setting the Format pane has. Of the 1574 settings on 30 types of visual, 1517 are carried, 2 are carried but for some of their values, and 55 are named in the export report.
+**Settings.** A test exports every visual with every setting the Format pane has. Of the 1574 settings on 30 types of visual, 1526 are carried, 2 are carried but for some of their values, and 46 are named in the export report.
 Carried means written in Power BI's own terms, in words Microsoft's theme schema has;
 charted's annotations don't count. It doesn't mean compared on screen: see
 [how far the export has been checked](#how-far-the-export-has-been-checked).
@@ -197,13 +198,14 @@ Named, not carried:
 | A card's value on the left, its label above the value, or a second measure as the change | The value in the middle, its label below it, and no change |
 | A multi-row card's columns, display units, decimals, bar at the right, or values under each value | As many side by side as fit, in the measure's format, with the bar at the left |
 | Small charts with an axis each | One shared axis |
-| How see-through an area chart is, the size of a scatter chart's points, a gauge's text size | Power BI's own |
+| The size of a scatter chart's points, a gauge's text size | Power BI's own |
 | A waterfall chart with gridlines on its category axis, or without its total | The other way round |
-| Average, min and max lines with a series, or on stacked and combined charts; a trend line over text, or on lines over stacked columns; a constant line on bars | No line |
+| Average, min and max lines with a series, or on stacked and combined charts; a trend line over text, or on lines over stacked columns | No line |
 | Icons in cells, and colour rules in percent | Left out |
 | Filters with *ends with*, *this* or *next* date periods, and Top N on a page or the report | The filter is there and filters nothing |
 | A visual drilled into one value | That level for every value |
 | Text that shrinks to fit, and pictures at their own size | Text at its size, and the picture fitted |
+| Text higher than its box | A scroll bar beside it. The report counts lines, not where long ones wrap |
 | Button icons for a page and for drill-through | A right arrow |
 | Fonts Power BI doesn't come with | Another font, where they aren't installed |
 
@@ -214,6 +216,9 @@ Visuals that came from Power BI go back with what they said and nothing else.
 
 **The theme.** A report without a theme of its own follows charted's, and is exported in the
 theme it is seen in. The command line can't know which that is: it uses Pine, and says so.
+With a dark theme, Power BI's filter pane is dark too. Under it the export names one of Power
+BI's base themes: its own for a report that came from Power BI, a plain one (`CY24SU10`) for one
+made in charted.
 
 ### JSON columns
 
@@ -278,7 +283,8 @@ conformance run: a test model is exported as a PBIP, published to the Power BI S
 refreshed and queried there (see [the conformance notes](../conformance/README.md)).
 The report export is checked against Microsoft's schemas, its formatting against
 Microsoft's theme schema, and a whole export round-trips through charted. Filters, slicer
-choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files.
+choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files. Which
+parts are known that well and which aren't is in [pbir-shapes.md](pbir-shapes.md).
 
 **In Power BI Desktop**, one export has been opened, in December 2026. It opened without
 errors, but no data was loaded. How the report (PBIR) looks there, and the M charted writes

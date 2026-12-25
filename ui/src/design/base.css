@@ -25,6 +25,8 @@
   --accent-fg: #06170d;
   --accent-soft: #1e402d;
   --accent-text: #4fbf7f;
+  --mark-axes: #4fbf7f;
+  --mark-dot: #f08a3c;
   --danger: #f08a80;
   --warning: #e9b949;
   --success: #4fbf7f;
@@ -85,6 +87,8 @@
     --accent-fg: #ffffff;
     --accent-soft: #d9e4d6;
     --accent-text: #1b5e3a;
+    --mark-axes: #1b5e3a;
+    --mark-dot: #e8791f;
     --danger: #a8321f;
     --warning: #8a5a00;
     --success: #22683f;
@@ -104,6 +108,12 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+/* Monaco works out the size of its lists without their borders. */
+.monaco-editor .suggest-widget,
+.monaco-editor .suggest-widget *,
+.monaco-editor .suggest-details-container * {
+  box-sizing: content-box;
 }
 
 html,

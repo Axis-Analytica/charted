@@ -13,8 +13,6 @@ pub(super) struct Lines {
 
 /// Charts whose measures can have lines of their own in Power BI.
 const OF_MEASURES: &[&str] = &["columnChart", "barChart", "lineChart", "areaChart"];
-/// Bars lie down, and which axis Power BI's constant line is on then isn't known.
-const LYING: &[&str] = &["barChart", "stackedBarChart"];
 
 pub(super) fn lines(model: &Model, v: &Visual) -> Lines {
     let mut out = Lines::default();
@@ -28,21 +26,18 @@ pub(super) fn lines(model: &Model, v: &Visual) -> Lines {
     let labels = o.get("labels").and_then(Value::as_bool) != Some(false);
     let ty = v.visual_type.as_str();
     if on("constant") {
-        if LYING.contains(&ty) {
-            out.lost.push("constant");
-        } else {
-            let n = o
-                .get("constantValue")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0);
-            let p = json!({
-                "show": yes(true), "displayName": say("Constant line 1"),
-                "value": { "expr": { "Literal": { "Value": format!("{n}D") } } },
-                "lineColor": ink(1), "style": say("dashed"), "dataLabelShow": yes(labels),
-            });
-            let e = json!({ "properties": p, "selector": { "id": "1" } });
-            out.entries.push(("y1AxisReferenceLine", e));
-        }
+        // The axis of the values, also where bars lie down and it is the horizontal one.
+        let n = o
+            .get("constantValue")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let p = json!({
+            "show": yes(true), "displayName": say("Constant line 1"),
+            "value": { "expr": { "Literal": { "Value": format!("{n}D") } } },
+            "lineColor": ink(1), "style": say("dashed"), "dataLabelShow": yes(labels),
+        });
+        let e = json!({ "properties": p, "selector": { "id": "1" } });
+        out.entries.push(("y1AxisReferenceLine", e));
     }
     let split = v.roles.get("series").is_some_and(|r| !r.is_empty());
     let mut id = 0;

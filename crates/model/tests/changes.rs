@@ -103,6 +103,7 @@ fn fixture() -> Model {
         roles: vec![role("role-1", "Bikes", &["t-prod"])],
         extras: Default::default(),
         report: Report {
+            base_theme: None,
             pages: vec![Page {
                 id: "p-1".into(),
                 settings: PageSettings::named("Overview"),

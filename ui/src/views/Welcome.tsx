@@ -1,6 +1,6 @@
 // The first screen: three ways in that weigh the same (a schema and no data, a file, a
 // Power BI project), the sample reports to look at, and recent projects.
-import { ArrowUpRight, BookOpen, ChartColumnBig, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, LayoutTemplate, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, LayoutTemplate, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
 import { useEffect } from "react";
 import { setupNeeded } from "../agent/setup";
 import { openDocs } from "../app/FileMenu";
@@ -10,6 +10,7 @@ import type { AppState } from "../bridge/generated/AppState";
 import { relativeTime, useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Kbd } from "../kit/Kbd";
+import { Mark } from "../kit/Mark";
 import { useGetData } from "../query/getDataState";
 import { useAgent } from "../state/agent";
 import { SamplePreview } from "./SamplePreview";
@@ -27,7 +28,7 @@ export function Welcome({ state }: { state: AppState }) {
       <div className="welcome-inner">
         <header className="welcome-hero">
           <div className="welcome-brand">
-            <ChartColumnBig size={30} strokeWidth={1.75} className="welcome-mark" />
+            <Mark size={30} />
             <h1>charted</h1>
           </div>
           <p className="welcome-lead">{t("AI-native BI that runs on your computer")}</p>

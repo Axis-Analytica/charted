@@ -251,7 +251,7 @@ const NAV = [
   ["agents", "AI agents"],
   ["limits", "Known limits"],
 ];
-const MARK = `<svg class="mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 3v17h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><rect x="7" y="13" width="3.2" height="5" rx=".8" opacity=".55"/><rect x="12" y="9" width="3.2" height="9" rx=".8" opacity=".78"/><rect x="17" y="4.5" width="3.2" height="13.5" rx=".8"/></svg>`;
+const MARK = `<svg class="mark" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M7.6 5.90V20.5M3.50 16.4H18.10" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M7.6 2.35L10.35 6.2H4.85ZM21.65 16.4L17.80 19.15V13.65Z" fill="currentColor" stroke="currentColor" stroke-width=".9" stroke-linejoin="round"/><circle class="dot" cx="15.4" cy="8.9" r="2.75"/></svg>`;
 
 function frame(page, title, description, body) {
   const nav = NAV.map(([id, label]) => `<li><a href="${id}.html"${id === page ? ' aria-current="page"' : ""}>${label}</a></li>`).join("");

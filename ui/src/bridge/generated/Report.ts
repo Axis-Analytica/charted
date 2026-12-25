@@ -20,6 +20,11 @@ diagram: { [key in string]: DiagramPosition },
  */
 theme?: ReportTheme | null, 
 /**
+ * The base theme a report from Power BI names (`CY24SU10`), which says how what its
+ * visuals leave unsaid looks there. An export names it again.
+ */
+baseTheme?: string | null, 
+/**
  * Saved views of the report, in order.
  */
 bookmarks?: Array<Bookmark>, };

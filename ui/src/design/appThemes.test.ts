@@ -6,6 +6,7 @@
 // well as hue, and 3:1 against the surfaces the marks sit on.
 import { describe, expect, it } from "vitest";
 import { APP_THEMES, OMARCHY, SYSTEM, appTokens, reportThemeOf, resolveAppTheme, worst } from "./appThemes";
+import { SUGGEST_COLORS } from "../dax/suggestColors";
 import { contrast, parseHex, type RGB } from "./color";
 
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -43,9 +44,24 @@ describe.each(APP_THEMES)("the $name theme", (t) => {
     for (const k of ["--fg", "--fg-strong", "--fg-muted", "--fg-faint", "--accent-text", "--danger", "--warning", "--success", "--info"]) expect(worst(tokens[k]!, chrome), k).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("has suggestions in the DAX editor that read, the chosen one too", () => {
+    const of = (name: keyof typeof SUGGEST_COLORS) => tokens[SUGGEST_COLORS[name]]!;
+    const list = of("editorSuggestWidget.background");
+    const chosen = of("editorSuggestWidget.selectedBackground");
+    for (const k of ["foreground", "highlightForeground"] as const) expect(contrast(of(`editorSuggestWidget.${k}`), list), k).toBeGreaterThanOrEqual(4.5);
+    for (const k of ["selectedForeground", "selectedIconForeground", "focusHighlightForeground"] as const) expect(contrast(of(`editorSuggestWidget.${k}`), chosen), k).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("has an accent that works as a fill and as a focus ring", () => {
     expect(contrast(t.on, t.accent)).toBeGreaterThanOrEqual(4.5);
     expect(worst(t.accent, [t.app, t.panel, t.page])).toBeGreaterThanOrEqual(3);
+  });
+
+  it("has a mark whose axes and point stand out, and apart", () => {
+    const [axes, dot] = [tokens["--mark-axes"]!, tokens["--mark-dot"]!];
+    expect(worst(axes, [t.app, t.panel])).toBeGreaterThanOrEqual(3);
+    expect(worst(dot, [t.app, t.panel])).toBeGreaterThanOrEqual(2.4);
+    expect(apart(axes, dot)).toBeGreaterThanOrEqual(20);
   });
 
   it("marks a change for the better or worse readably on the page and its cards", () => {

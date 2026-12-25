@@ -1992,9 +1992,6 @@
   "An axis of its own for each small chart": "محور خاص لكل مخطط صغير",
   "The small charts share one axis in Power BI.": "تتشارك المخططات الصغيرة محوراً واحداً في Power BI.",
   "In Power BI, turn off the shared y-axis in the visual's format settings.": "في Power BI، أوقف المحور الصادي المشترك في إعدادات تنسيق المرئي.",
-  "How see-through the areas are": "مدى شفافية المساحات",
-  "Power BI uses its own transparency.": "يستخدم Power BI شفافيته الخاصة.",
-  "Set it in Power BI, under Shade area.": "اضبطها في Power BI ضمن تظليل المساحة (Shade area).",
   "The size of the points": "حجم النقاط",
   "Power BI uses its own size: it counts in other units.": "يستخدم Power BI حجمه الخاص، إذ يحسبه بوحدات أخرى.",
   "Set it in Power BI, under Markers.": "اضبطه في Power BI ضمن العلامات (Markers).",
@@ -2007,9 +2004,6 @@
   "A picture at its own size": "صورة بحجمها الأصلي",
   "Power BI fits the picture to where it is.": "يلائم Power BI الصورة مع مكانها.",
   "Set the picture to fit or to fill.": "اضبط الصورة على الملاءمة أو الملء.",
-  "The constant line": "الخط الثابت",
-  "It isn't exported for bars that lie down.": "لا يُصدَّر للأشرطة الأفقية.",
-  "Use a column chart, or add the line in Power BI's Analytics pane.": "استخدم مخططاً عمودياً، أو أضف الخط في جزء التحليلات (Analytics) في Power BI.",
   "The average, min or max line": "خط المتوسط أو الحد الأدنى أو الأقصى",
   "Power BI has no such line for each series, nor on stacked and combined charts.": "لا يوجد في Power BI خط كهذا لكل سلسلة، ولا في المخططات المكدسة والمدمجة.",
   "Leave the series out, or show the number in a card.": "احذف السلسلة، أو اعرض الرقم في بطاقة.",
@@ -2121,5 +2115,8 @@
     "few": "و%n أخرى",
     "many": "و%n أخرى",
     "other": "و%n أخرى"
-  }
+  },
+  "Text higher than its box": "نص أعلى من مربعه",
+  "Power BI shows a scroll bar beside it.": "يعرض Power BI شريط تمرير بجانبه.",
+  "Make the box higher, or the text smaller.": "اجعل المربع أعلى أو النص أصغر."
 }

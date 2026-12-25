@@ -1068,7 +1068,9 @@ impl Holds {
                 _ => "true or false",
             },
             DataType::Date => match date(&given) {
-                Some((day, None | Some("00:00:00"))) => return Ok(day.to_string()),
+                Some((day, time)) if time.as_deref().is_none_or(|t| t == "00:00:00") => {
+                    return Ok(day.to_string());
+                }
                 _ => "dates, written \"2025-01-31\"",
             },
             DataType::DateTime | DataType::DateTimeTz => match date(&given) {
@@ -1111,31 +1113,49 @@ impl Holds {
     }
 }
 
-/// An ISO date and its time to the second, if it has one: `2025-01-31`, `2025-01-31T09:30`.
-fn date(s: &str) -> Option<(&str, Option<&str>)> {
+/// An ISO date, and its time to the second if it has one: `2025-01-31`, `2025-01-31T09:30`.
+/// A time in another zone (`+02:00`) or with a part of a second isn't one: dropping either
+/// would filter on another moment than was asked for.
+fn date(s: &str) -> Option<(&str, Option<String>)> {
     let s = s.strip_suffix('Z').unwrap_or(s);
-    let day = s.get(..10)?;
-    let number = |r: std::ops::Range<usize>, most: u32| {
-        let part = s.get(r)?;
-        let n: u32 = part
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| part.parse().ok())??;
-        (n <= most).then_some(n)
+    let (day, time) = match s.split_once(['T', ' ']) {
+        Some((day, time)) => (day, Some(time)),
+        None => (s, None),
     };
-    let b = day.as_bytes();
-    number(0..4, 9999)?;
-    if b[4] != b'-' || b[7] != b'-' || number(5..7, 12)? == 0 || number(8..10, 31)? == 0 {
-        return None;
-    }
-    if s.len() == 10 {
+    let numbers = |part: &str, by: char, widths: &[usize]| -> Option<Vec<u32>> {
+        let parts: Vec<&str> = part.split(by).collect();
+        (parts.len() == widths.len()).then_some(())?;
+        parts
+            .iter()
+            .zip(widths)
+            .map(|(p, w)| {
+                (p.len() == *w && p.bytes().all(|b| b.is_ascii_digit()))
+                    .then(|| p.parse().ok())
+                    .flatten()
+            })
+            .collect()
+    };
+    let d = numbers(day, '-', &[4, 2, 2])?;
+    let leap = d[0] % 4 == 0 && (d[0] % 100 != 0 || d[0] % 400 == 0);
+    let days = match d[1] {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    (1..=days).contains(&d[2]).then_some(())?;
+    let Some(time) = time else {
         return Some((day, None));
-    }
-    let time = s.get(11..19)?;
-    let t = s.as_bytes();
-    (matches!(t[10], b'T' | b' ') && t[13] == b':' && t[16] == b':').then_some(())?;
-    (number(11..13, 23).is_some() && number(14..16, 59).is_some() && number(17..19, 59).is_some())
-        .then_some((day, Some(time)))
+    };
+    let time = match time.split_once('.') {
+        Some((whole, part)) if !part.is_empty() && part.bytes().all(|b| b == b'0') => whole,
+        _ => time,
+    };
+    let t = numbers(time, ':', &[2, 2, 2]).or_else(|| numbers(time, ':', &[2, 2]))?;
+    let second = t.get(2).copied().unwrap_or(0);
+    (t[0] < 24 && t[1] < 60 && second < 60)
+        .then(|| (day, Some(format!("{:02}:{:02}:{second:02}", t[0], t[1]))))
 }
 
 fn upsert(list: &mut Vec<ReportFilter>, field: Projection, filter: Option<FilterKind>) {
@@ -1350,4 +1370,33 @@ fn bookmark(cx: &Cx, args: &Value) -> Res<Done> {
             },
         ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::date;
+
+    #[test]
+    fn dates_and_times_are_read_whole_or_not_at_all() {
+        let at = |t: &str| Some(("2025-01-31", Some(t.to_string())));
+        assert_eq!(date("2025-01-31"), Some(("2025-01-31", None)));
+        assert_eq!(date("2025-01-31T09:30"), at("09:30:00"));
+        assert_eq!(date("2025-01-31 09:30:15"), at("09:30:15"));
+        assert_eq!(date("2025-01-31T09:30:15.000Z"), at("09:30:15"));
+        assert_eq!(date("2024-02-29"), Some(("2024-02-29", None)));
+        for no in [
+            "2025-02-29",
+            "2025-04-31",
+            "2025-13-01",
+            "2025-1-31",
+            "31/01/2025",
+            "2025-01-31T09:30:00+02:00",
+            "2025-01-31T09:30:15.250",
+            "2025-01-31T24:00",
+            "2025-01-31T",
+            "",
+        ] {
+            assert_eq!(date(no), None, "{no}");
+        }
+    }
 }

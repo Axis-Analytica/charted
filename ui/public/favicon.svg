@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0a0a0f"/>
-  <rect x="16" y="16" width="480" height="480" rx="84" fill="#14141b"/>
-  <path d="M104 96 V416 H424" fill="none" stroke="#3f3f46" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="152" y="292" width="64" height="100" rx="10" fill="#f97316" opacity="0.5"/>
-  <rect x="248" y="212" width="64" height="180" rx="10" fill="#f97316" opacity="0.75"/>
-  <rect x="344" y="124" width="64" height="268" rx="10" fill="#f97316"/>
+  <defs><linearGradient id="tile" x1=".33" y1="0" x2=".67" y2="1"><stop stop-color="#24764a"/><stop offset="1" stop-color="#154a2d"/></linearGradient></defs>
+  <rect width="512" height="512" rx="115" fill="url(#tile)"/>
+  <g transform="translate(81.92 81.92) scale(14.5067)">
+    <path d="M7.6 5.70V20.6M3.40 16.4H18.30" fill="none" stroke="#fbfbf4" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M7.6 1.85L10.90 6.0H4.30ZM22.15 16.4L18.00 19.70V13.10Z" fill="#fbfbf4" stroke="#fbfbf4" stroke-width="0.9" stroke-linejoin="round"/>
+    <circle cx="15.6" cy="8.5" r="3.2" fill="#f7a04f"/>
+  </g>
 </svg>
