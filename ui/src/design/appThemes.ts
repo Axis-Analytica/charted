@@ -10,7 +10,7 @@
 // run the tests.
 import type { ReportTheme } from "../bridge/generated/ReportTheme";
 import { contrast, ensureContrast, mix } from "./color";
-import type { Tokens } from "./theme";
+import { markTokens, type Tokens } from "./theme";
 
 export interface AppTheme {
   id: string;
@@ -230,6 +230,7 @@ export function appTokens(t: AppTheme): Tokens {
     "--accent-fg": t.on,
     "--accent-soft": soft,
     "--accent-text": readable(t.accent, surfaces, 4.5),
+    ...markTokens(t.accent, t.text, t.panel, dark),
     "--danger": readable(t.down, surfaces, 4.5),
     "--warning": readable(warning, surfaces, 4.5),
     "--success": readable(t.up, surfaces, 4.5),

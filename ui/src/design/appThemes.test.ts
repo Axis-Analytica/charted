@@ -57,6 +57,13 @@ describe.each(APP_THEMES)("the $name theme", (t) => {
     expect(worst(t.accent, [t.app, t.panel, t.page])).toBeGreaterThanOrEqual(3);
   });
 
+  it("has a mark whose axes and point stand out, and apart", () => {
+    const [axes, dot] = [tokens["--mark-axes"]!, tokens["--mark-dot"]!];
+    expect(worst(axes, [t.app, t.panel])).toBeGreaterThanOrEqual(3);
+    expect(worst(dot, [t.app, t.panel])).toBeGreaterThanOrEqual(2.4);
+    expect(apart(axes, dot)).toBeGreaterThanOrEqual(20);
+  });
+
   it("marks a change for the better or worse readably on the page and its cards", () => {
     expect(worst(t.up, report)).toBeGreaterThanOrEqual(4.5);
     expect(worst(t.down, report)).toBeGreaterThanOrEqual(4.5);

@@ -17,7 +17,9 @@
 .welcome-inner { width: min(880px, calc(100vw - 48px)); margin-inline: auto; display: grid; gap: 14px; padding-block: clamp(20px, calc((100vh - 680px) / 2), 120px) 20px; }
 .welcome-hero { display: grid; justify-items: start; margin-bottom: 4px; }
 .welcome-brand { display: flex; align-items: center; gap: 8px; }
-.welcome-mark { width: 24px; height: 24px; color: var(--accent); }
+.mark-axes { stroke: var(--mark-axes); }
+.mark-heads { fill: var(--mark-axes); }
+.mark-dot { fill: var(--mark-dot); }
 .welcome h1 { margin: 0; font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.02em; color: var(--fg-strong); }
 .welcome-lead { margin: 12px 0 0; font-size: 30px; line-height: 1.16; font-weight: 640; letter-spacing: -0.026em; color: var(--fg-strong); text-wrap: balance; }
 .welcome-sub { margin: 6px 0 0; color: var(--fg-muted); font-size: var(--text-lg); }
@@ -78,7 +80,7 @@
 .topbar-in { display: flex; align-items: center; gap: 2px; height: 100%; min-width: 0; padding-inline: 12px 8px; }
 .topbar-in > * { flex: none; }
 .topbar-title { display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline-end: 8px; }
-.topbar-mark { color: var(--accent); flex: none; }
+.topbar-mark { flex: none; }
 .project-name { max-width: 280px; font-weight: 600; color: var(--fg-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-in[data-level="3"] .topbar-title { flex: 0 1 auto; min-width: 64px; }
 .dirty-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
