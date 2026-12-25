@@ -246,6 +246,10 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Themes: the theme in use no longer flashes between two cards the pointer goes across,
+  nor when one is chosen.
+- The DAX editor's suggestions: the chosen one was white on a pale row in the light themes,
+  and no theme showed which one it was; the last row was cut through.
 - *Transform data*: the buttons of the chosen step, and the end of the *Name* box, were cut
   off at the edge of the window.
 - A number in thousands or millions keeps the dollar sign and the plus of a format like
