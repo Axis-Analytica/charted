@@ -21,7 +21,7 @@
 <h1>Known limits</h1>
 <p class="lead">The things to know before you move real work. charted does much of what Power BI Desktop does, and not all of it.</p>
 <section>
-<h2>Files</h2>
+<h2 id="files">Files</h2>
 <ul>
 <li>A <code>.pbix</code> is read, never written. charted saves a project of its own, and exports Power BI projects (<code>.pbip</code>).</li>
 <li>An encrypted <code>.pbix</code>, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.</li>
@@ -31,7 +31,7 @@
 </ul>
 </section>
 <section>
-<h2>How it looks</h2>
+<h2 id="how-it-looks">How it looks</h2>
 <ul>
 <li>Three Microsoft samples and one real report were compared with the Power BI Service in December 2026. The look comes close; expect differences in fonts, spacing and default colours.</li>
 <li>Shadows, padding, analytics lines, chart colours that follow a rule and icons in table cells don't come across.</li>
@@ -39,7 +39,7 @@
 </ul>
 </section>
 <section>
-<h2>Data</h2>
+<h2 id="data">Data</h2>
 <ul>
 <li>charted only imports data. There is no DirectQuery and no live connection to a published model.</li>
 <li>Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. PostgreSQL has not been tried against a real server. SQL Server, SharePoint, Snowflake and the rest are not there yet.</li>
@@ -48,7 +48,7 @@
 </ul>
 </section>
 <section>
-<h2>Model and DAX</h2>
+<h2 id="model-and-dax">Model and DAX</h2>
 <ul>
 <li>Many-to-many and one-to-one relationships filter as Microsoft's documentation says, but the numbers have not been compared with Power BI's.</li>
 <li>Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations and <code>UNION</code> are not there yet. A measure that uses one shows an error rather than a wrong number.</li>
@@ -56,7 +56,7 @@
 </ul>
 </section>
 <section>
-<h2>On your computer</h2>
+<h2 id="on-your-computer">On your computer</h2>
 <ul>
 <li>The Mac and Windows installers are not signed yet, so each system asks before the first start.</li>
 <li>On a Mac and on Windows, PDF export goes through the system's print dialog.</li>

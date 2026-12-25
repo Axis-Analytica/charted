@@ -161,3 +161,114 @@ test("Match system follows the system's light or dark mode, live", async ({ page
   await pickTheme(page, "App theme", "Match system");
   await expect(theme(page)).toHaveAttribute("data-theme", "evergreen");
 });
+
+/** Every theme the window has shown since, in order. */
+async function watchThemes(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: string[] };
+    w.seen = [];
+    new MutationObserver(() => w.seen.push(document.documentElement.dataset.theme!)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+  return () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+}
+
+test("going from one theme to the next, and choosing one, doesn't flash the theme before", async ({ page }) => {
+  await openSample(page);
+  const gallery = await openThemes(page);
+  const middle = async (name: string) => {
+    const b = (await themeCard(page, "App theme", name).boundingBox())!;
+    return [b.x + b.width / 2, b.y + b.height / 2] as const;
+  };
+  await themeCard(page, "App theme", "Paper").hover();
+  await expect(theme(page)).toHaveAttribute("data-theme", "paper");
+  const seen = await watchThemes(page);
+  // Across the space between the cards, slowly enough to be in it.
+  await page.mouse.move(...(await middle("Harbor")), { steps: 40 });
+  await expect(theme(page)).toHaveAttribute("data-theme", "harbor");
+  expect(await seen()).not.toContain("pine");
+  // Chosen, it stays: Pine doesn't come back while the core stores it.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(themeCard(page, "App theme", "Harbor")).toHaveAttribute("aria-checked", "true");
+  await gallery.getByRole("heading", { name: "Themes" }).hover();
+  await expect(page.getByTestId("status-theme")).toHaveText(/^\s*Harbor\s*$/);
+  expect(await seen()).not.toContain("pine");
+
+  // The same for the report's own theme, watched at every frame.
+  await themeCard(page, "This report", "Ember").hover();
+  await expect.poll(() => reportPage(page)).toBe(EMBER.page);
+  await page.evaluate(() => {
+    const w = window as unknown as { pages: Set<string> };
+    w.pages = new Set();
+    const look = () => {
+      w.pages.add(getComputedStyle(document.querySelector('[data-testid="report-page"]')!).backgroundColor);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(themeCard(page, "This report", "Ember")).toHaveAttribute("aria-checked", "true");
+  await gallery.getByRole("heading", { name: "Themes" }).hover();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => [...(window as unknown as { pages: Set<string> }).pages])).toEqual([EMBER.page]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => reportPage(page)).toBe(HARBOR.page);
+});
+
+test("the DAX editor's suggestions read in every theme, and the list fits its frame", async ({ page }) => {
+  await openSample(page);
+  await page.locator(".toolbar").getByRole("button", { name: "New measure", exact: true }).click();
+  const formula = page.getByRole("textbox", { name: "Measure formula" });
+  await expect(formula).toBeVisible();
+  const list = page.locator(".suggest-widget.visible");
+  for (const name of ["Pine", "Evergreen", "Harbor", "Paper", "Graphite", "Ember", "Orchid"]) {
+    await pickTheme(page, "App theme", name);
+    await expect(theme(page)).toHaveAttribute("data-theme", name.toLowerCase());
+    await formula.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await page.keyboard.type("M = DIVIDE ( [Tot", { delay: 20 });
+    await expect(list.locator(".monaco-list-row.focused")).toContainText("[Tot");
+    if (shots) await list.screenshot({ path: `${shots}/suggest-${name}.png` });
+    const worst = await list.evaluate((el) => {
+      const rgb = (c: string) => c.match(/[\d.]+/g)!.map(Number);
+      const light = (c: number[]) => c.slice(0, 3).map((x) => ((x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i]!, 0);
+      /** What is behind an element: the nearest background that is there. */
+      const behind = (e: Element | null): number[] => {
+        const c = rgb(getComputedStyle(e!).backgroundColor);
+        return c.length === 3 || c[3] ? c : behind(e!.parentElement);
+      };
+      const out = [...el.querySelectorAll(".monaco-list-row .label-name, .monaco-list-row .highlight, .monaco-list-row .details-label")]
+        .filter((e) => e.textContent)
+        .map((e) => {
+          const [a, b] = [light(rgb(getComputedStyle(e).color)), light(behind(e))];
+          return { text: e.textContent, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+        });
+      return out.sort((a, b) => a.ratio - b.ratio)[0]!;
+    });
+    expect(worst.ratio, `${name}: ${worst.text}`).toBeGreaterThanOrEqual(4.5);
+    // The chosen row is seen to be chosen: what lies behind its text isn't what lies behind
+    // the others'.
+    const [chosen, other] = await list.evaluate((el) =>
+      [".monaco-list-row.focused", ".monaco-list-row:not(.focused)"].map((row) => {
+        for (let e = el.querySelector(`${row} .label-name`); e; e = e.parentElement) {
+          const c = getComputedStyle(e).backgroundColor;
+          if (c !== "rgba(0, 0, 0, 0)") return c;
+        }
+        return "";
+      }),
+    );
+    expect(chosen, name).not.toBe(other);
+    // The rows fill the frame: none is cut through.
+    const cut = await list.evaluate((el) => {
+      const box = el.querySelector(".monaco-list")!.getBoundingClientRect();
+      return Math.abs(el.clientHeight - box.height);
+    });
+    expect(cut).toBeLessThanOrEqual(1);
+    // The list closes, and the next theme's is a new one.
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+  }
+});

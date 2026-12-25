@@ -21,6 +21,7 @@ import "monaco-editor/features/suggest/register";
 import "monaco-editor/editor/contrib/suggest/browser/suggestController";
 import "monaco-editor/features/wordOperations/register";
 import { dax, splitFormula } from "./service";
+import { SUGGEST_COLORS } from "./suggestColors";
 
 /** Per editor model: the calculated column's table, when editing one. */
 export const homes = new WeakMap<monaco.editor.ITextModel, string | null>();
@@ -196,10 +197,7 @@ export function applyTheme(dark: boolean) {
       "editorError.foreground": hex("--danger"),
       "editorBracketMatch.background": `${hex("--selection")}80`,
       "editorBracketMatch.border": "#00000000",
-      "editorSuggestWidget.background": hex("--bg-overlay"),
-      "editorSuggestWidget.border": hex("--border-strong"),
-      "editorSuggestWidget.selectedBackground": hex("--bg-active"),
-      "editorSuggestWidget.highlightForeground": hex("--accent-text"),
+      ...Object.fromEntries(Object.entries(SUGGEST_COLORS).map(([name, token]) => [name, hex(token)])),
       "editorHoverWidget.background": hex("--bg-overlay"),
       "editorHoverWidget.border": hex("--border-strong"),
       "editorWidget.background": hex("--bg-overlay"),

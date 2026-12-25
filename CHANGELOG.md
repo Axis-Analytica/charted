@@ -258,6 +258,12 @@ afterwards from the Git history and the docs.
 - Power BI import: data bars and colour scales whose colours nobody had picked were left out,
   and buttons and shapes in one of the theme's shades lost it. The newer relative date slicer
   comes in as a relative one, not a list.
+- Themes: the theme in use no longer flashes between two cards the pointer goes across,
+  nor when one is chosen.
+- The DAX editor's suggestions: the chosen one was white on a pale row in the light themes,
+  and no theme showed which one it was; the last row was cut through.
+- *Transform data*: the buttons of the chosen step, and the end of the *Name* box, were cut
+  off at the edge of the window.
 - A number in thousands or millions keeps the dollar sign and the plus of a format like
   `+\$#,0;-\$#,0`: "+$232K" and not "232K".
 - A bar below zero is round at its own end and has its label past that end, not at zero.

@@ -132,6 +132,8 @@ test("clean stores_raw.csv, split and add a conditional column, merge into Store
   await expect(page.locator(".qe-code-text")).toContainText("CASE WHEN");
   await page.locator(".qe-code-tabs").getByRole("tab", { name: "M" }).click();
   await expect(page.locator(".qe-code-text")).toContainText("Table.AddColumn(");
+  // The chosen step's buttons are in the pane, not past its edge.
+  await expect.poll(() => page.locator(".qe-settings-body").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await shot(page, "m5-03-cleaned");
 
   // Undo and redo the last step; select an earlier step; drag a step up.
