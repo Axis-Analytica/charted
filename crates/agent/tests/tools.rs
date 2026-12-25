@@ -1103,3 +1103,183 @@ fn an_agent_starts_from_a_schema() {
     let e = err(&app, &turn, "start_from_schema", args("create"));
     assert!(e.contains("already has tables"), "{e}");
 }
+
+/// Filter values as a model writes them: numbers, true or false and dates as well as text.
+#[test]
+fn filter_values_may_be_numbers_booleans_and_dates() {
+    let (_dir, app) = sample();
+    let turn = Fake::new("filters");
+    ok(
+        &app,
+        &turn,
+        "add_visual",
+        json!({ "page": "Page 1", "type": "card", "title": "Checked", "fields": { "values": ["[Total Sales]"] } }),
+    );
+    let shown = || ok(&app, &turn, "query_visual", json!({ "visual": "Checked" })).text;
+    let whole = shown();
+    let with = |field: &str, filter: Value| {
+        ok(
+            &app,
+            &turn,
+            "set_filter",
+            json!({ "scope": "visual", "target": "Checked", "field": field, "filter": filter }),
+        );
+        let text = shown();
+        ok(
+            &app,
+            &turn,
+            "set_filter",
+            json!({ "scope": "visual", "target": "Checked", "field": field, "filter": null }),
+        );
+        text
+    };
+    let basic = |values: Value| json!({ "kind": "basic", "values": values });
+    // Each way of writing it filters, and to the same rows as the text that always worked.
+    for (field, text, ways) in [
+        (
+            "'Date'[Year]",
+            json!(["2025"]),
+            vec![
+                json!([2025]),
+                json!([2025.0]),
+                json!([" 2025 "]),
+                json!(2025),
+                json!("2025"),
+            ],
+        ),
+        (
+            "'Date'[IsWeekend]",
+            json!(["true"]),
+            vec![json!([true]), json!(["TRUE"]), json!(true)],
+        ),
+        (
+            "'Date'[Date]",
+            json!(["2025-03-01"]),
+            vec![
+                json!(["2025-03-01T00:00:00"]),
+                json!(["2025-03-01T00:00:00Z"]),
+                json!("2025-03-01"),
+            ],
+        ),
+        (
+            "'Date'[Year]",
+            json!(["2024", "2025"]),
+            vec![json!([2024, 2025]), json!([2024, "2025"])],
+        ),
+        (
+            "'Product'[Category]",
+            json!(["Camping"]),
+            vec![json!("Camping")],
+        ),
+    ] {
+        let expected = with(field, basic(text));
+        assert_ne!(expected, whole, "{field}");
+        for way in ways {
+            assert_eq!(with(field, basic(way.clone())), expected, "{field} {way}");
+        }
+    }
+    // Text columns take a number for what it looks like, and blanks stay blanks.
+    with("'Store'[StoreCode]", basic(json!([7, null])));
+
+    // Conditions: numbers, a range, and a part of the text.
+    let condition = |c: Value| json!({ "kind": "advanced", "conditions": [c] });
+    let year = with("'Date'[Year]", basic(json!([2025])));
+    for c in [
+        json!({ "op": "equals", "value": 2025 }),
+        json!({ "op": "between", "value": 2025, "value2": 2025.0 }),
+        json!({ "op": "greaterOrEqual", "value": "2025" }),
+        json!({ "op": "endsWith", "value": 25 }),
+    ] {
+        assert_eq!(with("'Date'[Year]", condition(c.clone())), year, "{c}");
+    }
+
+    // A decimal number has more than one text (2.5, 2.5000): it is compared as a number.
+    let priced = with(
+        "'Product'[ListPrice]",
+        condition(json!({ "op": "greater", "value": 20.5 })),
+    );
+    assert_ne!(priced, whole);
+    ok(
+        &app,
+        &turn,
+        "set_filter",
+        json!({ "scope": "visual", "target": "Checked", "field": "'Product'[ListPrice]", "filter": basic(json!([19.99, 24.5])) }),
+    );
+    let m = model(&app);
+    let checked = m
+        .report
+        .pages
+        .iter()
+        .flat_map(|p| &p.visuals)
+        .find(|v| v.visual_type == "card" && !v.filters.is_empty())
+        .unwrap();
+    let filter = &checked.filters[0].filter;
+    assert_eq!(
+        serde_json::to_value(filter).unwrap(),
+        json!({ "kind": "advanced", "or": true, "conditions": [
+            { "op": "equals", "value": "19.99", "value2": null },
+            { "op": "equals", "value": "24.5", "value2": null }
+        ] })
+    );
+}
+
+/// A value the column can't have is refused in words that say what it can.
+#[test]
+fn a_filter_value_of_the_wrong_kind_says_what_the_column_holds() {
+    let (_dir, app) = sample();
+    let turn = Fake::new("filters");
+    let refused = |field: &str, filter: Value| {
+        err(
+            &app,
+            &turn,
+            "set_filter",
+            json!({ "scope": "report", "field": field, "filter": filter }),
+        )
+    };
+    let basic = |values: Value| json!({ "kind": "basic", "values": values });
+    for (field, values, says) in [
+        (
+            "'Date'[Year]",
+            json!(["Europe"]),
+            "holds whole numbers, such as 2025: \"Europe\" isn't there",
+        ),
+        ("'Date'[Year]", json!([2025.5]), "holds whole numbers"),
+        (
+            "'Date'[IsWeekend]",
+            json!([1]),
+            "holds true or false: 1 isn't there",
+        ),
+        (
+            "'Date'[Date]",
+            json!([2025]),
+            "holds dates, written \"2025-01-31\"",
+        ),
+        ("'Date'[Date]", json!(["31/01/2025"]), "holds dates"),
+        ("'Date'[Date]", json!(["2025-13-01"]), "holds dates"),
+        (
+            "'Product'[ListPrice]",
+            json!(["cheap"]),
+            "holds numbers, such as 12.5",
+        ),
+        (
+            "'Product'[ListPrice]",
+            json!([1, 2, 3]),
+            "one or two values, or give a range",
+        ),
+        (
+            "'Product'[Category]",
+            json!([{ "name": "Camping" }]),
+            "a filter's values are text, numbers, true or false, dates",
+        ),
+    ] {
+        let text = refused(field, basic(values));
+        assert!(text.contains(says), "{field}: {text}");
+    }
+    let text = refused("'Date'[Year]", json!({ "kind": "basic" }));
+    assert!(text.contains("a basic filter lists its values"), "{text}");
+    let text = refused(
+        "'Date'[Year]",
+        json!({ "kind": "advanced", "conditions": [{ "op": "less", "value": "soon" }] }),
+    );
+    assert!(text.contains("holds whole numbers"), "{text}");
+}

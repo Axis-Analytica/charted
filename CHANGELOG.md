@@ -253,6 +253,9 @@ afterwards from the Git history and the docs.
   last year, costs below prices, and most tickets are answered in time; sales against target
   used to open 73% behind. Tables of teams, departments and people have names, not codes,
   and a template picks its units by the numbers. The rows now end with the last whole month.
+- An agent's filter takes numbers, true or false and dates as well as text (a year as 2025,
+  not only "2025"). A list of decimal numbers, which matched nothing, now filters, and a value
+  the column can't have is refused in words that say what it holds.
 - Power BI export: the colour of a line (a chart's only one) went unseen, how see-through an
   area is and the constant line of bar charts weren't exported, and the filter pane and every
   other row of a table could be unreadable beside a dark page. A button without a tooltip no
