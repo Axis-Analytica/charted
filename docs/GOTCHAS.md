@@ -311,6 +311,12 @@ section for the area you are about to change. The layout of the code is in
   value"), and case matters (`Left` in tables, `left` in titles). A wrong one imports
   without complaint. `crates/tmdl/schema/theme/visuals.json` has the words, and
   `tests/export_check.rs` checks every one an export writes.
+- **A name in the schema can still do nothing.** [pbir-shapes.md](pbir-shapes.md) has where
+  each shape an export writes was seen, and what was tried and does nothing. Look there first,
+  and add a row for a new one.
+- **Which entry of an object a property is in matters.** A button's `show` counts only in the
+  entry without a selector, its colours in one for a state; a line's colour only in one for
+  its measure.
 - **A new setting or visual must be exported or named.** `tests/export_check.rs` tries all of
   the registry's and fails for one that is neither: give it a row in `ROWS`
   (`pbir/format.rs`), or a line in `LOST` (`pbir/check.rs`) with its translations. It also
