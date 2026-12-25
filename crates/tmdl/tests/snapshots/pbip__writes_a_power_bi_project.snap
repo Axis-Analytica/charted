@@ -269,11 +269,6 @@ table 'Top Days'
       "value": "{\"bookmarks\":[],\"filters\":[],\"theme\":null}"
     }
   ],
-  "settings": {
-    "defaultDrillFilterOtherVisuals": true,
-    "useEnhancedTooltips": true,
-    "useStylableVisualContainerHeader": true
-  },
   "themeCollection": {}
 }
 

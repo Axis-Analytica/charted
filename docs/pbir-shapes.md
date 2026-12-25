@@ -36,7 +36,7 @@ not about charted's page.
 | Synced slicers, interactions, open rows of a matrix | `syncGroup`, `visualInteractions`, `expansionStates` | In files. `drillState` is refused |
 | Theme | `customTheme.name`, the resource's `name` and `path` all the file's name with `.json` | Drawn. Without the ending the theme is dropped in silence |
 | No base theme | `themeCollection` has only `customTheme` | Guess. Every file from Power BI has a `baseTheme`, so what it does with settings nobody said isn't known |
-| Report settings | `useStylableVisualContainerHeader`, `defaultDrillFilterOtherVisuals`, `useEnhancedTooltips` | In files, Drawn |
+| Report settings | `useStylableVisualContainerHeader`, `defaultDrillFilterOtherVisuals`, `useEnhancedTooltips`, in a report with visuals | In files, Drawn |
 | Dark filter pane | In the theme: `page` → `outspacePane` and `filterCard` | In files: Power BI's own *Soft Dark*. Per page it was Drawn |
 | Text of table rows | In the theme: `fontColorPrimary` and `fontColorSecondary` | Drawn on a visual, where leaving out the second made every other row dark on dark. In the theme, Schema |
 | Page background and wallpaper | `background`, `outspace`, each with `transparency` | In files, Drawn |

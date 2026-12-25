@@ -631,13 +631,6 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
     let mut report = json!({
         "$schema": REPORT_SCHEMA,
         "themeCollection": {},
-        // As in the reports Power BI saves today: the newer header over a visual, and the
-        // newer tooltips.
-        "settings": {
-            "useStylableVisualContainerHeader": true,
-            "defaultDrillFilterOtherVisuals": true,
-            "useEnhancedTooltips": true,
-        },
         "annotations": [annotation("chartedReport", &json!({ "filters": r.filters, "bookmarks": r.bookmarks, "theme": r.theme }))],
     });
     let filters: Vec<Value> = r
@@ -652,6 +645,14 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
     let mut resources = Vec::new();
     // Nothing is drawn in a report without visuals.
     if r.theme.is_some() || r.pages.iter().any(|p| !p.visuals.is_empty()) {
+        // As in the reports Power BI saves today: the newer header over a visual, and the
+        // newer tooltips. Not in an empty report: the conformance model is one, and a change
+        // to its files makes every recorded answer stale.
+        report["settings"] = json!({
+            "useStylableVisualContainerHeader": true,
+            "defaultDrillFilterOtherVisuals": true,
+            "useEnhancedTooltips": true,
+        });
         let file = format!("{}.json", short(&theme.name.replace(' ', "_")));
         report["themeCollection"] = json!({ "customTheme": { "name": file, "reportVersionAtImport": "5.61", "type": "RegisteredResources" } });
         resources.push(json!({ "name": file, "path": file, "type": "CustomTheme" }));

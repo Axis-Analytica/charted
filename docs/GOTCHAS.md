@@ -314,6 +314,9 @@ section for the area you are about to change. The layout of the code is in
 - **A name in the schema can still do nothing.** [pbir-shapes.md](pbir-shapes.md) has where
   each shape an export writes was seen, and what was tried and does nothing. Look there first,
   and add a row for a new one.
+- **The conformance project is an export of an empty report**, and its files' hash decides
+  whether the recorded answers hold. Something new in every report's files makes all of them
+  stale: write it only where there are visuals.
 - **Which entry of an object a property is in matters.** A button's `show` counts only in the
   entry without a selector, its colours in one for a state; a line's colour only in one for
   its measure.

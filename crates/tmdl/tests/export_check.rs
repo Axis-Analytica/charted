@@ -814,6 +814,19 @@ fn every_filter_has_a_type() {
     );
 }
 
+/// The newer header and tooltips of visuals are settings of the report. An empty one has none:
+/// the answers recorded from Power BI hang on the files of such a report.
+#[test]
+fn a_report_with_visuals_says_its_settings() {
+    let settings = |m: &Model| {
+        let report: Value = serde_json::from_str(&files(m)["definition/report.json"]).unwrap();
+        report.get("settings").cloned()
+    };
+    let some = settings(&model(visual(def("card"), json!({})))).unwrap();
+    assert_eq!(some["useStylableVisualContainerHeader"], json!(true));
+    assert_eq!(settings(&base()), None);
+}
+
 /// Power BI doesn't colour a line by a colour said for the whole chart, only by one said
 /// for its measure.
 #[test]
