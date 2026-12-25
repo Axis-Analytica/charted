@@ -26,7 +26,7 @@ CREATE TABLE dbo.visit (
   clinic_id int REFERENCES dbo.clinic (clinic_id),
   status varchar(20) CHECK (status IN (
     'Attended', 'Moved', 'Cancelled', 'Missed')),
-  fee_amount decimal(12,2),
+  amount_billed decimal(12,2),
   days_waited int
 );
 `;
@@ -36,7 +36,7 @@ const YEAR = "'dim_date'[year]";
 const before = (m: string) => `CALCULATE ( ${m}, FILTER ( ALL ( dim_date ), dim_date[year] = MAX ( dim_date[year] ) - 1 ) )`;
 const measures: [name: string, dax: string, format: string][] = [
   ["Visits", "COUNTROWS ( visit )", "#,0"],
-  ["Fees", "SUM ( visit[fee_amount] )", "$#,0"],
+  ["Fees", "SUM ( visit[amount_billed] )", "$#,0"],
   ["Average fee", "DIVIDE ( [Fees], [Visits] )", "$#,0"],
   ["Days waited", "AVERAGE ( visit[days_waited] )", "0.0"],
   ["Fees the year before", "CALCULATE ( [Fees], FILTER ( ALL ( dim_date[year] ), dim_date[year] = MAX ( dim_date[year] ) - 1 ) )", "$#,0"],
