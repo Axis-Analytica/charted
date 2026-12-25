@@ -192,6 +192,8 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- A new mark: a pair of axes with a point on them, on the app's icons, in the title bar, on
+  the Welcome screen and on the website.
 - The headline numbers of the Harbor & Pine page are tables of one row instead of cards:
   Power BI's card has no change beside its value. The export has nothing to say of the page.
 - A Power BI export looks more like the report in charted. It says the text sizes,
