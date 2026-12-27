@@ -316,9 +316,10 @@ fn measure(cx: &Cx, args: &Value) -> Res<Done> {
                 }],
                 Done {
                     text: format!(
-                        "Added the measure {} to {}.",
+                        "Added the measure {} to {}.{}",
                         quote_name(&name),
-                        quote_table(&t.name)
+                        quote_table(&t.name),
+                        refused_names(&expr)
                     ),
                     step: Some(Step::new("Added measure %1", &[&quote_name(&name)]).detail(expr)),
                 },
@@ -363,12 +364,27 @@ fn measure(cx: &Cx, args: &Value) -> Res<Done> {
                     measure: me,
                 }],
                 Done {
-                    text: format!("Updated the measure {shown}."),
+                    text: format!("Updated the measure {shown}.{}", refused_names(&detail)),
                     step: Some(Step::new("Changed measure %1", &[&shown]).detail(detail)),
                 },
             ))
         }
     })
+}
+
+/// The variables of a formula whose names Power BI refuses, said when it is saved: charted
+/// reads them, so nothing else would tell until the export.
+fn refused_names(dax: &str) -> String {
+    let bad: Vec<String> = (charted_dax::refused_names(dax).iter())
+        .map(|v| format!("{} (use {})", v.name, v.instead))
+        .collect();
+    if bad.is_empty() {
+        return String::new();
+    }
+    format!(
+        " Power BI gives an error for these variable names, so rename them now: {}.",
+        bad.join(", ")
+    )
 }
 
 fn summarize(s: &str) -> Res<Summarize> {

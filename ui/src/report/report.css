@@ -359,8 +359,12 @@
 /* Slicer */
 .slicer { display: flex; flex-direction: column; min-height: 0; padding: 8px 10px 10px; gap: 6px; font-size: 12px; }
 /* Room on the right for the visual's header buttons. */
-.slicer-head { display: flex; align-items: center; gap: 4px; min-height: 22px; padding-inline-end: 52px; }
+.slicer-head { display: flex; align-items: center; gap: 4px; min-height: 22px; }
+/* The visual's own buttons lie over the end of the title, but only while they show. */
+.visual:hover .slicer-head, .visual:focus-within .slicer-head, .visual.is-selected .slicer-head { padding-inline-end: 52px; }
 .slicer-title { flex: 1; font-weight: 600; color: var(--fg-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Two lines where the slicer has the height for them. */
+.slicer.is-tall .slicer-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
 .slicer-clear { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted); }
 .slicer-clear:hover { background: var(--bg-hover); color: var(--fg); }
 .slicer-list { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; }

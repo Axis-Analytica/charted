@@ -36,6 +36,7 @@ import { continuousAxis, drillInto, drillNext, drillUp, expandDown, hierarchy, u
 import { editVisual, isGrouping, newId, pageSettings, projectionName, useReport, visualTitle } from "../state/report";
 import { interaction, interactionKinds, isDataVisual, selectionEffect, useSelection } from "../state/selection";
 import { type VisualData, useVisualData } from "./data";
+import { isPlain, ShotContext } from "./plainShot";
 import { prop, type VisualDef, visualDef } from "./registry";
 import { clear as seeThrough } from "./backdrop";
 import { CanvasScale, LayoutScale } from "./scale";
@@ -154,6 +155,8 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   // returns and what is drawn. Wells, sorting and the title keep the visual as built.
   const expanded = useApp((s) => s.state?.project?.expandedRoles?.[visual.id]);
   const shown = useMemo(() => (expanded ? { ...visual, roles: expanded } : visual), [visual, expanded]);
+  // An error can name a file or a value from before.
+  const withoutDetail = isPlain(useContext(ShotContext));
   const { data, error, loading } = useVisualData(shown, page, model, signature, isTable);
   const interact = useInteract(shown, page, model, setPoint, standalone);
   const hasFields = Object.values(visual.roles).some((r) => r && r.length > 0);
@@ -228,7 +231,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
         <div className="visual-message is-error" role="alert">
           <AlertTriangle size={18} />
           <span>{t("Couldn't display the visual")}</span>
-          <span className="visual-error-detail">{error}</span>
+          {!withoutDetail && <span className="visual-error-detail">{error}</span>}
         </div>
       );
     if (visual.visualType === "slicer") return <Slicer visual={shown} page={page} model={model} data={data} />;

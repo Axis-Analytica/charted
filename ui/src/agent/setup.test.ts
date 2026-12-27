@@ -20,7 +20,7 @@ const agent = (patch: Partial<AgentInfo> = {}): AgentInfo => ({
   signInCommand: "claude auth login",
   ...patch,
 });
-const status = (agents: AgentInfo[], patch: Partial<AgentStatus> = {}): AgentStatus => ({ agents, checking: false, agent: agents.find((a) => a.installed)?.name, model: "", consented: false, data: false, running: false, turns: [], draft: [], instructions: "", ...patch });
+const status = (agents: AgentInfo[], patch: Partial<AgentStatus> = {}): AgentStatus => ({ agents, checking: false, agent: agents.find((a) => a.installed)?.name, model: "", consented: false, data: false, madeUp: true, running: false, turns: [], draft: [], instructions: "", ...patch });
 
 const missing = agent({ installed: false, ready: false });
 const signedOut = agent({ signIn: { state: "signedOut" }, ready: false });

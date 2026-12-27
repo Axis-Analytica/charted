@@ -126,9 +126,13 @@ pub enum Command {
         socket: Option<String>,
         #[arg(long)]
         project: Option<PathBuf>,
-        /// Let the agent see rows and values (--project).
+        /// Let the agent see rows and values (--project). Without it, it sees them only
+        /// while charted made up every row in the project on this computer.
         #[arg(long, requires = "project")]
         data: bool,
+        /// Don't show the agent made-up rows and values either (--project).
+        #[arg(long, requires = "project", conflicts_with = "data")]
+        hide_made_up: bool,
         /// Let the agent delete pages, tables and things in use without asking (--project).
         #[arg(long, requires = "project")]
         allow_deletes: bool,
@@ -231,7 +235,12 @@ fn start_from_schema(file: &Path, name: Option<String>, into: Option<PathBuf>, j
         Some(_) if found.schema.tables.is_empty() => None,
         Some(name) => {
             let parent = into.unwrap_or_else(projects_dir);
-            match charted_core::madeup::create(&parent, name, &found.schema) {
+            match charted_core::madeup::create(
+                &parent,
+                name,
+                &found.schema,
+                &charted_core::os::state_dir(),
+            ) {
                 Ok(dir) => Some(dir),
                 Err(e) => return fail(e),
             }
@@ -308,9 +317,10 @@ pub fn run(command: Command) -> i32 {
             socket,
             project,
             data,
+            hide_made_up,
             allow_deletes,
         } => match (socket, project) {
-            (_, Some(project)) => mcp::serve_project(&project, data, allow_deletes),
+            (_, Some(project)) => mcp::serve_project(&project, data, !hide_made_up, allow_deletes),
             (Some(socket), None) => match std::env::var("CHARTED_AGENT_TOKEN") {
                 Ok(token) => mcp::serve(&socket, &token),
                 Err(_) => fail(

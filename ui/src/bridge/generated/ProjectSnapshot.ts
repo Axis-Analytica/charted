@@ -28,6 +28,17 @@ calcErrors: { [key in string]: string },
  */
 madeUp: Array<MadeUpTable>, 
 /**
+ * Everything in the project is rows charted made up on this computer, so an agent may
+ * see it unless the user turned that off (see [`crate::invented`]). For display: what
+ * an agent gets is checked anew each time.
+ */
+allMadeUp: boolean, 
+/**
+ * Another number after each time rows were loaded: what a visual showed before may be
+ * out of date though the model is the same.
+ */
+loaded: number, 
+/**
  * The roles of visuals that use field parameters, with the fields picked in them
  * (see [`crate::fieldparams`]), by visual id.
  */
