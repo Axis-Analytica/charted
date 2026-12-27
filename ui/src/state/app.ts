@@ -10,6 +10,7 @@ import type { Model } from "../bridge/generated/Model";
 import type { Request } from "../bridge/generated/Request";
 import type { AppTheme } from "../design/appThemes";
 import { newer } from "./revision";
+import { decides, track } from "./settle";
 import { toast } from "./toasts";
 
 interface Store {
@@ -43,17 +44,22 @@ export const useApp = create<Store>()((set, get) => ({
   look: { theme: null, choice: "omarchy", onOmarchy: false, desktop: null },
   busy: null,
   setEnv: (env, look) => set({ env, look }),
-  async rpc(request, busy) {
-    if (busy) set({ busy });
-    try {
-      applyState(await transport.rpc(request));
-      return true;
-    } catch (e) {
-      toast({ kind: "error", ...(pbixGuide(e) ?? { title: errorMessage(e) }) });
-      return false;
-    } finally {
-      if (busy) set({ busy: null });
-    }
+  rpc(request, busy) {
+    const send = async () => {
+      if (busy) set({ busy });
+      try {
+        applyState(await transport.rpc(request));
+        return true;
+      } catch (e) {
+        toast({ kind: "error", ...(pbixGuide(e) ?? { title: errorMessage(e) }) });
+        return false;
+      } finally {
+        if (busy) set({ busy: null });
+      }
+    };
+    // The promise itself, not one that follows it: what callers do with the new state (go
+    // to the page they made) has to come before React draws it.
+    return decides(request) ? track(send()) : send();
   },
   commit(label, changes) {
     return get().rpc({ type: "commit", label, changes });
@@ -66,7 +72,7 @@ export const useApp = create<Store>()((set, get) => ({
       return get().commit(label, changes);
     });
     queue = run.catch(() => {});
-    return run;
+    return track(run);
   },
 }));
 
