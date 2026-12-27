@@ -414,6 +414,9 @@ section for the area you are about to change. The layout of the code is in
 - **Pointer drags on canvases must `preventDefault` on pointerdown,** and the area
   needs `user-select: none`. Otherwise a text selection left by an earlier drag turns
   the next drag into a native drag, which fires `pointercancel`.
+- **Moveable takes any movement for a drag.** One pixel between press and release and it
+  swallows the click that follows. `useSteadyClicks` (`report/steady.ts`) keeps movements
+  under four pixels from it and from the marquee.
 - **Moveable must live inside the scaled `.page`** with `zoom={1 / scale}`, and needs
   `updateRect()` after positions change through the model. Its `bounds` option
   misbehaves under the transform, so positions are clamped when committed.
@@ -483,6 +486,10 @@ section for the area you are about to change. The layout of the code is in
   the data arrived: wait for the chart's data, the table's numbers or the slicer's
   results. On CI's slower macOS and Windows machines a failing test gets one retry
   (`CHARTED_E2E_RETRIES`); Linux stays strict.
+- **A retry runs in the project the failed try left.** Two pages can't have one name, so a
+  spec that names a page uses `newPage` of `e2e/sample.ts`, which takes the old one away
+  first. A request the core took two seconds or more for is in the log (`[WebServer] a commit
+  request took…`).
 - **Presses can be lost to settling focus** on slow machines (Ctrl+Z, Ctrl+F, a save).
   Use the button where there is one, or press again once the view is ready.
 - **Playwright runs `target/debug/charted-headless` as built.** After changing Rust, or
@@ -535,6 +542,9 @@ section for the area you are about to change. The layout of the code is in
 
 ## Platform
 
+- **An edit must not wait for the disk.** A flush took a tenth of a second here and up to
+  0.6 s on a quiet Mac, with the app locked, so the recovery file is written on a thread of
+  its own (`crates/core/src/autosave.rs`). Read or delete it only through that.
 - **Tauri's default macOS menu exits behind the app's back.** Its Quit item calls
   `terminate:`, which ends the process without `CloseRequested` or `ExitRequested`, so
   ⌘Q with unsaved changes just quit whenever the page had not taken the key. Never add
@@ -650,6 +660,19 @@ section for the area you are about to change. The layout of the code is in
 - **Windows paths.** `C:\data` is absolute: use `steps::is_absolute_path`, not a check
   for a leading slash. Store project-relative paths with forward slashes. Canonical
   paths go through `charted_core::os::canonicalize`, which drops the `\\?\` prefix.
+- **Windows: `%LOCALAPPDATA%\charted` is the program's folder,** where the NSIS setup
+  installs (Tauri's per-user default, by product name). Up to 1.7 the settings were in there
+  too. They are now in `state` in `%LOCALAPPDATA%\<identifier>`, Tauri's own data folder (the
+  web view's `EBWebView` is beside it), which the uninstaller deletes when its box is ticked
+  and never otherwise. `statemove.rs` brings the old ones over by name: a file that joins the
+  state folder from now on doesn't belong in its list. Get the folder from `os::state_dir`,
+  never by hand.
+- **An agent finds its conversations by the folder it ran in.** Resuming one from another
+  folder fails at every request, so the host only resumes where that project's `work` folder
+  is already there (`host.rs`, `conversation`).
+- **The setup programs' pictures are BMP files** (24-bit, the exact sizes NSIS and WiX name),
+  made by `bin/icons` (`tools/render-installer.mjs`). The pages write black text over all of
+  the `.msi`'s dialog picture but its left third.
 - **Windows: npm-installed programs are `.cmd` shims.** Find programs with
   `charted_core::os::find_program` (it honours PATHEXT). An agent's shim is run as
   `node <script>` instead, so instructions with line breaks reach it intact.

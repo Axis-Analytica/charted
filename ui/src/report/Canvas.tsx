@@ -26,6 +26,7 @@ import { useCanvasZoom } from "./canvasZoom";
 import { useReportMenu } from "./ReportMenu";
 import { CanvasScale, LayoutScale, layoutScale, ThemeKey } from "./scale";
 import { ReportSlot } from "./slot";
+import { useSteadyClicks } from "./steady";
 import { effectiveTheme, themeStyle, themeTokens } from "./themes";
 import { setStyleDefaults, styleDefaults, textTokens } from "./themeStyles";
 import { useThemeDraft } from "../state/themedraft";
@@ -71,6 +72,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   const pageEl = useRef<HTMLDivElement>(null);
   const roomEl = useRef<HTMLDivElement>(null);
   const slot = useContext(ReportSlot);
+  useSteadyClicks(scroller);
   const { scale, chartScale, room, fits } = useCanvasZoom(scroller, pageEl, page, slot);
   // The page is laid out `laid` times as large, and a transform does the rest: nothing at
   // rest, and the steps of a pinch or the wheel while they last.

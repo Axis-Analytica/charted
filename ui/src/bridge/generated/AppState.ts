@@ -2,14 +2,15 @@
 import type { CrashInfo } from "./CrashInfo";
 import type { FontFile } from "./FontFile";
 import type { ProjectSnapshot } from "./ProjectSnapshot";
+import type { ProjectsFolder } from "./ProjectsFolder";
 import type { RecentProject } from "./RecentProject";
 import type { Workspace } from "./Workspace";
 
 export type AppState = { project: ProjectSnapshot | null, recent: Array<RecentProject>, version: string, 
 /**
- * Where new projects go by default (Documents/charted).
+ * Where new projects go unless another folder is named.
  */
-projectsDir: string, 
+projectsFolder: ProjectsFolder, 
 /**
  * charted crashed last time (until dismissed).
  */

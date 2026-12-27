@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { pickColor, workPage } from "./sample";
+import { newPage, pickColor, workPage } from "./sample";
 
 // Area charts, and the title, background and border settings imported reports bring.
 
@@ -10,19 +10,6 @@ async function openSample(page: Page) {
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await workPage(page);
-}
-
-async function newPage(page: Page, name: string) {
-  const tabs = page.locator(".page-tab");
-  const before = await tabs.count();
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(tabs).toHaveCount(before + 1);
-  const tab = tabs.last().getByRole("tab");
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-  await tab.dblclick();
-  await page.getByRole("textbox", { name: "Page name" }).fill(name);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
 
 async function expandTable(page: Page, table: string) {

@@ -141,7 +141,13 @@ if you ask for them when starting it.
 
 ## Kept on your computer
 
-<!-- crates/agent/src/transcript.rs; crates/core/src/project.rs: CACHE_DIR; crates/core/src/bundle.rs: write and unpack; .gitignore written by Project::save. -->
+<!-- crates/core/src/projectsdir.rs, synced.rs; crates/agent/src/transcript.rs; crates/core/src/project.rs: CACHE_DIR; crates/core/src/bundle.rs: write and unpack; .gitignore written by Project::save. -->
+- New projects, with their data, go in a folder named `charted` in your home folder, and
+  not in Documents, which OneDrive or iCloud may upload. You can choose another folder in
+  *New project* or with *Folder for new projects…*. When that folder is one that OneDrive,
+  iCloud Drive, Dropbox or Google Drive uploads, charted says so, as far as it can tell from
+  the folder's name and place, the computer's settings and Dropbox's own list of its folders.
+  It doesn't move projects you already have: one in a folder that is uploaded stays there.
 - The agent conversation is stored in the project, in `.cache/agent/chat.json`, with
   loaded data and recovery files elsewhere in `.cache`. Bundles leave `.cache` out, and
   the `.gitignore` charted writes ignores it. A copy of the whole folder includes it.
@@ -150,6 +156,13 @@ if you ask for them when starting it.
 - Database passwords are stored in your system's keyring, not in the project. They are not
   in bundles, exports, error messages or anything the agent can read. The project does
   hold the server's name, the database and your user name.
+
+<!-- crates/core/src/os.rs: state_dir; statemove.rs. -->
+- Your settings, the list of recent projects, crash reports and the fonts you added are in
+  `~/Library/Application Support/charted` on a Mac,
+  `%LOCALAPPDATA%\io.github.axisanalytica.charted\state` on Windows and
+  `~/.local/state/charted` on Linux. Uninstalling leaves them, except on
+  Windows when you tick *Delete the application data* in the setup program's uninstaller. Projects are never deleted.
 
 <!-- crates/core/src/crash.rs; src-tauri/src/main.rs: open_issue. -->
 - After a crash charted can open a GitHub issue in your browser with the crash report

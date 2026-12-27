@@ -22,7 +22,8 @@ Commands (all accept `--json`, exit 0 on success and 1 on failure, errors on std
   (measures evaluated with DAX semantics). An unknown title lists the visuals.
 - `charted start-from-schema <file|-> --name <name> [--into <dir>] [--check]`: start a
   project from `CREATE TABLE` statements or a plain list of tables and columns, with
-  made-up rows that fit. `--check` only prints what was read and the lines that weren't. Then
+  made-up rows that fit. Without `--into` it goes where the app puts new projects:
+  `charted` in the home folder, unless the user chose another. `--check` only prints what was read and the lines that weren't. Then
   build the report with `charted mcp --project <dir>/<name>`. Its numbers are invented: say
   so, and never report them as findings.
 - `charted sample create <dir> [--scale demo|1m|10m]`: create the sample project.

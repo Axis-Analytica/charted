@@ -136,6 +136,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         SEPARATOR,
         command("ai-setup"),
         command("themes"),
+        command("projects-folder"),
         SEPARATOR,
         system("services", msg("Services")),
         SEPARATOR,

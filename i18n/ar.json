@@ -2198,5 +2198,12 @@
   "The new version couldn't be put in place. The version you have is still here.": "تعذّر تثبيت الإصدار الجديد. الإصدار الذي لديك ما زال موجودًا.",
   "Save changes before updating?": "هل تريد حفظ التغييرات قبل التحديث؟",
   "Save and update": "حفظ وتحديث",
-  "Update without saving": "التحديث دون حفظ"
+  "Update without saving": "التحديث دون حفظ",
+  "%1 uploads this folder, so projects in it and their data leave this computer.": "يرفع %1 هذا المجلد إلى السحابة، لذا تغادر المشاريع التي فيه وبياناتها هذا الحاسوب.",
+  "If %1 has your Documents and Desktop folders, it uploads projects in here and their data.": "إذا كان %1 يزامن مجلدي المستندات وسطح المكتب، فإنه يرفع المشاريع الموجودة هنا وبياناتها.",
+  "Put new projects here from now on": "ضع المشاريع الجديدة هنا من الآن فصاعدًا",
+  "Folder for new projects": "مجلد المشاريع الجديدة",
+  "Folder for new projects…": "مجلد المشاريع الجديدة…",
+  "Go back to %1": "العودة إلى %1",
+  "New projects, samples and imports each get a folder of their own in here. Projects you already have stay where they are.": "يحصل كل مشروع جديد وكل عينة وكل استيراد على مجلد خاص به هنا. تبقى المشاريع الموجودة لديك في مكانها."
 }

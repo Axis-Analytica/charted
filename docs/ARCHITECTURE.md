@@ -67,6 +67,9 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `workspace.rs` | Layout profiles, kept per user in `<state dir>/workspace.json`, with their own undo. |
 | `fonts.rs` | The user's font library, copied into a project when the report uses a font. |
 | `os.rs` | Per-system helpers: home and state folders, canonical paths, program lookup with PATHEXT, npm shim to `node script` on Windows, process checks. |
+| `projectsdir.rs`, `synced.rs` | Where new projects go (`charted` in the home folder, or the user's choice in `settings.json`), and which cloud service uploads a folder. |
+| `autosave.rs` | Writes the recovery file behind the edits, the newest only; a save, a discard and closing wait for it. |
+| `statemove.rs` | Windows: brings the settings out of the folder the program is installed in, once (see *GOTCHAS*, Platform). |
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
 | `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |
 | `shell.rs` | What the desktop shell decides without a window toolkit, so it is tested where the app can't be built: the native menu bar as data and the smallest update to it, and whether a close or an exit may go ahead (`QuitGuard`). |
@@ -519,7 +522,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
 ### M10: Mac and Windows (merged, not released)
 
 - `crates/core/src/os.rs`: home and state folders (XDG on Linux, the local app data
-  folder elsewhere), canonical paths without Windows' `\\?\` prefix, program lookup
+  folder on macOS, the app's own folder in it on Windows), canonical paths without Windows' `\\?\` prefix, program lookup
   with PATHEXT, process checks for the project lock.
 - `steps::is_absolute_path` treats `C:\data` as absolute. The UI splits paths on either
   slash. Relative source paths are stored with forward slashes.

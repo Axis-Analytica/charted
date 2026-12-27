@@ -13,7 +13,7 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 
 - Run the bundled app (`bin/build`, then open it), not only `bin/dev`.
 - **Start the app with its own state and documents folders,** so the run never touches
-  the real Recent list, settings or `Documents/charted`:
+  the real Recent list, settings or the projects in `~/charted`:
   `XDG_STATE_HOME=<folder>/state XDG_DOCUMENTS_DIR=<folder>/documents <path to>/charted.app/Contents/MacOS/charted open`.
   Only an app started that way has them. Reopening charted from the Dock, Finder or
   Spotlight starts it without them, on the real folders: if the app is closed during
@@ -54,7 +54,7 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
    data/…*. The title shows a new project named after the file. Screenshot.
 9. *Load*. The report opens, a toast says *Loaded …*, and the table is open in the
    Fields pane. Tick two fields: a visual appears. That is three steps: drop, Load, tick.
-10. Look in the project folder (Documents/charted/…): `data/` holds a copy of the CSV.
+10. Look in the project folder (`<folder>/documents/charted/…`): `data/` holds a copy of the CSV.
 11. With that project open, drop the `.xlsx`. Get data lists its sheets; tick both, then
     *Transform first*. The query editor opens with both queries.
 12. Drop the picture: a toast says charted can't open it, and nothing else changes. Drop

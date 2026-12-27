@@ -8,6 +8,7 @@ import { openDiscussions, openDocs, reportProblem } from "./FileMenu";
 import { answer, cancelLeave, closeProject, closeRequested, quit, useLeave } from "./leave";
 import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
+import { ProjectsFolderDialog, useProjectsFolder } from "./ProjectFolder";
 import { nativeMenu } from "./platform";
 import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromSchema } from "./projects";
 import { transport } from "../bridge";
@@ -180,6 +181,7 @@ export function App() {
     ...(hasUpdates ? [cmd("check-updates", { run: checkForUpdates })] : []),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
+    cmd("projects-folder", { run: () => useProjectsFolder.getState().set(true) }),
     cmd("start-from-schema", { run: startFromSchema }),
     cmd("themes", { run: () => useThemeGallery.getState().set(true) }),
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
@@ -201,6 +203,7 @@ export function App() {
       )}
       {state?.crash && <CrashNotice crash={state.crash} />}
       <NewProjectDialog />
+      <ProjectsFolderDialog />
       <AgentSetup />
       {getData && (
         <Suspense fallback={null}>

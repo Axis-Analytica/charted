@@ -467,6 +467,15 @@ fn agent_home(state_dir: &Path, project: &Path) -> PathBuf {
     state_dir.join("agent-work").join(format!("{h:016x}"))
 }
 
+/// The conversation to go on with in `work`. An agent finds its conversations by the
+/// folder it ran in. Where that isn't there (the project was moved, or charted's own folder
+/// was) it starts a new one; asked for the old one, it would fail at every request.
+fn conversation(session: Option<&String>, work: &Path) -> Option<String> {
+    session
+        .filter(|s| work.is_dir() && provider::plain_id(s))
+        .cloned()
+}
+
 /// Writes a file only this user can read (it holds a token).
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     let _ = std::fs::remove_file(path);
@@ -915,12 +924,10 @@ impl Host {
             cost_usd: None,
             items: vec![],
         };
+        let work = agent_home(&self.state_dir(), &dir).join("work");
         let session = self.with_chat(|c| {
             c.turns.push(record.clone());
-            c.sessions
-                .get(&agent)
-                .filter(|s| provider::plain_id(s))
-                .cloned()
+            conversation(c.sessions.get(&agent), &work)
         });
         let (tok, _) = self.new_turn(&label, status.data, &turn_id);
         let mut prompt = match &ctx {
@@ -935,7 +942,6 @@ impl Host {
                 instructions.trim()
             ));
         }
-        let work = agent_home(&self.state_dir(), &dir).join("work");
         let started = self
             .command(p, &status.model, session.flatten(), &tok, &work)
             .and_then(|mut cmd| {
@@ -1536,6 +1542,17 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conversation_goes_on_only_where_it_was_held() {
+        let tmp = tempfile::tempdir().unwrap();
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e".to_string();
+        assert_eq!(conversation(Some(&id), tmp.path()), Some(id.clone()));
+        assert_eq!(conversation(Some(&id), &tmp.path().join("work")), None);
+        let odd = "--dangerously".to_string();
+        assert_eq!(conversation(Some(&odd), tmp.path()), None);
+        assert_eq!(conversation(None, tmp.path()), None);
+    }
 
     #[test]
     fn tokens_are_compared_whole() {
