@@ -650,6 +650,19 @@ section for the area you are about to change. The layout of the code is in
 - **Windows paths.** `C:\data` is absolute: use `steps::is_absolute_path`, not a check
   for a leading slash. Store project-relative paths with forward slashes. Canonical
   paths go through `charted_core::os::canonicalize`, which drops the `\\?\` prefix.
+- **Windows: `%LOCALAPPDATA%\charted` is the program's folder,** where the NSIS setup
+  installs (Tauri's per-user default, by product name). Up to 1.7 the settings were in there
+  too. They are now in `state` in `%LOCALAPPDATA%\<identifier>`, Tauri's own data folder (the
+  web view's `EBWebView` is beside it), which the uninstaller deletes when its box is ticked
+  and never otherwise. `statemove.rs` brings the old ones over by name: a file that joins the
+  state folder from now on doesn't belong in its list. Get the folder from `os::state_dir`,
+  never by hand.
+- **An agent finds its conversations by the folder it ran in.** Resuming one from another
+  folder fails at every request, so the host only resumes where that project's `work` folder
+  is already there (`host.rs`, `conversation`).
+- **The setup programs' pictures are BMP files** (24-bit, the exact sizes NSIS and WiX name),
+  made by `bin/icons` (`tools/render-installer.mjs`). The pages write black text over all of
+  the `.msi`'s dialog picture but its left third.
 - **Windows: npm-installed programs are `.cmd` shims.** Find programs with
   `charted_core::os::find_program` (it honours PATHEXT). An agent's shim is run as
   `node <script>` instead, so instructions with line breaks reach it intact.

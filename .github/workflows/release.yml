@@ -379,6 +379,17 @@ jobs:
           $p = Start-Process (Join-Path $dir 'charted.exe') -ArgumentList '--version' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the installed app ended with $($p.ExitCode)" }
           if (Test-Path 'HKCU:\Software\Classes\.pbip') { throw 'charted took over .pbip files' }
+          # The settings an earlier version left beside the program move to their own folder, and
+          # a new project goes in the home folder.
+          Set-Content (Join-Path $dir 'recent.json') '[]'
+          $schema = Join-Path $env:RUNNER_TEMP 'schema.txt'
+          Set-Content $schema 'Sales: SaleID, Amount'
+          $p = Start-Process (Join-Path $dir 'charted.exe') -ArgumentList 'start-from-schema', "`"$schema`"", '--name', 'Setup' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "start-from-schema ended with $($p.ExitCode)" }
+          $state = Join-Path $env:LOCALAPPDATA 'io.github.axisanalytica.charted\state'
+          if (-not (Test-Path (Join-Path $state 'recent.json'))) { throw 'the settings were not brought over' }
+          if (Test-Path (Join-Path $dir 'recent.json')) { throw 'the settings stayed in the program folder' }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE 'charted\Setup'))) { throw 'the project is not in the home folder' }
           $by = Join-Path $dir 'installed-by.txt'
           if (Test-Path $by) { throw "a copy installed by hand says it came from $(Get-Content $by)" }
           if ($env:SIGNED -eq 'true') {
@@ -406,6 +417,7 @@ jobs:
             throw 'uninstalling left the app behind'
           }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\charted') { throw 'charted is still listed as installed' }
+          if (-not (Test-Path (Join-Path $state 'recent.json'))) { throw 'uninstalling deleted the settings' }
           # Again, the way Windows' Settings does it: from the command it was registered with.
           Start-Process $setup[0].FullName -ArgumentList '/S' -Wait
           $command = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\charted').UninstallString

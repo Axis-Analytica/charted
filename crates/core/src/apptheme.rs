@@ -3,7 +3,7 @@
 //! no theme of its own, the report's pages and chart colours. The colours live in the UI
 //! (`ui/src/design/appThemes.ts`); the core keeps only the choice.
 
-use serde::{Deserialize, Serialize};
+use crate::settings::Settings;
 use std::path::Path;
 
 /// "system": Pine in light mode and Evergreen in dark, following the system live.
@@ -20,19 +20,6 @@ pub const NAMED: &[&str] = &[
     "ember",
     "orchid",
 ];
-
-const FILE: &str = "settings.json";
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Settings {
-    /// None: the default for the desktop (Omarchy's theme there, "system" elsewhere).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    app_theme: Option<String>,
-    /// Settings this version doesn't know are kept.
-    #[serde(flatten)]
-    other: serde_json::Map<String, serde_json::Value>,
-}
 
 /// A theme id as stored: lower case, a known one. "default" (or nothing) clears the
 /// choice, so the desktop's default applies again.
@@ -61,29 +48,18 @@ pub fn parse(theme: Option<&str>) -> Result<Option<String>, String> {
 /// The user's choice, or None when they made none (or the file names a theme this
 /// version doesn't have).
 pub fn read(state_dir: &Path) -> Option<String> {
-    let s: Settings = std::fs::read(state_dir.join(FILE))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())?;
-    parse(s.app_theme.as_deref()).ok().flatten()
+    let chosen = Settings::read(state_dir).app_theme;
+    parse(chosen.as_deref()).ok().flatten()
 }
 
 pub fn write(state_dir: &Path, theme: Option<&str>) {
-    let path = state_dir.join(FILE);
-    let mut s: Settings = std::fs::read(&path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
-    s.app_theme = theme.map(str::to_string);
-    let _ = std::fs::create_dir_all(state_dir);
-    let tmp = state_dir.join(format!("{FILE}.part"));
-    if std::fs::write(&tmp, serde_json::to_vec_pretty(&s).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(tmp, path);
-    }
+    let _ = Settings::change(state_dir, |s| s.app_theme = theme.map(str::to_string));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::FILE;
 
     #[test]
     fn the_choice_is_kept_and_other_settings_survive() {

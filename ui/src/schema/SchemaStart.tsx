@@ -8,7 +8,7 @@
 import { ChevronRight, CircleAlert, CircleCheck, FlaskConical, Info, KeyRound, Link2, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropUnsaved } from "../app/leave";
-import { ProjectFolder } from "../app/ProjectFolder";
+import { keepFolder, ProjectFolder, USUAL_FOLDER } from "../app/ProjectFolder";
 import { errorMessage, transport } from "../bridge";
 import type { DataType } from "../bridge/generated/DataType";
 import type { Schema } from "../bridge/generated/Schema";
@@ -91,7 +91,7 @@ function SchemaStart() {
   const [edits, setEdits] = useState<Edits>(NO_EDITS);
   const [checked, setChecked] = useState<{ of: Schema; result: SchemaCheck } | null>(null);
   const [name, setName] = useState(() => (sample ? t(sample.title) : ""));
-  const [dir, setDir] = useState<string | null>(null);
+  const [folder, setFolder] = useState(USUAL_FOLDER);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -175,7 +175,8 @@ function SchemaStart() {
     try {
       // "Don't save" for the project this one replaces takes effect now.
       if (!(await dropUnsaved())) return;
-      const state = await transport.rpc({ type: "startFromSchema", name: name.trim(), dir, schema, template });
+      const made = await transport.rpc({ type: "startFromSchema", name: name.trim(), dir: folder.dir, schema, template });
+      const state = await keepFolder(folder, made);
       useApp.setState({ state });
       useReport.getState().set({ view: "report", page: null, selected: [] });
       toast({ kind: "success", title: t("Created %1 with made-up data", state.project?.name ?? name.trim()), detail: template ? t("The page shows made-up rows until you point the tables at your data, in Transform data.") : t("Tick fields in the Fields pane to build a visual, or ask the agent for a page.") });
@@ -268,7 +269,7 @@ function SchemaStart() {
               <span className="field-label">{t("Project name")}</span>
               <input className="input" value={name} placeholder={t("e.g. Sales 2026")} aria-label={t("Project name")} onChange={(e) => setName(e.target.value)} />
             </label>
-            <ProjectFolder name={name} dir={dir} onDir={setDir} />
+            <ProjectFolder name={name} choice={folder} onChoice={setFolder} />
           </form>
         </div>
         <div className="ss-main" role="region" aria-label={t("What charted read")}>

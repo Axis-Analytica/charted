@@ -209,6 +209,16 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- New projects, samples and imports go in `charted` in your home folder on every system, not in
+  Documents, which OneDrive (and on a Mac, iCloud) often uploads. *Change…* in New project, or
+  *Folder for new projects…* in the File menu (on a Mac, the charted menu), chooses another
+  folder for good, and charted says when that one is uploaded. Projects you already have stay
+  where they are, and in the recent list. `XDG_DOCUMENTS_DIR`, set in the environment, still
+  counts; on Linux the documents folder of `user-dirs.dirs` no longer does.
+- Windows: charted's settings, recent projects and fonts have a folder of their own,
+  `%LOCALAPPDATA%\io.github.axisanalytica.charted\state`, apart from the program. The first
+  start brings the old ones over. Agents then start a new conversation.
+- Windows: the setup programs have charted's icon and pictures.
 - A new mark: a pair of axes with a point on them, on the app's icons, in the title bar, on
   the Welcome screen and on the website.
 - The headline numbers of the Harbor & Pine page are tables of one row instead of cards:
@@ -265,6 +275,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- An agent asked about a project that had been moved failed at every request, because it
+  looked for the conversation of the old folder. It starts a new one.
 - PostgreSQL, tried for the first time on real servers:
   - After a column changed on the server, Refresh and previews missed it, failed, or showed
     wrong values without an error, until charted was restarted. They now read the table as it is.
