@@ -12,6 +12,7 @@ pub mod library;
 pub mod parser;
 pub mod ties;
 mod variation;
+pub mod varnames;
 pub mod vars;
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,7 @@ pub use format::{FormatValue, Formatter};
 pub use library::{ArgKind, LibFn, Returns};
 pub use parser::{BinaryOp, Expr, ExprKind, Parsed, UnaryOp, parse};
 pub use variation::parse_for;
+pub use varnames::{RefusedName, refused_names};
 
 /// A byte range in the formula text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

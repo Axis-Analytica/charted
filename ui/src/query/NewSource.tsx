@@ -10,11 +10,11 @@ import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
-import { followsSystem } from "../design/theme";
 import { toast } from "../state/toasts";
 import { analyze, clearQueryCache, usePreview } from "./data";
 import { headerNames } from "./transforms";
 import type { DataType } from "../bridge/generated/DataType";
+import { PostgresForm } from "./PostgresForm";
 import { PreviewTable } from "./PreviewTable";
 import { newId } from "../state/report";
 import { tableName, uniqueQueryName } from "./state";
@@ -187,39 +187,25 @@ function ExcelNavigator({ path, queries, onDone }: { path: string; queries: Quer
   );
 }
 
-function SourceForm({ state, queries, onDone }: { state: Exclude<SourceDialogState, { kind: "excel" }>; queries: Query[]; onDone(q: Query | null): void }) {
+function SourceForm({ state, queries, onDone }: { state: Exclude<SourceDialogState, { kind: "excel" | "postgres" }>; queries: Query[]; onDone(q: Query | null): void }) {
   const { t } = useT();
   const [v, setV] = useState<Record<string, string>>(
-    state.kind === "folder" ? { pattern: "*.csv" } : state.kind === "sqlite" ? { table: "" } : { host: "localhost", port: "5432", database: "", user: "", password: "", schema: "public", table: "" },
+    state.kind === "folder" ? { pattern: "*.csv" } : { table: "" },
   );
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const input = (k: string, label: string, type = "text") => (
     <label className="field">
       <span className="field-label">{label}</span>
       <input className="input" type={type} aria-label={label} value={v[k] ?? ""} onChange={(e) => setV((o) => ({ ...o, [k]: e.target.value }))} onKeyDown={(e) => e.stopPropagation()} />
     </label>
   );
-  const ok = async () => {
+  const ok = () => {
     setError(null);
     if (state.kind === "folder") return onDone(newQuery(stem(state.path), { kind: "folder", path: state.path, pattern: v.pattern || "*.csv", header: true }, queries));
-    if (state.kind === "sqlite") {
-      if (!v.table?.trim()) return setError(t("Enter the table's name."));
-      return onDone(newQuery(v.table.trim(), { kind: "sqlite", path: state.path, table: v.table.trim() }, queries));
-    }
-    const port = Number(v.port) || 5432;
-    for (const k of ["host", "database", "user", "table"]) if (!v[k]?.trim()) return setError(t("Fill in every field."));
-    setBusy(true);
-    try {
-      if (v.password) await transport.rpc({ type: "setPassword", host: v.host!, port, database: v.database!, user: v.user!, password: v.password });
-      onDone(newQuery(v.table!.trim(), { kind: "postgres", host: v.host!.trim(), port, database: v.database!.trim(), user: v.user!.trim(), schema: v.schema?.trim() || "public", table: v.table!.trim() }, queries));
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
+    if (!v.table?.trim()) return setError(t("Enter the table's name."));
+    return onDone(newQuery(v.table.trim(), { kind: "sqlite", path: state.path, table: v.table.trim() }, queries));
   };
-  const title = state.kind === "folder" ? t("Folder") : state.kind === "sqlite" ? t("SQLite database") : t("PostgreSQL database");
+  const title = state.kind === "folder" ? t("Folder") : t("SQLite database");
   return (
     <Dialog
       open
@@ -231,14 +217,14 @@ function SourceForm({ state, queries, onDone }: { state: Exclude<SourceDialogSta
           <Button variant="ghost" onPress={() => onDone(null)}>
             {t("Cancel")}
           </Button>
-          <Button variant="primary" isDisabled={busy} onPress={ok}>
+          <Button variant="primary" onPress={ok}>
             {t("OK")}
           </Button>
         </>
       }
     >
       <form className="qe-form" onSubmit={(e) => (e.preventDefault(), ok())}>
-        {state.kind !== "postgres" && <p className="qe-path">{state.path}</p>}
+        <p className="qe-path">{state.path}</p>
         {state.kind === "folder" && (
           <>
             {input("pattern", t("Files to combine"))}
@@ -246,24 +232,6 @@ function SourceForm({ state, queries, onDone }: { state: Exclude<SourceDialogSta
           </>
         )}
         {state.kind === "sqlite" && input("table", t("Table"))}
-        {state.kind === "postgres" && (
-          <>
-            <div className="qe-row">
-              {input("host", t("Server"))}
-              {input("port", t("Port"), "number")}
-            </div>
-            {input("database", t("Database"))}
-            <div className="qe-row">
-              {input("schema", t("Schema"))}
-              {input("table", t("Table"))}
-            </div>
-            <div className="qe-row">
-              {input("user", t("User name"))}
-              {input("password", t("Password"), "password")}
-            </div>
-            <p className="qe-hint">{followsSystem() ? t("The password is kept in your system's keychain, never in the project.") : t("The password is kept in your desktop keyring, never in the project.")}</p>
-          </>
-        )}
         {error && <p className="qe-error">{error}</p>}
       </form>
     </Dialog>
@@ -272,22 +240,23 @@ function SourceForm({ state, queries, onDone }: { state: Exclude<SourceDialogSta
 
 export function SourceDialog({ state, queries, onDone }: { state: SourceDialogState; queries: Query[]; onDone(qs: Query[] | null): void }) {
   if (state.kind === "excel") return <ExcelNavigator path={state.path} queries={queries} onDone={onDone} />;
+  if (state.kind === "postgres") return <PostgresForm queries={queries} onDone={onDone} />;
   return <SourceForm state={state} queries={queries} onDone={(q) => onDone(q ? [q] : null)} />;
 }
 
-/** Asks to download a DuckDB extension a source needs. */
-export function ConsentDialog({ name, onDone }: { name: string; onDone(): void }) {
+/** Asks to download a DuckDB extension a source needs; `onDone` says whether it is there. */
+export function ConsentDialog({ name, onDone }: { name: string; onDone(given: boolean): void }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onDone()}
+      onOpenChange={(o) => !o && onDone(false)}
       title={t("Download a database connector?")}
       width={480}
       footer={
         <>
-          <Button variant="ghost" onPress={onDone}>
+          <Button variant="ghost" onPress={() => onDone(false)}>
             {t("Not now")}
           </Button>
           <Button
@@ -301,7 +270,7 @@ export function ConsentDialog({ name, onDone }: { name: string; onDone(): void }
                 clearQueryCache();
                 toast({ kind: "success", title: t("Downloaded DuckDB's %1 extension", name) });
               }
-              onDone();
+              onDone(ok);
             }}
           >
             {t("Download")}
@@ -314,29 +283,35 @@ export function ConsentDialog({ name, onDone }: { name: string; onDone(): void }
   );
 }
 
-/** Asks for a database password, saved to the keyring. */
-export function PasswordDialog({ connection, onDone }: { connection: string; onDone(): void }) {
+/** Asks for a database password, saved to the keyring; `onDone` says whether it was given.
+ * `refused`: the server didn't accept the one there was. */
+export function PasswordDialog({ connection, refused = false, onDone }: { connection: string; refused?: boolean; onDone(given: boolean): void }) {
   const { t } = useT();
   const [password, setPassword] = useState("");
   const m = /^(.*)@(.*):(\d+)\/(.*)$/.exec(connection);
+  const save = async () => {
+    if (!m || !password) return null;
+    const ok = await useApp.getState().rpc({ type: "setPassword", user: m[1]!, host: m[2]!, port: Number(m[3]), database: m[4]!, password });
+    if (ok) clearQueryCache();
+    return ok;
+  };
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onDone()}
+      onOpenChange={(o) => !o && onDone(false)}
       title={t("Password")}
       width={420}
       footer={
         <>
-          <Button variant="ghost" onPress={onDone}>
+          <Button variant="ghost" onPress={() => onDone(false)}>
             {t("Cancel")}
           </Button>
           <Button
             variant="primary"
-            isDisabled={!m}
+            isDisabled={!m || !password}
             onPress={async () => {
-              if (!m) return;
-              if (await useApp.getState().rpc({ type: "setPassword", user: m[1]!, host: m[2]!, port: Number(m[3]), database: m[4]!, password })) clearQueryCache();
-              onDone();
+              const saved = await save();
+              if (saved !== null) onDone(saved);
             }}
           >
             {t("Connect")}
@@ -344,10 +319,17 @@ export function PasswordDialog({ connection, onDone }: { connection: string; onD
         </>
       }
     >
-      <label className="field">
-        <span className="field-label">{t("Password for %1", connection)}</span>
-        <input className="input" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-      </label>
+      <form className="qe-form" onSubmit={(e) => (e.preventDefault(), void save().then((saved) => saved !== null && onDone(saved)))}>
+        {refused && (
+          <p className="qe-error" role="alert">
+            {t("The server didn't accept the password. Enter it again.")}
+          </p>
+        )}
+        <label className="field">
+          <span className="field-label">{t("Password for %1", connection)}</span>
+          <input className="input" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+        </label>
+      </form>
     </Dialog>
   );
 }

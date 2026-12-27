@@ -102,8 +102,8 @@ Nussbaumer Knaflic, the IBCS standards, and Microsoft's own guidance on report d
 **Asked for.** Load models from the Power BI service or Fabric, and data from AWS, Azure and
 others. Reading from everywhere is what Power BI excels at.
 
-**What is there.** CSV, Excel, Parquet, JSON, folders, web files, SQLite, and PostgreSQL (never
-tried on a real server). [GAPS.md](GAPS.md) has the connectors in order, with difficulty.
+**What is there.** CSV, Excel, Parquet, JSON, folders, web files, SQLite, and PostgreSQL.
+[GAPS.md](GAPS.md) has the connectors in order, with difficulty.
 
 **Proposed.** Split it in three, by what each gives:
 1. **A published model's shape, without its data.** It feeds idea 1, and a report could be

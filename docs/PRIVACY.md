@@ -50,9 +50,11 @@ extension installed, charted uses it without asking.
 
 ## Data sources you or a project name
 
-<!-- crates/core/src/sources.rs: prepare, attach_postgres; crates/core/src/session.rs: open_with loads tables with no cached data, refresh, apply_queries, prepared; crates/core/src/pbimport.rs: web sources are not loaded on import. -->
+<!-- crates/core/src/sources.rs: prepare; crates/core/src/postgres.rs: Connection::attach; crates/core/src/session.rs: open_with loads tables with no cached data, refresh, apply_queries, prepared; crates/core/src/pbimport.rs: web sources are not loaded on import. -->
 A query that reads a web address requests that address, and a PostgreSQL query connects
-to that server with the password from your keyring. This happens when the data loads:
+to that server with the password from your keyring. The connection only reads. It is
+encrypted when the server offers that; charted does not check the server's certificate. A
+server you have never given charted a password for is not contacted. This happens when the data loads:
 opening a project that has no cached data yet, Refresh, editing queries and applying
 them. Importing a Power BI project does not fetch web files; the first Refresh does.
 
@@ -144,8 +146,10 @@ if you ask for them when starting it.
   loaded data and recovery files elsewhere in `.cache`. Bundles leave `.cache` out, and
   the `.gitignore` charted writes ignores it. A copy of the whole folder includes it.
 
-<!-- crates/core/src/sources.rs: set_password, KEYRING_SERVICE. -->
-- Database passwords are stored in your system's keyring, not in the project.
+<!-- crates/core/src/postgres.rs: Connection::set_password, problem; crates/core/tests/postgres.rs: the_password_is_never_written_down. -->
+- Database passwords are stored in your system's keyring, not in the project. They are not
+  in bundles, exports, error messages or anything the agent can read. The project does
+  hold the server's name, the database and your user name.
 
 <!-- crates/core/src/crash.rs; src-tauri/src/main.rs: open_issue. -->
 - After a crash charted can open a GitHub issue in your browser with the crash report

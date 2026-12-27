@@ -57,7 +57,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `dataview.rs` | The Data view: pages by rowid range, sorted or filtered order as an index table, distinct values, statistics, find. |
 | `visualq.rs` | A report visual to a query: roles to groups and values, filters from the report, page, visual and slicers, highlight, matrix levels, drill. |
 | `queryedit.rs` | Query editor previews, step info (SQL and M), profiles, and analyses (first row, split parts, types, JSON structure). |
-| `sources.rs` | Excel to cached CSV, CSV detection, extension consent, PostgreSQL passwords in the system keyring, source stamps. |
+| `sources.rs` | Excel to cached CSV, CSV detection, extension consent, source stamps. |
+| `postgres.rs` | PostgreSQL: passwords in the system keyring, the read-only connection, the list of tables, how each column is read, and errors as what to do. |
 | `madeup.rs` | A schema to tables with made-up rows: writes them as Parquet, says which tables have such rows now and where each table is in its database. |
 | `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
 | `pbit.rs` | The experimental `.pbit` export: which rows it holds, and the choice between those and the real source. |
@@ -549,8 +550,9 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
   shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
   `bin/pbi` signs in.
-- All 3,550 queries with a recorded answer agree, and `known.json` is empty. 650 newer
-  queries have no answer yet.
+- 4,198 of the 4,200 queries agree; `known.json` has the other two.
+- `crates/dax/src/varnames.rs`: the names Power BI refuses for a variable. The editor (through
+  `crates/wasm`) and the export report (`crates/tmdl/src/pbir/check.rs`) warn of them.
 - `crates/dax/src/ties.rs`: the order Power BI's sort leaves tied CONCATENATEX rows in,
   shared by the interpreter and the SQL (`dax_concat_sorted` in `crates/engine/src/db.rs`).
 - `crates/dax/src/library.rs`: one table of plain functions (name, argument kinds,

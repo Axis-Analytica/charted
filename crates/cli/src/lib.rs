@@ -167,7 +167,7 @@ pub enum ExportFormat {
         check: bool,
     },
     /// EXPERIMENTAL: a Power BI template (.pbit) with rows to draw the report from, and a
-    /// choice between those and the real source. No Power BI Desktop has opened one yet.
+    /// choice between those and the real source. Power BI Desktop opens it with the sample rows; the real source hasn't been tried there.
     /// Refuses when the file would hold rows that aren't made up, unless told otherwise.
     Pbit {
         project: PathBuf,
@@ -609,7 +609,7 @@ fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
     out
 }
 
-/// A `.pbit`, which nobody has opened in Power BI Desktop yet: it says so every time.
+/// A `.pbit`, whose real source nobody has tried in Power BI Desktop: it says so every time.
 fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
     if !(file.extension()).is_some_and(|e| e.eq_ignore_ascii_case("pbit")) {
         return fail("a template's name ends in .pbit");
@@ -646,7 +646,7 @@ fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
             }
             println!("Wrote {}", file.display());
             println!(
-                "This is an experiment: no Power BI Desktop has opened such a file yet. To hand a report over, use `charted export pbip`."
+                "This is an experiment: Power BI Desktop opens such a file with its sample rows, and *Real source* hasn't been tried there. To hand over a project instead, use `charted export pbip`."
             );
             0
         }
@@ -686,6 +686,11 @@ fn export(format: ExportFormat) -> i32 {
             return 0;
         }
     }
+    // How the report is drawn depends on its data a little; without it, less of it is said.
+    let seen = match &format {
+        ExportFormat::Pbip { .. } => open(project).map(|s| charted_core::shown::seen(&s)),
+        _ => Ok(Default::default()),
+    };
     let done = match format {
         ExportFormat::Pbip {
             ref source_folder,
@@ -699,6 +704,7 @@ fn export(format: ExportFormat) -> i32 {
                 with_data,
                 theme: None,
             },
+            &seen.unwrap_or_default(),
         ),
         ExportFormat::Pbit { .. } | ExportFormat::Ossie { .. } => {
             charted_core::interop::export_ossie(&p.model, out).map(|()| out.clone())

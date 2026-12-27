@@ -21,6 +21,7 @@ import { useApp } from "../state/app";
 import { newId, useReport } from "../state/report";
 import { toast } from "../state/toasts";
 import { analyze, useProfile, usePreview, useQueryInfo } from "./data";
+import { needsPassword, sourceMessage } from "./postgresGuide";
 import { ConsentDialog, newQuery, PasswordDialog, pickSource, projectPath, SourceDialog, type SourceDialogState, type SourceKind } from "./NewSource";
 import { PreviewTable } from "./PreviewTable";
 import { insertStep, isDirty, keptQuery, moveStep, removeStep, uniqueQueryName, uptoOf, useQueryDraft } from "./state";
@@ -108,7 +109,8 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
 
   useEffect(() => {
     if (error?.code === "consent" && error.detail) setConsent(error.detail);
-    if (error?.code === "password" && error.detail) setPassword(error.detail);
+    const connection = needsPassword(error);
+    if (connection) setPassword(connection);
   }, [error?.code, error?.detail]);
 
   const setQuery = (label: string, q: Query, select?: number) =>
@@ -343,8 +345,8 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                       <Button size="sm" onPress={() => setConsent(error.detail!)}>
                         {t("Download…")}
                       </Button>
-                    ) : error.code === "password" && error.detail ? (
-                      <Button size="sm" onPress={() => setPassword(error.detail!)}>
+                    ) : needsPassword(error) ? (
+                      <Button size="sm" onPress={() => setPassword(needsPassword(error))}>
                         {t("Enter password…")}
                       </Button>
                     ) : upto > 0 ? (
@@ -354,7 +356,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
                     ) : null
                   }
                 >
-                  {error.message}
+                  {sourceMessage(error)}
                 </Banner>
               )}
               <div className="qe-code">
@@ -599,7 +601,7 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
         />
       )}
       {consent && <ConsentDialog name={consent} onDone={() => setConsent(null)} />}
-      {password && <PasswordDialog connection={password} onDone={() => setPassword(null)} />}
+      {password && <PasswordDialog connection={password} refused={error?.code === "passwordRefused"} onDone={() => setPassword(null)} />}
       <ConfirmDialog
         open={discard}
         title={t("Discard your changes to the queries?")}
@@ -616,4 +618,3 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
     </div>
   );
 }
-

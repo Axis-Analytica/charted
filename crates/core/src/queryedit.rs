@@ -214,6 +214,8 @@ pub struct Prepared {
     pub type_change: Option<(String, Vec<String>)>,
     /// The query's numbers are written "1.234,5".
     pub decimal_comma: bool,
+    /// The PostgreSQL tables it reads, to say what went wrong with them.
+    pub postgres: crate::postgres::Reads,
 }
 
 pub fn info(p: &Prepared, query: &Query, queries: &[Query]) -> Result<QueryInfo, CoreError> {
@@ -234,7 +236,7 @@ pub fn info(p: &Prepared, query: &Query, queries: &[Query]) -> Result<QueryInfo,
 }
 
 /// The first `limit` rows as Arrow, with types the UI decodes well (decimals and huge
-/// integers as doubles).
+/// integers as doubles, times of day as text).
 pub fn preview(p: &Prepared, limit: u32) -> Result<Vec<u8>, CoreError> {
     let cols = p.db.describe(&format!("({})", p.sql))?;
     let select: Vec<String> = cols
@@ -248,6 +250,7 @@ pub fn preview(p: &Prepared, limit: u32) -> Result<Vec<u8>, CoreError> {
                 || t.starts_with("MAP")
                 || t.ends_with("[]")
                 || t == "BLOB"
+                || t.starts_with("TIME") && !t.starts_with("TIMESTAMP")
             {
                 format!("CAST({e} AS VARCHAR) AS {e}")
             } else {

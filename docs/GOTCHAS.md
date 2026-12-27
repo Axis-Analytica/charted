@@ -120,6 +120,20 @@ section for the area you are about to change. The layout of the code is in
     is 20 times slower on large files.
 - **Web files** (`https://` paths) need the httpfs extension, behind the same consent
   as SQLite and PostgreSQL. Import doesn't load them; the first Refresh asks.
+- **PostgreSQL** (`postgres.rs`):
+  - DuckDB's extension remembers a table's columns from its first use. After a column
+    changed type on the server it read the new bytes as the old type: wrong values, no
+    error. `postgres::prepare` clears that memory before every use; keep it so.
+  - It gives `money` and every domain as text. `read_as` turns them into numbers and dates,
+    in the select list `Ctx::sheets` carries to the compiler.
+  - Casts on a column stop its filters from running on the server. That is why `infinity`
+    dates are blanked around the finished query (`finite_dates`), not at the source.
+  - The errors are recognised by libpq's and the server's English words. A server set to
+    another language gets the general message, with its own words in it.
+  - Tests: `CHARTED_TEST_POSTGRES=postgresql://postgres:PASSWORD@127.0.0.1:5432` with
+    `cargo test -p charted-core --test postgres -- --ignored`, or Playwright's
+    `postgres.spec.ts`. Only on a server they may make databases and users on. Set
+    `CHARTED_PASSWORDS=memory` to keep a run of charted away from the keyring.
 - **Arrow JS decodes DECIMAL poorly.** `Session::preview` casts DECIMAL and HUGEINT to
   DOUBLE for display only. Do the same in any display query.
 - **Tags of data jobs are shared by the whole process**, not by one `App`. Tests in one
@@ -204,12 +218,20 @@ section for the area you are about to change. The layout of the code is in
   - LOOKUPVALUE ignores every filter and searches only real rows with strict
     equality: blank matches a blank cell, not "" or 0, and never the blank row.
   - Context transition filters the row's expanded table: a Targets row also filters
-    Date and Store to the related rows, replacing their filters.
+    Date and Store to the related rows, replacing their filters. Whole rows as a CALCULATE
+    filter do the same (`Lookups` in `visual.rs`), and all columns of those tables then count
+    as filtered (`Ctx::expanded`).
+  - FIRSTNONBLANK and LASTNONBLANK pass over the column's blank value.
+  - IFERROR and ISERROR take Infinity and NaN for errors, and don't catch a date shift over a
+    selection with gaps, or an error raised while an iterator reads its rows.
+  - FORMAT writes TRUE as -1 under a number format, keeps the decimal point of `#.##`, ignores
+    commas after it, and reads `mm:ss` as month and seconds. A visual's own format string
+    is another matter (`ui/src/format`).
   - `VALUES ( table )`, `ALL ( table )` and `ALLSELECTED ( table )` include the blank
     row. The table itself and `DISTINCT ( table )` don't.
-  - MEDIAN and PERCENTILE keep blank values in the sorted list, first. STDEV, VAR,
-    GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and VAR.S of a single value
-    are NaN, of none blank.
+  - MEDIAN and PERCENTILE leave out a column's blanks. MEDIANX and PERCENTILEX keep blanks in
+    the sorted list, first, also those of a column. STDEV, VAR, GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and
+    VAR.S of a single value are NaN, of none blank.
   - Math functions: a blank first argument is 0, and a result of 0 is then blank
     (`ArgKind::NumBlank`), so `SQRT ( BLANK () )` is blank but `EXP ( BLANK () )` is 1.
     `LN ( BLANK () )` is -Infinity where `LN ( 0 )` is an error. GCD and LCM round
@@ -220,9 +242,9 @@ section for the area you are about to change. The layout of the code is in
     day. A selection with gaps is an error. A DATESINPERIOD anchor before the column's
     first date starts at that date. A row of a marked date table in an iterator
     replaces every filter on the table.
-  - TOPN sorts a blank number between zero and the negatives. A bare measure as the
-    order under a same-table slicer is evaluated in the outer filter, so the rows tie
-    and TOPN keeps them all.
+  - TOPN sorts a blank number between zero and the negatives. *Top 2 Products Qty* by month
+    in 2025 is the sum of every product in Power BI: a quirk of SUMX over TOPN there, not a
+    rule of TOPN (`known.json`). A rule was once made of it, and gave wrong top lists.
   - CONCATENATEX with no order follows the text column's storage order: a blank
     stored in the column first, then first appearance, and a relationship-only blank
     last. An order expression's sort starts from that order but moves ties once there
@@ -233,7 +255,9 @@ section for the area you are about to change. The layout of the code is in
 - **Reserved names.** Power BI refuses an unquoted table named like one of its
   reserved functions (`Date[Date]`) and a variable with such a name (`VAR all`). The
   parser refuses those variables (`RESERVED_VARS`), and the PBIP export quotes those
-  table names (`charted_dax::lexer::quote_tables`).
+  table names (`charted_dax::lexer::quote_tables`). Power BI also refuses variables named like
+  words of MDX (`top`, `key`, `ytd`, `name`) or with letters outside a to z. charted computes
+  those, warns in the editor and names them in the export report (`varnames.rs`).
 - **A date table's date column must be `isKey` in the export,** or Power BI ignores
   the marking.
 
@@ -314,6 +338,13 @@ section for the area you are about to change. The layout of the code is in
 - **A name in the schema can still do nothing.** [pbir-shapes.md](pbir-shapes.md) has where
   each shape an export writes was seen, and what was tried and does nothing. Look there first,
   and add a row for a new one.
+- **A table in Power BI has less room and more colours than here.** Of its visual's width 22
+  pixels aren't for columns, and headers, rows and totals always have a colour, so an export
+  narrows the one and says the other (`narrower` in `pbir/fields.rs`, `ground` in
+  `pbir/drawn.rs`).
+- **What an export says because of the data goes stale with it.** Units, decimals and the rows
+  of small charts come from `crates/core/src/shown.rs`, and `pbir/seen.rs` says as few of them
+  as it can. Tests that export without data don't see them.
 - **The conformance project is an export of an empty report**, and its files' hash decides
   whether the recorded answers hold. Something new in every report's files makes all of them
   stale: write it only where there are visuals.
@@ -388,6 +419,18 @@ section for the area you are about to change. The layout of the code is in
   misbehaves under the transform, so positions are clamped when committed.
 - **Charts under the zoomed canvas** render with `devicePixelRatio × scale` and are
   remounted on zoom changes, to stay sharp.
+- **WebKit on a Mac draws a layer of its own at the screen's pixels, before any transform.**
+  A page under `transform: scale(4)` becomes such a layer as soon as something on it is one
+  (a canvas, a scrolling list, Moveable's frame, a fade), and is then a stretched picture.
+  So there a page over 100% is laid out at its size (`layoutScale` in `report/scale.ts`):
+  visuals' frames are multiplied, what is in them has CSS `zoom`, and the transform only
+  covers the steps of a pinch. `?layout=zoom` turns it on in any browser. In CSS, a length
+  on `.page` or `.visual` itself needs `* var(--laid)`; anything inside a visual doesn't.
+  Screenshots by Playwright's WebKit are drawn afresh and look sharp either way.
+- **Two scroll bars that only need each other stay.** Each takes the room that makes the
+  other necessary, and an element's own padding counts as something to scroll to. Tables
+  and matrices go in a `TableBox`, which decides the bars itself (`visuals/tableFit.ts`).
+  `e2e/gallerybars.spec.ts` runs with bars that take room.
 - **elkjs:** don't import `elk.bundled.js` inside your own worker; it detects the
   worker scope and installs its own message handler. Use `elk-api.js` with
   `workerFactory: () => new Worker(elkWorkerUrl)`.

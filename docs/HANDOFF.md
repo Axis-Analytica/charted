@@ -23,7 +23,7 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     bar, themes, the Welcome screen, *Get data*, and AI setup.
   - **Power BI files.** `.pbix` and `.pbit` open with their data. Formatting comes across both
     ways, and an export first lists what Power BI will do differently. `charted export pbit`
-    is an experiment: no Power BI Desktop has opened one.
+    is an experiment: Power BI Desktop opens it with its sample rows.
   - **Start from a schema** (`crates/schema`, `crates/core/src/madeup.rs`): pasted table
     definitions become a model with made-up rows, marked as such.
   - **The app.** A labelled toolbar with one catalog of commands, draggable panes, zoom,
@@ -35,9 +35,10 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     release workflow signs when the secrets are there, and also makes a `.deb`, an AppImage,
     a Homebrew cask and winget manifests.
   - **The website** in `site/`, built and checked in CI, not published.
-- **Conformance.** All 3,550 queries with a recorded answer agree with the Power BI
-  Service (`conformance/expected.json`), and `conformance/known.json` is empty. 650 newer
-  queries have no answer yet (below).
+- **Conformance.** 4,198 of the 4,200 queries agree with Power BI
+  (`conformance/expected.json`: 3,550 answers of the Service, 650 of Power BI Desktop
+  2.154.956.0, 27 December 2026). The other two are a quirk of Power BI's that charted doesn't
+  copy (`conformance/known.json`).
 - **Tests.** About 115 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
 - **What hasn't been tried.** The release workflow since 27 December (Linux packages, signing,
@@ -54,15 +55,11 @@ hand on a Mac and on Windows, signed releases, then the deep testing of stage 28
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
-- M11.7 (IFERROR, ISERROR, ERROR) and M11.8 (one FORMAT engine in Rust) are built and
-  wait for a conformance run in Power BI: 270 of the 650 queries in `conformance/queries.json`
-  have no answers yet. KNOWN-LIMITS.md lists what is most likely to differ.
-- Table variables read in another context, GENERATE, and CALCULATE filters that replace
-  the row of an iterator are built and wait for the same run (210 queries).
-- CROSSJOIN, DATATABLE, ROW, ISCROSSFILTERED and filters over several columns wait for it
-  too (170 queries). Many-to-many and one-to-one relationships are tested only against the
-  interpreter (`crates/core/tests/relationships.rs`): the conformance model has none, and
-  adding one would make every recorded answer stale. They need a model of their own.
+- Many-to-many and one-to-one relationships are tested only against the interpreter
+  (`crates/core/tests/relationships.rs`): the conformance model has none, and adding one
+  would make every recorded answer stale. They need a model of their own.
+- What Power BI hasn't been asked about the rest is listed in KNOWN-LIMITS.md under that
+  name: most locales of FORMAT, among others.
 - M11.9: dynamic format strings.
 - M12: formatting depth, both ways through PBIR.
 
@@ -134,9 +131,11 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 - **Try the Mac and Windows builds.** Install the `.dmg` and the setup program from a workflow
   run: the sample, a PBIP import, the agent, PDF export. Note what feels wrong. On the
   Mac, also try `bin/setup`, `bin/dev` and `bin/build`.
-- **Open charted's exports in Power BI Desktop.** One PBIP has been opened, without data. The
-  `.pbit` template hasn't. Still to see: how pages look, the M for Excel and Folder sources,
-  and the M for the two JSON column steps.
+- **Open charted's exports in Power BI Desktop.** One PBIP was refreshed there from CSV
+  and Parquet, with the same headline numbers, and six `.pbit`
+  templates opened with their sample rows; [pbir-shapes.md](pbir-shapes.md) has what differed.
+  Still to see: a template's *Real source*, the M for Excel and Folder sources, and the M for the
+  two JSON column steps.
 - **Conformance runs.** Recording Power BI's answers needs the owner's Power BI sign-in
   (`bin/pbi login`). Every DAX stage ends with one.
 - **Go-aheads.** Pushing, tagging and publishing need an explicit yes. The next release

@@ -37,7 +37,9 @@ function Load-Adomd {
         "${env:ProgramFiles(x86)}\Microsoft Power BI Desktop\bin\Microsoft.PowerBI.AdomdClient.dll"
     )
     foreach ($c in $candidates) {
-        if (Test-Path $c) { Add-Type -Path $c; return }
+        # Not Add-Type: it loads every type, and some of Desktop's need files that Windows
+        # PowerShell doesn't have (seen in December 2026).
+        if (Test-Path $c) { [void][Reflection.Assembly]::LoadFrom($c); return }
     }
     # The Microsoft Store edition keeps its files out of reach: use the NuGet package.
     $dir = Join-Path $env:TEMP 'charted-adomd'

@@ -41,7 +41,8 @@ export function SourceBanner({ project }: { project: ProjectSnapshot }) {
   const missing = status.filter((s) => s.state === "missing");
   const held = status.filter((s) => s.state === "held");
   const changed = status.filter((s) => s.state === "changed");
-  if (!missing.length && !held.length && !changed.length) return null;
+  const unloaded = status.filter((s) => s.state === "unloaded");
+  if (!missing.length && !held.length && !changed.length && !unloaded.length) return null;
 
   const refresh = async () => {
     if (await refreshData(project)) setStatus([]);
@@ -86,6 +87,20 @@ export function SourceBanner({ project }: { project: ProjectSnapshot }) {
         }
       >
         {t("%1 reads a network location named in the imported file: %2. Locate the file, or refresh to read it there.", held[0]!.name, held[0]!.path)}
+      </Banner>
+    );
+  // Opened without its database: empty tables would otherwise look like empty data.
+  if (unloaded.length)
+    return (
+      <Banner
+        tone="warning"
+        actions={
+          <Button size="sm" variant="primary" onPress={refresh}>
+            {t("Refresh")}
+          </Button>
+        }
+      >
+        {t("No rows yet in %1: the database couldn't be read when the project opened. Refresh to load them.", unloaded.map((s) => s.name).join(", "))}
       </Banner>
     );
   return (

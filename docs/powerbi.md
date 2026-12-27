@@ -212,6 +212,12 @@ Named, not carried:
 **What nobody set.** charted's defaults differ from Power BI's: text sizes, gridlines, axis
 titles. So an export says them on each visual made in charted, unless the report's theme
 does. Colours stay with the theme, so another theme can still be picked in Power BI.
+Units and decimals on automatic, and the rows of small charts, are chosen by the data here and
+there, not always alike. An export looks at the data and says charted's choice where Power BI's
+would be another; after a large change in the data, set them again
+([when, and what it costs](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)).
+Columns that wouldn't fit in their table there are made a little narrower. charted's own
+widths stay, and come back on import.
 Visuals that came from Power BI go back with what they said and nothing else.
 
 **The theme.** A report without a theme of its own follows charted's, and is exported in the
@@ -257,8 +263,8 @@ for opening it on another machine.
 ### A template (`.pbit`), as an experiment
 
 `charted export pbit <project> <file>.pbit` writes the report and its model as one file.
-**No Power BI Desktop has opened one of these yet**, so it is on the command line only. To
-hand a report over, export a project.
+Power BI Desktop opens these with their sample rows: the six samples were tried in December
+2026. *Real source* hasn't been tried there, so it is on the command line only.
 
 - **Your data stays out unless you say so.** A template is made to be handed to others. When
   any of its rows would be real, the command writes nothing and names the tables. That
@@ -267,7 +273,7 @@ hand a report over, export a project.
 - **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
   table are whole; larger ones are thinned, and a table that others look up keeps the rows
   they need.
-- **Sample or real.** Power BI should ask for *Data* on opening: *Sample data*, or *Real
+- **Sample or real.** Power BI asks for *Data* on opening: *Sample data*, or *Real
   source*, which reads what the project's queries read. Tables from a schema, with made-up
   rows, read the table they stand for, under the schema and name it was pasted with, from a
   SQL Server whose *Server* and *Database* are asked for too. The steps of their queries
@@ -286,19 +292,28 @@ Microsoft's theme schema, and a whole export round-trips through charted. Filter
 choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files. Which
 parts are known that well and which aren't is in [pbir-shapes.md](pbir-shapes.md).
 
-**In Power BI Desktop**, one export has been opened, in December 2026. It opened without
-errors, but no data was loaded. How the report (PBIR) looks there, and the M charted writes
-for Excel, Folder and other file sources and for the two JSON column steps, are unchecked.
+**In Power BI Desktop**, in December 2026: one exported project, Harbor & Pine, was refreshed from
+its CSV and Parquet files, and its headline numbers equal charted's ($13.7M in sales, 36.7K orders, a margin of 49.1% and $374.55 an order). Six templates opened
+with their sample rows, and their pages come close to charted's;
+[what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026) is written down.
+The real source of a template hasn't been tried.
+The M charted writes for Excel, Folder and other file sources and for the two JSON column steps
+is unchecked.
 
 ## DAX
 
 charted evaluates DAX with its own engine, and checks it two ways. Every supported
 function is tested case by case, and with thousands of random measures, against a
-reference implementation. The fixed cases are also run through the Power BI Service and
-compared with Power BI's own answers: all 3,550 queries with a recorded answer agree.
-650 newer ones, for FORMAT, errors, table variables, GENERATE, CROSSJOIN and others, haven't been run in Power BI yet.
+reference implementation. The fixed cases are also run in Power BI and compared with its own
+answers, 3,550 of them from the Power BI Service and 650 newer ones from Power BI Desktop
+(December 2026). 4,198 of 4,200 give the same answer. In the other two Power BI adds up more rows than
+`TOPN` gives, in one shape of visual, and charted doesn't copy that.
+
+Power BI refuses many names for a variable: `VAR top`, `VAR key`, `VAR ytd`, or any with a
+letter outside a to z. charted computes them, warns in the formula editor with a name Power BI
+accepts (`_top`), and lists them in the export report, since the measure would show an error in
+Power BI.
 
 [dax-support.md](dax-support.md) lists the 222 functions that are evaluated and the few
 that are recognised but not yet evaluated. Not every evaluated function was in the
-queries compared with Power BI: FORMAT, IFERROR and GENERATE, among others, are not yet
-checked. The commonest gaps today are UNION, window functions and dynamic format strings.
+queries compared with Power BI; [the website's list](../site/pages/dax.html) says which were. The commonest gaps today are UNION, window functions and dynamic format strings.

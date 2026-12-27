@@ -125,6 +125,10 @@
 .qe-nav-file { padding: 2px 4px 6px; color: var(--fg-muted); font-size: var(--text-xs); }
 .qe-nav-item { display: flex; align-items: center; gap: 8px; height: 28px; padding-inline: 6px; border-radius: var(--radius-sm); }
 .qe-nav-item.is-on { background: var(--bg-active); }
+.qe-tables { margin-block-start: 12px; }
+.qe-tables .pane-search { margin: 0; }
+.qe-tables .qe-nav-list { max-height: 260px; }
+.qe-table-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qe-nav-preview { min-width: 0; min-height: 0; display: flex; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .qe-nav-preview > * { flex: 1; min-width: 0; min-height: 0; }
 .csv-file { display: flex; align-items: center; gap: 8px; min-width: 0; }

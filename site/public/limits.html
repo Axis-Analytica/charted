@@ -25,7 +25,7 @@
 <ul>
 <li>A <code>.pbix</code> is read, never written. charted saves a project of its own, and exports Power BI projects (<code>.pbip</code>).</li>
 <li>An encrypted <code>.pbix</code>, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.</li>
-<li>One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.</li>
+<li>One exported project, Harbor &amp; Pine, was refreshed in Power BI Desktop from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates opened there with their sample rows and look close to charted's (<a href="https://github.com/Axis-Analytica/charted/blob/main/docs/pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026">what differed</a>). A template's real source hasn't been tried, and other numbers weren't compared. The model part of an export has been published to the Power BI Service and queried there.</li>
 <li>A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.</li>
 <li>Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.</li>
 </ul>
@@ -42,7 +42,7 @@
 <h2 id="data">Data</h2>
 <ul>
 <li>charted only imports data. There is no DirectQuery and no live connection to a published model.</li>
-<li>Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. PostgreSQL has not been tried against a real server. SQL Server, SharePoint, Snowflake and the rest are not there yet.</li>
+<li>Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. SQL Server, SharePoint, Snowflake and the rest are not there yet.</li>
 <li>A table whose Power Query charted can't run arrives with its columns and no rows, or with the rows the <code>.pbix</code> held. The query is kept and goes back on export.</li>
 <li>Nothing refreshes on a schedule, and there is nowhere to publish to: charted is an editor on your computer.</li>
 </ul>
@@ -52,7 +52,7 @@
 <ul>
 <li>Many-to-many and one-to-one relationships filter as Microsoft's documentation says, but the numbers have not been compared with Power BI's.</li>
 <li>Window functions (<code>OFFSET</code>, <code>INDEX</code>, <code>WINDOW</code>), visual calculations and <code>UNION</code> are not there yet. A measure that uses one shows an error rather than a wrong number.</li>
-<li><code>IFERROR</code>, <code>ISERROR</code> and most of <code>FORMAT</code> follow Microsoft's documentation and have not been compared with Power BI's answers.</li>
+<li><code>FORMAT</code> in another language than English (US) follows that country's customs; only a few such formats have been compared with Power BI's answers.</li>
 </ul>
 </section>
 <section>

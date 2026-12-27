@@ -27023,140 +27023,140 @@
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Var Top])\n",
-      "hash": "0035c5c5f22d29d8",
+      "hash": "2cbf414bb18ccc36",
       "id": "Var Top / card",
       "measure": "Var Top",
       "shape": "card"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Var Top])\n",
-      "hash": "c8751a8bdbe4ac59",
+      "hash": "5b6589ea6a8f2d33",
       "id": "Var Top / by category",
       "measure": "Var Top",
       "shape": "by category"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Var Top])\n",
-      "hash": "62aa7bcec8699eeb",
+      "hash": "73da2f3c6a1c92fd",
       "id": "Var Top / by year",
       "measure": "Var Top",
       "shape": "by year"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Var Top])\n",
-      "hash": "eaaae1a17f6cf81a",
+      "hash": "651373673faa6338",
       "id": "Var Top / by category and year",
       "measure": "Var Top",
       "shape": "by category and year"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Var Top])\n",
-      "hash": "914538a9b280e780",
+      "hash": "7954980a3631623e",
       "id": "Var Top / by region in 2025",
       "measure": "Var Top",
       "shape": "by region in 2025"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Var Top])\n",
-      "hash": "e9a26b1aa818274c",
+      "hash": "c78e993244c6616a",
       "id": "Var Top / by year and month",
       "measure": "Var Top",
       "shape": "by year and month"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Var Top])\n",
-      "hash": "b13cb251d7e3d3df",
+      "hash": "950f3a06ee3680b1",
       "id": "Var Top / by month name",
       "measure": "Var Top",
       "shape": "by month name"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Var Top])\n",
-      "hash": "f4292d8f7607f23c",
+      "hash": "06ba9ad292e0fbda",
       "id": "Var Top / by color, apparel and camping",
       "measure": "Var Top",
       "shape": "by color, apparel and camping"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Var Top])\n",
-      "hash": "8c70d11aacfd801c",
+      "hash": "b1376df1c33601ba",
       "id": "Var Top / by month in 2025, camping",
       "measure": "Var Top",
       "shape": "by month in 2025, camping"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Var Top])\n",
-      "hash": "1d15c9dd083fd55d",
+      "hash": "1cf2c0d7ab40d9c7",
       "id": "Var Top / by product, camping",
       "measure": "Var Top",
       "shape": "by product, camping"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS(\"M\", [Var Top Per Region])\n",
-      "hash": "dfd2f5bc9cf0191b",
+      "hash": "9fb32385dd344327",
       "id": "Var Top Per Region / card",
       "measure": "Var Top Per Region",
       "shape": "card"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], \"M\", [Var Top Per Region])\n",
-      "hash": "304c93afb8c860a6",
+      "hash": "ed7fdccef2a57d32",
       "id": "Var Top Per Region / by category",
       "measure": "Var Top Per Region",
       "shape": "by category"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], \"M\", [Var Top Per Region])\n",
-      "hash": "7c7c83121c0fd818",
+      "hash": "70f3bbd2b8583e44",
       "id": "Var Top Per Region / by year",
       "measure": "Var Top Per Region",
       "shape": "by year"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Product'[Category], 'Date'[Year], \"M\", [Var Top Per Region])\n",
-      "hash": "179674a617591fed",
+      "hash": "e6019f7e4e9d0151",
       "id": "Var Top Per Region / by category and year",
       "measure": "Var Top Per Region",
       "shape": "by category and year"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Store'[Region], __DS0FilterTable, \"M\", [Var Top Per Region])\n",
-      "hash": "cbbb33c9727d06c3",
+      "hash": "5975f26cab56124f",
       "id": "Var Top Per Region / by region in 2025",
       "measure": "Var Top Per Region",
       "shape": "by region in 2025"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[Year], 'Date'[MonthNumber], \"M\", [Var Top Per Region])\n",
-      "hash": "5f2269de48e33e0f",
+      "hash": "398ec28cb68bfb7b",
       "id": "Var Top Per Region / by year and month",
       "measure": "Var Top Per Region",
       "shape": "by year and month"
     },
     {
       "dax": "EVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthName], \"M\", [Var Top Per Region])\n",
-      "hash": "d773a8921ffcb5cc",
+      "hash": "75a4a1379bb23ae8",
       "id": "Var Top Per Region / by month name",
       "measure": "Var Top Per Region",
       "shape": "by month name"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Apparel\", \"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Color], __DS0FilterTable, \"M\", [Var Top Per Region])\n",
-      "hash": "56ca5edb8abfcb9f",
+      "hash": "7f9db089ca8e8acb",
       "id": "Var Top Per Region / by color, apparel and camping",
       "measure": "Var Top Per Region",
       "shape": "by color, apparel and camping"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({2025}, 'Date'[Year])\n\tVAR __DS0FilterTable2 = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Date'[MonthNumber], __DS0FilterTable, __DS0FilterTable2, \"M\", [Var Top Per Region])\n",
-      "hash": "ea1c9b25398fb53f",
+      "hash": "77c1b70d30c3f8eb",
       "id": "Var Top Per Region / by month in 2025, camping",
       "measure": "Var Top Per Region",
       "shape": "by month in 2025, camping"
     },
     {
       "dax": "DEFINE\n\tVAR __DS0FilterTable = TREATAS({\"Camping\"}, 'Product'[Category])\n\nEVALUATE\n\tSUMMARIZECOLUMNS('Product'[Product], __DS0FilterTable, \"M\", [Var Top Per Region])\n",
-      "hash": "9fd9330de5b3dc9a",
+      "hash": "f533c8978b59b986",
       "id": "Var Top Per Region / by product, camping",
       "measure": "Var Top Per Region",
       "shape": "by product, camping"

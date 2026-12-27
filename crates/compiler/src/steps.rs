@@ -764,6 +764,25 @@ pub fn postgres_alias(host: &str, port: u16, database: &str, user: &str) -> Stri
     format!("pg_{:012x}", h & 0xffff_ffff_ffff)
 }
 
+/// The key in `Ctx::sheets` for how a PostgreSQL table's columns are read: its value is
+/// the list of a SELECT, which gives each column a type charted has.
+pub fn postgres_key(source: &Source) -> String {
+    match source {
+        Source::Postgres {
+            host,
+            port,
+            database,
+            user,
+            schema,
+            table,
+        } => format!(
+            "postgres\u{1}{}\u{1}{schema}\u{1}{table}",
+            postgres_alias(host, *port, database, user)
+        ),
+        _ => String::new(),
+    }
+}
+
 /// An http:// or https:// address (a file read from the web).
 pub fn is_url(path: &str) -> bool {
     let p = path.to_ascii_lowercase();
@@ -993,7 +1012,8 @@ fn source_sql(source: &Source, ctx: &Ctx) -> Result<String, StepError> {
             schema,
             table,
         } => format!(
-            "SELECT * FROM {}.{}.{}",
+            "SELECT {} FROM {}.{}.{}",
+            (ctx.sheets.get(&postgres_key(source))).map_or("*", String::as_str),
             quote::ident(&postgres_alias(host, *port, database, user)),
             quote::ident(schema),
             quote::ident(table)
@@ -2050,7 +2070,11 @@ pub fn m_steps(q: &Query, queries: &[Query]) -> Vec<(String, String)> {
                 "Source".into(),
                 format!(
                     "PostgreSQL.Database({}, {})",
-                    m_string(&format!("{host}:{port}")),
+                    m_string(&if host.contains(':') {
+                        format!("[{host}]:{port}")
+                    } else {
+                        format!("{host}:{port}")
+                    }),
                     m_string(database)
                 ),
             ));

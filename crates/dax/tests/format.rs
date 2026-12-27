@@ -1,7 +1,6 @@
-//! FORMAT's engine, case by case. The expectations follow Microsoft's FORMAT
-//! documentation (the format strings of Visual Basic) for en-US. Those the
-//! documentation leaves open are marked "unchecked" here and listed in
-//! docs/KNOWN-LIMITS.md until a conformance run against Power BI settles them.
+//! FORMAT's engine, case by case. The expectations follow Power BI Desktop's answers of
+//! December 2026 (the golden measures whose names start with *Format*), and Microsoft's
+//! FORMAT documentation (the format strings of Visual Basic) where those say nothing.
 
 use charted_dax::format::{FormatValue, MICROS_PER_DAY, format_value};
 
@@ -32,6 +31,8 @@ fn named_numeric_formats() {
         (12345.67, "general number", "12345.67"),
         (12345.67, "Currency", "$12,345.67"),
         (0.5, "Currency", "$0.50"),
+        (-12345.678, "Currency", "($12,345.68)"),
+        (-0.001, "Currency", "$0.00"),
         (12345.678, "Fixed", "12345.68"),
         (0.5, "Fixed", "0.50"),
         (12345.678, "Standard", "12,345.68"),
@@ -98,8 +99,11 @@ fn custom_numeric_formats() {
         (1234567.0, "#,0,", "1,235"),
         (1234567.0, "0,", "1235"),
         (1234567.0, "0,,", "1"),
-        (1234567.0, "0.0,,", "1.2"),
-        (1234567.0, "#,0.0,, \"M\"", "1.2 M"),
+        (1234567.0, "0,,.0", "1.2"),
+        (1234567.0, "#,0,,.0 \"M\"", "1.2 M"),
+        // After the point they do nothing.
+        (1234567.0, "0.0,,", "1234567.0"),
+        (23413.0, "#,0.0,K", "23,413.0K"),
         (1500.0, "0,K", "2K"),
         // Percent.
         (0.256, "0%", "26%"),
@@ -147,13 +151,13 @@ fn custom_numeric_formats() {
         (-5.0, "$#,0.00;($#,0.00)", "($5.00)"),
         (5.0, "0\";\"0;0", "0;5"),
         (5.0, "0\\;0;0", "0;5"),
-        // Unchecked: a value that rounds to zero is shown as zero, without a sign.
+        // A value that rounds to zero is shown as zero, without a sign.
         (-0.001, "0.00", "0.00"),
         (-0.001, "0.00;(0.00)", "0.00"),
         (0.001, "0.0;-0.0;\"zero\"", "zero"),
-        // Unchecked: no decimal separator when no decimal is shown.
-        (5.0, "#.##", "5"),
-        (5.0, "0.", "5"),
+        // The decimal separator is there even when no decimal is shown.
+        (5.0, "#.##", "5."),
+        (5.0, "0.", "5."),
         // No finite digits to place: the general text.
         (f64::INFINITY, "0.00", "inf"),
         (f64::NEG_INFINITY, "#,0", "-inf"),
@@ -173,7 +177,8 @@ fn named_date_formats() {
         (dt, "", "3/12/2008 11:07:31 AM"),
         (d, "", "3/12/2008"),
         (dt, "Long Date", "Wednesday, March 12, 2008"),
-        (dt, "Medium Date", "Wednesday, March 12, 2008"),
+        (dt, "Medium Date", "12-Mar-08"),
+        (at(2025, 1, 5, 0, 0, 0), "medium date", "05-Jan-25"),
         (dt, "Short Date", "3/12/2008"),
         (dt, "Long Time", "11:07:31 AM"),
         (pm, "Long Time", "5:07:31 PM"),
@@ -232,10 +237,11 @@ fn custom_date_formats() {
         ("h a/p", "3 p"),
         ("h AMPM", "3 PM"),
         ("hh:nn:ss", "15:04:09"),
-        // m after h, and before s, is minutes.
+        // m after h is minutes; before s alone it is the month.
         ("hh:mm:ss", "15:04:09"),
         ("h:m", "15:4"),
-        ("mm:ss", "04:09"),
+        ("mm:ss", "01:09"),
+        ("nn:ss", "04:09"),
         ("hh:mm", "15:04"),
         ("mm/dd hh:mm", "01/05 15:04"),
         ("yyyy-mm-dd", "2025-01-05"),
@@ -247,7 +253,7 @@ fn custom_date_formats() {
         ("MMM yyyy", "Jan 2025"),
         ("MMMM D, YYYY", "January 5, 2025"),
         ("HH:mm", "15:04"),
-        ("hh:mm tt", "03:04 PM"),
+        ("hh:mm tt", "15:04 tt"),
         // Literal text.
         ("\"Week\" ww", "Week 2"),
         ("yyyy\\qq", "2025q1"),
@@ -288,7 +294,9 @@ fn numbers_and_dates_cross_over() {
     assert_eq!(date(at(2023, 3, 15, 0, 0, 0), "#,0"), "45,000");
     // Past the year 9999 there is no date to write.
     assert!(format_value(FormatValue::Number(1e9), "yyyy", "").is_err());
-    assert!(format_value(FormatValue::Number(f64::INFINITY), "yyyy", "").is_err());
+    // Infinity has no date either, and is written as it is without a format.
+    assert_eq!(num(f64::INFINITY, "yyyy"), "inf");
+    assert_eq!(num(f64::NEG_INFINITY, "Long Date"), "-inf");
 }
 
 #[test]
@@ -302,24 +310,25 @@ fn blank_text_and_logical_values() {
         "yyyy-mm-dd",
         "Yes/No",
         "0;-0;0",
+        // A fourth section isn't the text for blank, as it is in Visual Basic.
+        "0;-0;0;\"none\"",
     ] {
         assert_eq!(f(FormatValue::Blank, format), "", "\"{format}\"");
     }
-    // Unchecked: a fourth section is the text for blank, as in Visual Basic.
-    assert_eq!(f(FormatValue::Blank, "0;-0;0;\"none\""), "none");
-    assert_eq!(f(FormatValue::Blank, "0;-0;0;\\-"), "-");
     assert_eq!(f(FormatValue::Number(0.0), "0;-0;\"z\";\"none\""), "z");
-    // Unchecked: text passes through unchanged.
+    // Text passes through unchanged.
     assert_eq!(f(FormatValue::Text("abc"), "0.00"), "abc");
     assert_eq!(f(FormatValue::Text("12"), "000"), "12");
     assert_eq!(f(FormatValue::Text("2024-01-31"), "yyyy"), "2024-01-31");
     assert_eq!(f(FormatValue::Text(""), "0"), "");
-    // Logical values.
+    // Logical values: TRUE is -1 as a number.
     assert_eq!(f(FormatValue::Bool(true), ""), "True");
-    assert_eq!(f(FormatValue::Bool(false), "General Number"), "False");
+    assert_eq!(f(FormatValue::Bool(false), ""), "False");
+    assert_eq!(f(FormatValue::Bool(false), "General Number"), "0");
+    assert_eq!(f(FormatValue::Bool(true), "General Number"), "-1");
     assert_eq!(f(FormatValue::Bool(true), "Yes/No"), "Yes");
     assert_eq!(f(FormatValue::Bool(false), "On/Off"), "Off");
-    assert_eq!(f(FormatValue::Bool(true), "0.0"), "1.0");
+    assert_eq!(f(FormatValue::Bool(true), "0.0"), "-1.0");
 }
 
 #[test]
@@ -352,6 +361,8 @@ fn locales() {
         (d, "General Date", "en-GB", "12/03/2008 17:07:31"),
         (d, "mmmm", "it-IT", "marzo"),
         (d, "ddd d mmm", "pt-BR", "qua 12 mar"),
+        (d, "ddd d mmm", "es-ES", "mi. 12 mar"),
+        (d, "Medium Date", "da-DK", "12-mar-08"),
         (d, "dd/mm/yyyy", "de-DE", "12.03.2008"),
         (d, "dd\\/mm\\/yyyy", "de-DE", "12/03/2008"),
     ] {

@@ -567,7 +567,7 @@ mod tests {
                 Some("1"),
             ),
             ("dax_format_bool(TRUE, 'Yes/No', '')", Some("Yes")),
-            ("dax_format_blank('0;-0;0;\"none\"', '')", Some("none")),
+            ("dax_format_blank('0;-0;0;\"none\"', '')", Some("")),
             ("dax_format_blank('0.00', '')", Some("")),
             ("dax_format_number(NULL, '0', '')", None),
         ] {
