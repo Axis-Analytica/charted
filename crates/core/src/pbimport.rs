@@ -554,15 +554,24 @@ fn make_project(
         None => Default::default(),
     };
     skipped.append(&mut written.skipped);
+    let mut direct: Vec<&str> = Vec::new();
     for q in queries
         .iter()
         .filter(|q| written.tables.contains_key(&q.table))
     {
+        let none = written.counts.get(&q.table).is_some_and(|c| c.0 == 0);
+        if none && reads_directly(q) {
+            direct.push(&q.name);
+        }
         for s in skipped.iter_mut().filter(|s| s.name == q.name) {
             s.reason = match s.code {
                 SkipCode::QueryKept | SkipCode::PartitionsKept => s.reason.replace(
                     charted_tmdl::read::NO_DATA,
-                    "so the table keeps the rows the file holds",
+                    if none {
+                        "and the file has no rows of the table"
+                    } else {
+                        "so the table keeps the rows the file holds"
+                    },
                 ),
                 SkipCode::DataNotFound => {
                     let what = if charted_compiler::steps::is_network_path(&q.source.path()) {
@@ -578,6 +587,17 @@ fn make_project(
                 _ => continue,
             };
         }
+    }
+    if !direct.is_empty() {
+        skipped.insert(
+            0,
+            Skipped {
+                kind: "data".into(),
+                name: direct.join(", "),
+                reason: "Power BI asks the database for these rows each time they are shown (DirectQuery), so the file has none: the tables are empty here, and so are the visuals that use them".into(),
+                code: SkipCode::EmbeddedData,
+            },
+        );
     }
     let mut project = new_project(&dir, &name, model, queries);
     // The data.
@@ -674,7 +694,9 @@ fn make_project(
             continue;
         }
         let holds = |c: &charted_model::Column| matches!(c.kind, ColumnKind::Data { .. });
-        empty += (!t.is_auto_date() && t.columns.iter().any(holds)) as usize;
+        // A calculation group's rows are its items, which aren't in the file's data.
+        let made_here = t.is_auto_date() || t.calculation_group.is_some();
+        empty += (!made_here && t.columns.iter().any(holds)) as usize;
         crate::session::create_empty(&db, t)?;
     }
     if !written.tables.is_empty() {
@@ -722,6 +744,28 @@ fn make_project(
         .count();
     // DAX charted can't evaluate yet.
     check_dax(&project.model, &written.tables, &mut skipped);
+    let (unread, formats) = crate::calcgroups::limits(&project.model);
+    for (items, code, reason) in [
+        (
+            unread,
+            SkipCode::MeasureUnsupported,
+            "imported, but charted can't evaluate it yet: it uses the group's other items in a way charted doesn't follow",
+        ),
+        (
+            formats,
+            SkipCode::DynamicFormat,
+            "a calculation item's own format shows only when it is the one item picked for a visual; beside other items its values have the measure's format",
+        ),
+    ] {
+        if !items.is_empty() {
+            skipped.push(Skipped {
+                kind: "measure".into(),
+                name: items.join(", "),
+                reason: reason.into(),
+                code,
+            });
+        }
+    }
     project.manifest.stored = written.tables;
     project.save()?;
     let m = &project.model;
@@ -739,6 +783,21 @@ fn make_project(
         notes,
     };
     Ok((dir, report))
+}
+
+/// Whether Power BI reads the table from its source each time (DirectQuery, or Direct
+/// Lake), rather than from rows in the file.
+fn reads_directly(q: &charted_compiler::steps::Query) -> bool {
+    let direct = |properties: &str| {
+        let mode = properties.lines().find_map(|l| l.strip_prefix("mode:"));
+        mode.is_some_and(|m| m.trim().to_lowercase().starts_with("direct"))
+    };
+    match &q.source {
+        Source::PowerQuery { partitions, .. } if !partitions.is_empty() => {
+            partitions.iter().any(|p| direct(&p.properties))
+        }
+        _ => q.power_bi.as_ref().is_some_and(|p| direct(&p.properties)),
+    }
 }
 
 /// How old the data is, for the top of the report.

@@ -13,7 +13,8 @@ fn shop() -> Model {
         "columns": [
             { "name": "City", "dataType": "string", "sourceColumn": "City" },
             { "name": "Year", "dataType": "int64", "sourceColumn": "Year" },
-            { "name": "Amount", "dataType": "double", "sourceColumn": "Amount" }
+            { "name": "Amount", "dataType": "double", "sourceColumn": "Amount" },
+            { "name": "Sold", "dataType": "dateTime", "sourceColumn": "Sold" }
         ],
         "measures": [{ "name": "Total", "expression": "SUM ( Sales[Amount] )" }],
         "partitions": []
@@ -215,19 +216,33 @@ fn conditions_and_those_it_cannot_read() {
         assert!(skipped.is_empty(), "{c}: {skipped:?}");
         assert_eq!(r.pages[0].visuals[0].filters[0].filter, want, "{c}");
     }
-    // Top N keeps the rows of a subquery, a relative date compares with one worked out,
-    // and a condition on a total isn't one on the column.
-    let top = json!({ "In": { "Expressions": [aliased("City")], "Table": { "SourceRef": { "Source": "q" } } } });
+    // Top N of a query with conditions of its own, a relative date without its parts, dates
+    // from another day than today, a whole day of a column with times, and a condition on
+    // the column in a filter on its total.
     let relative = json!({ "Comparison": { "ComparisonKind": 2, "Left": aliased("Year"), "Right": { "DateSpan": {} } } });
+    let mut picky = top_n(5, 2, col_of("s", "City"));
+    picky["From"][0]["Expression"]["Subquery"]["Query"]["Where"] =
+        json!([{ "Condition": is("City", &["'A'"]) }]);
     let mut total = filter("f", "Amount", Some(compare("Amount", 1, "5D")));
     total["expression"] = json!({ "Aggregation": { "Expression": col("Amount"), "Function": 0 } });
+    let mut by_itself = filter("f", "City", None);
+    by_itself["filter"] = top_n(5, 2, col_of("s", "City"));
+    let mut narrowed = by_itself.clone();
+    narrowed["filter"] = picky;
     for f in [
-        filter("f", "City", Some(top)),
+        by_itself,
+        narrowed,
         filter("f", "Year", Some(relative)),
+        filter("f", "Sold", Some(since(json!({ "Now": {} }), 7, 0))),
+        filter("f", "Sold", Some(on_day(4, 0, 0))),
         total,
     ] {
         let (r, skipped) = read(&one_page(vec![container(chart("v"), json!([f]))]));
-        assert_eq!(r.pages[0].visuals[0].filters[0].filter, FilterKind::All);
+        assert_eq!(
+            r.pages[0].visuals[0].filters[0].filter,
+            FilterKind::All,
+            "{f}"
+        );
         assert_eq!(skipped.len(), 1, "{f}: {skipped:?}");
         assert_eq!(skipped[0].code, SkipCode::FilterCondition);
     }
@@ -238,6 +253,130 @@ fn conditions_and_those_it_cannot_read() {
         assert!(r.pages[0].visuals[0].filters.is_empty());
         assert_eq!(skipped.len(), lines);
     }
+}
+
+/// A field with the alias `a`.
+fn col_of(a: &str, name: &str) -> Value {
+    json!({ "Column": { "Expression": { "SourceRef": { "Source": a } }, "Property": name } })
+}
+
+/// The definition of a Top N filter on the city, as Power BI writes it.
+fn top_n(n: u32, direction: u8, by: Value) -> Value {
+    let query = json!({
+        "Version": 2,
+        "From": [{ "Name": "s", "Entity": "Sales", "Type": 0 }],
+        "Select": [{ "Column": col_of("s", "City")["Column"], "Name": "field" }],
+        "OrderBy": [{ "Direction": direction, "Expression": by }],
+        "Top": n,
+    });
+    json!({
+        "Version": 2,
+        "From": [
+            { "Name": "subquery", "Expression": { "Subquery": { "Query": query } }, "Type": 2 },
+            { "Name": "s", "Entity": "Sales", "Type": 0 },
+        ],
+        "Where": [{ "Condition": { "In": {
+            "Expressions": [aliased("City")],
+            "Table": { "SourceRef": { "Source": "subquery" } },
+        } } }],
+    })
+}
+
+/// From so many units before a day until today.
+fn since(from: Value, n: i32, unit: u8) -> Value {
+    let add = |to: Value, n: i32, unit: u8| json!({ "DateAdd": { "Expression": to, "Amount": n, "TimeUnit": unit } });
+    let day = |of: Value| json!({ "DateSpan": { "Expression": of, "TimeUnit": 0 } });
+    json!({ "Between": {
+        "Expression": aliased("Sold"),
+        "LowerBound": day(add(from, -n, unit)),
+        "UpperBound": day(json!({ "Now": {} })),
+    } })
+}
+
+/// A comparison with the day (0) or the second (5) that 1 May 2024 at some hour is in.
+fn on_day(kind: u8, hour: u8, unit: u8) -> Value {
+    json!({ "Comparison": { "ComparisonKind": kind, "Left": aliased("Sold"), "Right": { "DateSpan": {
+        "Expression": lit(&format!("datetime'2024-05-01T{hour:02}:00:00'")),
+        "TimeUnit": unit,
+    } } } })
+}
+
+#[test]
+fn top_n_relative_dates_and_filters_on_values() {
+    let of = |f: Value| {
+        let (r, skipped) = read(&one_page(vec![container(chart("v"), json!([f]))]));
+        assert!(skipped.is_empty(), "{f}: {skipped:?}");
+        r.pages[0].visuals[0].filters[0].clone()
+    };
+    let total = json!({ "Measure": { "Expression": { "SourceRef": { "Source": "s" } }, "Property": "Total" } });
+    let sum = json!({ "Aggregation": { "Expression": col_of("s", "Amount"), "Function": 0 } });
+    for (by, direction) in [(total, 2), (sum, 1)] {
+        let mut f = filter("f", "City", None);
+        f["filter"] = top_n(5, direction, by);
+        let FilterKind::TopN { count, bottom, by } = of(f).filter else {
+            panic!("not a Top N");
+        };
+        assert_eq!((count, bottom), (5, direction == 1));
+        assert_eq!(by.aggregation.is_some(), direction == 1);
+    }
+    // The last seven days, and two months, today included.
+    let tomorrow =
+        json!({ "DateAdd": { "Expression": { "Now": {} }, "Amount": 1, "TimeUnit": 0 } });
+    for (n, unit, ours) in [(7, 0, DateUnit::Days), (2, 2, DateUnit::Months)] {
+        let f = filter("f", "Sold", Some(since(tomorrow.clone(), n, unit)));
+        assert_eq!(
+            of(f).filter,
+            FilterKind::RelativeDate {
+                period: RelativePeriod::Last,
+                count: n as u32,
+                unit: ours,
+            }
+        );
+    }
+    // A date said as the second it is, and as its day where that is the same.
+    for c in [on_day(4, 0, 5), on_day(2, 0, 0), on_day(3, 0, 0)] {
+        let FilterKind::Advanced { conditions, .. } = of(filter("f", "Sold", Some(c))).filter
+        else {
+            panic!("not a comparison");
+        };
+        assert_eq!(conditions[0].value.as_deref(), Some("2024-05-01"));
+    }
+    // On a measure, and on a total: they stay on those.
+    let on = |left: Value, field: Value, kind: u8, v: &str| {
+        json!({ "name": "f", "expression": field, "type": "Advanced", "howCreated": 1,
+            "filter": def(json!({ "Comparison": { "ComparisonKind": kind, "Left": left, "Right": lit(v) } })) })
+    };
+    let measure = json!({ "Measure": { "Expression": entity(), "Property": "Total" } });
+    let f = of(on(measure.clone(), measure, 1, "0L"));
+    assert!(matches!(f.field.field, FieldRef::Measure { .. }));
+    let FilterKind::Advanced { conditions, .. } = &f.filter else {
+        panic!("not a comparison");
+    };
+    assert_eq!(conditions[0].op, FilterOp::Greater);
+    let sum = json!({ "Aggregation": { "Expression": col("Amount"), "Function": 0 } });
+    let f = of(on(sum.clone(), sum, 0, "10D"));
+    assert_eq!(f.field.aggregation, Some(Aggregation::Sum));
+    assert!(matches!(f.filter, FilterKind::Advanced { .. }));
+}
+
+#[test]
+fn fields_left_out_of_a_visual_are_named() {
+    let mut v = chart("v");
+    let single = &mut v["singleVisual"];
+    single["projections"]["Tooltips"] = json!([{ "queryRef": "Sales.Year" }]);
+    single["projections"]["Y"] = json!([{ "queryRef": "Sales.Gone" }, { "queryRef": "Share" }]);
+    single["prototypeQuery"]["Select"] = json!([
+        { "Column": col_of("s", "Year")["Column"], "Name": "Sales.Year" },
+        { "Column": col_of("s", "City")["Column"], "Name": "Sales.City" },
+        { "Measure": { "Expression": { "SourceRef": { "Source": "s" } }, "Property": "Gone" }, "Name": "Sales.Gone" },
+        { "Arithmetic": { "Left": aliased("Amount"), "Right": { "ScopedEval": { "Expression": aliased("Amount"), "Scope": [] } }, "Operator": 3 }, "Name": "Share" },
+    ]);
+    let (_, skipped) = read(&one_page(vec![container(v, json!([]))]));
+    let line = skipped.iter().find(|s| s.code == SkipCode::VisualFields);
+    let why = &line.expect("a line").reason;
+    assert!(why.contains("not in the model: [Gone]"), "{why}");
+    assert!(why.contains("[Year] (Tooltips)"), "{why}");
+    assert!(why.contains("percent of the total: [Amount]"), "{why}");
 }
 
 #[test]
