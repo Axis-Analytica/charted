@@ -208,9 +208,8 @@ fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
 }
 
 /// IFERROR and ISERROR catch what fails in the value's own expression. An error raised
-/// while an iterator reads its rows isn't caught: Power BI Desktop gave the first case's
-/// conversion error on 27 December 2026. One of a percentile's own argument is computed in
-/// another part of the SQL, which fails the visual where the interpreter gives the alternate.
+/// while an iterator reads its rows isn't caught, nor that of a percentile out of range: Power
+/// BI Desktop gave the errors of the first two cases on 27 December 2026.
 #[test]
 fn iferror_lets_an_iterators_error_through() {
     let mut f = fixture();
@@ -266,9 +265,8 @@ fn iferror_lets_an_iterators_error_through() {
             ..Default::default()
         };
         let interpreted = interp::run(&f.model, &f.data, &q).map_err(|e| e.to_string());
-        assert_eq!(
-            interpreted.is_ok(),
-            name == "Caught Percentile",
+        assert!(
+            interpreted.as_ref().is_err_and(|e| e.contains(message)),
             "{name}: the interpreter: {interpreted:?}"
         );
         let sql = visual::compile(&f.model, &schema, &q)
@@ -2300,7 +2298,14 @@ fn power_bi_desktop_answered_these() {
         "{blank} | \"blank\"\n\"Boots\" | \"Brown\"\n\"Cap\" | \"blank\"\n\"Jacket\" | \"Red\"\n\"Lamp\" | \"Green\"\n\"Sandals\" | \"Black\"\n\"Scarf\" | \"Red\"\n\"Stove\" | \"Black\"\n\"Tent\" | \"Green\""
     );
     let cases: &[(&str, Option<&str>, &str)] = &[
-        // A column's blanks count here, though not in MEDIAN ( Sales[Amount] ).
+        // A column's blanks count in MEDIANX, though not in MEDIAN.
+        ("MEDIAN ( Sales[Amount] )", None, "190"),
+        ("PERCENTILE.INC ( Sales[Amount], 0.6 )", None, "240"),
+        (
+            "IFERROR ( MEDIANX ( Sales, Sales[Amount] ), -1 )",
+            None,
+            "155",
+        ),
         ("MEDIANX ( Sales, Sales[Amount] )", None, "155"),
         ("MEDIANX ( Sales, Sales[Amount] + 0 )", None, "155"),
         ("PERCENTILEX.INC ( Sales, Sales[Amount], 0.9 )", None, "600"),

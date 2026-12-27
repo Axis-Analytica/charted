@@ -54,7 +54,7 @@ Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
   (`crates/core/tests/relationships.rs`): the conformance model has none, and adding one
   would make every recorded answer stale. They need a model of their own.
 - What Power BI hasn't been asked about the rest is listed in KNOWN-LIMITS.md under that
-  name: MEDIAN without IFERROR around it, and most of the other locales, among others.
+  name: most locales of FORMAT, among others.
 - M11.9: dynamic format strings.
 - M12: formatting depth, both ways through PBIR.
 

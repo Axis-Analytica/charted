@@ -278,8 +278,8 @@ struct Interp<'a> {
     /// dates were not one contiguous block. CALCULATE rejects that filter; iterating
     /// the table does not, matching the SQL, which leaves the set empty.
     shift_gap: bool,
-    /// The error on its way out was raised while an aggregate read its rows, which IFERROR
-    /// and ISERROR around it don't catch.
+    /// The error on its way out was raised while an aggregate read its rows, or is of a
+    /// percentile out of range: IFERROR and ISERROR around it don't catch those.
     row_error: bool,
 }
 
@@ -1489,8 +1489,8 @@ impl<'a> Interp<'a> {
     }
 
     /// A value for IFERROR and ISERROR: None when it fails, or is infinite or not a
-    /// number (`1 / 0`). Power BI shows two errors whatever is around them: that of a date
-    /// shift over a selection with gaps, and one raised while an aggregate reads its rows.
+    /// number (`1 / 0`). Power BI shows some errors whatever is around them: that of a date
+    /// shift over a selection with gaps, and those `row_error` notes.
     fn caught(&mut self, value: &Bound, ctx: &Ctx, rows: &[Row]) -> Result<Option<Value>> {
         match self.eval(value, ctx, rows) {
             Ok(Value::Num(x)) if !x.is_finite() => Ok(None),
@@ -1717,6 +1717,7 @@ impl<'a> Interp<'a> {
                 if ns.is_empty() {
                     Value::Blank
                 } else if !ok {
+                    self.row_error = true;
                     return Err(format!(
                         "An argument of function '{name}' has an invalid value."
                     ));

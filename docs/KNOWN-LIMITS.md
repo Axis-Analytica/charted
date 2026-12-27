@@ -149,9 +149,8 @@ file is the full list.
   DATEVALUE, FIND that finds nothing, ERROR, an invalid argument, a number divided by
   zero), in the measures it refers to, and row by row inside an iterator. The error of a
   date shift over a selection with gaps isn't caught, nor one raised while an iterator inside
-  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), as in Power BI.
-  One of a percentile's own argument (`PERCENTILE.INC ( t[c], 2 )`) isn't caught either;
-  Power BI hasn't been asked. A few shapes are refused when the measure is saved ("IFERROR or
+  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), nor that of a
+  percentile out of range (`PERCENTILE.INC ( t[c], 2 )`), as in Power BI. A few shapes are refused when the measure is saved ("IFERROR or
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
@@ -183,9 +182,6 @@ its answers (`conformance/`, and `power_bi_desktop_answered_these` in
 `crates/core/tests/dax_golden.rs` for questions beside them). These follow the documentation, or what the answers say of
 something near, and are **(all unverified)**:
 
-- MEDIAN and PERCENTILE of a column leave out its blanks, as the documentation says. Power BI
-  was asked only with IFERROR around them. MEDIANX of the same column counts the blanks, asked
-  without IFERROR.
 - SUMMARIZE can't group by a column its table has no many-to-one relationship to; the measure
   says so.
 - DATATABLE takes dates written year first only, and needs at least one row.

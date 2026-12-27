@@ -425,8 +425,8 @@ pub fn support_markdown() -> String {
            measures the expression refers to, or row by row inside an iterator \
            (`SUMX ( t, IFERROR ( … ) )`). An error raised while an iterator or aggregate \
            inside the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( … ) ), 0 )`) is \
-           not caught, as in Power BI, nor is one of a percentile's own argument: the visual \
-           shows the error, never a wrong value. A date shift over a selection with gaps isn't caught, as in Power BI. Without \
+           not caught, nor is a percentile out of range, as in Power BI: the visual shows the \
+           error, never a wrong value. A date shift over a selection with gaps isn't caught, as in Power BI. Without \
            them, dividing by zero gives Infinity or NaN, not an error. **ERROR** stops the measure with its message.\n\
          - **MEDIAN and PERCENTILE** leave out a column's blank values. In MEDIANX and \
            PERCENTILEX blanks count, as the lowest values, also those of a column.\n\
