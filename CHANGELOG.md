@@ -275,6 +275,20 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Saving, exporting to Power BI and importing no longer take many seconds on a slow or busy
+  disk (an external one, or one with a virus scanner). They waited for the disk after every
+  file, with the window at a standstill. They now wait once, and you can go on working
+  meanwhile; a save that takes a moment says so on its button. An export or import over a
+  large report is several times faster on any disk.
+- A save that is interrupted, by a power cut say, no longer leaves a project half old and half
+  new. charted finishes it when the project is next opened. If a file can't be written because
+  the disk is full, or it is read-only or locked by a program such as OneDrive or Dropbox, the
+  save says which and why, and changes nothing.
+- An export to Power BI that was interrupted can't be mistaken for a whole one, and a new
+  folder is left empty when one fails. The same goes for opening a bundle.
+- On a Mac, a project on a USB stick or another disk formatted as exFAT opens from its folder.
+  charted took the hidden files macOS puts there for a second project.
+- Saving a bundle of a project without changes no longer changes the project's manifest.
 - Edits no longer wait for the disk. Each one waited until its recovery copy was safely
   written, a tenth of a second or more, and far longer when the disk was busy. The copy is now
   written behind the edits.

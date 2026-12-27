@@ -545,6 +545,17 @@ section for the area you are about to change. The layout of the code is in
 - **An edit must not wait for the disk.** A flush took a tenth of a second here and up to
   0.6 s on a quiet Mac, with the app locked, so the recovery file is written on a thread of
   its own (`crates/core/src/autosave.rs`). Read or delete it only through that.
+- **The number of flushes decides how long a write takes, not its size.** On a disk image on
+  an external disk one flush took from 0.1 s to 6 s while other programs wrote, and an
+  `F_BARRIERFSYNC` as long as an `F_FULLFSYNC`. Write files first and flush them together
+  (`atomic::flush`); never call `sync_all` or `atomic::write` in a loop.
+- **A project's files are only written by `Project::save` and `Session::save`** (`saving.rs`).
+  A file written past them isn't in the journal, so a crash can leave it newer or older than
+  the rest. `saving/tests.rs` stops a save at every step; a new step needs to go through its
+  `Disk`, or those tests don't see it.
+- **Nothing may hold the app's lock and wait for its turn on the disk** while the work it waits
+  for needs the lock to end. `api::handle` lets go of the lock first; a save leaves its outcome
+  in the session for whoever has the lock (`Session::end_save`).
 - **Tauri's default macOS menu exits behind the app's back.** Its Quit item calls
   `terminate:`, which ends the process without `CloseRequested` or `ExitRequested`, so
   ⌘Q with unsaved changes just quit whenever the page had not taken the key. Never add
