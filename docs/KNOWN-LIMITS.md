@@ -385,6 +385,9 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
 - `screenshot_page` was checked in Chromium. It has not been seen working in the
   WebKitGTK desktop app, nor in the Mac and Windows web views. **(unverified)**
 - Links in markdown show their address but don't open.
+- An agent sees a made-up project without data access only on the computer that made it up, and
+  not after a date table from *Get data* or any query step is added, although those rows aren't
+  real either. Projects made before this version count as real too.
 
 ## App and platform
 
