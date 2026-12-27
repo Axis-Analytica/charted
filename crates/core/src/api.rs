@@ -484,6 +484,14 @@ pub enum DataRequest {
     ExcelSheets {
         path: String,
     },
+    /// Connects to a PostgreSQL database with the password in the keyring and lists what
+    /// can be read there (JSON `PostgresTable[]`).
+    PostgresTables {
+        host: String,
+        port: u16,
+        database: String,
+        user: String,
+    },
     /// A text file's encoding and decimal separator, as far as its start shows (JSON
     /// `{ encoding, decimal }`, null for UTF-8 and a decimal point).
     DetectCsv {
@@ -689,10 +697,18 @@ impl DataJob {
             DataJob::Query(job) => {
                 use crate::queryedit as qe;
                 return match *job {
-                    QueryJob::Preview(p, limit) => Ok(qe::preview(&p, limit)?),
-                    QueryJob::Info(p, q, all) => json(qe::info(&p, &q, &all)),
-                    QueryJob::Profile(p, full) => json(qe::profile(&p, full)),
-                    QueryJob::Analyze(p, a) => json(qe::analyze(&p, &a)),
+                    QueryJob::Preview(p, limit) => {
+                        Ok(qe::preview(&p, limit).map_err(|e| p.postgres.explain(e))?)
+                    }
+                    QueryJob::Info(p, q, all) => {
+                        json(qe::info(&p, &q, &all).map_err(|e| p.postgres.explain(e)))
+                    }
+                    QueryJob::Profile(p, full) => {
+                        json(qe::profile(&p, full).map_err(|e| p.postgres.explain(e)))
+                    }
+                    QueryJob::Analyze(p, a) => {
+                        json(qe::analyze(&p, &a).map_err(|e| p.postgres.explain(e)))
+                    }
                 };
             }
         };
@@ -1264,7 +1280,19 @@ impl App {
                 database,
                 user,
                 password,
-            } => crate::sources::set_password(&host, port, &database, &user, &password)?,
+            } => {
+                let c = crate::postgres::Connection {
+                    host,
+                    port,
+                    database,
+                    user,
+                };
+                c.set_password(&password)?;
+                // A connection made with the old password is let go.
+                if let Some(s) = self.session() {
+                    c.detach(s.database());
+                }
+            }
             Request::ImportTheme { path } => {
                 let theme = crate::reporttheme::read(Path::new(&path))?;
                 self.session_mut()?.commit(
@@ -1517,6 +1545,20 @@ impl App {
                 return Ok(DataJob::Ready(json(crate::sources::excel_sheets(
                     Path::new(&p),
                 ))?));
+            }
+            DataRequest::PostgresTables {
+                host,
+                port,
+                database,
+                user,
+            } => {
+                let c = crate::postgres::Connection {
+                    host: host.clone(),
+                    port: *port,
+                    database: database.clone(),
+                    user: user.clone(),
+                };
+                return Ok(DataJob::Ready(json(s.postgres_tables(&c))?));
             }
             DataRequest::DetectCsv { path } => {
                 let p = charted_compiler::steps::resolve_path(&s.project.dir_str(), path);

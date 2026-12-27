@@ -34,6 +34,9 @@ pub enum CoreError {
     /// A database password isn't in the keyring (the connection, as user@host:port/db).
     #[error("enter the password for {0}")]
     Password(String),
+    /// A PostgreSQL source that couldn't be read, and why.
+    #[error("{0}")]
+    Postgres(Box<crate::postgres::Problem>),
     /// A `.pbix` or `.pbit` that can't be opened: the message says why and what to do.
     #[error("{}", .0.message())]
     PowerBiDesktopFile(crate::pbix::DesktopFile),
@@ -57,8 +60,25 @@ impl CoreError {
             CoreError::NoProject => "noProject",
             CoreError::Consent(_) => "consent",
             CoreError::Password(_) => "password",
+            CoreError::Postgres(p) if p.trouble == crate::postgres::Trouble::Password => {
+                "passwordRefused"
+            }
+            CoreError::Postgres(_) => "postgres",
             CoreError::PowerBiDesktopFile(_) => "powerBiDesktopFile",
             CoreError::RealRows(_) => "realRows",
+        }
+    }
+
+    /// Whether the whole server or connection is out of reach, not one table.
+    fn is_away(&self) -> bool {
+        use crate::postgres::Trouble;
+        match self {
+            CoreError::Consent(_) | CoreError::Password(_) => true,
+            CoreError::Postgres(p) => !matches!(
+                p.trouble,
+                Trouble::Table | Trouble::Permission | Trouble::Other
+            ),
+            _ => false,
         }
     }
 
@@ -67,6 +87,10 @@ impl CoreError {
     pub fn detail(&self) -> Option<String> {
         match self {
             CoreError::Consent(x) | CoreError::Password(x) => Some(x.clone()),
+            CoreError::Postgres(p) if p.trouble == crate::postgres::Trouble::Password => {
+                Some(p.connection())
+            }
+            CoreError::Postgres(p) => serde_json::to_string(p).ok(),
             CoreError::PowerBiDesktopFile(kind) => Some(kind.name().into()),
             _ => None,
         }
@@ -226,6 +250,19 @@ pub(crate) fn create_empty(db: &Database, table: &charted_model::Table) -> Resul
     ))?)
 }
 
+/// The comment on a table that stands in for one that couldn't be loaded when the project
+/// was opened: the next opening tries again.
+const UNLOADED: &str = "charted: not loaded";
+
+fn is_unloaded(db: &Database, table: &str) -> bool {
+    db.query_u64(&format!(
+        "SELECT count(*) FROM duckdb_tables() WHERE database_name = current_database() AND table_name = {} AND comment = {}",
+        sql::string(table),
+        sql::string(UNLOADED)
+    ))
+    .is_ok_and(|n| n > 0)
+}
+
 /// The days an automatic date table can have, and the years between its first and last
 /// day within which it has every day.
 const MOST_DAYS: u64 = 200_000;
@@ -369,7 +406,11 @@ pub struct Session {
     /// Each file source's stamp when it was last loaded, by query id.
     stamps: crate::sources::Stamps,
     network: crate::sources::Network,
-    /// Cached CSV copies of the Excel sheets the queries read.
+    /// Queries of a database that couldn't be read when the project opened: their tables
+    /// are empty until a refresh loads them.
+    unloaded: std::collections::BTreeSet<String>,
+    /// Cached CSV copies of the Excel sheets the queries read, and how the columns of
+    /// PostgreSQL tables are read.
     sheets: std::collections::BTreeMap<String, String>,
     _lock: Lock,
 }
@@ -425,7 +466,10 @@ impl Session {
         let missing: Vec<String> = project
             .queries
             .iter()
-            .filter(|q| !q.no_load && !db.table_exists(&q.table).unwrap_or(false))
+            .filter(|q| {
+                !q.no_load
+                    && (!db.table_exists(&q.table).unwrap_or(false) || is_unloaded(&db, &q.table))
+            })
             .map(|q| q.id.clone())
             .collect();
         // Sources loaded before charted kept stamps count as current.
@@ -454,11 +498,62 @@ impl Session {
             .filter(|id| known.iter().any(|q| q.id == *id))
             .collect();
         let known: Vec<Query> = known.into_iter().cloned().collect();
+        // A database can be out of reach, or need a password or a connector this computer
+        // doesn't have yet. The project opens all the same, with those tables empty until
+        // they are refreshed.
+        let (databases, missing): (Vec<String>, Vec<String>) =
+            missing.into_iter().partition(|id| {
+                (known.iter().find(|q| q.id == *id))
+                    .is_some_and(|q| !crate::postgres::Reads::of(&known, q).is_empty())
+            });
+        let mut away: std::collections::BTreeMap<String, String> = Default::default();
+        let mut unloaded = std::collections::BTreeSet::new();
+        for q in known.iter().filter(|q| databases.contains(&q.id)) {
+            let read: Vec<Query> = q.queries_read(&known).into_iter().cloned().collect();
+            // One that didn't answer isn't waited for again for each of its tables.
+            let from = (read.iter().map(|q| q.source.path()))
+                .find(|p| p.starts_with("postgresql:"))
+                .unwrap_or_default();
+            let loaded = match away.get(&from) {
+                Some(why) => Err(CoreError::Invalid(why.clone())),
+                None => crate::sources::prepare(&db, &dir, &project.cache_dir(), &read, &consent)
+                    .and_then(|sheets| {
+                        let postgres = crate::postgres::Reads::of(&known, q);
+                        let select = crate::sources::query_sql(&dir, &known, &sheets, q, None)?;
+                        let select = crate::postgres::finite_dates(&db, &postgres, select);
+                        materialise(&db, q, &select).map_err(|e| postgres.explain(e))
+                    }),
+            };
+            let Err(e) = loaded else {
+                if let Some(st) = crate::sources::full_stamp(&dir, &q.source) {
+                    stamps.insert(q.id.clone(), st);
+                }
+                continue;
+            };
+            let Some(t) = project.model.tables.iter().find(|t| t.source == q.table) else {
+                return Err(e);
+            };
+            tracing::warn!("{} has no rows: {e}", q.name);
+            create_empty(&db, t)?;
+            db.execute(&format!(
+                "COMMENT ON TABLE {} IS {}",
+                sql::ident(&t.source),
+                sql::string(UNLOADED)
+            ))?;
+            unloaded.insert(q.id.clone());
+            if e.is_away() {
+                away.insert(from, e.to_string());
+            }
+        }
         let sheets = if missing.is_empty() {
             crate::sources::prepare_sheets(&dir, &project.cache_dir(), &known).unwrap_or_default()
         } else {
+            let files: Vec<Query> = (known.iter())
+                .filter(|q| crate::postgres::Reads::of(&known, q).is_empty())
+                .cloned()
+                .collect();
             let sheets =
-                match crate::sources::prepare(&db, &dir, &project.cache_dir(), &known, &consent) {
+                match crate::sources::prepare(&db, &dir, &project.cache_dir(), &files, &consent) {
                     // Not for want of a source whose stored rows are gone.
                     Err(_) if !lost.is_empty() => Default::default(),
                     r => r?,
@@ -514,6 +609,7 @@ impl Session {
             consent,
             stamps,
             network,
+            unloaded,
             sheets,
             _lock: lock,
         };
@@ -953,6 +1049,8 @@ impl Session {
         let sheets = self.prepare_sources(&read)?;
         let dir = self.project.dir_str();
         let sql = crate::sources::query_sql(&dir, &all, &sheets, query, Some(upto))?;
+        let postgres = crate::postgres::Reads::of(&all, query);
+        let sql = crate::postgres::finite_dates(&self.db, &postgres, sql);
         let type_change = crate::queryedit::type_change_before(query, upto, || {
             crate::sources::query_sql(&dir, &all, &sheets, query, Some(upto - 1))
         })?;
@@ -960,18 +1058,37 @@ impl Session {
             db: self.db.clone(),
             sql,
             type_change,
+            postgres,
             decimal_comma: charted_compiler::steps::decimal_comma(&query.source, &sheets),
         })
     }
 
-    /// Each file source compared with when it was last loaded.
+    /// What can be read in a PostgreSQL database.
+    pub fn postgres_tables(
+        &self,
+        c: &crate::postgres::Connection,
+    ) -> Result<Vec<crate::postgres::PostgresTable>, CoreError> {
+        crate::sources::load_extension(&self.db, "postgres", &self.consent)?;
+        crate::postgres::tables(&self.db, c)
+    }
+
+    /// Each file source compared with when it was last loaded, and the databases that
+    /// couldn't be read when the project opened.
     pub fn source_status(&self) -> Vec<crate::sources::SourceStatus> {
-        crate::sources::status(
+        let mut all = crate::sources::status(
             &self.project.dir_str(),
             &self.project.queries,
             &self.stamps,
             &self.network,
-        )
+        );
+        let unloaded = (self.project.queries.iter()).filter(|q| self.unloaded.contains(&q.id));
+        all.extend(unloaded.map(|q| crate::sources::SourceStatus {
+            query: q.id.clone(),
+            name: q.name.clone(),
+            path: q.source.path(),
+            state: crate::sources::SourceState::Unloaded,
+        }));
+        all
     }
 
     /// Replaces the project's queries (Close & Apply in the query editor): loads the
@@ -1312,6 +1429,8 @@ impl Session {
                 .enumerate()
             {
                 let select = crate::sources::query_sql(&dir, &reading, &sheets, q, None)?;
+                let postgres = crate::postgres::Reads::of(&reading, q);
+                let select = crate::postgres::finite_dates(&self.db, &postgres, select);
                 let tmp = format!("__staging_{i}");
                 let mut loaded = fill(&self.db, &tmp, &select);
                 // A value far down a CSV file that doesn't fit the type worked out from
@@ -1324,6 +1443,11 @@ impl Session {
                     loaded = fill(&self.db, &tmp, &select);
                 }
                 loaded.map_err(|e| {
+                    if let e @ CoreError::Postgres(_) =
+                        postgres.explain(CoreError::Invalid(e.to_string()))
+                    {
+                        return e;
+                    }
                     let path = q.source.path();
                     CoreError::Invalid(if path.is_empty() {
                         format!("could not load \"{}\": {e}", q.name)
@@ -1378,6 +1502,7 @@ impl Session {
         for q in removed {
             self.stamps.remove(&q.id);
         }
+        self.unloaded.retain(|id| !ids.contains(id));
         crate::sources::write_stamps(&self.project.cache_dir(), &self.stamps);
         // The loaded tables are new: their views and calculated columns start again.
         self.indexes = SharedIndexes::default();
