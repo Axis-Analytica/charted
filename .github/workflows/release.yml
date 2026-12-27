@@ -115,7 +115,7 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev libsoup-3.0-dev librsvg2-dev patchelf file xdg-utils xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev libsoup-3.0-dev librsvg2-dev patchelf file xdg-utils xvfb desktop-file-utils
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -167,7 +167,7 @@ jobs:
           ldd /usr/bin/charted | grep -F 'libduckdb.so => /usr/'
           if ldd /usr/bin/charted | grep 'not found'; then exit 1; fi
           charted --version
-          desktop-file-validate /usr/share/applications/charted.desktop || true
+          desktop-file-validate /usr/share/applications/charted.desktop
           grep -x 'Exec=charted open %f' /usr/share/applications/charted.desktop
           xvfb-run -a charted open --screenshot "$RUNNER_TEMP/deb.png"
           test -s "$RUNNER_TEMP/deb.png"
@@ -178,8 +178,8 @@ jobs:
           image="$(ls target/release/bundle/appimage/*.AppImage)"
           chmod +x "$image"
           export APPIMAGE_EXTRACT_AND_RUN=1
-          "$image" --version
-          xvfb-run -a "$image" open --screenshot "$RUNNER_TEMP/appimage.png"
+          # It starts as its desktop entry says, with `open`: what follows are that command's.
+          xvfb-run -a "$image" --screenshot "$RUNNER_TEMP/appimage.png"
           test -s "$RUNNER_TEMP/appimage.png"
       - uses: actions/upload-artifact@v7
         if: always()

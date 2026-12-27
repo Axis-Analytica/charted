@@ -5,7 +5,7 @@
 use super::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::Sender;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 
@@ -338,7 +338,7 @@ fn an_appimage_is_replaced() {
 #[test]
 #[ignore = "needs two builds of the app and the key one was signed with"]
 fn a_real_app_is_replaced_and_starts() {
-    let var = |n: &str| PathBuf::from(std::env::var_os(n).unwrap_or_else(|| panic!("set {n}")));
+    let var = |n: &str| std::path::PathBuf::from(std::env::var_os(n).unwrap_or_else(|| panic!("set {n}")));
     let exe = var("CHARTED_OLD_APP").join("Contents/MacOS/charted");
     let new = var("CHARTED_NEW_APP");
     let version = std::env::var("CHARTED_NEW_VERSION").unwrap();
