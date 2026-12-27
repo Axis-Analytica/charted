@@ -352,6 +352,9 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
 - **Made-up rows in the place of real ones** leave visuals empty that filter on what charted
   can't foresee: a relative month, a value of a calculated column, a date in a range of its own.
   Of 95 visuals in seven of Microsoft's samples, 11 were empty.
+- **An agent with a shell of its own** isn't held back by the question that
+  `--include-real-rows` asks if it runs charted in a terminal it types into. It can read the
+  project's files without charted too. The agent in charted has no shell.
 - **Real rows written into Power Query by hand** are noticed when they are given straight to the
   function that makes a table of them (`#table`, `Table.FromRows`, …) or packed as Power BI
   does. A list that M first gives a name to isn't, and goes into any export.
