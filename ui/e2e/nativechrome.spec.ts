@@ -236,6 +236,10 @@ test("leaving right after a save waits for it: nothing is asked, unless it fails
   await page.waitForTimeout(300);
   await newPage(page);
   await expect(tabs(page)).toHaveCount(pages + 3);
+  // A save that takes a moment says so.
+  const saving = page.getByRole("button", { name: "Saving…" });
+  await expect(saving).toBeVisible();
+  if (process.env.CHARTED_SHOTS) await page.screenshot({ path: `${process.env.CHARTED_SHOTS}/saving.png`, animations: "disabled" });
   await page.keyboard.press("ControlOrMeta+n");
   await page.waitForTimeout(300);
   await expect(askClose(page)).toHaveCount(0);
@@ -243,6 +247,8 @@ test("leaving right after a save waits for it: nothing is asked, unless it fails
   await expect(askClose(page)).toBeVisible();
   await askClose(page).getByRole("button", { name: "Cancel" }).click();
   await expect(tabs(page)).toHaveCount(pages + 3);
+  await expect(saving).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
 
   // Take the pages away again.
   for (let n = pages + 3; n > pages; n--) {
