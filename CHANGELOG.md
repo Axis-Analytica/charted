@@ -10,8 +10,8 @@ afterwards from the Git history and the docs.
 
 - Get data from PostgreSQL connects first and lists the tables and views you can read, by
   schema, to choose one or several from. Schema and table names are no longer typed in.
-- When a refresh, a load or a project being opened needs a database password or a connector,
-  charted asks for it and goes on. A password the server refuses can be entered again.
+- When a refresh or a load needs a database password or a connector, charted asks for it and
+  goes on. A password the server refuses can be entered again.
 - A gallery of sample reports, from the Welcome screen, the File menu and the command
   palette: an executive summary, sales against target, a budget variance, a support desk and
   the Harbor & Pine sales page. Each answers one question, and names the idea behind its

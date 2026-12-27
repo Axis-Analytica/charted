@@ -444,8 +444,12 @@ impl Reads {
         }
         // Of several tables, the one the server names.
         let named = |t: &str| {
-            t.rsplit_once('.')
-                .is_some_and(|(_, name)| text.contains(name))
+            // `relation "public.t" does not exist`, `permission denied for table t`.
+            let name = t.split_once('.').map_or(t, |(_, name)| name);
+            text.contains(&format!("\"{t}\""))
+                || text
+                    .lines()
+                    .any(|l| l.trim_end().ends_with(&format!(" {name}")))
         };
         let found = (self.0.iter()).find(|(_, t)| named(t)).or(self.0.first());
         match found {

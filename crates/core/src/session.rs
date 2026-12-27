@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use crate::atomic;
 use crate::dataview::{self, SharedIndexes, View, ViewSpec};
+use crate::postgres::Connection;
 use crate::project::{Project, ProjectError};
 
 #[derive(Debug, thiserror::Error)]
@@ -506,14 +507,12 @@ impl Session {
                 (known.iter().find(|q| q.id == *id))
                     .is_some_and(|q| !crate::postgres::Reads::of(&known, q).is_empty())
             });
-        let mut away: std::collections::BTreeMap<String, String> = Default::default();
+        let mut away: std::collections::BTreeMap<Option<Connection>, String> = Default::default();
         let mut unloaded = std::collections::BTreeSet::new();
         for q in known.iter().filter(|q| databases.contains(&q.id)) {
             let read: Vec<Query> = q.queries_read(&known).into_iter().cloned().collect();
             // One that didn't answer isn't waited for again for each of its tables.
-            let from = (read.iter().map(|q| q.source.path()))
-                .find(|p| p.starts_with("postgresql:"))
-                .unwrap_or_default();
+            let from = read.iter().find_map(|q| Connection::of(&q.source));
             let loaded = match away.get(&from) {
                 Some(why) => Err(CoreError::Invalid(why.clone())),
                 None => crate::sources::prepare(&db, &dir, &project.cache_dir(), &read, &consent)
