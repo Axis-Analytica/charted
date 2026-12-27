@@ -50,7 +50,8 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 async fn rpc(state: tauri::State<'_, Shared>, request: Request) -> Result<AppState, ApiError> {
     let app = state.app.clone();
-    blocking(move || lock(&app).handle(request)).await
+    // The core is free for other requests while this one works on the disk.
+    blocking(move || charted_core::api::handle(&app, request)).await
 }
 
 #[tauri::command]

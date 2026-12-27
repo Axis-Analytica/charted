@@ -884,3 +884,65 @@ fn an_automatic_date_table_goes_with_what_it_is_for() {
         assert_eq!(m, start, "{change:?}");
     }
 }
+
+/// Edits made while a save is under way: only what it wrote counts as saved.
+#[test]
+fn a_save_that_takes_a_while_marks_what_it_saved() {
+    let mut m = fixture();
+    let mut h = History::with_limit(3);
+    let edit = |h: &mut History, m: &mut Model, name: &str, group: Option<&str>| {
+        let table = m.tables[0].id.clone();
+        let change = Change::RenameTable {
+            table,
+            name: name.into(),
+        };
+        h.commit_grouped(m, "Rename", vec![change], group).unwrap();
+    };
+    edit(&mut h, &mut m, "A", None);
+    // Edited meanwhile, then undone to what was saved.
+    h.begin_save();
+    edit(&mut h, &mut m, "B", None);
+    h.end_save(true);
+    assert!(h.is_dirty());
+    h.undo(&mut m).unwrap();
+    assert!(!h.is_dirty());
+    // Undone meanwhile.
+    h.begin_save();
+    h.undo(&mut m).unwrap();
+    h.end_save(true);
+    assert!(h.is_dirty());
+    h.redo(&mut m).unwrap();
+    assert!(!h.is_dirty());
+    // Undone and edited: what was saved can't be reached any more.
+    h.begin_save();
+    h.undo(&mut m).unwrap();
+    edit(&mut h, &mut m, "C", None);
+    h.end_save(true);
+    assert!(h.is_dirty());
+    h.undo(&mut m).unwrap();
+    assert!(h.is_dirty());
+    // An agent's edit that joins the one that was being saved.
+    edit(&mut h, &mut m, "D", Some("g"));
+    h.begin_save();
+    edit(&mut h, &mut m, "E", Some("g"));
+    h.end_save(true);
+    assert!(h.is_dirty());
+    // So many edits that the oldest are forgotten.
+    h.begin_save();
+    for name in ["F", "G"] {
+        edit(&mut h, &mut m, name, None);
+    }
+    h.end_save(true);
+    h.undo(&mut m).unwrap();
+    h.undo(&mut m).unwrap();
+    assert!(!h.is_dirty());
+    // One that failed leaves the last saved state, and query edits leave none.
+    edit(&mut h, &mut m, "H", None);
+    h.begin_save();
+    h.end_save(false);
+    assert!(h.is_dirty());
+    h.begin_save();
+    h.forget();
+    h.end_save(true);
+    assert!(h.is_dirty());
+}

@@ -5,11 +5,12 @@ use charted_compiler::steps::Query;
 use charted_model::{Model, Table};
 pub use charted_tmdl::pbir::{ExportLevel, ExportNote};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
 use crate::atomic;
 use crate::project::{Project, ProjectError};
+use crate::saving::{Disk, Real};
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> ProjectError + '_ {
     move |source| ProjectError::Io {
@@ -34,20 +35,34 @@ pub fn generated_dialects(model: &Model) -> charted_ossie::GeneratedDialects {
 
 /// Writes a Power BI project (PBIP with TMDL) into `dir`; returns the .pbip path. `seen` is
 /// what the data says of how the report is drawn ([`crate::shown::seen`]).
+///
+/// The files Power BI opens come last, once the disk has the others: an export that was
+/// stopped, by a full disk or a power cut, has none and can't be taken for a whole one.
 pub fn export_pbip(
     project: &Project,
     dir: &Path,
     options: &PbipOptions,
     seen: &charted_tmdl::pbir::Seen,
-) -> Result<std::path::PathBuf, ProjectError> {
+) -> Result<PathBuf, ProjectError> {
+    export_to(project, dir, options, seen, &Real)
+}
+
+pub(crate) fn export_to(
+    project: &Project,
+    dir: &Path,
+    options: &PbipOptions,
+    seen: &charted_tmdl::pbir::Seen,
+    disk: &dyn Disk,
+) -> Result<PathBuf, ProjectError> {
     let name = &project.manifest.name;
-    if options.with_data {
-        copy_data(project, dir)?;
-    }
     let folder = match (&options.source_folder, options.with_data) {
         (Some(f), _) if !f.trim().is_empty() => f.trim().to_string(),
         (_, true) => dir.display().to_string(),
         _ => project.dir_str(),
+    };
+    let data = match options.with_data {
+        true => data_files(project, dir)?,
+        false => Vec::new(),
     };
     let files = charted_tmdl::pbip_in(
         name,
@@ -57,14 +72,173 @@ pub fn export_pbip(
         options.theme.as_ref(),
         seen,
     );
-    for file in &files {
-        let path = dir.join(&file.0);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io(parent))?;
-        }
-        atomic::write(&path, &charted_tmdl::file_bytes(file)).map_err(io(&path))?;
+    let there = dir.exists();
+    let entries = || std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let fresh = entries().next().is_none();
+    let written = write_export(dir, &files, &data, fresh, disk);
+    if let Err((path, e)) = written {
+        let left = if fresh {
+            // All of it is ours.
+            for e in entries() {
+                let p = e.path();
+                let _ = match p.is_dir() {
+                    true => disk.remove_dir(&p),
+                    false => disk.remove(&p),
+                };
+            }
+            if !there && dir.exists() {
+                let _ = disk.remove_dir(dir);
+            }
+            "Nothing of it was kept.".to_string()
+        } else {
+            format!(
+                "What is in {} now isn't a complete export. Export again once that is solved.",
+                dir.display()
+            )
+        };
+        return Err(ProjectError::NotExported {
+            why: atomic::explain(&path, &e),
+            left,
+        });
     }
     Ok(dir.join(format!("{}.pbip", charted_tmdl::project_file_name(name))))
+}
+
+/// What Power BI opens: the project, or its report or model alone.
+fn is_opened(path: &str) -> bool {
+    path.ends_with(".pbip")
+        || path.ends_with("definition.pbir")
+        || path.ends_with("definition.pbism")
+}
+
+fn same_contents(a: &Path, b: &Path) -> bool {
+    use std::io::Read;
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
+    if size(a).is_none() || size(a) != size(b) {
+        return false;
+    }
+    let (Ok(mut a), Ok(mut b)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        return false;
+    };
+    let mut of = [vec![0; 1 << 16], vec![0; 1 << 16]];
+    loop {
+        let [x, y] = &mut of;
+        let Ok(n) = a.read(x) else { return false };
+        if n == 0 {
+            return true;
+        }
+        if b.read_exact(&mut y[..n]).is_err() || x[..n] != y[..n] {
+            return false;
+        }
+    }
+}
+
+type Failed = (PathBuf, std::io::Error);
+
+fn write_export(
+    dir: &Path,
+    files: &[charted_tmdl::File],
+    data: &[(PathBuf, PathBuf)],
+    fresh: bool,
+    disk: &dyn Disk,
+) -> Result<(), Failed> {
+    // What changes. An export over an earlier one leaves the rest alone.
+    let changes = std::sync::Mutex::new((Vec::new(), Vec::new()));
+    if !fresh {
+        let lock = || changes.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = atomic::each(files, |f| {
+            let there = std::fs::read(dir.join(&f.0)).ok();
+            if there.as_deref() != Some(&*charted_tmdl::file_bytes(f)) {
+                lock().0.push(f);
+            }
+            Ok::<(), ()>(())
+        });
+        let _ = atomic::each(data, |d| {
+            if !same_contents(&d.0, &d.1) {
+                lock().1.push(d);
+            }
+            Ok::<(), ()>(())
+        });
+    }
+    let (texts, copies) = match fresh {
+        true => (files.iter().collect(), data.iter().collect()),
+        false => changes.into_inner().unwrap_or_else(|p| p.into_inner()),
+    };
+    if texts.is_empty() && copies.is_empty() {
+        return Ok(());
+    }
+    let failed = |p: &Path| {
+        let p = p.to_path_buf();
+        move |e| (p, e)
+    };
+    let mut opened: Vec<PathBuf> = (files.iter())
+        .filter(|f| is_opened(&f.0))
+        .map(|f| dir.join(&f.0))
+        .collect();
+    opened.sort_by_key(|p| p.extension().is_some_and(|e| e == "pbip"));
+    // Power BI could open the earlier export while it is half this one.
+    let earlier: Vec<PathBuf> = opened.iter().filter(|p| p.exists()).cloned().collect();
+    if !earlier.is_empty() {
+        for p in earlier.iter().rev() {
+            disk.remove(p).map_err(failed(p))?;
+        }
+        disk.flush(&[], &atomic::folders(&earlier))
+            .map_err(failed(dir))?;
+    }
+    let later = |p: &Path| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        p.with_file_name(format!(".{name}.tmp"))
+    };
+    let texts: Vec<&charted_tmdl::File> = (texts.into_iter())
+        .filter(|f| !is_opened(&f.0))
+        .chain(files.iter().filter(|f| is_opened(&f.0)))
+        .collect();
+    let place = |f: &charted_tmdl::File| {
+        let p = dir.join(&f.0);
+        if is_opened(&f.0) { later(&p) } else { p }
+    };
+    let done = atomic::each(&texts, |f| {
+        let p = place(f);
+        disk.write(&p, &charted_tmdl::file_bytes(f))
+            .map_err(failed(&p))
+    })
+    .and_then(|()| {
+        atomic::each(&copies, |(from, to)| {
+            disk.copy(from, to).map_err(failed(to))
+        })
+    })
+    .and_then(|()| {
+        let all: Vec<PathBuf> = (texts.iter().map(|f| place(f)))
+            .chain(copies.iter().map(|(_, to)| to.clone()))
+            .collect();
+        disk.flush(&all, &folders_within(dir, &all))
+            .map_err(failed(dir))
+    })
+    .and_then(|()| {
+        for p in &opened {
+            disk.rename(&later(p), p).map_err(failed(p))?;
+        }
+        disk.flush(&[], &atomic::folders(&opened))
+            .map_err(failed(dir))
+    });
+    if done.is_err() {
+        for p in &opened {
+            let _ = disk.remove(&later(p));
+        }
+    }
+    done
+}
+
+/// The folders the files are in, and those above them up to `dir`'s own.
+fn folders_within(dir: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = (atomic::folders(files).iter())
+        .flat_map(|d| d.ancestors().take_while(|d| d.starts_with(dir)))
+        .map(Path::to_path_buf)
+        .chain(dir.parent().map(Path::to_path_buf))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// How a Power BI project is exported.
@@ -98,9 +272,10 @@ pub fn export_report(model: &Model, queries: &[Query], themed: bool) -> Vec<Expo
     charted_tmdl::pbir::check(model, names, themed)
 }
 
-/// Copies the files and folders the queries read from inside the project folder to
-/// the same places under `dir`.
-fn copy_data(project: &Project, dir: &Path) -> Result<(), ProjectError> {
+/// The files the queries read from inside the project folder, with the same places under
+/// `dir` to copy them to.
+fn data_files(project: &Project, dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>, ProjectError> {
+    let mut out = Vec::new();
     for q in &project.queries {
         let path = q.source.path();
         if !q.source.is_file()
@@ -118,19 +293,17 @@ fn copy_data(project: &Project, dir: &Path) -> Result<(), ProjectError> {
         if from.is_dir() {
             for e in std::fs::read_dir(&from).map_err(io(&from))?.flatten() {
                 if e.path().is_file() {
-                    let target = to.join(e.file_name());
-                    std::fs::create_dir_all(&to).map_err(io(&to))?;
-                    std::fs::copy(e.path(), &target).map_err(io(&target))?;
+                    out.push((e.path(), to.join(e.file_name())));
                 }
             }
         } else if from.is_file() {
-            if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent).map_err(io(parent))?;
-            }
-            std::fs::copy(&from, &to).map_err(io(&to))?;
+            out.push((from, to));
         }
     }
-    Ok(())
+    // Two queries can read one file.
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 /// Writes the model as a standalone Apache Ossie document.

@@ -128,6 +128,7 @@ pub(crate) fn load(
             )));
         }
     }
+    crate::project::flush_data(dir)?;
     project.save()?;
     Ok(project)
 }

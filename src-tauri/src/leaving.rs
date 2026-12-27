@@ -18,13 +18,27 @@ use charted_core::shell::Leave;
 use std::sync::TryLockError;
 use tauri::{AppHandle, CloseRequestApi, Emitter, ExitRequestApi, Manager, Window};
 
-/// Whether the project has unsaved changes, or `None` when a request holds the core
-/// (the event loop must not wait for it).
+/// Whether the project has unsaved changes, or `None` when a request holds the core, or a
+/// save, an export or an import is under way (the event loop must not wait for them).
 fn dirty_now(shared: &Shared) -> Option<bool> {
-    match shared.app.try_lock() {
-        Ok(app) => Some(app.is_dirty()),
-        Err(TryLockError::Poisoned(app)) => Some(app.into_inner().is_dirty()),
-        Err(TryLockError::WouldBlock) => None,
+    let app = match shared.app.try_lock() {
+        Ok(app) => app,
+        Err(TryLockError::Poisoned(app)) => app.into_inner(),
+        Err(TryLockError::WouldBlock) => return None,
+    };
+    app.working().is_none().then(|| app.is_dirty())
+}
+
+/// The core, once no save, export or import is under way. Call it off the event loop.
+fn lock_idle(shared: &Shared) -> std::sync::MutexGuard<'_, charted_core::App> {
+    loop {
+        let mut app = lock(&shared.app);
+        let Some(turn) = app.working() else {
+            app.take_in_save();
+            return app;
+        };
+        drop(app);
+        turn.wait();
     }
 }
 
@@ -36,7 +50,7 @@ fn ask(handle: &AppHandle) {
 /// core is working on, so call it off the event loop.
 pub fn request(handle: &AppHandle) {
     let shared = handle.state::<Shared>();
-    let dirty = lock(&shared.app).is_dirty();
+    let dirty = lock_idle(&shared).is_dirty();
     match shared.quit.request(dirty) {
         Leave::Go => handle.exit(0),
         Leave::Ask => ask(handle),
@@ -53,7 +67,7 @@ pub fn restart<E>(
     replace: impl FnOnce() -> Result<(), E>,
 ) -> Option<Result<(), E>> {
     let shared = handle.state::<Shared>();
-    let core = lock(&shared.app);
+    let core = lock_idle(&shared);
     if core.is_dirty() {
         return None;
     }

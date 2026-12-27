@@ -16,7 +16,7 @@ use charted_model::Model;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-use crate::atomic;
+use crate::saving;
 
 pub const MANIFEST_EXT: &str = "charted";
 /// Loaded data, recovery and the lock: rebuilt from the project, never shared.
@@ -41,6 +41,20 @@ pub enum ProjectError {
         "this project was saved by a newer charted (format {found}); update charted to open it"
     )]
     TooNew { found: u32 },
+    #[error(
+        "couldn't save: {why}. The files in the project's folder are as they were, and your changes are still here. Save again once that is solved."
+    )]
+    NotSaved { why: String },
+    #[error(
+        "couldn't finish saving: {why}. Your changes are still here, and charted kept what it had to write. Save again once that is solved; otherwise charted finishes it when the project is next opened."
+    )]
+    SaveUnfinished { why: String },
+    #[error(
+        "the last save of this project was interrupted, and charted couldn't finish it: {why}. Open the project again once that is solved."
+    )]
+    NotRecovered { why: String },
+    #[error("couldn't export: {why}. {left}")]
+    NotExported { why: String, left: String },
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> ProjectError + '_ {
@@ -75,6 +89,13 @@ pub struct Project {
     pub warnings: Vec<String>,
 }
 
+/// Whether macOS made this file for another one: on a disk that can't hold what it keeps
+/// with a file (exFAT, a network share), it puts that in "._name" beside it.
+pub(crate) fn is_companion(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n.as_encoded_bytes().starts_with(b"._"))
+}
+
 /// Finds the manifest for a folder or manifest path.
 pub fn locate(path: &Path) -> Result<PathBuf, ProjectError> {
     if path.is_file() {
@@ -89,7 +110,8 @@ pub fn locate(path: &Path) -> Result<PathBuf, ProjectError> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(path).map_err(io(path))? {
         let p = entry.map_err(io(path))?.path();
-        if p.is_file() && p.extension().is_some_and(|e| e == MANIFEST_EXT) {
+        let manifest = p.extension().is_some_and(|e| e == MANIFEST_EXT);
+        if manifest && p.is_file() && !is_companion(&p) {
             found.push(p);
         }
     }
@@ -105,7 +127,24 @@ pub fn locate(path: &Path) -> Result<PathBuf, ProjectError> {
 }
 
 impl Project {
+    /// Reads a project. A save that was interrupted is finished first, unless a charted that
+    /// is running has the project open: then that is its own to finish.
     pub fn open(path: &Path) -> Result<Self, ProjectError> {
+        let dir = folder(path);
+        if saving::is_pending(dir)
+            && crate::session::holder(&dir.join(CACHE_DIR)).is_none()
+            && let Ok(_lock) = crate::session::Lock::acquire(&dir.join(CACHE_DIR))
+        {
+            let warning = saving::recover(dir, &saving::Real)?;
+            let mut project = Self::read(path)?;
+            project.warnings.extend(warning);
+            return Ok(project);
+        }
+        Self::read(path)
+    }
+
+    /// Reads the files as they are.
+    pub(crate) fn read(path: &Path) -> Result<Self, ProjectError> {
         let manifest_path = locate(path)?;
         let dir = manifest_path
             .parent()
@@ -158,71 +197,103 @@ impl Project {
         self.dir.display().to_string()
     }
 
-    /// Writes the project's files atomically, the manifest last, and bumps the
-    /// generation. A file whose contents would not change is left alone, so a save costs
-    /// what changed. Returns the files it wrote.
+    /// Writes the project's files, all of them or none (see `saving.rs`), and bumps the
+    /// generation. A file whose contents would not change is left alone, and so is the
+    /// whole project when nothing changed. Returns the files it wrote.
     pub fn save(&mut self) -> Result<Vec<PathBuf>, ProjectError> {
-        let mut written = Vec::new();
+        let Some(plan) = self.plan_save()? else {
+            return Ok(Vec::new());
+        };
+        let (written, generation) = (plan.written(), plan.generation());
+        let pending = plan.carry_out(&saving::Real)?;
+        self.saved_as(generation);
+        settle(&pending, &saving::Real);
+        Ok(written)
+    }
+
+    /// What a save would do now; None when the folder has all of it.
+    pub(crate) fn plan_save(&self) -> Result<Option<saving::Plan>, ProjectError> {
         // Each measure also gets SQL that tools without DAX can evaluate.
-        let mut generated = charted_ossie::GeneratedDialects::new();
-        for m in self.model.tables.iter().flat_map(|t| &t.measures) {
-            if let Some(sql) = charted_compiler::ossie::measure_sql(&self.model, &m.id) {
-                generated.insert(
-                    m.id.clone(),
-                    vec![(charted_ossie::OSSIE_SQL.to_string(), sql)],
-                );
-            }
-        }
-        let model_path = self.dir.join(MODEL_FILE);
-        if atomic::write_changed(
-            &model_path,
-            charted_ossie::write_string(&self.model, &generated).as_bytes(),
-        )
-        .map_err(io(&model_path))?
-        {
-            written.push(model_path.clone());
-        }
-        let qdir = self.dir.join("queries");
-        let mut keep = Vec::new();
+        let generated = crate::interop::generated_dialects(&self.model);
+        let model = charted_ossie::write_string(&self.model, &generated);
+        let mut files = vec![(MODEL_FILE.to_string(), model)];
+        let mut taken = std::collections::HashSet::new();
         for q in &self.queries {
             // The table's name comes from the project's files (or an import), so it
             // mustn't reach outside the folder or overwrite another query's file.
             let stem = query_file_stem(&q.table);
-            let mut p = qdir.join(format!("{stem}.json"));
+            let mut path = format!("queries/{stem}.json");
             let mut k = 2;
-            while keep.contains(&p) {
-                p = qdir.join(format!("{stem}_{k}.json"));
+            while !taken.insert(path.clone()) {
+                path = format!("queries/{stem}_{k}.json");
                 k += 1;
             }
             let mut json = serde_json::to_string_pretty(q).expect("queries serialise");
             json.push('\n');
-            if atomic::write_changed(&p, json.as_bytes()).map_err(io(&p))? {
-                written.push(p.clone());
-            }
-            keep.push(p);
+            files.push((path, json));
         }
-        // Remove query files for queries that no longer exist.
-        if let Ok(entries) = std::fs::read_dir(&qdir) {
-            for e in entries.flatten() {
-                let p = e.path();
-                if p.extension().is_some_and(|x| x == "json") && !keep.contains(&p) {
-                    let _ = std::fs::remove_file(&p);
-                }
-            }
-        }
-        written.extend(crate::reportfile::write(&self.dir, &self.model.report)?);
-        let gi = self.dir.join(".gitignore");
-        if !gi.exists() {
-            atomic::write(&gi, b"# Rebuildable caches written by charted\n.cache/\n")
-                .map_err(io(&gi))?;
-        }
-        self.manifest.generation += 1;
-        self.manifest.app_version = env!("CARGO_PKG_VERSION").to_string();
-        let mut json = serde_json::to_string_pretty(&self.manifest).expect("manifest serialises");
+        files.extend(crate::reportfile::files(&self.model.report)?);
+
+        let name = self.manifest_path.file_name().and_then(|n| n.to_str());
+        let Some(name) = name else {
+            return Err(ProjectError::Invalid {
+                path: self.manifest_path.clone(),
+                message: "the file's name isn't text charted can write".into(),
+            });
+        };
+        let mut manifest = self.manifest.clone();
+        // A newer charted alone is no change.
+        let there = std::fs::read_to_string(&self.manifest_path).ok();
+        let there = there.and_then(|t| serde_json::from_str::<Manifest>(&t).ok());
+        let manifest_changed = there.is_none_or(|m| {
+            manifest.app_version.clone_from(&m.app_version);
+            m != manifest
+        });
+        manifest.generation += 1;
+        manifest.app_version = env!("CARGO_PKG_VERSION").to_string();
+        let mut json = serde_json::to_string_pretty(&manifest).expect("manifest serialises");
         json.push('\n');
-        atomic::write(&self.manifest_path, json.as_bytes()).map_err(io(&self.manifest_path))?;
-        written.push(self.manifest_path.clone());
-        Ok(written)
+        let contents = saving::Contents {
+            files,
+            manifest: (name.to_string(), json),
+            generation: manifest.generation,
+            manifest_changed,
+        };
+        saving::plan(&self.dir, contents)
+    }
+
+    /// The project's folder now holds the save of this generation.
+    pub(crate) fn saved_as(&mut self, generation: u64) {
+        self.manifest.generation = generation;
+        self.manifest.app_version = env!("CARGO_PKG_VERSION").to_string();
+    }
+}
+
+/// Waits until the disk has the data files a new project came with, before the project is
+/// saved: with its manifest it looks whole.
+pub(crate) fn flush_data(dir: &Path) -> Result<(), ProjectError> {
+    let data = dir.join("data");
+    let entries = std::fs::read_dir(&data).into_iter().flatten().flatten();
+    let files: Vec<PathBuf> = entries.map(|e| e.path()).filter(|p| p.is_file()).collect();
+    if files.is_empty() {
+        return Ok(());
+    }
+    crate::atomic::flush(&files, &[data.clone(), dir.to_path_buf()]).map_err(io(&data))
+}
+
+/// Waits until the disk has a save. When it can't be waited for, the save stays noted and
+/// the next save or open sees to it.
+pub(crate) fn settle(pending: &saving::Pending, disk: &dyn saving::Disk) {
+    if let Err(e) = pending.settle(disk) {
+        tracing::warn!("the save may not have reached the disk yet: {e}");
+    }
+}
+
+/// The folder of the project that `path` (a folder or a manifest) names.
+pub(crate) fn folder(path: &Path) -> &Path {
+    match path.extension().is_some_and(|e| e == MANIFEST_EXT) && !path.is_dir() {
+        true => path.parent().unwrap_or(Path::new(".")),
+        false => path,
     }
 }
 
@@ -251,7 +322,7 @@ fn read_queries(dir: &Path) -> Result<Vec<Query>, ProjectError> {
     let mut paths: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter(|p| p.extension().is_some_and(|x| x == "json") && !is_companion(p))
         .collect();
     paths.sort();
     for p in paths {
@@ -370,6 +441,20 @@ mod tests {
         );
         assert!(create_unique(tmp.path(), "  ").is_err());
         assert!(create_unique(tmp.path(), "a/b").is_err());
+    }
+
+    #[test]
+    fn what_macos_puts_beside_files_on_an_exfat_disk_is_no_part_of_the_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = create_empty(tmp.path(), "P").unwrap();
+        std::fs::create_dir_all(dir.join("queries")).unwrap();
+        for f in ["._P.charted", "queries/._orders.json"] {
+            std::fs::write(dir.join(f), [0, 5, 22, 7]).unwrap();
+        }
+        let mut p = Project::open(&dir).unwrap();
+        assert!(p.queries.is_empty());
+        assert!(p.save().unwrap().is_empty());
+        assert!(dir.join("queries/._orders.json").exists());
     }
 
     #[test]

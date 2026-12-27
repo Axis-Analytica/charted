@@ -5,6 +5,7 @@
 use charted_model::{Model, Visual};
 use charted_tmdl::pbir::{Seen, Shown};
 use serde_json::Value;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::session::Session;
@@ -16,27 +17,48 @@ const ALL: Duration = Duration::from_secs(30);
 
 /// Looks at every visual whose drawing depends on its data. One whose query fails is left out.
 pub fn seen(session: &Session) -> Seen {
-    let model = &session.project.model;
+    of(&session.project.model, session.schema(), session.database())
+}
+
+/// The same without the session, which an export doesn't keep waiting.
+pub(crate) fn of(model: &Model, schema: &Schema, db: &charted_engine::Database) -> Seen {
     let start = Instant::now();
-    let mut out = Seen::new();
-    for v in model.report.pages.iter().flat_map(|p| &p.visuals) {
+    let out = Mutex::new(Seen::new());
+    // Whether the answer came in time; a query that fails has none to wait for.
+    let look = |(v, sql): &(&Visual, String)| {
         let left = ALL.saturating_sub(start.elapsed());
         if left.is_zero() {
-            break;
+            return false;
         }
-        let Some(sql) = sql(model, session.schema(), v) else {
-            continue;
+        let rows = match db.json_rows_within(sql, ONE.min(left)) {
+            Ok(Some(rows)) => rows,
+            Ok(None) => return false,
+            Err(_) => return true,
         };
-        let rows = session.database().json_rows_within(&sql, ONE.min(left));
-        let row = rows.ok().flatten().and_then(|r| {
-            let first = r.into_iter().next()?;
-            serde_json::from_str::<Value>(&first).ok()
-        });
+        let row = (rows.first()).and_then(|r| serde_json::from_str::<Value>(r).ok());
         if let Some(row) = row {
+            let mut out = out.lock().unwrap_or_else(|p| p.into_inner());
             out.insert(v.id.clone(), read(v, &row));
         }
+        true
+    };
+    let visuals: Vec<(&Visual, String)> = (model.report.pages.iter())
+        .flat_map(|p| &p.visuals)
+        .filter_map(|v| Some((v, sql(model, schema, v)?)))
+        .collect();
+    // Several at a time; most of the work is planning, which DuckDB does on one thread.
+    let late = Mutex::new(Vec::new());
+    let _ = crate::atomic::each(&visuals, |v| {
+        if !look(v) {
+            late.lock().unwrap_or_else(|p| p.into_inner()).push(v);
+        }
+        Ok::<(), ()>(())
+    });
+    // One that was slowed down by the others gets its time alone.
+    for v in late.into_inner().unwrap_or_else(|p| p.into_inner()) {
+        look(v);
     }
-    out
+    out.into_inner().unwrap_or_else(|p| p.into_inner())
 }
 
 /// The roles whose numbers are drawn with units.

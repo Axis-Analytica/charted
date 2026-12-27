@@ -8,7 +8,7 @@ use charted_agent::host::{AgentRequest, Push};
 use charted_core::env::EnvSnapshot;
 use charted_core::env::watch::EnvPaths;
 use charted_core::updates::UpdateRequest;
-use charted_core::{ApiError, App};
+use charted_core::{ApiError, App, Request};
 use serde_json::{Value, json};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -160,22 +160,35 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                     Message::Text(json!({ "id": id, "err": e }).to_string().into())
                 };
                 let reply = match req["method"].as_str().unwrap_or("") {
-                    "rpc" => match serde_json::from_value(params) {
+                    "rpc" => match serde_json::from_value::<Request>(params) {
                         Ok(r) => {
-                            let start = std::time::Instant::now();
-                            let mut app = lock();
-                            let waited = start.elapsed();
-                            let done = app.handle(r).map(|s| serde_json::to_value(s).unwrap());
-                            drop(app);
-                            // A test that gives up on a click leaves its reason in the log.
-                            if start.elapsed().as_secs() >= 2 {
-                                eprintln!(
-                                    "a {} request took {:?}, {waited:?} of it waiting its turn",
-                                    msg_type(&msg),
-                                    start.elapsed()
-                                );
+                            let (what, waits) = (msg_type(&msg), r.waits());
+                            let core = app.clone();
+                            let handle = move || {
+                                let start = std::time::Instant::now();
+                                let done = charted_core::api::handle(&core, r)
+                                    .map(|s| serde_json::to_value(s).unwrap());
+                                // A test that gives up on a click leaves its reason in the log.
+                                if start.elapsed().as_secs() >= 2 {
+                                    eprintln!("a {what} request took {:?}", start.elapsed());
+                                }
+                                done
+                            };
+                            // As in the app, others are answered while this one works on
+                            // the disk.
+                            if waits {
+                                let tx = tx.clone();
+                                std::thread::spawn(move || {
+                                    let _ = tx.send(match handle() {
+                                        Ok(v) => Message::Text(
+                                            json!({ "id": id, "ok": v }).to_string().into(),
+                                        ),
+                                        Err(e) => error(id, e),
+                                    });
+                                });
+                                continue;
                             }
-                            done
+                            handle()
                         }
                         Err(e) => Err(ApiError {
                             code: "invalid".into(),

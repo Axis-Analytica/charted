@@ -1,5 +1,5 @@
 //! The request/response API. The desktop shell, the command line and the development
-//! WebSocket server all call `App::handle`, so they can never drift apart.
+//! WebSocket server all handle requests here, so they can never drift apart.
 
 use charted_compiler::steps::Query;
 use charted_compiler::visual::{QueryFilter, VisualQuery};
@@ -15,6 +15,7 @@ use crate::dataview::{View, ViewSpec};
 use crate::projectsdir::ProjectsFolder;
 use crate::recent::{self, RecentProject};
 use crate::session::{CoreError, ProjectSnapshot, Session};
+use crate::turn::Turn;
 use crate::visualq;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -758,6 +759,8 @@ pub struct App {
     /// Tags of the exports started since the project was opened, for `close` to stop.
     exports: Mutex<Vec<String>>,
     revision: u64,
+    /// Taken by a request that works on the disk without the app's lock (see [`handle`]).
+    turn: Turn,
     layouts: crate::workspace::Layouts,
     commands: Vec<crate::workspace::CommandInfo>,
     app_theme: Option<String>,
@@ -922,6 +925,81 @@ impl Running {
     }
 }
 
+/// What is left of a request once the app isn't needed for it: work on the disk, and the
+/// project it made, if any, which is then opened.
+type Work = Box<dyn FnOnce() -> Result<Option<Made>, CoreError> + Send>;
+
+struct Made {
+    dir: PathBuf,
+    report: Option<crate::pbimport::ImportReport>,
+}
+
+/// Work that makes a project.
+fn making(
+    f: impl FnOnce() -> Result<PathBuf, CoreError> + Send + 'static,
+) -> Result<Option<Work>, CoreError> {
+    Ok(Some(Box::new(move || {
+        let dir = f()?;
+        Ok(Some(Made { dir, report: None }))
+    })))
+}
+
+impl Request {
+    /// Whether this waits for a save, an export or an import that is under way: it works on
+    /// the disk itself, or takes the project away. Everything else goes on meanwhile.
+    pub fn waits(&self) -> bool {
+        use Request::*;
+        matches!(
+            self,
+            OpenProject { .. }
+                | OpenSample { .. }
+                | OpenFromGallery { .. }
+                | NewProject { .. }
+                | StartProject { .. }
+                | StartFromSchema { .. }
+                | CloseProject
+                | DiscardAndClose
+                | Save
+                | SaveBundle { .. }
+                | ExportPbip { .. }
+                | ExportOssie { .. }
+                | ImportPowerBi { .. }
+        )
+    }
+}
+
+/// Handles a request for an app that several threads use. The app is only locked for what
+/// needs it: while a save, an export or an import works on the disk, edits and queries go
+/// on, and the project can be neither closed nor saved again.
+pub fn handle(app: &Mutex<App>, request: Request) -> Result<AppState, ApiError> {
+    let lock = || app.lock().unwrap_or_else(|p| p.into_inner());
+    let (held, work) = loop {
+        let mut a = lock();
+        a.take_in_save();
+        if request.waits()
+            && let Some(turn) = a.busy()
+        {
+            drop(a);
+            turn.wait();
+            continue;
+        }
+        if !matches!(request, Request::State) {
+            a.revision += 1;
+        }
+        match a.apply(request)? {
+            None => return Ok(a.state()?),
+            Some(work) => break (a.turn.take(), work),
+        }
+    };
+    let in_flight = InFlight::new();
+    let made = work();
+    drop((held, in_flight));
+    let mut a = lock();
+    a.revision += 1;
+    a.finish(made)?;
+    Ok(a.state()?)
+}
+
 impl App {
     /// `state_dir` holds per-user state such as the recent-projects list.
     pub fn new(state_dir: PathBuf) -> Self {
@@ -935,6 +1013,7 @@ impl App {
             running: RUNNING.clone(),
             exports: Default::default(),
             revision: 0,
+            turn: Turn::default(),
             layouts,
             commands: Vec::new(),
         }
@@ -972,22 +1051,24 @@ impl App {
         self.session.take()
     }
 
-    /// Imports a Power BI project or file as a new project under `parent` and opens it
+    /// Imports a Power BI project or file as a new project under `parent`, to be opened
     /// with its import report.
-    fn import_powerbi(&mut self, path: &Path, parent: &Path) -> Result<(), CoreError> {
-        let imported = crate::pbimport::import_for(path, parent, Some(&self.state_dir));
-        // A copy made of a dropped file has served its purpose, whatever came of it.
-        let dropped = crate::sources::forget_dropped(&self.state_dir, path);
-        let (project, mut report) = imported?;
-        if dropped && let Some(name) = path.file_name() {
-            // The file's own name: the copy is gone.
-            report.source = name.to_string_lossy().into_owned();
-        }
-        self.open(&project)?;
-        if let Some(s) = self.session.as_mut() {
-            s.import_report = Some(report);
-        }
-        Ok(())
+    fn import_powerbi(&self, path: PathBuf, parent: PathBuf) -> Work {
+        let state_dir = self.state_dir.clone();
+        Box::new(move || {
+            let imported = crate::pbimport::import_for(&path, &parent, Some(&state_dir));
+            // A copy made of a dropped file has served its purpose, whatever came of it.
+            let dropped = crate::sources::forget_dropped(&state_dir, &path);
+            let (dir, mut report) = imported?;
+            if dropped && let Some(name) = path.file_name() {
+                // The file's own name: the copy is gone.
+                report.source = name.to_string_lossy().into_owned();
+            }
+            Ok(Some(Made {
+                dir,
+                report: Some(report),
+            }))
+        })
     }
 
     pub fn state(&self) -> Result<AppState, CoreError> {
@@ -1018,12 +1099,55 @@ impl App {
         &self.state_dir
     }
 
+    /// Handles a request, all of it before anything else. An app that several threads use
+    /// goes through [`handle`], which doesn't hold it while the disk works.
     pub fn handle(&mut self, request: Request) -> Result<AppState, ApiError> {
+        if request.waits() {
+            self.turn.wait();
+        }
+        self.take_in_save();
         if !matches!(request, Request::State) {
             self.revision += 1;
         }
-        self.apply(request)?;
+        if let Some(work) = self.apply(request)? {
+            let made = work();
+            self.finish(made)?;
+        }
         Ok(self.state()?)
+    }
+
+    /// Takes in how a save that ran without the app's lock went, if its own request hasn't
+    /// yet.
+    pub fn take_in_save(&mut self) {
+        if let Some(s) = self.session.as_mut() {
+            s.end_save();
+        }
+    }
+
+    /// What is left to do in the app once a request's work on the disk is done.
+    fn finish(&mut self, made: Result<Option<Made>, CoreError>) -> Result<(), CoreError> {
+        self.take_in_save();
+        if let Some(made) = made? {
+            self.open(&made.dir)?;
+            if let Some(s) = self.session.as_mut() {
+                s.import_report = made.report;
+            }
+        }
+        Ok(())
+    }
+
+    /// The save, export or import that is under way without the app's lock, to wait for.
+    pub fn working(&self) -> Option<Turn> {
+        self.turn.is_taken().then(|| self.turn.clone())
+    }
+
+    /// What a request that waits has to wait for: the work under way, and the disk having
+    /// the last save.
+    fn busy(&self) -> Option<Turn> {
+        let save = self.session.as_ref().map(|s| s.turn());
+        (std::iter::once(&self.turn).chain(save))
+            .find(|t| t.is_taken())
+            .cloned()
     }
 
     /// Commits an agent's changes in its request's undo group.
@@ -1103,7 +1227,8 @@ impl App {
         self.revision += 1;
     }
 
-    fn apply(&mut self, request: Request) -> Result<(), CoreError> {
+    /// Does what needs the app, and gives back what is left to do on the disk.
+    fn apply(&mut self, request: Request) -> Result<Option<Work>, CoreError> {
         match request {
             Request::State => {}
             Request::OpenProject { path } => {
@@ -1116,11 +1241,12 @@ impl App {
                     .as_deref()
                 {
                     Some(crate::bundle::EXTENSION) => {
-                        let dir = crate::bundle::unpack(p, &self.projects_dir())?;
-                        self.open(&dir)?;
+                        let (bundle, parent) = (p.to_path_buf(), self.projects_dir());
+                        return making(move || crate::bundle::unpack(&bundle, &parent));
                     }
                     Some("pbip" | "bim" | "pbix" | "pbit") => {
-                        self.import_powerbi(p, &self.projects_dir())?
+                        let parent = self.projects_dir();
+                        return Ok(Some(self.import_powerbi(p.to_path_buf(), parent)));
                     }
                     _ => self.open(p)?,
                 }
@@ -1130,7 +1256,10 @@ impl App {
                     .map(PathBuf::from)
                     .unwrap_or_else(|| self.projects_dir().join(crate::sample::SAMPLE_NAME));
                 if crate::project::locate(&dir).is_err() {
-                    crate::sample::create(&dir, charted_samplegen::Scale::Demo)?;
+                    return making(move || {
+                        crate::sample::create(&dir, charted_samplegen::Scale::Demo)?;
+                        Ok(dir)
+                    });
                 }
                 self.open(&dir)?;
             }
@@ -1141,7 +1270,10 @@ impl App {
                 let name = crate::gallery::sample(&sample)?.name;
                 let dir = dir.map_or_else(|| self.projects_dir().join(name), PathBuf::from);
                 if crate::project::locate(&dir).is_err() {
-                    crate::gallery::create(&dir, &sample)?;
+                    return making(move || {
+                        crate::gallery::create(&dir, &sample)?;
+                        Ok(dir)
+                    });
                 }
                 self.open(&dir)?;
             }
@@ -1149,12 +1281,11 @@ impl App {
                 let parent = dir
                     .map(PathBuf::from)
                     .unwrap_or_else(|| self.projects_dir());
-                let dir = crate::project::create_empty(&parent, &name)?;
-                self.open(&dir)?;
+                return making(move || crate::project::create_empty(&parent, &name));
             }
             Request::StartProject { name } => {
-                let dir = crate::project::create_unique(&self.projects_dir(), &name)?;
-                self.open(&dir)?;
+                let parent = self.projects_dir();
+                return making(move || crate::project::create_unique(&parent, &name));
             }
             Request::StartFromSchema {
                 name,
@@ -1165,11 +1296,10 @@ impl App {
                 let parent = dir
                     .map(PathBuf::from)
                     .unwrap_or_else(|| self.projects_dir());
-                let dir = match template {
-                    Some(id) => crate::gallery::template::create(&parent, &name, &id, &schema)?,
-                    None => crate::madeup::create(&parent, &name, &schema)?,
-                };
-                self.open(&dir)?;
+                return making(move || match template {
+                    Some(id) => crate::gallery::template::create(&parent, &name, &id, &schema),
+                    None => crate::madeup::create(&parent, &name, &schema),
+                });
             }
             Request::CloseProject => drop(self.close()),
             Request::DiscardAndClose => {
@@ -1244,41 +1374,49 @@ impl App {
             }
             Request::RemoveFont { file } => crate::fonts::remove(&self.state_dir, &file)?,
             Request::Save => {
-                let state_dir = self.state_dir.clone();
-                let s = self.session_mut()?;
-                let report = serde_json::to_value(&s.project.model.report).unwrap_or_default();
-                crate::fonts::bundle(&state_dir, &s.project.dir, &report)?;
-                s.save()?
+                let fonts = self.state_dir.clone();
+                let save = self.session_mut()?.begin_save(Some(fonts));
+                return Ok(Some(Box::new(move || save.run().map(|()| None))));
             }
             Request::RestoreRecovery => self.session_mut()?.restore_recovery()?,
             Request::DiscardRecovery => self.session_mut()?.discard_recovery(),
             Request::ForgetRecent { path } => recent::forget(&self.state_dir, Path::new(&path)),
             Request::ExportPbip { dir, options } => {
                 let s = self.session_mut()?;
-                crate::interop::export_pbip(
-                    &s.project,
-                    Path::new(&dir),
-                    &options.unwrap_or_default(),
-                    &crate::shown::seen(s),
-                )?;
+                let project = s.project.clone();
+                let (schema, db) = (s.schema().clone(), s.database().clone());
+                return Ok(Some(Box::new(move || {
+                    let seen = crate::shown::of(&project.model, &schema, &db);
+                    let options = options.unwrap_or_default();
+                    crate::interop::export_pbip(&project, Path::new(&dir), &options, &seen)?;
+                    Ok(None)
+                })));
             }
             Request::ExportOssie { path } => {
-                let s = self.session_mut()?;
-                crate::interop::export_ossie(&s.project.model, Path::new(&path))?;
+                let model = self.session_mut()?.project.model.clone();
+                return Ok(Some(Box::new(move || {
+                    crate::interop::export_ossie(&model, Path::new(&path))?;
+                    Ok(None)
+                })));
             }
             Request::ImportOssie { path } => self.session_mut()?.import_ossie(Path::new(&path))?,
             Request::ImportPowerBi { path, dir } => {
                 let parent = dir
                     .map(PathBuf::from)
                     .unwrap_or_else(|| self.projects_dir());
-                self.import_powerbi(Path::new(&path), &parent)?;
+                return Ok(Some(self.import_powerbi(path.into(), parent)));
             }
             Request::DismissImportReport => self.session_mut()?.import_report = None,
             Request::DismissCrash => crate::crash::dismiss(&self.state_dir),
             Request::SaveBundle { path } => {
                 let s = self.session_mut()?;
-                s.save()?;
-                crate::bundle::write(&s.project.dir, Path::new(&path))?;
+                let dir = s.project.dir.clone();
+                let save = s.begin_save(None);
+                return Ok(Some(Box::new(move || {
+                    save.run()?;
+                    crate::bundle::write(&dir, Path::new(&path))?;
+                    Ok(None)
+                })));
             }
             Request::ApplyQueries { queries } => self.session_mut()?.apply_queries(queries)?,
             Request::Refresh => self.session_mut()?.refresh()?,
@@ -1335,7 +1473,7 @@ impl App {
                 crate::reporttheme::write(Path::new(&path), &theme)?
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     fn profile(

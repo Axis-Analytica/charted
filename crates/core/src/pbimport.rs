@@ -723,6 +723,7 @@ fn make_project(
     // DAX charted can't evaluate yet.
     check_dax(&project.model, &written.tables, &mut skipped);
     project.manifest.stored = written.tables;
+    crate::project::flush_data(&dir)?;
     project.save()?;
     let m = &project.model;
     let report = ImportReport {
