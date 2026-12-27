@@ -297,8 +297,23 @@ test(`charts are sharp and hit where they are drawn, zoomed in and out${how}`, a
   }
 });
 
+/** A page's visuals, titles, charts, tables and cells at 200%, enlarged and laid out, are in
+ * the same places. All but the edges between a table's columns are held to it anywhere.
+ * Those come from the widths of the texts, and Chromium on Linux rounds every letter to a
+ * whole pixel at the size it lays out: 13 px letters enlarged and 26 px ones differ by up
+ * to a pixel and a half each. (Macs, where this layout is used, don't round.) So the
+ * columns get room for what the texts are found to differ by, and none where they don't. */
 async function looksTheSame(page: Page) {
-  const seen: { x: number; y: number; width: number; height: number }[][] = [];
+  interface Seen {
+    name: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    /** A cell's text: its table, its width, its letters, and how far it is from the edge. */
+    text?: { table: number; width: number; height: number; letters: number; inset: number };
+  }
+  const seen: Seen[][] = [];
   for (const [, to] of LAYOUTS) {
     address = to;
     await open(page);
@@ -316,17 +331,42 @@ async function looksTheSame(page: Page) {
     seen.push(
       await paper(page).evaluate((el) => {
         const o = el.getBoundingClientRect();
-        return [...el.querySelectorAll(".visual, .visual-title, td, th, canvas, .slicer-dropdown-btn")].map((e) => {
+        const all = [...el.querySelectorAll("table")];
+        return [...el.querySelectorAll(".visual, .visual-title, table, tr, td, th, canvas, .slicer-dropdown-btn")].map((e) => {
           const b = e.getBoundingClientRect();
-          return { x: b.x - o.x, y: b.y - o.y, width: b.width, height: b.height };
+          const at = { name: `${e.tagName} "${e.textContent!.slice(0, 20)}"`, x: b.x - o.x, y: b.y - o.y, width: b.width, height: b.height };
+          if (!e.matches("td, th") || !e.textContent) return at;
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          const t = range.getBoundingClientRect();
+          return { ...at, text: { table: all.indexOf(e.closest("table")!), width: t.width, height: t.height, letters: e.textContent.length, inset: Math.min(t.left - b.left, b.right - t.right) } };
         });
       }),
     );
   }
-  const [enlarged, laid] = seen as [(typeof seen)[0], (typeof seen)[0]];
-  expect(laid.length).toBe(enlarged.length);
+  const [enlarged, laid] = seen as [Seen[], Seen[]];
+  expect(laid.map((e) => e.name)).toEqual(enlarged.map((e) => e.name));
   expect(laid.length).toBeGreaterThan(40);
-  for (const [i, a] of enlarged.entries()) for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(laid[i]![k] - a[k]), `${i} ${k}`).toBeLessThan(3);
+  // By table, the most a text in it differs by.
+  const off = new Map<number, number>();
+  for (const [i, { name, text }] of enlarged.entries()) {
+    if (!text) continue;
+    const other = laid[i]!.text!;
+    const by = Math.abs(other.width - text.width);
+    // Half a pixel a letter each way, and the first is seen at twice its size.
+    expect(by, `${name}: its text`).toBeLessThan(1 + 1.5 * text.letters);
+    expect(Math.abs(other.height - text.height), `${name}: its height`).toBeLessThan(3);
+    expect(Math.abs(other.inset - text.inset), `${name}: its margin`).toBeLessThan(3);
+    off.set(text.table, Math.max(off.get(text.table) ?? 0, by));
+  }
+  for (const [i, a] of enlarged.entries()) {
+    const b = laid[i]!;
+    // A table wider than its texts shares the rest out by them, which adds to it.
+    const texts = a.text ? off.get(a.text.table)! : 0;
+    const columns = 3 + (texts > 0.5 ? 4 * texts : 0);
+    for (const k of ["x", "width"] as const) expect(Math.abs(b[k] - a[k]), `${a.name}: ${k}`).toBeLessThan(columns);
+    for (const k of ["y", "height"] as const) expect(Math.abs(b[k] - a[k]), `${a.name}: ${k}`).toBeLessThan(3);
+  }
 }
 
 test("a page laid out at its zoom looks as it does enlarged, and nothing on it is stretched", async ({ page }) => looksTheSame(page));
