@@ -63,7 +63,7 @@ Some files can't be opened, and charted says which kind it is and what to do:
 | Queries that start from another query (*Reference*), tables typed in with *Enter data*, and calendars built with `List.Dates` | |
 | JSON columns: *Parse → JSON* (`Table.TransformColumns` with `Json.Document`), then `Table.ExpandRecordColumn` and `Table.ExpandListColumn` on the parsed column | They become charted's *Expanded JSON* and *Expanded JSON to Rows* steps. The new columns are text until a type change (as they are untyped in Power Query), and come after the other columns rather than in the parsed column's place. |
 | Report pages and visuals of the types charted has, with their fields, position, sort and title | From PBIR and the older format alike. Visuals in a group come out of it, in the same place. |
-| Filters on the report, pages and visuals, and what slicers have chosen | Lists of values, comparisons, contains, starts with, and two conditions with and/or. |
+| Filters on the report, pages and visuals, and what slicers have chosen | Lists of values, comparisons (of a measure or a total too), contains, starts with, two conditions with and/or, Top N, and *is in the last* … with today included. |
 | Edited interactions between visuals | From PBIR. |
 | Bookmarks | The page, its filters, slicer choices and sorting. |
 | The report's theme | Its custom theme, else the base theme it names, else Power BI's default colours of that time. |
@@ -78,13 +78,13 @@ Some files can't be opened, and charted says which kind it is and what to do:
 | Visual types charted doesn't have (custom visuals, R and Python visuals, maps, and others) | Left out; the report lists each one by page. |
 | Other formatting: shadows, padding, analytics lines, a legend's title, settings for one series' labels, chart colours by rule, colours taken from a field, icons in cells | charted's own look; the report counts the settings by kind. |
 | The new card and the button and list slicers | They come in as a multi-row card and a slicer (the button slicer as tiles); the report says how many. The card's reference labels come along when each value has as many. They go back as the older card and slicer, without the labels. |
-| Fields a visual uses that aren't in the model, or have no matching role in charted | Left out of that visual; the report counts them. |
-| Top N and relative date filters, and conditions on totals | The filter comes in without filtering; the report lists each one. |
+| Fields a visual uses that aren't in the model, have no matching role in charted (tooltips), or are worked out by the visual itself (*Show value as*, visual calculations) | Left out of that visual; the report names them and says which it is. |
+| Relative dates that leave today out or count from another day, and the choices of a slicer with several fields | The filter comes in without filtering; the report lists each one. |
 | Bookmarks that show or hide visuals | The bookmark comes in without that part; the report lists them. |
 | Binary columns inside a `.pbix` | The column is empty; the report names it. |
-| Dynamic format strings | The measure keeps its static format. |
+| Dynamic format strings | The measure keeps its static format. A calculation item's own format shows only when it is the one item picked. |
 | Perspectives and translations | Left out. |
-| DirectQuery, composite models and live connections | charted is import-only (DuckDB). A DirectQuery table's partition is kept for the export; a report connected to a published dataset can't be imported. |
+| DirectQuery, composite models and live connections | charted is import-only (DuckDB). The file has no rows of a DirectQuery table: it is empty here, which the report says first. Its partition is kept for the export; a report connected to a published dataset can't be imported. |
 
 ### Formatting
 

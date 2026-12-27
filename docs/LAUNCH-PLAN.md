@@ -642,6 +642,9 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
   owner would show at least 4 of each 5 to a client after small edits.
 - Windows: one full session by hand, with no crash, no lost work and no blocked step.
 - 10 real `.pbix` files: every total matches Power BI, or the import report says why not.
+  charted's part, 2026-12-28: 18 public files from 2017 to 2026 open, with every row and value
+  another decoder reads. 178 questions with charted's answers wait for Power BI Desktop. Where
+  Microsoft publishes pictures of the answers (two of the files), charted gives the same.
 
 **After launch, from the same ideas:** a theme from a logo or a style guide; published Power
 BI models, cloud files and more databases (with stage 18); schemas from diagrams, dbt and
