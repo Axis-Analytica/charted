@@ -19,7 +19,7 @@ fn projects_go_to_the_chosen_folder_and_older_ones_stay() {
     let state = tmp.path().join("state");
     let mine = tmp.path().join("mine");
     std::fs::create_dir_all(&mine).unwrap();
-    let docs = tmp.path().join("docs/charted");
+    let docs = tmp.path().join("docs").join("charted");
     assert_eq!(usual(), docs);
 
     let mut app = App::new(state.clone());

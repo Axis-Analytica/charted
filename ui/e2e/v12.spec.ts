@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { paneTab, workPage } from "./sample";
+import { newPage, paneTab, workPage } from "./sample";
 
 // v1.2: the new visual types, Top N filters at every level, conditional formatting,
 // analytics lines, small multiples and report-page tooltips, built from the sample.
@@ -13,19 +13,6 @@ async function openSample(page: Page) {
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await workPage(page);
-}
-
-async function newPage(page: Page, name: string) {
-  const tabs = page.locator(".page-tab");
-  const before = await tabs.count();
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(tabs).toHaveCount(before + 1);
-  const tab = tabs.last().getByRole("tab");
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-  await tab.dblclick();
-  await page.getByRole("textbox", { name: "Page name" }).fill(name);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
 
 async function shot(page: Page, name: string) {

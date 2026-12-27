@@ -1,7 +1,7 @@
 // v1.7, fonts: a bundled font for a text box, and a font of the user's own, added from a
 // file and registered as a web font.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { workPage } from "./sample";
+import { newPage, workPage } from "./sample";
 
 const FONT = `${process.cwd()}/../crates/core/tests/fixtures/fonts/NotoSansBassaVah-Regular.ttf`;
 
@@ -17,17 +17,6 @@ async function openSample(page: Page) {
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await workPage(page);
-}
-
-async function newPage(page: Page, name: string) {
-  const tabs = page.locator(".page-tab");
-  const before = await tabs.count();
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(tabs).toHaveCount(before + 1);
-  await tabs.last().getByRole("tab").dblclick();
-  await page.getByRole("textbox", { name: "Page name" }).fill(name);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
 
 const visuals = (page: Page) => page.getByTestId("visual");

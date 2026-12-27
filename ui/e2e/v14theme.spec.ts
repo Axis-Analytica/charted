@@ -1,7 +1,7 @@
 // v1.4, the theme editor: data colours and title size change on the canvas while
 // editing, OK keeps them as one step, and undo brings the old theme back.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openThemes, pickColor, themeCard, workPage } from "./sample";
+import { newPage, openThemes, pickColor, themeCard, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -18,17 +18,6 @@ async function openSample(page: Page) {
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await workPage(page);
-}
-
-async function newPage(page: Page, name: string) {
-  const tabs = page.locator(".page-tab");
-  const before = await tabs.count();
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(tabs).toHaveCount(before + 1);
-  await tabs.last().getByRole("tab").dblclick();
-  await page.getByRole("textbox", { name: "Page name" }).fill(name);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
 
 const fieldsPane = (page: Page) => page.locator(".fields-pane");
