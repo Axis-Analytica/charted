@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // The app's state, which these are beside, reads the address as it loads.
 vi.stubGlobal("location", { search: "", protocol: "http:", host: "", hash: "" });
-const { axisLabel, withUnits } = await import("./common");
+const { axisLabel, projectionFormat, wholeOnly, withUnits } = await import("./common");
 
 const change = { type: "Double" as const, format: "+\\$#,0;-\\$#,0;\\$0" };
 const dollars = { type: "Double" as const, format: "\\$#,0" };
@@ -19,7 +19,6 @@ describe("a number in thousands or millions", () => {
   it("leaves dates alone", () => {
     const day = Date.UTC(2025, 11, 1);
     expect(withUnits(day, "auto", { type: "Date", format: "yyyy-mm-dd" }, "en-US")).toBe("2025-12-01");
-    expect(withUnits(day, "auto", { type: "Double", format: "yyyy-mm-dd" }, "en-US")).toBe("2025-12-01");
     expect(withUnits(day, "auto", { type: "Date", format: null }, "en-US")).not.toContain("B");
     for (const format of ["General", "Percent", "Standard", "General Number"]) expect(withUnits(2_000_000, "auto", { type: "Double", format }, "en-US")).toContain("M");
   });
@@ -29,4 +28,22 @@ describe("a number in thousands or millions", () => {
     expect(withUnits(1_500, "K", { type: "Int64", format: "#,0" }, "en-US")).toBe("1.5K");
     expect(axisLabel(-2_000_000, dollars, "en-US")).toBe("-$2M");
   });
+});
+
+describe("a measure that gives a day", () => {
+  const model = (formatString: string) => ({ tables: [{ id: "t", columns: [], measures: [{ id: "m", name: "Week shown", formatString }] }] }) as never;
+  const of = (format: string) => projectionFormat(model(format), { field: { kind: "measure", table: "t", measure: "m" } } as never);
+
+  it("is written as its format says, never in billions", () => {
+    expect(withUnits(Date.UTC(2026, 10, 23), "auto", of("d MMM yyyy"), "en-US")).toBe("23 Nov 2026");
+  });
+
+  it("leaves numbers under a name and lengths of time alone", () => {
+    for (const f of ["Currency", "Standard", "Percent", "hh:mm:ss", "#,0 \"days\"", "0.0%"]) expect(of(f).type).toBe("Double");
+  });
+});
+
+it("an axis of whole numbers has none between them", () => {
+  expect(wholeOnly({ type: "Double", format: "+#,0;-#,0;0" })).toBe(true);
+  for (const format of ["0.0", "0%", null]) expect(wholeOnly({ type: "Double", format })).toBe(false);
 });

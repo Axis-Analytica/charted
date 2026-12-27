@@ -48,7 +48,7 @@ file is the full list.
 - The Mac and Windows installers are not signed yet, so each system asks before the first start.
 - On a Mac and on Windows, PDF export goes through the system's print dialog.
 - charted doesn't check for updates.
-- Of the AI agents, only Claude Code has been used for real work in charted. Codex and the ones that open in a terminal have not been run from start to finish.
+- Claude Code and Codex have built whole reports in charted ([agent-trial.md](agent-trial.md)). The agents that open in a terminal have not been run from start to finish.
 <!-- /site:limits -->
 
 ## Data view
@@ -385,8 +385,6 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
 
 - Terminal agents (OpenCode, Cursor CLI, GitHub Copilot, Gemini CLI) are offered but
   none has been run end to end.
-- Codex: only its output parser is tested; the real-agent checkpoint has not been run
-  with it.
 - `screenshot_page` was checked in Chromium. It has not been seen working in the
   WebKitGTK desktop app, nor in the Mac and Windows web views. **(unverified)**
 - Links in markdown show their address but don't open.

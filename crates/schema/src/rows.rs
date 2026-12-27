@@ -32,6 +32,8 @@ const PARTY: usize = 240;
 const ENTITY: usize = 90;
 /// Places, and the people who sell or answer.
 const FEW: usize = 24;
+/// Machines, faculties, buildings: things there are a dozen of.
+const DOZEN: usize = 12;
 const HEADER: usize = 2_000;
 const FACT: usize = 6_000;
 
@@ -229,10 +231,15 @@ impl<'a> Maker<'a> {
                         names_of(&about).map_or(LOOKUP, |v| v.len().min(48))
                     }
                     (0, true) if few => FEW,
+                    (0, true) if is_one_of_a_dozen(&about) => DOZEN,
                     (0, true) if is_party(&about) => PARTY,
                     (0, true) => ENTITY,
                     (0, false) if dated && numbers => FACT,
                     (0, false) => PARTY,
+                    // Someone has a few contracts, not twenty.
+                    (_, true) if dated && about.iter().any(|w| LASTS.contains(&w.as_str())) => {
+                        PARTY
+                    }
                     (n, true) if dated && (numbers || n > 1) => HEADER,
                     (_, true) if few => FEW,
                     (_, true) if is_party(&about) => PARTY,
@@ -298,6 +305,17 @@ impl<'a> Maker<'a> {
             }
         }
         self.counts = want;
+    }
+
+    /// Whether a table's rows have a day: that they happened on, not that of a birth.
+    fn dated(&self, table: usize) -> bool {
+        (self.schema.tables[table].columns.iter()).any(|c| {
+            let w = words::split(&c.name);
+            matches!(
+                c.data_type,
+                DataType::Date | DataType::DateTime | DataType::DateTimeTz
+            ) && !w.iter().any(|x| BIRTH.contains(&x.as_str()))
+        }) || self.links[table].iter().any(|l| self.dates[l.to])
     }
 
     /// Whether every row needs a value of its own in this column.
@@ -448,6 +466,8 @@ impl<'a> Maker<'a> {
             .map(|c| words::split(&c.name))
             .collect();
         let has = |w: &str| names.iter().flatten().any(|x| x == w);
+        // What was due beside what was paid.
+        let owed = ["due", "owed", "billed", "invoiced"].iter().any(|w| has(w));
         let has_quantity = QUANTITY.iter().any(|q| has(q));
         let placed = is_place(&about) || has("city") || has("town") || has("country");
         let likes = self.likes(t);
@@ -496,6 +516,8 @@ impl<'a> Maker<'a> {
             .find(|l| {
                 let about = words::about(&schema.tables[l.to].name);
                 !self.dates[l.to]
+                    // A doctor has no day of their own to give their appointments.
+                    && self.dated(l.to)
                     && !self.when[l.to].is_empty()
                     && self.links[l.to].iter().any(|x| !self.dates[x.to])
                     && !is_party(&about)
@@ -573,6 +595,14 @@ impl<'a> Maker<'a> {
             tries += 1;
             let mut row = Row::new(self, rows, &about, &u);
             row.placed = placed;
+            if owed {
+                // Most pay in full, some in part and a few not at all.
+                row.paid = match self.rng.random_range(0..20) {
+                    0 => 0.0,
+                    1 | 2 => 0.5,
+                    _ => 1.0,
+                };
+            }
             let mut cells: HashMap<usize, Cell> = HashMap::new();
             let mut went: Vec<(usize, usize)> = Vec::new();
             let mut later = 0;
@@ -608,9 +638,9 @@ impl<'a> Maker<'a> {
                     at
                 } else if self.dates[l.to] && !singles.contains(&l.column) {
                     let w = &names[l.column];
-                    let day = if is_done(w) && !table.columns[l.column].required {
+                    let day = if (is_done(w) || is_left(w)) && !table.columns[l.column].required {
                         // What isn't done yet has no date for it.
-                        match self.done(&row) {
+                        match self.done_or_left(w, &row) {
                             Some(day) => day,
                             None => {
                                 cells.insert(l.column, Cell::Null);
@@ -716,6 +746,17 @@ impl<'a> Maker<'a> {
                 let now = self.fitted(&table.columns[*status], now.into());
                 cells.insert(*status, now);
             }
+            // Who hasn't left has no reason for it.
+            let stayed = (0..names.len())
+                .any(|c| is_left(&names[c]) && matches!(cells.get(&c), Some(Cell::Null)));
+            if stayed {
+                for i in &open {
+                    let reason = names[*i].iter().any(|w| w == "reason");
+                    if reason && !table.columns[*i].required {
+                        cells.insert(*i, Cell::Null);
+                    }
+                }
+            }
             if !key.is_empty() {
                 let of: Vec<Cell> = (key.iter().filter(|k| Some(**k) != counter))
                     .map(|k| match &self.made[t][*k] {
@@ -780,9 +821,9 @@ impl<'a> Maker<'a> {
                     },
             ),
             DataType::Date | DataType::DateTime | DataType::DateTimeTz
-                if is_done(w) && !c.required =>
+                if (is_done(w) || is_left(w)) && !c.required =>
             {
-                match self.done(row) {
+                match self.done_or_left(w, row) {
                     None => Cell::Null,
                     Some(d) if c.data_type == DataType::Date => Cell::Day(d),
                     Some(d) => {
@@ -840,6 +881,16 @@ impl<'a> Maker<'a> {
         (day <= self.today).then_some(day)
     }
 
+    fn done_or_left(&mut self, w: &[String], row: &Row) -> Option<i64> {
+        if is_done(w) {
+            return self.done(row);
+        }
+        // Two of five leave, after some months.
+        let (leaves, x) = (self.rng.random::<f64>(), self.rng.random::<f64>());
+        let day = row.when + 7 + ((1.0 - x).ln() * -150.0) as i64;
+        (leaves < 0.4 && day <= self.today).then_some(day)
+    }
+
     /// How long the row may take and took. Most are in time: nine of ten.
     fn time_taken(&mut self, row: &mut Row, unit: f64, urgent: Option<&str>) {
         let steps: [f64; 4] = match unit as i64 {
@@ -862,8 +913,18 @@ impl<'a> Maker<'a> {
 
     fn date(&mut self, w: &[String], row: &Row) -> i64 {
         let any = |xs: &[&str]| w.iter().any(|x| xs.contains(&x.as_str()));
-        if any(&["birth", "dob", "born", "birthday"]) {
+        if any(BIRTH) {
             return days_from_civil(1996, 1, 1) + self.rng.random_range(-16_000..3_000);
+        }
+        // Booked some days or weeks before it takes place.
+        if any(&["booked", "referred", "referral", "requested"]) {
+            let x = self.rng.random::<f64>();
+            let days = 1 + ((1.0 - x).ln() * -21.0 * (1.0 + 0.4 * row.tilt)) as i64;
+            return (row.when - days.min(180)).max(self.first);
+        }
+        // A lease or a contract lasts, and most of the latest still run.
+        if any(&["end", "expiry", "expires", "expiration"]) && row.lasts {
+            return row.when + self.rng.random_range(180..=900);
         }
         let after = if any(&["due", "expiry", "expires", "expiration"]) {
             30
@@ -916,6 +977,31 @@ impl<'a> Maker<'a> {
         }
         if any(&["age"]) {
             return self.rng.random_range(19..=78);
+        }
+        if any(&[
+            "scrap",
+            "scrapped",
+            "rejects",
+            "rejected",
+            "defects",
+            "defective",
+        ]) {
+            return self.rng.random_range(0..=9);
+        }
+        // How long it should take at most: some weeks, hours or minutes.
+        if agree::is_plan(w)
+            && let Some(unit) = unit_of(w)
+        {
+            let most: [i64; 4] = match unit as i64 {
+                86_400 => [14, 28, 42, 60],
+                3_600 => [4, 8, 24, 48],
+                _ => [15, 30, 60, 90],
+            };
+            return most[self.rng.random_range(0..4)];
+        }
+        // What a machine should make in an hour, near what it does.
+        if any(&["pieces", "produced"]) || agree::is_plan(w) && any(&["hour"]) {
+            return self.rng.random_range(80..=240);
         }
         if any(&["rating", "stars", "satisfaction"]) {
             return [5, 4, 4, 5, 3, 4, 2, 5, 3, 1][self.rng.random_range(0..10)];
@@ -988,6 +1074,8 @@ impl<'a> Maker<'a> {
             (180.0 + self.rng.random::<f64>() * 740.0).round() * 100.0
         } else if any(&["score", "rating"]) {
             1.0 + self.rng.random::<f64>() * 4.0
+        } else if any(MONEY) && any(&["paid", "received"]) {
+            amount * row.paid
         } else if any(MONEY) {
             amount
         } else if let Some(unit) = unit_of(w) {
@@ -1060,13 +1148,39 @@ impl<'a> Maker<'a> {
         if product && is("subcategory") {
             return kind.1[row.kind / CATEGORIES.len() % kind.1.len()].into();
         }
-        // A list the column's own name is about: status, channel, currency.
-        if let Some(v) = names_of(w) {
+        // PASS_FLG CHAR(1): most are.
+        if any(&["flag", "flg", "yn"]) {
+            return if self.rng.random::<f64>() < 0.8 {
+                "Y"
+            } else {
+                "N"
+            }
+            .into();
+        }
+        // A list the column's own name is about: status, channel, currency. Why, only the
+        // table may say: a machine's stops have other reasons than a shop's returns.
+        let asks: Vec<String> = if is("reason") {
+            [about, w].concat()
+        } else {
+            w.to_vec()
+        };
+        if let Some(v) = names_of(&asks) {
             let at = (self.rng.random::<f64>().powf(1.5) * v.len() as f64) as usize;
             return v[at.min(v.len() - 1)].clone();
         }
         // The name of the thing the table is about, or of what the column says it is.
-        let names = ["name", "title", "label", "description", "fullname", "full"];
+        let names = [
+            "name",
+            "title",
+            "label",
+            "description",
+            "fullname",
+            "full",
+            "nm",
+            "ttl",
+            "desc",
+            "descr",
+        ];
         if names.contains(&last) || w.iter().all(|x| about.contains(&words::singular(x))) {
             let of: Vec<String> = (w.iter())
                 .filter(|x| !names.contains(&x.as_str()) && x.as_str() != "display")
@@ -1232,6 +1346,10 @@ struct Row {
     /// How long it may take and took, in seconds.
     limit: f64,
     took: f64,
+    /// Whether it runs for months or years, as a contract does.
+    lasts: bool,
+    /// The part of what is due that was paid.
+    paid: f64,
 }
 
 impl Row {
@@ -1267,6 +1385,8 @@ impl Row {
             tilt: 0.0,
             limit: 0.0,
             took: 0.0,
+            lasts: about.iter().any(|w| LASTS.contains(&w.as_str())),
+            paid: 1.0,
         }
     }
 }
@@ -1322,6 +1442,35 @@ fn period_start(w: &[String], day: i64) -> i64 {
     } else {
         day
     }
+}
+
+/// What runs from one day to another.
+const LASTS: &[&str] = &[
+    "lease",
+    "tenancy",
+    "contract",
+    "subscription",
+    "membership",
+    "policy",
+    "agreement",
+    "warranty",
+];
+const BIRTH: &[&str] = &["birth", "dob", "born", "birthday"];
+
+/// The date a customer, a student or a tenant left, which most have not.
+fn is_left(w: &[String]) -> bool {
+    const LEFT: &[&str] = &[
+        "cancelled",
+        "canceled",
+        "cancellation",
+        "churned",
+        "withdrawn",
+        "withdrawal",
+        "withdrew",
+        "wdrw",
+        "terminated",
+    ];
+    w.iter().any(|x| LEFT.contains(&x.as_str()))
 }
 
 /// The date something was finished, which it may not be yet.
@@ -1466,6 +1615,20 @@ fn is_place(about: &[String]) -> bool {
         .any(|w| PLACES.contains(&w.as_str()) && w != "city")
 }
 
+fn is_one_of_a_dozen(about: &[String]) -> bool {
+    const THINGS: &[&str] = &[
+        "line",
+        "machine",
+        "building",
+        "faculty",
+        "specialty",
+        "speciality",
+        "ward",
+        "hall",
+    ];
+    matches!(about, [one] if THINGS.contains(&one.as_str()))
+}
+
 fn is_party(about: &[String]) -> bool {
     about.iter().any(|w| PEOPLE.contains(&w.as_str()))
 }
@@ -1542,6 +1705,19 @@ fn names_of(w: &[String]) -> Option<Vec<String>> {
             "Director",
         ]),
         "tier" | "level" | "plan" | "class" => own(&["Standard", "Basic", "Premium"]),
+        "reason" if any(&["cancel", "cancellation", "churn", "exit", "leaving"]) => own(&[
+            "Too expensive",
+            "No longer needed",
+            "Missing features",
+            "Switched provider",
+        ]),
+        "reason" if any(&["stop", "stoppage", "downtime", "outage"]) => own(&[
+            "Breakdown",
+            "Changeover",
+            "No material",
+            "Cleaning",
+            "Waiting for staff",
+        ]),
         "reason" => own(&["Changed mind", "Damaged", "Late", "Wrong item"]),
         "language" => own(&["English", "Danish", "German", "French", "Spanish"]),
         "unit" | "uom" => own(&["Each", "Box", "Pallet"]),
@@ -1558,7 +1734,7 @@ fn is_plain_id(w: &[String]) -> bool {
         .is_some_and(|l| ["id", "key", "sk"].contains(&l.as_str()))
 }
 
-fn is_key_like(w: &[String]) -> bool {
+pub(crate) fn is_key_like(w: &[String]) -> bool {
     w.last()
         .is_some_and(|l| ["id", "key", "sk", "code", "guid", "uuid"].contains(&l.as_str()))
 }

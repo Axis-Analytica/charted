@@ -295,7 +295,14 @@ afterwards from the Git history and the docs.
   DATEADD of LASTDATE or FIRSTDATE; VAR inside a table expression; the sum and average of days
   between dates; DIVIDE by a number written as text. Functions charted doesn't have are told
   from misspelt ones.
-- A card with a date, from a column or a measure, showed a number of milliseconds.
+- A card with the first or last date of a column showed a number of milliseconds.
+- Made-up rows fit more schemas: they use the values a column's comment lists, spread over every
+  month, and have bookings before visits, customers who leave and say why, rent that is late,
+  and little scrap.
+- A measure that gives a date is written as a date in cards and charts, not as "1,795.4B".
+- An axis of whole numbers no longer repeats them, and the number above the highest column is no
+  longer cut.
+- An agent's first page takes the place of a new report's empty one.
 - Edits no longer wait for the disk. Each one waited until its recovery copy was safely
   written, a tenth of a second or more, and far longer when the disk was busy. The copy is now
   written behind the edits.
