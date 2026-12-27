@@ -307,13 +307,14 @@ function is tested case by case, and with thousands of random measures, against 
 reference implementation. The fixed cases are also run in Power BI and compared with its own
 answers, 3,550 of them from the Power BI Service and 650 newer ones from Power BI Desktop
 (December 2026). 4,198 of 4,200 give the same answer. In the other two Power BI adds up more rows than
-`TOPN` gives, in one shape of visual, and charted doesn't copy that.
+`TOPN` gives, in one shape of visual, and charted doesn't copy that. Another 170 newer queries wait
+for Power BI's answers.
 
 Power BI refuses many names for a variable: `VAR top`, `VAR key`, `VAR ytd`, or any with a
 letter outside a to z. charted computes them, warns in the formula editor with a name Power BI
 accepts (`_top`), and lists them in the export report, since the measure would show an error in
 Power BI.
 
-[dax-support.md](dax-support.md) lists the 222 functions that are evaluated and the few
+[dax-support.md](dax-support.md) lists the 226 functions that are evaluated and the few
 that are recognised but not yet evaluated. Not every evaluated function was in the
 queries compared with Power BI; [the website's list](../site/pages/dax.html) says which were. The commonest gaps today are UNION, window functions and dynamic format strings.

@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DAX in charted: every function, and which were compared with Power BI</title>
-<meta name="description" content="The 222 DAX functions charted evaluates, and for each one whether its answers have been compared with Power BI's.">
+<meta name="description" content="The 226 DAX functions charted evaluates, and for each one whether its answers have been compared with Power BI's.">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="img/mark.svg" type="image/svg+xml">
@@ -19,7 +19,7 @@
 </header>
 <main id="main">
 <h1>DAX, function by function</h1>
-<p class="lead">charted evaluates 222 DAX functions with its own engine. For each one, this page says whether its answers have been compared with Power BI's.</p>
+<p class="lead">charted evaluates 226 DAX functions with its own engine. For each one, this page says whether its answers have been compared with Power BI's.</p>
 <div class="note"><p><strong>This list is for the next release.</strong> The released version, 1.7.0, evaluates fewer functions, and was made before the comparison with Power BI.</p></div>
 
 <h2>What was compared</h2>
@@ -30,7 +30,7 @@
 </ul>
 <dl class="figures">
 <div><dt>196</dt><dd><span class="tag yes">Yes</span> Used in at least one query whose answer was compared.</dd></div>
-<div><dt>26</dt><dd><span class="tag no">Not yet</span> Follows Microsoft's documentation, and is not in any compared query.</dd></div>
+<div><dt>30</dt><dd><span class="tag no">Not yet</span> Follows Microsoft's documentation, and is not in any compared query.</dd></div>
 </dl>
 
 <h2>The functions</h2>
@@ -135,7 +135,7 @@
 </tbody></table>
 </section>
 <section id="information">
-<h3>Information <span class="count">22</span></h3>
+<h3>Information <span class="count">25</span></h3>
 <table role="table" class="dax quiet-caption">
 <caption>Information functions</caption>
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
@@ -143,6 +143,7 @@
 <tr role="row"><th scope="row" role="rowheader"><code>BLANK (  )</code></th><td role="cell" data-label="What it does">Returns blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ERROR ( ErrorText )</code></th><td role="cell" data-label="What it does">Raises an error with the given message.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>HASONEVALUE ( Column )</code></th><td role="cell" data-label="What it does">TRUE when the filter context leaves exactly one value of the column.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISAFTER ( Value1, Value2, [Order], [Value1, Value2, [Order]]… )</code></th><td role="cell" data-label="What it does">Whether the first values come after the second ones in the given order.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISBLANK ( Value )</code></th><td role="cell" data-label="What it does">TRUE when the value is blank.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISCROSSFILTERED ( TableOrColumn )</code></th><td role="cell" data-label="What it does">TRUE when the column's table, or a table that filters it, is filtered.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISEMPTY ( Table )</code></th><td role="cell" data-label="What it does">Whether a table has no rows.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
@@ -154,6 +155,7 @@
 <tr role="row"><th scope="row" role="rowheader"><code>ISNONTEXT ( Value )</code></th><td role="cell" data-label="What it does">Whether a value isn't text (blank isn't text).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISNUMBER ( Value )</code></th><td role="cell" data-label="What it does">Whether a value is a number (dates count as numbers).</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISODD ( Number )</code></th><td role="cell" data-label="What it does">Whether a number, rounded, is odd.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>ISONORAFTER ( Value1, Value2, [Order], [Value1, Value2, [Order]]… )</code></th><td role="cell" data-label="What it does">Whether the first values come after the second ones in the given order, or are the same.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISSELECTEDMEASURE ( Measure, [Measure]… )</code></th><td role="cell" data-label="What it does">In a calculation item, TRUE when the item is applied to one of these measures.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>ISTEXT ( Value )</code></th><td role="cell" data-label="What it does">Whether a value is text.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>LOOKUPVALUE ( ResultColumn, SearchColumn, SearchValue, [SearchColumn, SearchValue]…, [AlternateResult] )</code></th><td role="cell" data-label="What it does">The value of a column in the row matching the search values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
@@ -162,6 +164,7 @@
 <tr role="row"><th scope="row" role="rowheader"><code>SELECTEDMEASUREFORMATSTRING (  )</code></th><td role="cell" data-label="What it does">In a calculation item, the format string of the measure the item is applied to.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>SELECTEDMEASURENAME (  )</code></th><td role="cell" data-label="What it does">In a calculation item, the name of the measure the item is applied to.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>SELECTEDVALUE ( Column, [AlternateResult] )</code></th><td role="cell" data-label="What it does">The column's value when the filter context leaves exactly one, otherwise the alternate result.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>USERCULTURE (  )</code></th><td role="cell" data-label="What it does">The language of the person who looks at the report: always en-US in charted.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 </tbody></table>
 </section>
 <section id="logical">
@@ -289,13 +292,14 @@
 </tbody></table>
 </section>
 <section id="table">
-<h3>Table <span class="count">13</span></h3>
+<h3>Table <span class="count">14</span></h3>
 <table role="table" class="dax quiet-caption">
 <caption>Table functions</caption>
 <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Function</th><th scope="col" role="columnheader">What it does</th><th scope="col" role="columnheader">Compared with Power BI</th></tr></thead>
 <tbody role="rowgroup">
 <tr role="row"><th scope="row" role="rowheader"><code>ADDCOLUMNS ( Table, Name, Expression, [Name, Expression]… )</code></th><td role="cell" data-label="What it does">Adds calculated columns to a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>CALENDAR ( StartDate, EndDate )</code></th><td role="cell" data-label="What it does">A table with one column, Date, of every date from the start date to the end date.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
+<tr role="row"><th scope="row" role="rowheader"><code>CONTAINS ( Table, Column, Value, [Column, Value]… )</code></th><td role="cell" data-label="What it does">Whether a table has a row with these values.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>CROSSJOIN ( Table1, Table2, [Table3…] )</code></th><td role="cell" data-label="What it does">Every row of one table with every row of the others.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>DATATABLE ( ColumnName, DataType, [ColumnName, DataType…], Data )</code></th><td role="cell" data-label="What it does">A table written out as constants: { { value, … }, … }.</td><td role="cell" data-label="Compared with Power BI"><span class="tag yes">Yes</span></td></tr>
 <tr role="row"><th scope="row" role="rowheader"><code>DISTINCT ( ColumnOrTable )</code></th><td role="cell" data-label="What it does">The distinct values of a column (without the blank row), or the distinct rows of a table.</td><td role="cell" data-label="Compared with Power BI"><span class="tag no">Not yet</span></td></tr>
