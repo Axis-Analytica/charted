@@ -58,6 +58,9 @@ export function withWidths(v: Visual, widths: Record<string, number>): Visual {
   return { ...v, objects: { ...v.objects, columnFormats: formats } };
 }
 
+/** Told to a table's box when a column starts and stops being resized (TableBox.tsx). */
+export const RESIZING = "charted:resizing";
+
 let marks = 0;
 
 /** Widths on their way to the core, by table. A drag that starts meanwhile, of this column
@@ -76,6 +79,7 @@ class Live {
   ) {
     table.dataset.resizing = this.mark;
     document.head.append(this.sheet);
+    table.dispatchEvent(new Event(RESIZING, { bubbles: true }));
   }
 
   private cells(i: number): { body: string; head: string } {
@@ -84,7 +88,7 @@ class Live {
     return { body: `${t} > :is(tbody, tfoot) > tr > :nth-child(${nth})`, head: `${t} > thead > tr > [data-col="${i}"]` };
   }
 
-  private auto = () => `table[data-resizing="${this.mark}"] { width: auto !important; }`;
+  private auto = () => `table[data-resizing="${this.mark}"] { width: auto !important; min-width: 0 !important; }`;
 
   /** Where the headers of column `i` are: one for a table, one per member for a matrix. */
   headers = (i: number) => [...this.table.querySelectorAll<HTMLElement>(`thead [data-col="${i}"]`)];
@@ -113,6 +117,7 @@ class Live {
   end() {
     this.sheet.remove();
     if (this.table.dataset.resizing === this.mark) delete this.table.dataset.resizing;
+    this.table.dispatchEvent(new Event(RESIZING, { bubbles: true }));
   }
 }
 

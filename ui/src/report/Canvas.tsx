@@ -24,7 +24,7 @@ import { withSync } from "./sync";
 import { PageBackground, wallpaperStyle } from "./backdrop";
 import { useCanvasZoom } from "./canvasZoom";
 import { useReportMenu } from "./ReportMenu";
-import { CanvasScale, ThemeKey } from "./scale";
+import { CanvasScale, LayoutScale, layoutScale, ThemeKey } from "./scale";
 import { ReportSlot } from "./slot";
 import { effectiveTheme, themeStyle, themeTokens } from "./themes";
 import { setStyleDefaults, styleDefaults, textTokens } from "./themeStyles";
@@ -72,11 +72,14 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   const roomEl = useRef<HTMLDivElement>(null);
   const slot = useContext(ReportSlot);
   const { scale, chartScale, room, fits } = useCanvasZoom(scroller, pageEl, page, slot);
+  // The page is laid out `laid` times as large, and a transform does the rest: nothing at
+  // rest, and the steps of a pinch or the wheel while they last.
+  const laid = layoutScale(chartScale);
   const painting = usePainter((s) => s.armed);
   const reading = useReport((s) => s.reading);
   const [els, setEls] = useState<Map<string, HTMLElement>>(new Map());
   const moveable = useRef<Moveable>(null);
-  // Live offsets while dragging/resizing, by visual id.
+  // Where visuals are while dragging/resizing, by visual id (page units).
   const live = useRef(new Map<string, Position>());
 
   const register = useCallback((id: string, el: HTMLElement | null) => {
@@ -141,7 +144,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
   // Positions change through the model (commits, undo); move the handles with them.
   useLayoutEffect(() => {
     moveable.current?.updateRect();
-  }, [page.visuals, scale, selected]);
+  }, [page.visuals, scale, laid, selected]);
 
   // Keep the selection valid when visuals go away (undo, delete).
   useEffect(() => {
@@ -151,6 +154,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
 
   return (
     <CanvasScale.Provider value={chartScale}>
+      <LayoutScale.Provider value={laid}>
       <ThemeKey.Provider value={themeKey}>
       <div
         ref={scroller}
@@ -183,7 +187,8 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
             data-testid="report-page"
             aria-label={t("Page %1", page.name)}
             data-themed={tokens ? "" : undefined}
-            style={{ ...pageStyle, width: page.width, height: page.height, transform: `scale(${scale})`, "--unzoom": Math.max(0.25, Math.min(2, 1 / scale)) } as React.CSSProperties}
+            data-laid={laid === 1 ? undefined : ""}
+            style={{ ...pageStyle, width: page.width * laid, height: page.height * laid, transform: laid === scale && laid !== 1 ? undefined : `scale(${scale / laid})`, "--laid": laid, "--unzoom": Math.max(0.25, Math.min(2, 1 / scale)) } as React.CSSProperties}
             onPointerMove={(e) => (canvasPointer.at = toPage(e.clientX, e.clientY))}
             onPointerDown={(e) => {
               if (e.target === e.currentTarget && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -268,16 +273,16 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
               throttleDrag={0}
               throttleResize={0}
               snappable
-              snapGridWidth={GRID}
-              snapGridHeight={GRID}
-              snapThreshold={6}
+              snapGridWidth={GRID * laid}
+              snapGridHeight={GRID * laid}
+              snapThreshold={6 * laid}
               isDisplaySnapDigit={false}
               snapDirections={{ left: true, top: true, right: true, bottom: true, center: true, middle: true }}
               elementSnapDirections={{ left: true, top: true, right: true, bottom: true, center: true, middle: true }}
               elementGuidelines={guidelines}
               renderDirections={["nw", "n", "ne", "w", "e", "sw", "s", "se"]}
               className="moveable-control"
-              zoom={1 / scale}
+              zoom={laid / scale}
               onDragStart={(e) => start(e.target.getAttribute("data-visual")!)}
               onDrag={(e) => {
                 const id = e.target.getAttribute("data-visual")!;
@@ -285,7 +290,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
                 if (!v) return;
                 const [dx = 0, dy = 0] = e.beforeTranslate;
                 e.target.style.transform = `translate(${dx}px, ${dy}px)`;
-                live.current.set(id, { ...v.position, x: v.position.x + dx, y: v.position.y + dy });
+                live.current.set(id, { ...v.position, x: v.position.x + dx / laid, y: v.position.y + dy / laid });
               }}
               onDragEnd={(e) => {
                 e.target.style.transform = "";
@@ -299,7 +304,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
                   if (!v) return;
                   const [dx = 0, dy = 0] = ev.beforeTranslate;
                   ev.target.style.transform = `translate(${dx}px, ${dy}px)`;
-                  live.current.set(id, { ...v.position, x: v.position.x + dx, y: v.position.y + dy });
+                  live.current.set(id, { ...v.position, x: v.position.x + dx / laid, y: v.position.y + dy / laid });
                 })
               }
               onDragGroupEnd={(e) => {
@@ -308,7 +313,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
               }}
               onResizeStart={(e) => {
                 start(e.target.getAttribute("data-visual")!);
-                e.setMin([64, 48]);
+                e.setMin([64 * laid, 48 * laid]);
               }}
               onResize={(e) => {
                 const id = e.target.getAttribute("data-visual")!;
@@ -318,7 +323,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
                 e.target.style.height = `${e.height}px`;
                 const [dx = 0, dy = 0] = e.drag.beforeTranslate;
                 e.target.style.transform = `translate(${dx}px, ${dy}px)`;
-                live.current.set(id, { ...v.position, x: v.position.x + dx, y: v.position.y + dy, width: e.width, height: e.height });
+                live.current.set(id, { ...v.position, x: v.position.x + dx / laid, y: v.position.y + dy / laid, width: e.width / laid, height: e.height / laid });
               }}
               onResizeEnd={(e) => {
                 e.target.style.transform = "";
@@ -350,6 +355,7 @@ export function Canvas({ model, page, signature }: { model: Model; page: Page; s
         </div>
       </div>
       </ThemeKey.Provider>
+      </LayoutScale.Provider>
     </CanvasScale.Provider>
   );
 }

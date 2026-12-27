@@ -248,6 +248,14 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Tables and matrices that fit their box no longer get scroll bars where bars take room (a
+  Mac with a mouse, or set to always show them). They covered the headline numbers of the
+  sample reports. A bar that is needed no longer brings the other one with it.
+- Text and borders on a page zoomed in past 100% are sharp in the Mac app, as the charts
+  already were.
+- Quitting, closing or opening another project right after a save waits for the save
+  instead of asking about changes that are being saved. If the save fails, or something was
+  changed meanwhile, it asks as before.
 - Made-up rows agree with each other, so a sample used as a template, or a page on a schema,
   starts with believable numbers. A target or budget is near what it is for, this year near
   last year, costs below prices, and most tickets are answered in time; sales against target
