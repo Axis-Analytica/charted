@@ -58,9 +58,61 @@ fn picked<'a>(
     filtered.then_some(keep)
 }
 
+/// An item's expression applied to `selected`, with what it says of the group's other items
+/// (`CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] = "PY" )`) worked out. None when it uses
+/// the group's column in a way charted doesn't follow, or items go round in a circle.
+fn written_out(
+    table: &str,
+    column: &str,
+    all: &[CalculationItem],
+    item: &CalculationItem,
+    selected: &Selected,
+    depth: usize,
+) -> Option<String> {
+    let mut other = |name: &str| {
+        let it = all.iter().find(|i| i.name.eq_ignore_ascii_case(name))?;
+        (depth < all.len()).then_some(())?;
+        written_out(table, column, all, it, selected, depth + 1)
+    };
+    let src = calcitem::sideways(&item.expression, table, column, &mut other)?;
+    Some(calcitem::apply(&src, selected))
+}
+
+/// What is worth saying of a model's calculation groups when it is imported: the items
+/// that can't be worked out, and those whose own format is seen only when they are picked
+/// alone. By the group's and the item's name.
+pub fn limits(model: &Model) -> (Vec<String>, Vec<String>) {
+    let (mut unread, mut formats) = (Vec::new(), Vec::new());
+    for t in &model.tables {
+        let Some(g) = &t.calculation_group else {
+            continue;
+        };
+        let column = t.columns.iter().find(|c| role_of(t, &c.id) == Some(1));
+        let column = column.map_or("", |c| c.name.as_str());
+        let selected = Selected {
+            reference: "1",
+            name: "",
+            format_string: None,
+        };
+        for it in &g.items {
+            let name = format!("{}[{}]", t.name, it.name);
+            if written_out(&t.name, column, &g.items, it, &selected, 0).is_none() {
+                unread.push(name.clone());
+            }
+            if it.format_string.is_some() {
+                formats.push(name);
+            }
+        }
+    }
+    (unread, formats)
+}
+
 /// A group that applies to the query: its column (to read the item picked) and the
 /// items it may pick.
 struct Active<'a> {
+    table: &'a str,
+    name: &'a str,
+    all: &'a [CalculationItem],
     column: String,
     precedence: i32,
     items: Vec<(usize, &'a CalculationItem)>,
@@ -88,6 +140,9 @@ fn active<'a>(model: &'a Model, q: &VisualQuery) -> Vec<Active<'a>> {
             continue;
         }
         out.push(Active {
+            table: &t.name,
+            name: &name.name,
+            all: &g.items,
             column: format!("{}[{}]", quote_table(&t.name), quote_name(&name.name)),
             precedence: g.precedence,
             items,
@@ -147,11 +202,15 @@ pub fn apply(model: &Model, q: &mut VisualQuery) -> Option<Model> {
                 .items
                 .iter()
                 .map(|(_, it)| {
-                    format!(
-                        "{}, {}",
-                        calcitem::text(&it.name),
-                        calcitem::apply(&it.expression, &selected)
-                    )
+                    let own = written_out(g.table, g.name, g.all, it, &selected, 0);
+                    let own = own.unwrap_or_else(|| {
+                        let why = format!(
+                            "charted can't work out the calculation item {}: it uses the other items in a way charted doesn't follow",
+                            it.name
+                        );
+                        format!("ERROR ( {} )", calcitem::text(&why))
+                    });
+                    format!("{}, {own}", calcitem::text(&it.name))
                 })
                 .collect();
             // One item picked for the whole visual: its format string, when a constant.

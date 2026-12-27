@@ -789,7 +789,6 @@ impl Session {
                     if table.calculated.is_some() || table.calculation_group.is_some() =>
                 {
                     if let Some(g) = &table.calculation_group {
-                        check_items(&scratch, g)?;
                         table.calculated = Some(charted_model::CalculatedTable {
                             expression: charted_model::calculation_group_expression(g),
                             language: Default::default(),
@@ -828,6 +827,12 @@ impl Session {
                             name.sort_by = Some(ordinal.id.clone());
                         }
                         table.columns.extend(calc);
+                    }
+                    // With the group itself in the model: an item can name another.
+                    if let Some(g) = &table.calculation_group {
+                        let mut with = scratch.clone();
+                        with.tables.push(table.clone());
+                        check_items(&with, g)?;
                     }
                 }
                 Change::SetCalculationGroup { group, .. } => {
