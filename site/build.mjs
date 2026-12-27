@@ -37,7 +37,7 @@ const released = version !== FROM;
 /** When Power BI's answers in conformance/expected.json were recorded. The file carries no
  * date, so it is kept here with the file's fingerprint: record new answers and the build
  * stops until both are updated. */
-const RECORDED = { date: "3 November 2026 for those of the Power BI Service, and 27 December 2026 for the newest, which Power BI Desktop gave", sha: "e3cf30e99f59ecc6" };
+const RECORDED = { date: "3 November 2026 for those of the Power BI Service, and 27 December 2026 for the newest, which Power BI Desktop gave", sha: "36743676d333fdd0" };
 
 // ---------------------------------------------------------------- markdown, a little of it
 

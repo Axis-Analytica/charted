@@ -335,7 +335,7 @@ afterwards from the Git history and the docs.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
 - CONCATENATEX with an order expression lists tied values as Power BI does.
 - DAX was compared with Power BI Desktop's answers to 650 more queries, for FORMAT, the error
-  functions, table variables, GENERATE and CROSSJOIN. 4,178 of the 4,180 queries with an answer
+  functions, table variables, GENERATE and CROSSJOIN. 4,198 of the 4,200 queries
   now agree; the other two are a quirk of Power BI's. Fixed on the way:
   - `TOPN ( 3, …, [Sales] )` gave every row when a slicer or CALCULATE filtered another column
     of the same table. It gives the top three. (Not in 1.7.0.)
@@ -345,7 +345,8 @@ afterwards from the Git history and the docs.
     )` gave other numbers than Power BI. A table variable with such rows is no longer refused.
   - MEDIAN and PERCENTILE leave out a column's blank values, and FIRSTNONBLANK and LASTNONBLANK
     never give the blank one.
-  - IFERROR and ISERROR take a division by zero for an error, and no longer hide the error of
+  - IFERROR and ISERROR take a division by zero for an error, and still don't catch an error in
+    the rows of a SUMX inside them, as Power BI doesn't. They no longer hide the error of
     SAMEPERIODLASTYEAR or DATEADD over months that aren't next to each other.
   - FORMAT: a negative *Currency* is in brackets in en-US, *Medium Date* is `12-Mar-08`, `#.##`
     keeps its point, commas after the point don't scale, `mm:ss` starts with the month, `tt` is

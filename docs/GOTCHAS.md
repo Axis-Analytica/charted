@@ -209,14 +209,14 @@ section for the area you are about to change. The layout of the code is in
     as filtered (`Ctx::expanded`).
   - FIRSTNONBLANK and LASTNONBLANK pass over the column's blank value.
   - IFERROR and ISERROR take Infinity and NaN for errors, and don't catch a date shift over a
-    selection with gaps.
+    selection with gaps, or an error raised while an iterator reads its rows.
   - FORMAT writes TRUE as -1 under a number format, keeps the decimal point of `#.##`, ignores
     commas after it, and reads `mm:ss` as month and seconds. A visual's own format string
     is another matter (`ui/src/format`).
   - `VALUES ( table )`, `ALL ( table )` and `ALLSELECTED ( table )` include the blank
     row. The table itself and `DISTINCT ( table )` don't.
-  - MEDIAN and PERCENTILE leave out a column's blanks and keep an expression's in the sorted
-    list, first. STDEV, VAR, GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and
+  - MEDIAN and PERCENTILE leave out a column's blanks. MEDIANX and PERCENTILEX keep blanks in
+    the sorted list, first, also those of a column. STDEV, VAR, GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and
     VAR.S of a single value are NaN, of none blank.
   - Math functions: a blank first argument is 0, and a result of 0 is then blank
     (`ArgKind::NumBlank`), so `SQRT ( BLANK () )` is blank but `EXP ( BLANK () )` is 1.

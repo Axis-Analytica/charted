@@ -90,10 +90,9 @@ Tarballs for other systems are on the
 
 ## How far to trust it
 
-- **DAX:** 4,178 of 4,180 test queries give the same answer in charted as in Power BI
+- **DAX:** 4,198 of 4,200 test queries give the same answer in charted as in Power BI
   ([how](conformance/README.md)). The other two are a quirk of Power BI's that charted doesn't
-  copy, and 20 more wait for an answer. charted evaluates
-  [222 DAX functions](docs/dax-support.md).
+  copy. charted evaluates [222 DAX functions](docs/dax-support.md).
 - **Importing:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.

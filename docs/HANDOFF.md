@@ -31,10 +31,10 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
   - **DAX.** 222 functions, FORMAT and IFERROR, tables in variables, many-to-many
     relationships ([dax-support.md](dax-support.md)).
   - **The website** in `site/`, built and checked in CI, not published.
-- **Conformance.** 4,178 of the 4,180 queries with a recorded answer agree with Power BI
-  (`conformance/expected.json`: 3,550 answers of the Service, 630 of Power BI Desktop
+- **Conformance.** 4,198 of the 4,200 queries agree with Power BI
+  (`conformance/expected.json`: 3,550 answers of the Service, 650 of Power BI Desktop
   2.154.956.0, 27 December 2026). The other two are a quirk of Power BI's that charted doesn't
-  copy (`conformance/known.json`). 20 queries wait for a new answer (below).
+  copy (`conformance/known.json`).
 - **Tests.** About 115 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
 - **What hasn't been tried.** Windows by hand. On a Mac, everything since 24 December has run
@@ -50,13 +50,11 @@ hand on a Mac and on Windows, signed releases, then the deep testing of stage 28
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
-- The golden measures *Var Top* and *Var Top Per Region* had a variable called `top`, which
-  Power BI refuses. It is `_top` now, and their 20 queries need answers again (`run.ps1`).
 - Many-to-many and one-to-one relationships are tested only against the interpreter
   (`crates/core/tests/relationships.rs`): the conformance model has none, and adding one
   would make every recorded answer stale. They need a model of their own.
 - What Power BI hasn't been asked about the rest is listed in KNOWN-LIMITS.md under that
-  name: whole rows of a table as a filter in other forms, MEDIANX of a column, and locales.
+  name: MEDIAN without IFERROR around it, and most of the other locales, among others.
 - M11.9: dynamic format strings.
 - M12: formatting depth, both ways through PBIR.
 

@@ -23,10 +23,9 @@
 <div class="note"><p><strong>This list is for the next release.</strong> The released version, 1.7.0, evaluates fewer functions, and was made before the comparison with Power BI.</p></div>
 
 <h2>What was compared</h2>
-<p>A small test model is opened in Power BI. The same DAX queries are run there and in charted, and the answers are compared. <strong>4,178 of 4,180 queries give the same answer.</strong> Power BI's answers are as of 3 November 2026 for those of the Power BI Service, and 27 December 2026 for the newest, which Power BI Desktop gave. charted's are checked against them each time its tests run.</p>
+<p>A small test model is opened in Power BI. The same DAX queries are run there and in charted, and the answers are compared. <strong>4,198 of 4,200 queries give the same answer.</strong> Power BI's answers are as of 3 November 2026 for those of the Power BI Service, and 27 December 2026 for the newest, which Power BI Desktop gave. charted's are checked against them each time its tests run.</p>
 <ul>
 <li>The other 2 add up a <code>TOPN</code> by month, with a year chosen in a slicer. Power BI adds up all the products there and not only the top ones. Asked in any other way we tried, it gives charted's answer, so charted doesn't copy this.</li>
-<li>Another 20 queries wait for an answer: two measures were changed since. They are not in the 4,180.</li>
 <li>This compares numbers and text from one test model. It says nothing about how a report looks, or about a model charted hasn't seen.</li>
 </ul>
 <dl class="figures">

@@ -541,7 +541,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
   `known.json`. `crates/core/tests/conformance.rs` compares. The fixture, measures and
   shapes are in `crates/core/tests/golden/mod.rs`, shared with `dax_golden.rs`.
   `bin/pbi` signs in.
-- 4,178 of the 4,180 queries with a recorded answer agree; `known.json` has the other two.
+- 4,198 of the 4,200 queries agree; `known.json` has the other two.
 - `crates/dax/src/varnames.rs`: the names Power BI refuses for a variable. The editor (through
   `crates/wasm`) and the export report (`crates/tmdl/src/pbir/check.rs`) warn of them.
 - `crates/dax/src/ties.rs`: the order Power BI's sort leaves tied CONCATENATEX rows in,

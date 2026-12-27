@@ -102,8 +102,8 @@ since.
 
 Done in M11. Every golden measure in every golden shape is written as the DAX query a
 Power BI visual sends, run in the Power BI Service or Power BI Desktop, and compared with
-charted's answer (`conformance/`, see its README). 4,178 of the 4,180 queries with a recorded
-answer agree; the other two are a quirk of Power BI's. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
+charted's answer (`conformance/`, see its README). 4,198 of the 4,200 queries
+agree; the other two are a quirk of Power BI's. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
 disagrees with it. The run is repeated whenever a function family is added; it needs a
 Power BI Pro sign-in.
 

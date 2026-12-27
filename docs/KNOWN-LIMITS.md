@@ -42,7 +42,6 @@ file is the full list.
 - Many-to-many and one-to-one relationships filter as Microsoft's documentation says, but the numbers have not been compared with Power BI's.
 - Window functions (`OFFSET`, `INDEX`, `WINDOW`), visual calculations and `UNION` are not there yet. A measure that uses one shows an error rather than a wrong number.
 - `FORMAT` in another language than English (US) follows that country's customs; only a few such formats have been compared with Power BI's answers.
-- `IFERROR` and `ISERROR` don't catch an error that arises while a function such as `SUMX` inside them reads its rows. The visual shows the error, never a wrong number.
 
 ### On your computer
 
@@ -149,10 +148,10 @@ file is the full list.
 - IFERROR and ISERROR catch an error in the value's own expression (a failed VALUE or
   DATEVALUE, FIND that finds nothing, ERROR, an invalid argument, a number divided by
   zero), in the measures it refers to, and row by row inside an iterator. The error of a
-  date shift over a selection with gaps isn't caught, as in Power BI. They do not catch an error raised while an iterator or aggregate inside
-  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), or inside a
-  percentile: the visual shows the error where Power BI shows the alternate. It is
-  never a wrong value. A few shapes are refused when the measure is saved ("IFERROR or
+  date shift over a selection with gaps isn't caught, nor one raised while an iterator inside
+  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), as in Power BI.
+  One of a percentile's own argument (`PERCENTILE.INC ( t[c], 2 )`) isn't caught either;
+  Power BI hasn't been asked. A few shapes are refused when the measure is saved ("IFERROR or
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
@@ -180,16 +179,13 @@ file is the full list.
 
 Power BI answered the queries for FORMAT, the error functions, table variables, GENERATE,
 CROSSJOIN, DATATABLE, ROW and filters over several columns in December 2026, and charted gives
-its answers (`conformance/`). These follow the documentation, or what the answers say of
+its answers (`conformance/`, and `power_bi_desktop_answered_these` in
+`crates/core/tests/dax_golden.rs` for questions beside them). These follow the documentation, or what the answers say of
 something near, and are **(all unverified)**:
 
-- Whole rows of a table filter the tables they look up. Power BI's answers show it for
-  `FILTER ( Sales, … )` in an iterator and for a row's context transition. charted takes it to
-  hold for `FILTER ( ALL ( Sales ), … )`, for a table variable with whole rows, and for a
-  measure that counts the related table's rows.
-- MEDIAN and PERCENTILE leave out a column's blanks. charted takes it that MEDIANX and
-  PERCENTILEX do too when their expression is only a column. Blanks of a measure count.
-- IFERROR takes NaN and an overflow for errors, as it takes `1 / 0`.
+- MEDIAN and PERCENTILE of a column leave out its blanks, as the documentation says. Power BI
+  was asked only with IFERROR around them. MEDIANX of the same column counts the blanks, asked
+  without IFERROR.
 - SUMMARIZE can't group by a column its table has no many-to-one relationship to; the measure
   says so.
 - DATATABLE takes dates written year first only, and needs at least one row.
@@ -200,8 +196,8 @@ something near, and are **(all unverified)**:
   denominator is blank or zero its numerator isn't computed, so an error there doesn't show.
 - FORMAT in locales other than en-US: separators, month and day names, date order and
   currency are from general knowledge of those cultures. A few formats of en-GB, en-AU,
-  de-DE, fr-FR, it-IT and es-ES are checked. A negative *Currency* is in brackets for en-US,
-  as Power BI has it, and has a minus sign for the others.
+  de-DE, da-DK, fr-FR, it-IT and es-ES are checked, among them a negative *Currency* (brackets
+  in en-US, a minus sign in en-AU, en-GB, de-DE and da-DK).
 - FORMAT of a number outside the years 1 to 9999 under a date format is an error.
 - The names Power BI refuses for a variable (`crates/dax/src/varnames.rs`) are those of 473
   tried in Power BI Desktop. A name that wasn't tried may be refused too.

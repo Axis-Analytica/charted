@@ -29,9 +29,9 @@ All of it is now merged, and `main` is the only trunk.
 | Eight conformance fixes (PRs #2 to #9) | Landed through M11. #8 was rewritten on top of #6 |
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
-Conformance is 4,178 of the 4,180 queries with a recorded answer. Power BI Desktop answered
+Conformance is 4,198 of 4,200 queries, all with an answer from Power BI. Power BI Desktop answered
 the newest, for FORMAT, errors, table variables and GENERATE, on 2026-12-27; the two that
-differ are a quirk of Power BI's, and 20 wait for a new answer. That number, measured against Microsoft's own
+differ are a quirk of Power BI's. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
 Found and fixed on the way: the Mac preview crashed at launch. The hardened runtime
@@ -172,7 +172,7 @@ has had a run by hand on Windows** (stage 28).
 | 12 AI setup | Built, checked on a Mac | Windows |
 | 13 Agent with an API key | If there is room, else first after launch | |
 | 14 Local models | After launch | |
-| 15 DAX | FORMAT, IFERROR and table variables built and checked against Power BI Desktop; many-to-many relationships built | 20 queries need answers again, and relationships need a second model |
+| 15 DAX | FORMAT, IFERROR and table variables built and checked against Power BI Desktop; many-to-many relationships built | Relationships need a second model |
 | 16 Formatting on import | Built, compared with Power BI, faults fixed | A second look beside Power BI |
 | 17 `.pbix` | Built, checked on a Mac against Power BI | Opening one from the Finder in a built app |
 | 18 Data sources | After launch | |
@@ -639,7 +639,7 @@ An agent's reading of the owner's decisions. The target is late February 2027. T
 decides, not the date.
 
 1. **One session in Power BI** settles several things: the `.pbit` trial (23), how an export looks
-   (25), an export with the JSON steps (18a) and the last 20 conformance queries (15).
+   (25), an export with the JSON steps (18a) and a conformance model with many-to-many relationships (15).
 2. **A run by hand** of what was built on 25 December: in the real Mac app, then on Windows. The
    scripts are in [demos/](demos/).
 3. **The owner's applications** for signing (0), then signed releases, the updater and the

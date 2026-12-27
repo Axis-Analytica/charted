@@ -295,10 +295,9 @@ for Excel, Folder and other file sources and for the two JSON column steps, are 
 charted evaluates DAX with its own engine, and checks it two ways. Every supported
 function is tested case by case, and with thousands of random measures, against a
 reference implementation. The fixed cases are also run in Power BI and compared with its own
-answers, 3,550 of them from the Power BI Service and 630 newer ones from Power BI Desktop
-(December 2026). 4,178 of 4,180 give the same answer. In the other two Power BI adds up more rows than
-`TOPN` gives, in one shape of visual, and charted doesn't copy that. 20 more queries wait for
-an answer.
+answers, 3,550 of them from the Power BI Service and 650 newer ones from Power BI Desktop
+(December 2026). 4,198 of 4,200 give the same answer. In the other two Power BI adds up more rows than
+`TOPN` gives, in one shape of visual, and charted doesn't copy that.
 
 Power BI refuses many names for a variable: `VAR top`, `VAR key`, `VAR ytd`, or any with a
 letter outside a to z. charted computes them, warns in the formula editor with a name Power BI
