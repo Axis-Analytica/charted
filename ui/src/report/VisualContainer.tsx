@@ -139,7 +139,9 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const editingInteractions = useReport((s) => s.editInteractions);
   const reading = useReport((s) => s.reading);
   const chosenVisuals = useReport((s) => s.selected);
-  const touched = useAgent((s) => (s.touched[visual.id] ?? 0) > Date.now());
+  // An outline for the user, about what the agent just did: not part of the page.
+  const shot = useContext(ShotContext);
+  const touched = useAgent((s) => !shot && (s.touched[visual.id] ?? 0) > Date.now());
   const ref = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
   const slot = useContext(ReportSlot);
@@ -156,7 +158,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const expanded = useApp((s) => s.state?.project?.expandedRoles?.[visual.id]);
   const shown = useMemo(() => (expanded ? { ...visual, roles: expanded } : visual), [visual, expanded]);
   // An error can name a file or a value from before.
-  const withoutDetail = isPlain(useContext(ShotContext));
+  const withoutDetail = isPlain(shot);
   const { data, error, loading } = useVisualData(shown, page, model, signature, isTable);
   const interact = useInteract(shown, page, model, setPoint, standalone);
   const hasFields = Object.values(visual.roles).some((r) => r && r.length > 0);

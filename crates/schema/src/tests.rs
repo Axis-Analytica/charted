@@ -1042,6 +1042,7 @@ fn some_leave_and_say_why_and_some_pay_late() {
          CREATE TABLE subscription (subscription_id int PRIMARY KEY, account_id int REFERENCES account, started_on date NOT NULL, cancelled_on date, cancel_reason varchar(80), mrr decimal(9,2));
          CREATE TABLE lease (lease_id int PRIMARY KEY, start_date date NOT NULL, end_date date, monthly_rent decimal(9,2));
          CREATE TABLE rent_payment (payment_id int PRIMARY KEY, lease_id int REFERENCES lease, due_date date, amount_due decimal(9,2), amount_paid decimal(9,2));
+         CREATE TABLE trm_ref (trm_cd int PRIMARY KEY, trm_desc varchar(30));
          CREATE TABLE enrl_fct (enrl_sk int PRIMARY KEY, enrl_dt date, wdrw_dt date, pass_flg char(1), fee_amt decimal(9,2));",
     );
     let rows = make(&s, 24, 20_000);
@@ -1063,6 +1064,8 @@ fn some_leave_and_say_why_and_some_pay_late() {
         texts(&of("enrl_fct", "pass_flg")),
         HashSet::from(["Y".into(), "N".into()])
     );
+    let terms = texts(&of("trm_ref", "trm_desc"));
+    assert!(terms.contains("Term 1"), "{terms:?}");
     // A lease runs for months.
     for (from, to) in of("lease", "start_date")
         .iter()

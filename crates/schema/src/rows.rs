@@ -1207,8 +1207,8 @@ impl<'a> Maker<'a> {
                     kind.1[row.kind / CATEGORIES.len() % kind.1.len()]
                 );
             }
-            let thing = of.iter().map(|x| capital(x)).collect::<Vec<_>>().join(" ");
-            return format!("{thing} {}", i + 1);
+            let thing: Vec<String> = of.iter().map(|x| capital(in_full(x))).collect();
+            return format!("{} {}", thing.join(" "), i + 1);
         }
         if w.iter().any(|x| PEOPLE.contains(&x.as_str())) && !is_key_like(w) {
             return person;
@@ -1737,6 +1737,26 @@ fn is_plain_id(w: &[String]) -> bool {
 pub(crate) fn is_key_like(w: &[String]) -> bool {
     w.last()
         .is_some_and(|l| ["id", "key", "sk", "code", "guid", "uuid"].contains(&l.as_str()))
+}
+
+/// A database's short word as people say it: TRM_DESC holds "Term 34".
+fn in_full(w: &str) -> &str {
+    match w {
+        "trm" => "term",
+        "crs" => "course",
+        "fac" => "faculty",
+        "prg" | "prog" => "program",
+        "stdt" => "student",
+        "dept" | "dpt" => "department",
+        "cust" => "customer",
+        "prod" => "product",
+        "cat" | "catg" => "category",
+        "loc" => "location",
+        "emp" => "employee",
+        "acct" => "account",
+        "whse" => "warehouse",
+        w => w,
+    }
 }
 
 fn capital(w: &str) -> String {

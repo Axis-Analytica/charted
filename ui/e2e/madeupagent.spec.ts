@@ -54,7 +54,11 @@ async function ask(page: Page, text: string) {
   await expect(agree.or(turns.nth(before))).toBeVisible();
   if (await agree.isVisible()) {
     await expect(page.getByRole("dialog")).toContainText("charted made up all of this project's data");
-    if (shots) await page.screenshot({ path: `${shots}/consent.png`, animations: "disabled" });
+    if (shots) {
+      // The dialog fades in.
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${shots}/consent.png` });
+    }
     await agree.click();
   }
   const turn = turns.nth(before);
