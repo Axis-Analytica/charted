@@ -96,8 +96,8 @@ Tarballs for other systems are on the
 - **Importing:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.
-- **Exporting:** one export has been opened in Power BI Desktop. It opened without errors, but no
-  data was loaded, so its numbers and formatting haven't been checked there.
+- **Exporting:** seven exports have been opened in Power BI Desktop, six of them with data. They
+  opened without errors and look close to charted's pages. Their numbers weren't compared one by one.
 - **Windows:** it passes the automated tests, and nobody has tried it by hand yet.
 
 Compare a few totals before you rely on them, and keep your original file.

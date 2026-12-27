@@ -212,6 +212,12 @@ Named, not carried:
 **What nobody set.** charted's defaults differ from Power BI's: text sizes, gridlines, axis
 titles. So an export says them on each visual made in charted, unless the report's theme
 does. Colours stay with the theme, so another theme can still be picked in Power BI.
+Units and decimals on automatic, and the rows of small charts, are chosen by the data here and
+there, not always alike. An export looks at the data and says charted's choice where Power BI's
+would be another; after a large change in the data, set them again
+([when, and what it costs](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)).
+Columns that wouldn't fit in their table there are made a little narrower. charted's own
+widths stay, and come back on import.
 Visuals that came from Power BI go back with what they said and nothing else.
 
 **The theme.** A report without a theme of its own follows charted's, and is exported in the
@@ -257,8 +263,9 @@ for opening it on another machine.
 ### A template (`.pbit`), as an experiment
 
 `charted export pbit <project> <file>.pbit` writes the report and its model as one file.
-**No Power BI Desktop has opened one of these yet**, so it is on the command line only. To
-hand a report over, export a project.
+Power BI Desktop opened six of these in December 2026 with their sample rows. Reading the real
+source from one hasn't been tried there, so it is on the command line only. To hand a report
+over, export a project.
 
 - **Your data stays out unless you say so.** A template is made to be handed to others. When
   any of its rows would be real, the command writes nothing and names the tables. That
@@ -286,9 +293,11 @@ Microsoft's theme schema, and a whole export round-trips through charted. Filter
 choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files. Which
 parts are known that well and which aren't is in [pbir-shapes.md](pbir-shapes.md).
 
-**In Power BI Desktop**, one export has been opened, in December 2026. It opened without
-errors, but no data was loaded. How the report (PBIR) looks there, and the M charted writes
-for Excel, Folder and other file sources and for the two JSON column steps, are unchecked.
+**In Power BI Desktop**, one exported project was opened in December 2026, without errors and
+without its data, and six templates with their sample rows. Their pages come close to charted's;
+[what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026) is written down.
+The M charted writes for Excel, Folder and other file sources and for the two JSON column steps
+is unchecked.
 
 ## DAX
 

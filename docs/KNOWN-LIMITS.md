@@ -20,7 +20,7 @@ file is the full list.
 
 - A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
 - An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
-- One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.
+- One exported project has been opened in Power BI Desktop, without its data, and six templates with their sample rows: their pages come close to charted's ([what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)). No numbers were compared one by one. The model part of an export has been published to the Power BI Service and queried there.
 - A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.
 - Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
 
@@ -360,9 +360,8 @@ Where the documentation is silent charted made these choices. **(all unverified)
   a project, until you have used *Locate…* or *Refresh* for it in that project on this
   computer. Moving the project's folder asks again. A mapped drive letter looks like any other
   folder and is read.
-- `charted export pbit` is an experiment: no Power BI Desktop has opened such a file. The
-  parts follow two of Microsoft's sample files, but the newer report format inside a
-  template wasn't among them. Whether Power BI asks for the parameters before it needs a
+- `charted export pbit` is an experiment: Power BI Desktop has opened six such files, with their
+  sample rows. The real source hasn't been tried there. Whether Power BI asks for the parameters before it needs a
   sign-in for the real source isn't known either. Tables with several partitions keep them,
   and have no sample rows. **(unverified)**
 - charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
@@ -372,7 +371,9 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
   visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
 - Visual groups are taken apart: members keep their places, layers and visibility.
-- One of charted's exports has been opened in Power BI Desktop, without its data. They are checked against
+- One exported project has been opened in Power BI Desktop, without its data, and six templates
+  with their sample rows. In a template whose rows were thinned, units and decimals follow the
+  whole data, not the sample. Exports are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
 

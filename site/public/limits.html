@@ -25,7 +25,7 @@
 <ul>
 <li>A <code>.pbix</code> is read, never written. charted saves a project of its own, and exports Power BI projects (<code>.pbip</code>).</li>
 <li>An encrypted <code>.pbix</code>, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.</li>
-<li>One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.</li>
+<li>One exported project has been opened in Power BI Desktop, without its data, and six templates with their sample rows: their pages come close to charted's (<a href="https://github.com/Axis-Analytica/charted/blob/main/docs/pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026">what differed</a>). No numbers were compared one by one. The model part of an export has been published to the Power BI Service and queried there.</li>
 <li>A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.</li>
 <li>Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.</li>
 </ul>

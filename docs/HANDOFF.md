@@ -23,7 +23,7 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     bar, themes, the Welcome screen, *Get data*, and AI setup.
   - **Power BI files.** `.pbix` and `.pbit` open with their data. Formatting comes across both
     ways, and an export first lists what Power BI will do differently. `charted export pbit`
-    is an experiment: no Power BI Desktop has opened one.
+    is an experiment: Power BI Desktop has opened six, with their sample rows.
   - **Start from a schema** (`crates/schema`, `crates/core/src/madeup.rs`): pasted table
     definitions become a model with made-up rows, marked as such.
   - **The app.** A labelled toolbar with one catalog of commands, draggable panes, zoom,
@@ -127,9 +127,10 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 - **Try the Mac and Windows builds.** Install the `.dmg` and the setup program from a workflow
   run: the sample, a PBIP import, the agent, PDF export. Note what feels wrong. On the
   Mac, also try `bin/setup`, `bin/dev` and `bin/build`.
-- **Open charted's exports in Power BI Desktop.** One PBIP has been opened, without data. The
-  `.pbit` template hasn't. Still to see: how pages look, the M for Excel and Folder sources,
-  and the M for the two JSON column steps.
+- **Open charted's exports in Power BI Desktop.** One PBIP has been opened, without data, and six
+  `.pbit` templates with their sample rows; [pbir-shapes.md](pbir-shapes.md) has what differed.
+  Still to see: a template's *Real source*, the M for Excel and Folder sources, and the M for the
+  two JSON column steps.
 - **Conformance runs.** Recording Power BI's answers needs the owner's Power BI sign-in
   (`bin/pbi login`). Every DAX stage ends with one.
 - **Go-aheads.** Pushing, tagging and publishing need an explicit yes. The next release
