@@ -217,9 +217,11 @@ pub(super) fn themed(theme: &ReportTheme) -> Value {
             top.entry(name).or_insert(json!(color));
         }
     }
+    let card = card_of(&json, &c);
     let mut say = |at: [&str; 3], name: &str, v: Value| say_in(&mut json, at, name, v);
     say(["*", "*", "background"], "color", fill(&c.card));
     say(["*", "*", "border"], "color", fill(&c.line));
+    say(["*", "*", "border"], "radius", json!(RADIUS));
     say(["*", "*", "title"], "titleWrap", json!(false));
     for axis in ["categoryAxis", "valueAxis"] {
         say(["*", "*", axis], "gridlineColor", fill(&c.line));
@@ -239,9 +241,13 @@ pub(super) fn themed(theme: &ReportTheme) -> Value {
     // A page says neither in Power BI unless told, and is white.
     say(["page", "*", "background"], "color", fill(&c.page));
     say(["page", "*", "background"], "transparency", json!(0));
-    for table in ["tableEx", "pivotTable"] {
+    // On a visual's own background, as most are; `format::write` says it on the others.
+    for (table, part) in [("tableEx", "total"), ("pivotTable", "rowHeaders")] {
         for name in ["backColorPrimary", "backColorSecondary"] {
-            say([table, "*", "values"], name, fill(&c.card));
+            say([table, "*", "values"], name, fill(&card));
+        }
+        for part in ["columnHeaders", part] {
+            say([table, "*", part], "backColor", fill(&card));
         }
         // Beside colours of its own for the rows, Power BI doesn't take the text's from the
         // theme: every other row was dark on dark in a dark report.
@@ -288,6 +294,177 @@ pub(super) fn themed(theme: &ReportTheme) -> Value {
     json
 }
 
+/// How round charted draws a visual's corners (`--radius-visual`), until told by how much.
+const RADIUS: u32 = 12;
+
+/// What a theme says of all visuals of a type, in Power BI's terms.
+fn says<'a>(theme: &'a Value, ty: &str, object: &str, name: &str) -> Option<&'a Value> {
+    let styles = theme.get("visualStyles")?;
+    [power_bi_type(ty), "*"].iter().find_map(|t| {
+        let list = styles.get(*t)?.get("*")?.get(object)?.as_array()?;
+        list.iter().find_map(|e| e.get(name))
+    })
+}
+
+/// The colour of a visual's own background when it says none.
+fn card_of(theme: &Value, c: &Colors) -> String {
+    let own = says(theme, "*", "background", "color");
+    let own = own.and_then(|v| v.pointer("/solid/color").unwrap_or(v).as_str());
+    own.and_then(hex).unwrap_or(&c.card).to_string()
+}
+
+/// How far Power BI keeps a visual's content from its sides for its border: the line, and for
+/// round corners about where the curve ends (5 pixels for 12, 2 for 4, measured). It is there
+/// beside the visual's padding.
+pub(super) fn inset(v: &Visual, theme: &ReportTheme) -> f64 {
+    let background = |name: &str| v.objects.get("background").and_then(|b| b.get(name));
+    let of_theme = |name: &str| says(&theme.json, &v.visual_type, "border", name);
+    let shown = background("border").or_else(|| of_theme("show"));
+    if shown == Some(&json!(false)) {
+        return 0.0;
+    }
+    let own = background("radius").and_then(Value::as_f64);
+    let own = own.filter(|r| *r > 0.0);
+    let radius = own.or_else(|| of_theme("radius")?.as_f64());
+    (1.0 + 0.3 * radius.unwrap_or(f64::from(RADIUS))).ceil()
+}
+
+/// Whether the rows of a table fit in its visual only without the padding above and below
+/// them: a round border takes from the height too. `out` is what [`objects`] gave, and `rows`
+/// how many there are (one, when that isn't known).
+pub(super) fn tight(v: &Visual, theme: &ReportTheme, out: &Objects, rows: Option<usize>) -> bool {
+    let border = inset(v, theme);
+    if !made_here(&v.id) || border <= 1.0 {
+        return false;
+    }
+    let get = |o: &str, p: &str| out.get(o).and_then(|x| x.get(p));
+    let default = |o: &str, p: &str| Some(&catalog::visual(&v.visual_type)?.prop(o, p)?.default);
+    let size = |o: &str, p: &str| get(o, p).or_else(|| default(o, p)).and_then(Value::as_f64);
+    let line = |o: &str, p: &str| size(o, p).filter(|n| *n > 0.0).map(|n| n * LINE);
+    let on = |o: &str, p: &str| get(o, p) == Some(&json!(true));
+    let text = line("grid", "fontSize").unwrap_or(16.0);
+    let pad = 2.0 * size("grid", "rowPadding").unwrap_or(0.0);
+    let row = text + pad + 1.0;
+    let mut need = line("headers", "fontSize").unwrap_or(text) + pad + 9.0;
+    need += row * rows.unwrap_or(1).max(1) as f64;
+    if on("totals", "show") || on("totals", "rows") {
+        need += line("totals", "fontSize").unwrap_or(text) + pad + 1.0;
+    }
+    if on("title", "show") {
+        need += line("title", "fontSize").unwrap_or(16.0) + 2.0;
+    }
+    if on("title", "subtitleShow") {
+        need += line("title", "subtitleFontSize").unwrap_or(16.0) + 2.0;
+    }
+    let room = v.position.height - 2.0 * border;
+    // Worked out to within a pixel or two.
+    need > room - 2.0 * PADDING - 2.0 && need <= room
+}
+
+/// The height of a line of text, by its size (Segoe UI).
+const LINE: f64 = 1.33;
+/// The padding of a visual, where nothing is said.
+const PADDING: f64 = 5.0;
+
+/// What is behind the cells of a table.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Ground {
+    /// The background every visual has in this theme.
+    Card,
+    /// The page, in the theme's colour.
+    Page,
+    Other(String),
+}
+
+/// Whether a column of a table or a matrix has a width: it doesn't fill its visual then.
+pub(super) fn sized(v: &Visual) -> bool {
+    let columns = v.objects.get("columnFormats").and_then(Value::as_object);
+    let mut columns = columns.into_iter().flat_map(|c| c.values());
+    columns.any(|c| c.get("width").and_then(Value::as_f64).is_some())
+}
+
+/// What is drawn behind a visual's content: its own background, what it lies on (a shape, or
+/// another visual with a background), or the page. A picture is taken for the page.
+pub(super) fn ground(v: &Visual, page: &Page, theme: &ReportTheme) -> Ground {
+    let c = Colors::of(theme);
+    let setting = |v: &Visual, o: &str, p: &str| {
+        let own = v.objects.get(o).and_then(|x| x.get(p)).cloned();
+        let of_theme = || says(&theme.json, &v.visual_type, o, p).cloned();
+        let default = || Some(catalog::visual(&v.visual_type)?.prop(o, p)?.default.clone());
+        own.or_else(of_theme).or_else(default)
+    };
+    let on = |v: &Visual, o: &str, p: &str| setting(v, o, p) == Some(json!(true));
+    // What a visual is filled with, and how much of it shows.
+    let fill = |v: &Visual| -> Option<(Ground, f64)> {
+        let (o, name, show, none) = match v.visual_type.as_str() {
+            "shape" => ("shape", "fill", "fillShow", Ground::Other(c.soft.clone())),
+            _ => ("background", "color", "show", Ground::Card),
+        };
+        let own = v.objects.get(o).and_then(|x| x.get(name));
+        let color = own.and_then(Value::as_str).and_then(hex);
+        let clear = setting(v, o, "transparency").and_then(|t| t.as_f64());
+        let seen = 1.0 - clear.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+        let color = color.map_or(none, |c| Ground::Other(c.to_string()));
+        (on(v, o, show) && seen > 0.0).then_some((color, seen))
+    };
+    let mut layers = Vec::new();
+    layers.extend(fill(v));
+    let at = page.visuals.iter().position(|x| x.id == v.id).unwrap_or(0);
+    let holds = |x: &Visual| {
+        let (a, b) = (&x.position, &v.position);
+        a.x <= b.x + 1.0
+            && a.y <= b.y + 1.0
+            && a.x + a.width >= b.x + b.width - 1.0
+            && a.y + a.height >= b.y + b.height - 1.0
+    };
+    let mut under: Vec<(i32, usize, &Visual)> = (page.visuals.iter().enumerate())
+        .map(|(i, x)| (x.position.z, i, x))
+        .filter(|(z, i, x)| (*z, *i) < (v.position.z, at) && !x.hidden && holds(x))
+        .collect();
+    under.sort_by_key(|(z, i, _)| std::cmp::Reverse((*z, *i)));
+    layers.extend(under.into_iter().filter_map(|(_, _, x)| fill(x)));
+    for b in [&page.settings.background, &page.settings.wallpaper] {
+        let color = b.as_ref().and_then(|b| hex(b.color.as_deref()?));
+        let clear = b.as_ref().and_then(|b| b.transparency);
+        let seen = 1.0 - clear.map_or(0.0, f64::from).clamp(0.0, 100.0) / 100.0;
+        layers.extend(color.map(|c| (Ground::Other(c.to_string()), seen)));
+    }
+    layers.push((Ground::Page, 1.0));
+    let last = layers.iter().position(|(_, seen)| *seen >= 1.0);
+    layers.truncate(last.map_or(layers.len(), |i| i + 1));
+    let card = card_of(&theme.json, &c);
+    let mut out = layers.pop().map_or(Ground::Page, |(g, _)| g);
+    for (top, seen) in layers.into_iter().rev() {
+        out = Ground::Other(over(
+            &color_of(&top, &c, &card),
+            &color_of(&out, &c, &card),
+            seen,
+        ));
+    }
+    out
+}
+
+fn color_of(g: &Ground, c: &Colors, card: &str) -> String {
+    match g {
+        Ground::Card => card.to_string(),
+        Ground::Page => c.page.clone(),
+        Ground::Other(x) => x.clone(),
+    }
+}
+
+/// A colour seen through another, `seen` of which is there.
+fn over(top: &str, under: &str, seen: f64) -> String {
+    let (Some(a), Some(b)) = (rgb(top), rgb(under)) else {
+        return top.to_string();
+    };
+    let mut hex = String::from("#");
+    for (a, b) in a.iter().zip(b) {
+        let c = a * seen + b * (1.0 - seen);
+        hex.push_str(&format!("{:02x}", (c * 255.0).round() as u8));
+    }
+    hex
+}
+
 /// Settings that are alike in both when nothing is said, as (object, setting).
 const ALIKE: &[(&str, &str)] = &[
     ("title", "italic"),
@@ -306,8 +483,14 @@ const ALIKE: &[(&str, &str)] = &[
 ];
 
 /// A visual's settings with what charted draws where nothing is set, for [`format::write`].
-/// `styles` is the theme's file: what it says for all visuals, Power BI reads there.
-pub(super) fn objects(v: &Visual, theme: &ReportTheme) -> Objects {
+/// `theme` is the report's: what its file says for all visuals, Power BI reads there. `shown` is
+/// what the data says.
+pub(super) fn objects(
+    v: &Visual,
+    page: &Page,
+    theme: &ReportTheme,
+    shown: Option<&Shown>,
+) -> Objects {
     let mut out = v.objects.clone();
     let has = |out: &Objects, o: &str, p: &str| out.get(o).is_some_and(|x| x.get(p).is_some());
     let is =
@@ -340,6 +523,20 @@ pub(super) fn objects(v: &Visual, theme: &ReportTheme) -> Objects {
             }
         }
     }
+    if here {
+        if is(&out, "background", "radius", json!(0)) {
+            // charted's own rounding, which the theme says.
+            format::unset(&mut out, ("background", "radius"));
+        }
+        if let Some(shown) = shown {
+            seen::numbers(ty, &mut out, shown);
+            let own = out.get("smallMultiples").and_then(|m| m.get("columns"));
+            if let (Some(n), Some(c)) = (shown.panels, own.and_then(Value::as_f64)) {
+                let columns = seen::grid(n, c).0;
+                format::set(&mut out, ("smallMultiples", "columns"), json!(columns));
+            }
+        }
+    }
     let colors = Colors::of(theme);
     let fill = |out: &mut Objects, o: &str, p: &str, c: &str| {
         let empty = out.get(o).and_then(|x| x.get(p)).and_then(Value::as_str);
@@ -367,13 +564,27 @@ pub(super) fn objects(v: &Visual, theme: &ReportTheme) -> Objects {
             format::set(&mut out, ("dataLabels", "show"), json!(false));
         }
         "table" | "matrix" => {
+            // Every other row is as the others are, unless said.
+            for (one, other) in [("color", "altColor"), ("background", "altBackground")] {
+                let own = out.get("cells").and_then(|x| x.get(one)).cloned();
+                if let Some(c) = own.as_ref().and_then(Value::as_str) {
+                    fill(&mut out, "cells", other, c);
+                }
+            }
             if is(&out, "grid", "banded", json!(true)) {
-                fill(
-                    &mut out,
-                    "cells",
-                    "altBackground",
-                    &mix(&colors.card, &colors.ink, 0.04),
-                );
+                let card = card_of(&theme.json, &colors);
+                let under = color_of(&ground(v, page, theme), &colors, &card);
+                let band = mix(&under, &colors.ink, 0.04);
+                fill(&mut out, "cells", "altBackground", &band);
+            }
+            let own = v.objects.get("grid").and_then(|g| g.get("columnWidth"));
+            if here && own.is_none() && is(&out, "grid", "columns", json!("auto")) {
+                // For columns of one width, which these aren't.
+                format::unset(&mut out, ("grid", "columnWidth"));
+            }
+            if here && sized(v) && is(&out, "grid", "columns", json!("auto")) {
+                // It fills its visual only while no column has a width.
+                format::unset(&mut out, ("grid", "columns"));
             }
             // Parts without a size have that of the values, which isn't so in Power BI.
             let size = out.get("grid").and_then(|g| g.get("fontSize")).cloned();

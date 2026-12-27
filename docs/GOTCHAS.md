@@ -324,6 +324,13 @@ section for the area you are about to change. The layout of the code is in
 - **A name in the schema can still do nothing.** [pbir-shapes.md](pbir-shapes.md) has where
   each shape an export writes was seen, and what was tried and does nothing. Look there first,
   and add a row for a new one.
+- **A table in Power BI has less room and more colours than here.** Of its visual's width 22
+  pixels aren't for columns, and headers, rows and totals always have a colour, so an export
+  narrows the one and says the other (`narrower` in `pbir/fields.rs`, `ground` in
+  `pbir/drawn.rs`).
+- **What an export says because of the data goes stale with it.** Units, decimals and the rows
+  of small charts come from `crates/core/src/shown.rs`, and `pbir/seen.rs` says as few of them
+  as it can. Tests that export without data don't see them.
 - **The conformance project is an export of an empty report**, and its files' hash decides
   whether the recorded answers hold. Something new in every report's files makes all of them
   stale: write it only where there are visuals.

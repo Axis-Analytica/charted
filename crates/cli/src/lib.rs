@@ -686,6 +686,11 @@ fn export(format: ExportFormat) -> i32 {
             return 0;
         }
     }
+    // How the report is drawn depends on its data a little; without it, less of it is said.
+    let seen = match &format {
+        ExportFormat::Pbip { .. } => open(project).map(|s| charted_core::shown::seen(&s)),
+        _ => Ok(Default::default()),
+    };
     let done = match format {
         ExportFormat::Pbip {
             ref source_folder,
@@ -699,6 +704,7 @@ fn export(format: ExportFormat) -> i32 {
                 with_data,
                 theme: None,
             },
+            &seen.unwrap_or_default(),
         ),
         ExportFormat::Pbit { .. } | ExportFormat::Ossie { .. } => {
             charted_core::interop::export_ossie(&p.model, out).map(|()| out.clone())

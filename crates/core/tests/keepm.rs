@@ -100,7 +100,13 @@ fn with_snapshot(project: &Path) {
 }
 
 fn exported(p: &Path, out: &Path, file: &str) -> String {
-    export_pbip(&Project::open(p).unwrap(), out, &PbipOptions::default()).unwrap();
+    export_pbip(
+        &Project::open(p).unwrap(),
+        out,
+        &PbipOptions::default(),
+        &Default::default(),
+    )
+    .unwrap();
     let sm = std::fs::read_dir(out)
         .unwrap()
         .flatten()

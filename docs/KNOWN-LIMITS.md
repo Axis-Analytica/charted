@@ -20,7 +20,7 @@ file is the full list.
 
 - A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
 - An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
-- One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.
+- One exported project, Harbor & Pine, was refreshed in Power BI Desktop from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates opened there with their sample rows and look close to charted's ([what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)). A template's real source hasn't been tried, and other numbers weren't compared. The model part of an export has been published to the Power BI Service and queried there.
 - A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.
 - Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
 
@@ -335,7 +335,9 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
 - Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
   visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
 - Visual groups are taken apart: members keep their places, layers and visibility.
-- One of charted's exports has been opened in Power BI Desktop, without its data. They are checked against
+- One exported project (Harbor & Pine) was refreshed in Power BI Desktop, from CSV and Parquet
+  files, and six templates were opened with their sample rows. In a template whose rows were thinned, units and decimals follow the
+  whole data, not the sample. Exports are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
 

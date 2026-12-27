@@ -251,6 +251,13 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- What a first look at exports in Power BI Desktop showed otherwise than charted: tables whose
+  columns were a little too wide got scroll bars over their numbers; rows, headers and totals
+  had the colour of a card on the page, or the page's on a card; five small charts in a row
+  had an empty row under them; tables without widths stayed narrow; `$302.6K` was `$0.30M` and
+  `$620.3K` was `$620K`; donuts were ordered and coloured by name; corners were square. An
+  export now says what charted draws. What each fix rests on is in `docs/pbir-shapes.md`.
+- A template (`.pbit`) that was opened in charted can be exported as one again.
 - Power BI export: with a date table whose relationships use a number, such as DateKey,
   everything about last year was blank in Power BI as soon as a year was chosen.
 - `charted export pbit`: Power BI Desktop refused every file, and the sample could leave out

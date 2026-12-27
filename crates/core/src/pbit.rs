@@ -249,6 +249,8 @@ pub fn export(
     };
     let filled: Vec<&Table> = (project.model.tables.iter())
         .filter(|t| t.calculated.is_none() && t.calculation_group.is_none())
+        // The note of a template that was opened in charted is written anew.
+        .filter(|t| t.id != crate::ids::stable_id("pbit/about"))
         .filter(|t| query_of(t).is_some() && t.columns.iter().any(|c| physical(c).is_some()))
         .collect();
     let rows = sample(session, &filled)?;
@@ -384,7 +386,14 @@ pub fn export(
             session,
         )?;
     }
-    let files = charted_tmdl::pbip(&project.manifest.name, &model, &queries, FOLDER);
+    let files = charted_tmdl::pbip_in(
+        &project.manifest.name,
+        &model,
+        &queries,
+        FOLDER,
+        None,
+        &crate::shown::seen(session),
+    );
     let mut schema =
         charted_tmdl::tmsl::database(&files, &project.manifest.name).map_err(CoreError::Invalid)?;
     unasked(&mut schema);
@@ -432,6 +441,9 @@ fn unasked(schema: &mut serde_json::Value) {
     }
 }
 
+/// What the card adds to the page's height.
+const NOTE_HEIGHT: u32 = 52;
+
 /// Puts a card on the first page that says whose rows the report shows.
 fn mark(
     model: &mut Model,
@@ -444,9 +456,24 @@ fn mark(
         return Ok(());
     }
     let id = |what: &str| crate::ids::stable_id(&format!("pbit/{what}"));
-    let name = free("About the data", session);
     let source = "charted_about_the_data";
     let (table, measure) = (id("about"), id("note"));
+    // A template that was opened in charted has them from the last time.
+    let had = model.tables.iter().position(|t| t.id == table);
+    let name = match had.map(|i| model.tables.remove(i)) {
+        Some(t) => {
+            queries.retain(|q| q.table != t.source);
+            t.name
+        }
+        None => free("About the data", session),
+    };
+    for p in &mut model.report.pages {
+        let before = p.visuals.len();
+        p.visuals.retain(|v| v.id != id("card"));
+        if p.visuals.len() < before {
+            p.settings.height = p.settings.height.saturating_sub(NOTE_HEIGHT);
+        }
+    }
     let chosen = data.map_or(m_string(SAMPLE_DATA), |d| m_ident(d));
     // A column in `type table [...]` has `text`, not `type text`: Power BI refused the whole
     // file for it ("Token ',' expected").
@@ -502,7 +529,7 @@ fn mark(
         drill: vec![],
         hidden: false,
     });
-    page.settings.height += 52;
+    page.settings.height += NOTE_HEIGHT;
     Ok(())
 }
 

@@ -40,11 +40,13 @@ mod format;
 mod lines;
 mod look;
 mod parts;
+mod seen;
 mod text;
 
 pub use check::{ExportLevel, ExportNote, ExportedVisual, check, texts};
 use conditions::On;
 use look::Look;
+pub use seen::{Seen, Shown};
 pub use text::plain_text;
 
 /// (charted role, Power BI role) pairs.
@@ -526,6 +528,7 @@ fn visual_json(
     page: &Page,
     v: &Visual,
     theme: &ReportTheme,
+    shown: Option<&Shown>,
     pictures: &mut BTreeMap<String, String>,
 ) -> Value {
     let (pbi_type, roles) = TYPES
@@ -579,6 +582,10 @@ fn visual_json(
             && let Some((field, _, _)) = field_expr(model, p)
         {
             query["sortDefinition"] = json!({ "sort": [{ "field": field, "direction": if s.descending { "Descending" } else { "Ascending" } }], "isDefaultSort": false });
+        } else if let Some((field, _, _)) =
+            seen::ranked(model, v).and_then(|p| field_expr(model, p))
+        {
+            query["sortDefinition"] = json!({ "sort": [{ "field": field, "direction": "Descending" }], "isDefaultSort": false });
         }
         visual["query"] = query;
         visual["drillFilterOtherVisuals"] = json!(true);
@@ -586,8 +593,8 @@ fn visual_json(
     expansion::write(model, v, &mut visual);
     // Formatting in Power BI's own objects, and what was written of it, so that an import
     // can tell what someone changed in Power BI from what is charted's own.
-    let mut written = format::write(v, theme, &mut visual, pictures);
-    fields::write(model, v, &mut visual);
+    let mut written = format::write(v, page, theme, shown, &mut visual, pictures);
+    fields::write(model, v, theme, &mut visual);
     let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
     written.insert(BY_FIELD.into(), by_field.json());
     if v.visual_type == "actionButton" {
@@ -619,11 +626,16 @@ fn visual_json(
 
 /// The report's PBIR files, relative to the `<Name>.Report` folder.
 pub fn report_files(model: &Model) -> Vec<(String, String)> {
-    report_files_in(model, None)
+    report_files_in(model, None, &Seen::new())
 }
 
-/// The same, for a report without a theme drawn in the app's `theme`.
-pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(String, String)> {
+/// The same, for a report without a theme drawn in the app's `theme`, and with what its data
+/// says of how it is drawn.
+pub fn report_files_in(
+    model: &Model,
+    theme: Option<&ReportTheme>,
+    seen: &Seen,
+) -> Vec<(String, String)> {
     let r = &model.report;
     let theme = drawn::shown_theme(r.theme.as_ref(), theme);
     let mut files = Vec::new();
@@ -804,7 +816,14 @@ pub fn report_files_in(model: &Model, theme: Option<&ReportTheme>) -> Vec<(Strin
         for v in &p.visuals {
             files.push((
                 format!("{dir}/visuals/{}/visual.json", short(&v.id)),
-                pretty(&visual_json(model, p, v, &theme, &mut pictures)),
+                pretty(&visual_json(
+                    model,
+                    p,
+                    v,
+                    &theme,
+                    seen.get(&v.id),
+                    &mut pictures,
+                )),
             ));
         }
     }
