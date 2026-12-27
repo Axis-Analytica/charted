@@ -504,14 +504,46 @@ fn write_rule(model: &Model, r: &Value, own: &Value) -> Option<Value> {
     Some(json!({ "solid": { "color": { "expr": expr } } }))
 }
 
+/// What of a table's or a matrix' width its columns can't have in Power BI: 11 pixels round
+/// them, and 10 for the bar beside rows that don't all fit. Measured on screen; with a column
+/// more than fits, a bar under the table covers its last row.
+const BESIDE_COLUMNS: f64 = 22.0;
+/// Columns this much wider than their visual are meant to be scrolled to, as here.
+const SCROLLED: f64 = 1.1;
+
+/// By how much the columns of a visual made here have to be narrower to fit. None when they
+/// do, or when it can't be told: some have no width, or a matrix has columns by a field.
+fn narrower(v: &Visual, all: &[Field]) -> Option<f64> {
+    let formats = v.objects.get(COLUMN)?;
+    let matrix = v.visual_type == "matrix";
+    if !drawn::made_here(&v.id) || (matrix && all.iter().any(|f| f.role == "Columns")) {
+        return None;
+    }
+    // The rows' fields are in one column, the first's.
+    let headers = all.iter().filter(|f| f.role == "Rows").take(1);
+    let values = all.iter().filter(|f| f.role == "Values");
+    let mut sum = 0.0;
+    for f in headers.chain(values) {
+        sum += formats.get(key_of(&f.is))?.get("width")?.as_f64()?;
+    }
+    let room = v.position.width - BESIDE_COLUMNS;
+    (sum > room && room > 0.0 && sum <= v.position.width * SCROLLED).then(|| room / sum)
+}
+
 fn write_columns(model: &Model, v: &Visual, visual: &mut Value, all: &[Field]) {
     let of = |name: &str| v.objects.get(name).and_then(Value::as_object);
+    let by = narrower(v, all);
     for (k, o) in of(COLUMN).into_iter().flatten() {
         let Some(s) = named(all, k) else { continue };
         for object in ["columnWidth", "columnFormatting"] {
             let mut p = serde_json::Map::new();
             for (_, theirs, ours, kind) in COLUMNS.iter().filter(|c| c.0 == object) {
-                if let Some(x) = o.get(*ours).and_then(|x| kind.write(x)) {
+                let own = o.get(*ours);
+                let fitted = match (own.and_then(Value::as_f64), by) {
+                    (Some(w), Some(by)) if *ours == "width" => Some(json!((w * by).floor())),
+                    _ => None,
+                };
+                if let Some(x) = fitted.as_ref().or(own).and_then(|x| kind.write(x)) {
                     p.insert((*theirs).into(), x);
                 }
             }

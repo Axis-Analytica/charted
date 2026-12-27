@@ -1,5 +1,5 @@
 //! The experimental `.pbit`: which rows it holds, where the real ones are read from, and
-//! that charted opens it with its rows. No Power BI Desktop has opened one.
+//! that charted opens it with its rows.
 use charted_compiler::steps::{Source, Step};
 use charted_core::interop::export_report;
 use charted_core::pbit::{MAX_ROWS, PbitOptions, export};
@@ -290,4 +290,36 @@ fn a_typed_in_table_is_its_own_source() {
         assert_eq!((back.as_slice(), c.as_slice()), (&rows[..], &columns[..]));
         assert!(steps.is_empty(), "{steps:?}");
     }
+}
+
+/// The note about the data is there once, however often a template goes through charted.
+#[test]
+fn a_template_opened_in_charted_makes_a_template_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = sample(dir.path());
+    let file = dir.path().join("Harbor.pbit");
+    let allowed = PbitOptions { real_rows: true };
+    export(&session, &file, &allowed).unwrap();
+    let mut app = App::new(dir.path().join("again"));
+    app.handle(Request::ImportPowerBi {
+        path: file.display().to_string(),
+        dir: Some(dir.path().join("again").display().to_string()),
+    })
+    .unwrap();
+    let opened = app.session().unwrap();
+    let page = |s: &Session| {
+        let p = &s.project.model.report.pages[0];
+        (p.visuals.len(), p.settings.height)
+    };
+    assert_eq!(page(opened), (page(&session).0 + 1, page(&session).1 + 52));
+    let second = dir.path().join("Second.pbit");
+    let told = export(opened, &second, &allowed).unwrap();
+    assert!(
+        !told.iter().any(|t| t.table == "About the data"),
+        "{told:?}"
+    );
+    let schema = schema(&second, dir.path());
+    let tables = schema["model"]["tables"].as_array().unwrap();
+    let about = |t: &&Value| t["name"].as_str().unwrap().starts_with("About the data");
+    assert_eq!(tables.iter().filter(about).count(), 1);
 }
