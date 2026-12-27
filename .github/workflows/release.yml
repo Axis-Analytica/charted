@@ -1,25 +1,71 @@
 name: Release
 
-# A version tag (v1.0.0) builds the release tarballs on both architectures, and the
-# macOS and Windows installers (unsigned previews for now), and attaches them, with
-# their checksums, to a draft GitHub release. Run by hand, or on a pull request that
-# changes the packaging, it only builds them, as workflow artifacts to try.
+# A version tag (v1.0.0) builds everything people install, on every system, and puts it in
+# a draft GitHub release with its checksums, the update list (latest.json) and the filled-in
+# Homebrew and winget files. Run by hand, or on a pull request that changes the packaging,
+# it only builds, as workflow artifacts to try.
+#
+# Signing (docs/SIGNING-SETUP.md). The secrets live in the environment "release", which only
+# version tags and main may use; a build asks for that environment on a tag, or by hand with
+# "Sign". A pull request never does, from a fork or not, so no code in one can read them.
+# They are given to the bundling step alone, after everything has been compiled. Without
+# them the builds are unsigned (ad hoc on macOS), as they were before.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with the secrets of the environment "release" (a rehearsal; nothing is released)
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - packaging/**
+      - pkgbuild/**
+      - bin/release
       - src-tauri/**
       - crates/agent/**
       - .cargo/config.toml
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  check:
+    name: Can this be released?
+    runs-on: ubuntu-24.04
+    environment: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test packaging/release.test.mjs
+      # The tag and the version agree, no set of secrets is half there, and copies that look
+      # for updates will be able to take this one.
+      - name: Version, secrets and the updater's key
+        if: github.event_name != 'pull_request'
+        run: node packaging/release.mjs check ${{ github.ref_type == 'tag' && '"$GITHUB_REF_NAME"' || '' }}
+        env:
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+          HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+          HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAS_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+          HAS_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+          HAS_AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+          HAS_AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+
   build:
+    name: Tarball (${{ matrix.runner }})
+    needs: check
     strategy:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -53,8 +99,105 @@ jobs:
             target/dist/charted-*.tar.gz
             target/dist/THIRD_PARTY_LICENSES.md
 
+  linux:
+    name: Packages (${{ matrix.runner }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Ubuntu there is a machine for: a program built here runs on it and on
+        # everything newer (Debian 12, Fedora 38…), not the other way round.
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
+    environment: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev libsoup-3.0-dev librsvg2-dev patchelf file xdg-utils xvfb
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.129
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: What is signed
+        id: plan
+        run: node packaging/release.mjs plan linux "$RUNNER_TEMP/bundle.json"
+        env:
+          HAS_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      - name: DuckDB
+        run: |
+          cargo build --release -p charted-engine
+          mkdir -p src-tauri/lib
+          duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
+          cp "target/duckdb-download/$(uname -m)-unknown-linux-gnu/$duckdb/libduckdb.so" src-tauri/lib/
+      - name: Build
+        run: |
+          pnpm -C ui install --frozen-lockfile
+          node bin/licenses
+          cd src-tauri && ../ui/node_modules/.bin/tauri build --no-bundle --no-sign --config "$RUNNER_TEMP/bundle.json"
+      - name: Bundle
+        run: |
+          # An empty secret must be as good as none.
+          for v in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do [ -n "${!v}" ] || unset "$v"; done
+          export LD_LIBRARY_PATH="$PWD/src-tauri/lib"
+          cd src-tauri && ../ui/node_modules/.bin/tauri bundle --config "$RUNNER_TEMP/bundle.json"
+        env:
+          # No FUSE on these machines: the bundler's own AppImages unpack themselves.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.plan.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.plan.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      # As a person would, on a machine that has neither the source nor DuckDB's library
+      # where the build left it.
+      - name: Install the .deb, run it, take it away
+        run: |
+          mv target/duckdb-download target/duckdb-away
+          deb="$(ls target/release/bundle/deb/*.deb)"
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb"
+          sudo apt-get install -y "./$deb"
+          ldd /usr/bin/charted | grep -F 'libduckdb.so => /usr/'
+          if ldd /usr/bin/charted | grep 'not found'; then exit 1; fi
+          charted --version
+          desktop-file-validate /usr/share/applications/charted.desktop || true
+          grep -x 'Exec=charted open %f' /usr/share/applications/charted.desktop
+          xvfb-run -a charted open --screenshot "$RUNNER_TEMP/deb.png"
+          test -s "$RUNNER_TEMP/deb.png"
+          sudo apt-get remove -y charted
+          test ! -e /usr/bin/charted && test ! -e /usr/lib/charted
+      - name: Run the AppImage
+        run: |
+          image="$(ls target/release/bundle/appimage/*.AppImage)"
+          chmod +x "$image"
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          "$image" --version
+          xvfb-run -a "$image" open --screenshot "$RUNNER_TEMP/appimage.png"
+          test -s "$RUNNER_TEMP/appimage.png"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: started-${{ matrix.runner }}
+          path: ${{ runner.temp }}/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.runner }}
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+
   desktop:
     name: Installer (${{ matrix.os }})
+    needs: check
     strategy:
       fail-fast: false
       matrix:
@@ -64,15 +207,22 @@ jobs:
             triple: aarch64-apple-darwin
             lib: libduckdb.dylib
             target: universal-apple-darwin
-            bundle: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            system: macos
+            bundle: |
+              target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+              target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - os: windows-latest
             triple: x86_64-pc-windows-msvc
             lib: duckdb.dll
+            system: windows
             # The .exe is the one to download; the .msi is for IT departments.
             bundle: |
               target/release/bundle/nsis/*-setup.exe
+              target/release/bundle/nsis/*-setup.exe.sig
               target/release/bundle/msi/*.msi
     runs-on: ${{ matrix.os }}
+    environment: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)) && 'release' || '' }}
     defaults:
       run:
         shell: bash
@@ -98,11 +248,103 @@ jobs:
           mkdir -p src-tauri/lib
           duckdb="$(grep -om1 'duckdb-download/[^/]*/v[0-9.]*' .cargo/config.toml | grep -o 'v[0-9.]*$')"
           cp "target/duckdb-download/${{ matrix.triple }}/$duckdb/${{ matrix.lib }}" src-tauri/lib/
+      - name: What is signed
+        id: plan
+        run: node packaging/release.mjs plan ${{ matrix.system }} "$RUNNER_TEMP/bundle.json"
+        env:
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+          HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+          HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAS_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+          HAS_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+          HAS_AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+          HAS_AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
       - name: Build
         run: |
           pnpm -C ui install --frozen-lockfile
           node bin/licenses
-          cd src-tauri && ../ui/node_modules/.bin/tauri build ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+          cd src-tauri && ../ui/node_modules/.bin/tauri build --no-bundle --no-sign --config "$RUNNER_TEMP/bundle.json" ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+      # The library ships beside charted.exe; Tauri signs its own files, not this one.
+      - name: Sign DuckDB's library
+        if: runner.os == 'Windows' && steps.plan.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          packaging/sign-windows.ps1 -Prepare
+          if ((Get-AuthenticodeSignature src-tauri/lib/duckdb.dll).Status -ne 'Valid') { packaging/sign-windows.ps1 src-tauri/lib/duckdb.dll }
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+      # Signs, and on macOS has Apple notarise the app and staples the answer to it, when
+      # there is something to sign with. The updater's archive is made from the result.
+      - name: Bundle
+        run: |
+          # An empty secret must be as good as none.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8 AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            [ -n "${!v}" ] || unset "$v"
+          done
+          if [ -n "${APPLE_API_KEY_P8:-}" ]; then
+            export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+            trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+            (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+            unset APPLE_API_KEY_P8
+          fi
+          target="${{ matrix.target }}"
+          (cd src-tauri && ../ui/node_modules/.bin/tauri bundle --config "$RUNNER_TEMP/bundle.json" ${target:+--target "$target"})
+          # Tauri notarises the app; the disk image it comes in is a download of its own.
+          if [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+            dmg="$(ls target/$target/release/bundle/dmg/*.dmg)"
+            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+            xcrun stapler staple "$dmg"
+          fi
+        env:
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_KEY_P8: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY_P8 || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.plan.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.plan.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      # What a Mac that has never seen charted checks: one identity on the app and on
+      # DuckDB's library, the hardened runtime, and Apple's word stapled to both downloads.
+      - name: Check the signature
+        if: runner.os == 'macOS' && steps.plan.outputs.signed == 'true'
+        run: |
+          app=target/universal-apple-darwin/release/bundle/macos/charted.app
+          dmg="$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          team() { codesign -dv --verbose=4 "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
+          test -n "$(team "$app")" && test "$(team "$app")" != "not set"
+          test "$(team "$app")" = "$(team "$app/Contents/Frameworks/libduckdb.dylib")"
+          codesign -dv --verbose=4 "$app" 2>&1 | grep -E 'flags=.*runtime'
+          xcrun stapler validate "$app"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type execute --verbose=2 "$app"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+      - name: Check the signatures
+        if: runner.os == 'Windows' && steps.plan.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe, target/release/bundle/msi/*.msi, src-tauri/lib/duckdb.dll)
+          if ($files.Count -ne 3) { throw "expected 3 files, found $($files.Count)" }
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            "$($f.Name): $($s.Status), $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$($f.Name) isn't properly signed" }
+          }
       - name: Check the app finds DuckDB
         if: runner.os == 'macOS'
         run: |
@@ -121,6 +363,8 @@ jobs:
       - name: Install with the setup program, run, uninstall
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          SIGNED: ${{ steps.plan.outputs.signed }}
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
@@ -135,6 +379,20 @@ jobs:
           $p = Start-Process (Join-Path $dir 'charted.exe') -ArgumentList '--version' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the installed app ended with $($p.ExitCode)" }
           if (Test-Path 'HKCU:\Software\Classes\.pbip') { throw 'charted took over .pbip files' }
+          $by = Join-Path $dir 'installed-by.txt'
+          if (Test-Path $by) { throw "a copy installed by hand says it came from $(Get-Content $by)" }
+          if ($env:SIGNED -eq 'true') {
+            foreach ($f in 'charted.exe', 'duckdb.dll', 'uninstall.exe') {
+              if ((Get-AuthenticodeSignature (Join-Path $dir $f)).Status -ne 'Valid') { throw "the installed $f isn't signed" }
+            }
+          }
+          # As winget runs it (packaging/winget): the copy then knows whose it is, and a later
+          # run by hand takes it back.
+          Start-Process $setup[0].FullName -ArgumentList '/S', '/INSTALLEDBY=winget' -Wait
+          if ((Get-Content $by -Raw).Trim() -ne 'winget') { throw 'the winget mark is wrong' }
+          Start-Process $setup[0].FullName -ArgumentList '/S' -Wait
+          if (Test-Path $by) { throw 'the winget mark stayed' }
+          Start-Process $setup[0].FullName -ArgumentList '/S', '/INSTALLEDBY=winget' -Wait
           # `_?=` keeps the uninstaller where it is instead of working from a copy, so that
           # it can be waited for and its exit code read; it then can't delete itself.
           $app = Join-Path $dir 'charted.exe'
@@ -167,22 +425,35 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [build, desktop]
+    needs: [build, linux, desktop]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
-          path: dist
-          merge-multiple: true
-      - name: Checksums
-        # An artifact with several files keeps their folders.
-        run: cd dist && find . -mindepth 2 -type f \( -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec mv -n {} . \; && sha256sum charted-*.tar.gz *.dmg *.exe *.msi > SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+          path: built
+      # An artifact with several files keeps their folders.
+      - name: Checksums, the update list, and the Homebrew and winget files
+        run: |
+          mkdir dist
+          find built -type f \( -name '*.tar.gz' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.sig' -o -name THIRD_PARTY_LICENSES.md \) -exec mv {} dist/ \;
+          node packaging/release.mjs files dist "${GITHUB_REF_NAME#v}"
+          (cd dist && sha256sum --check SHA256SUMS && tar -czf ../packages.tar.gz packages)
+          rm -f dist/*.sig
+          ls -la dist
+      # For the tap and winget-pkgs, which are sent by hand (docs/SIGNING-SETUP.md): not
+      # something people download.
+      - uses: actions/upload-artifact@v7
         with:
-          draft: true
-          files: |
-            dist/*.tar.gz
-            dist/*.dmg
-            dist/*.exe
-            dist/*.msi
-            dist/SHA256SUMS
+          name: package-manifests
+          path: packages.tar.gz
+      - name: Draft release
+        run: |
+          find dist -maxdepth 1 -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "charted ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md."
+        env:
+          GH_TOKEN: ${{ github.token }}

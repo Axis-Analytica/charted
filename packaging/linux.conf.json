@@ -1,0 +1,35 @@
+{
+  "build": { "beforeBuildCommand": { "script": "pnpm build:any", "cwd": "../ui" } },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "Business",
+    "homepage": "https://github.com/Axis-Analytica/charted",
+    "license": "Apache-2.0",
+    "shortDescription": "AI-native BI that runs on your computer",
+    "longDescription": "Get and shape data, build a semantic model with DAX, and design interactive reports, by hand or with an agent. Opens Power BI files and exports Power BI projects.",
+    "linux": {
+      "deb": {
+        "section": "misc",
+        "depends": ["libdbus-1-3", "libstdc++6", "xdg-desktop-portal", "xdg-utils", "shared-mime-info"],
+        "recommends": ["xdg-desktop-portal-gtk", "gnome-keyring"],
+        "desktopTemplate": "../pkgbuild/charted.desktop",
+        "files": {
+          "/usr/lib/charted/libduckdb.so": "lib/libduckdb.so",
+          "/usr/share/mime/packages/charted.xml": "../pkgbuild/charted.xml",
+          "/usr/share/doc/charted/LICENSE": "../LICENSE",
+          "/usr/share/doc/charted/NOTICE": "../NOTICE",
+          "/usr/share/doc/charted/THIRD_PARTY_LICENSES.md": "../THIRD_PARTY_LICENSES.md"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/lib/charted/libduckdb.so": "lib/libduckdb.so",
+          "/usr/share/doc/charted/LICENSE": "../LICENSE",
+          "/usr/share/doc/charted/NOTICE": "../NOTICE",
+          "/usr/share/doc/charted/THIRD_PARTY_LICENSES.md": "../THIRD_PARTY_LICENSES.md"
+        }
+      }
+    }
+  }
+}

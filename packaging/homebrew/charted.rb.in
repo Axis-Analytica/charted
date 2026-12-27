@@ -1,0 +1,28 @@
+cask "charted" do
+  version "{{version}}"
+  sha256 "{{sha256:dmg}}"
+
+  url "https://github.com/Axis-Analytica/charted/releases/download/v#{version}/charted_#{version}_universal.dmg"
+  name "charted"
+  desc "AI-native business intelligence that opens Power BI files"
+  homepage "https://github.com/Axis-Analytica/charted"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :big_sur"
+
+  app "charted.app"
+  binary "#{appdir}/charted.app/Contents/MacOS/charted"
+
+  zap trash: [
+    "~/Library/Application Support/charted",
+    "~/Library/Application Support/io.github.axisanalytica.charted",
+    "~/Library/Caches/charted",
+    "~/Library/Caches/io.github.axisanalytica.charted",
+    "~/Library/WebKit/charted",
+    "~/Library/WebKit/io.github.axisanalytica.charted",
+  ]
+end

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: AxisAnalytica.charted
+PackageVersion: {{version}}
+PackageLocale: en-US
+Publisher: Axis Analytica
+PublisherUrl: https://github.com/Axis-Analytica
+PublisherSupportUrl: https://github.com/Axis-Analytica/charted/issues
+PrivacyUrl: https://github.com/Axis-Analytica/charted/blob/main/docs/PRIVACY.md
+PackageName: charted
+PackageUrl: https://github.com/Axis-Analytica/charted
+License: Apache-2.0
+LicenseUrl: https://github.com/Axis-Analytica/charted/blob/main/LICENSE
+ShortDescription: AI-native business intelligence that runs on your computer and opens Power BI files.
+Moniker: charted
+Tags:
+- bi
+- business-intelligence
+- dashboard
+- dax
+- power-bi
+ReleaseNotesUrl: https://github.com/Axis-Analytica/charted/releases/tag/v{{version}}
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
