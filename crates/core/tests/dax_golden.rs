@@ -2422,13 +2422,12 @@ fn topn_blank_sorts_between_zero_and_negatives() {
     assert_eq!(num(&top2, &[2025.0, 10.0]), 12.0);
 }
 
-/// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` under a
-/// slicer on Product[Category]. Power BI ranks the bare measure in the outer filter,
-/// so the products tie and July 2025 camping is 11 (Lamp 8 + Stove 2 + Tent 1), not
-/// the textbook top two. A group-by, a filter on another table, a column order-by and
-/// `ROUND ( [Quantity] / 10, 0 )` still rank per row.
+/// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` ranks each
+/// product, also under a slicer on Product[Category]: July 2025 camping is Lamp 8 + Stove
+/// 2 = 10. Power BI's own visual query says 11 there (Tent's 1 as well) though TOPN keeps
+/// two rows in it, and every other way of asking gives 10: see conformance/known.json.
 #[test]
-fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
+fn topn_by_a_bare_measure_ranks_each_row_under_a_slicer_on_the_same_table() {
     let f = fixture();
     let shapes = shapes(&f.model);
     let base = |name: &str| -> VisualQuery {
@@ -2499,7 +2498,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         (3.0, 8.0),
         (4.0, 10.0),
         (6.0, 10.0),
-        (7.0, 11.0),
+        (7.0, 10.0),
         (9.0, 6.0),
         (10.0, 4.0),
     ];
@@ -2508,8 +2507,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         assert_eq!(at(&camping, &[month(m)]), qty, "month {m}");
     }
 
-    // No filter on Product, a group-by (the category filter is grouping) and a
-    // filter on another table still rank each product.
+    // No filter on Product, a group-by, and a filter on another table.
     assert_eq!(at(&rows("Top 2 Products Qty", "card"), &[]), 81.0);
     assert_eq!(
         at(
@@ -2540,8 +2538,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         18.0
     );
 
-    // The category slicer does make the products tie, but the group-by is Product, so
-    // VALUES sees one product and the sum is that product's quantity.
+    // Grouped by product, VALUES has one product: the sum is that product's quantity.
     let by_product = rows("Top 2 Products Qty", "by product, camping");
     let quantity = rows("Quantity", "by product, camping");
     assert_eq!(by_product.len(), quantity.len());
@@ -2549,7 +2546,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         assert!(a.iter().zip(b).all(|(x, y)| same(x, y)), "{a:?} vs {b:?}");
     }
 
-    // A column order-by and an expression around the measure still see the row.
+    // A column as the order, and an expression around the measure.
     assert_eq!(
         at(
             &rows("Cheapest Two", "by month in 2025, camping"),
