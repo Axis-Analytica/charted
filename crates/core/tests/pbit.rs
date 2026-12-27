@@ -1,5 +1,5 @@
 //! The experimental `.pbit`: which rows it holds, where the real ones are read from, and
-//! that charted opens it with its rows. No Power BI Desktop has opened one.
+//! that charted opens it with its rows. Power BI Desktop does too (seen on 2026-12-27).
 use charted_compiler::steps::{Source, Step};
 use charted_core::interop::export_report;
 use charted_core::pbit::{MAX_ROWS, PbitOptions, export};
