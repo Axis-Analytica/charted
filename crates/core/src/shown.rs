@@ -2,6 +2,7 @@
 //! small charts, how many rows, and how large the numbers. Power BI chooses rows for the one and units for
 //! the other in its own way (`charted_tmdl::pbir`'s `seen.rs` says what is done with it).
 
+use charted_engine::Database;
 use charted_model::{Model, Visual};
 use charted_tmdl::pbir::{Seen, Shown};
 use serde_json::Value;
@@ -17,17 +18,27 @@ const ALL: Duration = Duration::from_secs(30);
 /// Looks at every visual whose drawing depends on its data. One whose query fails is left out.
 pub fn seen(session: &Session) -> Seen {
     let model = &session.project.model;
+    seen_in(model, session.schema(), session.database(), &|| false)
+}
+
+/// [`seen`], for a job that works on its own copy and can be cancelled.
+pub(crate) fn seen_in(
+    model: &Model,
+    schema: &Schema,
+    db: &Database,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Seen {
     let start = Instant::now();
     let mut out = Seen::new();
     for v in model.report.pages.iter().flat_map(|p| &p.visuals) {
         let left = ALL.saturating_sub(start.elapsed());
-        if left.is_zero() {
+        if left.is_zero() || cancelled() {
             break;
         }
-        let Some(sql) = sql(model, session.schema(), v) else {
+        let Some(sql) = sql(model, schema, v) else {
             continue;
         };
-        let rows = session.database().json_rows_within(&sql, ONE.min(left));
+        let rows = db.json_rows_within(&sql, ONE.min(left), cancelled);
         let row = rows.ok().flatten().and_then(|r| {
             let first = r.into_iter().next()?;
             serde_json::from_str::<Value>(&first).ok()

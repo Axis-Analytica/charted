@@ -46,6 +46,30 @@ pub struct ColumnInfo {
     pub duckdb_type: String,
 }
 
+/// Runs `f` on `conn`, whose interrupt handle is handed to `register` first, so its queries
+/// can be cancelled from another thread. `f` doesn't run, and the answer is `None`, when
+/// `register` returns false.
+///
+/// DuckDB forgets an interrupt that arrives before the statement starts executing, so
+/// whoever holds the handle must keep interrupting until this returns.
+pub fn interruptible<T, E>(
+    conn: &Connection,
+    register: impl FnOnce(Arc<InterruptHandle>) -> bool,
+    f: impl FnOnce(&Connection) -> Result<T, E>,
+) -> Result<Option<T>, E> {
+    if !register(conn.interrupt_handle()) {
+        return Ok(None);
+    }
+    f(conn).map(Some)
+}
+
+/// Each row of `from` (`(SELECT …) AS q`) as a JSON object.
+pub fn json_rows(conn: &Connection, from: &str) -> Result<Vec<String>, DbError> {
+    let mut stmt = conn.prepare(&format!("SELECT to_json(q)::VARCHAR FROM {from}"))?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// `dax_general_number(DOUBLE) -> VARCHAR`. NULL stays NULL; every other value is
 /// `charted_dax::format::general_number`.
 struct GeneralNumber;
@@ -342,6 +366,15 @@ impl Database {
         Ok(self.lock().try_clone()?)
     }
 
+    /// A connection that goes on seeing the tables as they are now, however long it is
+    /// used: what is loaded or changed afterwards isn't there for it.
+    pub fn pinned(&self) -> Result<Connection, DbError> {
+        let conn = self.connection()?;
+        // The transaction begins with the first look, not with BEGIN.
+        conn.execute_batch("BEGIN TRANSACTION; SELECT count(*) FROM duckdb_tables();")?;
+        Ok(conn)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -355,40 +388,18 @@ impl Database {
         Ok(query_arrow_ipc(&conn, sql)?)
     }
 
-    /// Runs `f` on a connection of its own, whose interrupt handle is handed to `register`
-    /// first, so its queries can be cancelled from another thread. `f` doesn't run, and
-    /// the answer is `None`, when `register` returns false.
-    ///
-    /// DuckDB forgets an interrupt that arrives before the statement starts executing,
-    /// so whoever holds the handle must keep interrupting until this returns.
-    pub fn interruptible<T, E: From<DbError>>(
-        &self,
-        register: impl FnOnce(Arc<InterruptHandle>) -> bool,
-        f: impl FnOnce(&Connection) -> Result<T, E>,
-    ) -> Result<Option<T>, E> {
-        let conn = self.connection()?;
-        if !register(conn.interrupt_handle()) {
-            return Ok(None);
-        }
-        f(&conn).map(Some)
-    }
-
     /// Runs `sql` and returns each row as a JSON object (via DuckDB's `to_json`).
     pub fn json_rows(&self, sql: &str, limit: Option<u64>) -> Result<Vec<String>, DbError> {
-        let conn = self.connection()?;
         let limit = limit.map(|n| format!(" LIMIT {n}")).unwrap_or_default();
-        let mut stmt = conn.prepare(&format!(
-            "SELECT to_json(q)::VARCHAR FROM ({sql}) AS q{limit}"
-        ))?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        json_rows(&self.connection()?, &format!("({sql}) AS q{limit}"))
     }
 
-    /// Like `json_rows`, or None if it takes longer than `limit`.
+    /// Like `json_rows`, or None if it takes longer than `limit` or is cancelled.
     pub fn json_rows_within(
         &self,
         sql: &str,
         limit: std::time::Duration,
+        cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Result<Option<Vec<String>>, DbError> {
         let conn = self.connection()?;
         let handle = conn.interrupt_handle();
@@ -397,22 +408,19 @@ impl Database {
         std::thread::scope(|s| {
             s.spawn(|| {
                 let waiting = waiting;
-                let mut wait = limit;
+                let start = std::time::Instant::now();
+                let wait = std::time::Duration::from_millis(50);
                 // Again and again: an interrupt before the statement starts is forgotten.
-                while waiting.recv_timeout(wait) == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                while waiting.recv_timeout(wait.min(limit))
+                    == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
                 {
-                    late.store(true, std::sync::atomic::Ordering::Relaxed);
-                    handle.interrupt();
-                    wait = std::time::Duration::from_millis(50);
+                    if start.elapsed() >= limit || cancelled() {
+                        late.store(true, std::sync::atomic::Ordering::Relaxed);
+                        handle.interrupt();
+                    }
                 }
             });
-            let run = || {
-                let mut stmt =
-                    conn.prepare(&format!("SELECT to_json(q)::VARCHAR FROM ({sql}) AS q"))?;
-                let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-                Ok::<_, DbError>(rows.collect::<Result<Vec<_>, _>>()?)
-            };
-            let result = run();
+            let result = json_rows(&conn, &format!("({sql}) AS q"));
             drop(done);
             match result {
                 Err(_) if late.load(std::sync::atomic::Ordering::Relaxed) => Ok(None),

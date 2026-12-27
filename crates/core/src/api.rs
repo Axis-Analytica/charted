@@ -448,6 +448,18 @@ pub enum DataRequest {
     ExportCheck {
         themed: bool,
     },
+    /// What a Power BI template of the project would hold and ask (JSON `TemplateCheck`).
+    TemplateCheck {
+        tag: String,
+    },
+    /// Writes the project as a Power BI template (`.pbit`), and answers with what it holds
+    /// (a list of `TemplateTable`). `Cancel` with its tag stops it; so does closing the
+    /// project.
+    ExportTemplate {
+        path: String,
+        options: crate::pbit::PbitOptions,
+        tag: String,
+    },
     /// The bytes of an image file to place on a report page (PNG, JPEG, GIF, WebP or
     /// SVG, at most 5 MB).
     ReadImage {
@@ -599,6 +611,14 @@ pub enum DataJob {
     Tagged(Database, String, Running, String, u64),
     /// Cancelled as a tagged query is.
     Export(Database, Box<ExportJob>, Running, String, u64),
+    /// A template to write, or without a file to look at. Cancelled as a tagged query is.
+    Template(
+        Box<crate::pbit::Work>,
+        Option<(PathBuf, crate::pbit::PbitOptions)>,
+        Running,
+        String,
+        u64,
+    ),
     Explain(Database, Box<crate::explain::Plan>, Running, String, u64),
     FieldValues(Database, String),
     Relationship(Database, String),
@@ -693,6 +713,17 @@ impl DataJob {
                         as_text: w.as_text,
                     };
                     Ok(serde_json::to_vec(&file).unwrap_or_default())
+                });
+            }
+            DataJob::Template(work, file, running, tag, id) => {
+                return running.run_on(&work.conn, &tag, id, |_, cancelled| {
+                    let done = match &file {
+                        Some((path, options)) => {
+                            serde_json::to_vec(&crate::pbit::run(&work, path, options, cancelled)?)
+                        }
+                        None => serde_json::to_vec(&crate::pbit::check(&work, cancelled)?),
+                    };
+                    Ok(done.unwrap_or_default())
                 });
             }
             DataJob::Explain(db, plan, running, tag, id) => {
@@ -829,6 +860,18 @@ impl Running {
         id: u64,
         f: impl FnOnce(&charted_engine::Connection, &(dyn Fn() -> bool + Sync)) -> Result<T, CoreError>,
     ) -> Result<T, ApiError> {
+        let conn = db.connection().map_err(CoreError::from)?;
+        self.run_on(&conn, tag, id, f)
+    }
+
+    /// `run`, on a connection that nothing else uses meanwhile.
+    fn run_on<T>(
+        &self,
+        conn: &charted_engine::Connection,
+        tag: &str,
+        id: u64,
+        f: impl FnOnce(&charted_engine::Connection, &(dyn Fn() -> bool + Sync)) -> Result<T, CoreError>,
+    ) -> Result<T, ApiError> {
         let cancelled = || ApiError {
             code: "cancelled".into(),
             message: "the request was cancelled, or a newer one replaced it".into(),
@@ -840,7 +883,8 @@ impl Running {
         let stopping = || SHUTTING_DOWN.load(std::sync::atomic::Ordering::SeqCst);
         // Dropped when this job ends, which ends `RunningQuery::stop`.
         let alive = Arc::new(());
-        let result = db.interruptible(
+        let result = charted_engine::interruptible(
+            conn,
             |handle| {
                 let mut m = self.lock();
                 // A newer query with this tag got here first.
@@ -1348,6 +1392,29 @@ impl App {
     }
 
     /// Resolves a data request; run the job after releasing any lock on the `App`.
+    /// A template to make, from the project as it is now.
+    fn template(
+        &self,
+        s: &Session,
+        file: Option<(PathBuf, crate::pbit::PbitOptions)>,
+        tag: &str,
+    ) -> Result<DataJob, ApiError> {
+        let work = crate::pbit::Work::of(s)?;
+        if file.is_some() {
+            let mut exports = self.exports.lock().unwrap_or_else(|p| p.into_inner());
+            exports.push(tag.to_string());
+        }
+        let running = self.running.clone();
+        let id = running.number();
+        Ok(DataJob::Template(
+            Box::new(work),
+            file,
+            running,
+            tag.to_string(),
+            id,
+        ))
+    }
+
     pub fn data_job(&self, request: DataRequest) -> Result<DataJob, ApiError> {
         if let DataRequest::Cancel { tags } = &request {
             self.running.cancel(tags);
@@ -1633,6 +1700,11 @@ impl App {
                 let queries = &s.project.queries;
                 let notes = crate::interop::export_report(model, queries, *themed);
                 return Ok(DataJob::Ready(json(Ok(notes))?));
+            }
+            DataRequest::TemplateCheck { tag } => return self.template(s, None, tag),
+            DataRequest::ExportTemplate { path, options, tag } => {
+                let file = (PathBuf::from(path), options.clone());
+                return self.template(s, Some(file), tag);
             }
             DataRequest::OssieDiff { path } => {
                 let d = crate::interop::import_diff(model, Path::new(path))

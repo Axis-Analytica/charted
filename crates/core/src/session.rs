@@ -45,6 +45,9 @@ pub enum CoreError {
     /// tables, with how many rows.
     #[error("this template would hold rows of your data, which anyone who gets the file can read: {}. Nothing was written", .0.join(", "))]
     RealRows(Vec<String>),
+    /// A file that couldn't be written, with what to do about it.
+    #[error("couldn't write {}: {}", .0.display(), crate::atomic::advice(.0, .1))]
+    CantWrite(PathBuf, #[source] std::io::Error),
 }
 
 impl CoreError {
@@ -67,6 +70,7 @@ impl CoreError {
             CoreError::Postgres(_) => "postgres",
             CoreError::PowerBiDesktopFile(_) => "powerBiDesktopFile",
             CoreError::RealRows(_) => "realRows",
+            CoreError::CantWrite(path, e) => crate::atomic::trouble(path, e),
         }
     }
 
@@ -93,6 +97,7 @@ impl CoreError {
             }
             CoreError::Postgres(p) => serde_json::to_string(p).ok(),
             CoreError::PowerBiDesktopFile(kind) => Some(kind.name().into()),
+            CoreError::CantWrite(path, _) => Some(path.display().to_string()),
             _ => None,
         }
     }
