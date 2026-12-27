@@ -130,7 +130,7 @@ export function ExportTemplate({ project, theme }: { project: ProjectSnapshot; t
     >
       <div className="import-report template-export">
         <div className="template-path">
-          <p className="dialog-message mono">{plan.path}</p>
+          <p className="dialog-message mono"><bdi dir="ltr">{plan.path}</bdi></p>
           <Button variant="ghost" size="sm" onPress={() => void pick().then((path) => path && setPlan((p) => p && { ...p, path }))}>
             {t("Change…")}
           </Button>

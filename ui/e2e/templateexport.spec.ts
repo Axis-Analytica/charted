@@ -212,3 +212,26 @@ test("an export can be stopped, and says what to do when it can't write", async 
   await expect(failed).toContainText("Choose another folder", slow);
   await shot(page, "09-cant-write");
 });
+
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143 Safari/537.36";
+test("in Arabic the dialog is mirrored and all of it is translated", async ({ page, browser }) => {
+  await fromSchema(page, "arabic", true);
+  const other = await (await browser.newContext({ locale: "ar", userAgent: UA, viewport: { width: 1600, height: 1000 } })).newPage();
+  await other.goto("/");
+  await expect(other.locator("html")).toHaveAttribute("dir", "rtl");
+  await other.evaluate((file) => {
+    (window as unknown as { __chartedPick: () => string }).__chartedPick = () => file;
+  }, `${out}/arabic.pbit`);
+  await other.getByRole("button", { name: "تصدير", exact: true }).click();
+  const item = other.getByRole("menuitem", { name: /pbit/ });
+  await expect(item).toBeVisible();
+  await shot(other, "10-arabic-menu");
+  await item.click();
+  const d = other.getByRole("dialog");
+  await expect(d.locator(".template-asks")).toBeVisible({ timeout: 30_000 });
+  await d.getByRole("radio").last().check();
+  await expect(d.getByRole("checkbox")).toBeVisible();
+  await expect(d).not.toContainText(/\b(rows|file|tables|whoever)\b/);
+  await shot(other, "11-arabic");
+  await other.context().close();
+});
