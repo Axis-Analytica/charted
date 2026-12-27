@@ -33,7 +33,7 @@ file is the full list.
 ### Data
 
 - charted only imports data. There is no DirectQuery and no live connection to a published model.
-- Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. PostgreSQL has not been tried against a real server. SQL Server, SharePoint, Snowflake and the rest are not there yet.
+- Sources: CSV, Excel, JSON, Parquet, folders of CSV files, files on the web, SQLite and PostgreSQL. SQL Server, SharePoint, Snowflake and the rest are not there yet.
 - A table whose Power Query charted can't run arrives with its columns and no rows, or with the rows the `.pbix` held. The query is kept and goes back on export.
 - Nothing refreshes on a schedule, and there is nowhere to publish to: charted is an editor on your computer.
 
@@ -250,9 +250,26 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - No "Detect data type" button except on a new CSV. **(unverified)**
 - No query groups, M parameters or custom functions. No fuzzy merge. Merge expands the
   chosen columns directly (no nested-table column).
-- SQLite tables are typed in, not listed. PostgreSQL has not been tested against a real
-  server (its SQL, M, consent and keyring flow are tested). Folder combines CSV files
-  only. Excel from the web is not read.
+- SQLite tables are typed in, not listed. Folder combines CSV files only. Excel from the
+  web is not read.
+- PostgreSQL has been tried on versions 15 and 18, and CI tests it on 14, 17 and 18. Its
+  limits:
+  - It signs in with a user name and password only: no client certificates, Kerberos or
+    cloud identities. The connection is encrypted when the server offers it, but the
+    server's certificate is not checked, and there is no setting for it in the window;
+    start charted with `PGSSLMODE=verify-full` (and `PGSSLROOTCERT`) to insist on both.
+  - A step that filters rows (by comparing, not by "contains"), picks columns or keeps the
+    first rows runs on the server. Everything else, grouping and merging included, runs
+    in charted on the rows that are left.
+  - `numeric` without a size, or with more than 38 digits, loads as a decimal number of
+    about 15 digits. Arrays and composite types load as JSON text; enums, UUIDs, intervals
+    and times with a zone as text. `infinity` dates load as blank. Columns whose names
+    differ only in capitals get a number added. A `bigint` above 9,007,199,254,740,992 is
+    stored exactly but shown rounded, as from any source.
+  - A load or refresh can't be cancelled, as with every source. While charted waits for a
+    server that doesn't answer (10 seconds at most), the window waits too.
+  - A PostgreSQL query in an imported Power BI project isn't connected: its table arrives
+    with its columns and no rows, and the query goes back on export.
 - M that charted writes but nobody has opened in Power BI Desktop: Excel and Folder
   sources, and the JSON column steps. SQLite exports through ODBC.
 - Close & Apply shows one progress message, not per-table progress. Apply clears the

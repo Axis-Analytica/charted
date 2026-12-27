@@ -8,6 +8,10 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- Get data from PostgreSQL connects first and lists the tables and views you can read, by
+  schema, to choose one or several from. Schema and table names are no longer typed in.
+- When a refresh, a load or a project being opened needs a database password or a connector,
+  charted asks for it and goes on. A password the server refuses can be entered again.
 - A gallery of sample reports, from the Welcome screen, the File menu and the command
   palette: an executive summary, sales against target, a budget variance, a support desk and
   the Harbor & Pine sales page. Each answers one question, and names the idea behind its
@@ -248,6 +252,19 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- PostgreSQL, tried for the first time on real servers:
+  - After a column changed on the server, Refresh and previews missed it, failed, or showed
+    wrong values without an error, until charted was restarted. They now read the table as it is.
+  - `money` and columns of a domain type loaded as text, and arrays, enums, intervals and
+    composite values as types charted doesn't have. They load as numbers, dates and text.
+    `infinity` dates load as blank.
+  - A wrong password couldn't be corrected. Cancelling the password or download question
+    asked it again at once.
+  - A project whose database can't be reached opens, with those tables empty and a banner
+    that offers Refresh. It used not to open at all.
+  - A server that doesn't answer is given up on after 10 seconds.
+  - Errors say what is wrong (the server's name, the port, the password, the database, the
+    table, the right to read it) and what to do, in your language.
 - Made-up rows agree with each other, so a sample used as a template, or a page on a schema,
   starts with believable numbers. A target or budget is near what it is for, this year near
   last year, costs below prices, and most tickets are answered in time; sales against target

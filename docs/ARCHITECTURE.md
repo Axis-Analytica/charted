@@ -57,7 +57,8 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `dataview.rs` | The Data view: pages by rowid range, sorted or filtered order as an index table, distinct values, statistics, find. |
 | `visualq.rs` | A report visual to a query: roles to groups and values, filters from the report, page, visual and slicers, highlight, matrix levels, drill. |
 | `queryedit.rs` | Query editor previews, step info (SQL and M), profiles, and analyses (first row, split parts, types, JSON structure). |
-| `sources.rs` | Excel to cached CSV, CSV detection, extension consent, PostgreSQL passwords in the system keyring, source stamps. |
+| `sources.rs` | Excel to cached CSV, CSV detection, extension consent, source stamps. |
+| `postgres.rs` | PostgreSQL: passwords in the system keyring, the read-only connection, the list of tables, how each column is read, and errors as what to do. |
 | `madeup.rs` | A schema to tables with made-up rows: writes them as Parquet, says which tables have such rows now and where each table is in its database. |
 | `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
 | `pbit.rs` | The experimental `.pbit` export: which rows it holds, and the choice between those and the real source. |

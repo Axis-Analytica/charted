@@ -476,7 +476,8 @@ L. Strong for the mapping, standard for settings.*
   on a Mac ([demos/pbix.md](demos/pbix.md)).
 
 **Stage 18. Data sources.** *After launch, unless testers hit it. L. Standard.*
-- PostgreSQL checked against a real server; MySQL; SQL Server through a Rust driver.
+- Done: PostgreSQL checked against real servers, and tested on them in CI.
+- MySQL; SQL Server through a Rust driver.
 - M parameters, since server and database names live there.
 
 **Stage 18a. JSON columns, the follow-ups.** *Should; the Power BI check is launch. M.

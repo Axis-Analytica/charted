@@ -94,8 +94,8 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
     Get data once more: now it is. Search "data": *SQLite database*, *PostgreSQL
     database* and *Enter data* remain. On a Mac, no suggestion bubble from the system
     appears under the search box while typing (nor under the Fields pane's).
-22. *PostgreSQL database* and *SQLite database* open their own dialogs; *Enter data*
-    opens the grid.
+22. *PostgreSQL database* asks for the server and who signs in, *Connect* lists its tables
+    and views; *SQLite database* opens its own dialog; *Enter data* opens the grid.
 
 ## What to send back
 

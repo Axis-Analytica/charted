@@ -135,9 +135,45 @@ jobs:
           path: ui/test-results
           retention-days: 7
 
+  # PostgreSQL as a source, against real servers: the oldest version still maintained and
+  # the newest. The other jobs show these tests as ignored, as they have no server.
+  postgres:
+    name: PostgreSQL ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [14, 18]
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:${{ matrix.version }}
+        env:
+          POSTGRES_PASSWORD: made-up-admin-pw
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: System libraries (the keyring talks D-Bus)
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p charted-core --test postgres -- --ignored
+        env:
+          CHARTED_TEST_POSTGRES: postgresql://postgres:made-up-admin-pw@127.0.0.1:5432
+
   ui:
     name: UI and end-to-end
     runs-on: ubuntu-24.04
+    # For postgres.spec.ts, which is skipped where there is no server.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: made-up-admin-pw
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - name: System libraries (the keyring talks D-Bus)
@@ -192,6 +228,8 @@ jobs:
         working-directory: ui
       - run: pnpm exec playwright test
         working-directory: ui
+        env:
+          CHARTED_TEST_POSTGRES: postgresql://postgres:made-up-admin-pw@127.0.0.1:5432
       - name: Keep the end-to-end results of a failed run
         if: failure()
         uses: actions/upload-artifact@v7

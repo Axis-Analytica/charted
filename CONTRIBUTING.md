@@ -45,6 +45,11 @@ Focused runs:
   Leave `CHROMIUM_PATH` out to use Playwright's own Chromium
   (`pnpm exec playwright install chromium` once).
   The specs share one sample project, so a spec that changes it must undo the change.
+- **PostgreSQL:** needs a server the tests may make databases and users on, so they are
+  ignored without one. Give it as
+  `CHARTED_TEST_POSTGRES=postgresql://postgres:PASSWORD@127.0.0.1:5432`, then
+  `bin/heavy cargo test -p charted-core --test postgres -- --ignored` and the
+  `postgres.spec.ts` end-to-end spec.
 
 ## How the code is laid out
 

@@ -185,15 +185,15 @@ PBIR import and export at the same time (a row in `crates/tmdl/src/pbir/format.r
 
 ## Data and model
 
-- **Connectors.** Have: CSV, Excel, Parquet, JSON, folders of CSV, SQLite, PostgreSQL
-  (never tested against a real server), web files. An imported project whose M uses
+- **Connectors.** Have: CSV, Excel, Parquet, JSON, folders of CSV, SQLite, PostgreSQL,
+  web files. An imported project whose M uses
   another source comes in with its columns but no data, so connectors are the first
   thing between a real project and "it works". By what organisations use and what it
   costs:
   - **SQL Server / Azure SQL** (by far the commonest Power BI source). No official
     DuckDB extension: a Rust TDS driver (`tiberius`) into DuckDB. SQL logins first;
     Windows and Entra ID sign-in later. Difficulty 6.
-  - **PostgreSQL (verified) and MySQL / MariaDB** through DuckDB's own extensions. 3.
+  - **MySQL / MariaDB** through DuckDB's own extension, as PostgreSQL is. 3.
   - **Cloud files and lake formats** DuckDB reads natively: S3, Azure Blob/ADLS, GCS,
     Delta and Iceberg tables. 3.
   - **ODBC**, which covers many databases in one go (Oracle, Snowflake, Databricks,
@@ -250,7 +250,7 @@ be. Difficulty out of 10 in brackets.
 2. **M12: formatting depth (4).** Not started. The Format pane settings above for every chart,
    per-series and per-point colours, conditional colour (fx), area and stacked area,
    all through PBIR both ways.
-3. **M13: data sources (5).** SQL Server, PostgreSQL verified, MySQL, cloud files and
+3. **M13: data sources (5).** SQL Server, MySQL, cloud files and
    Delta/Iceberg, ODBC, OData, Excel and Parquet folders and Excel from the web; then
    SharePoint/OneDrive and native Snowflake/BigQuery/Databricks as users ask. Plus the
    Power Query pieces real projects lean on: M parameters (server and database names
