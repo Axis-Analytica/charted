@@ -594,7 +594,7 @@ fn visual_json(
     // Formatting in Power BI's own objects, and what was written of it, so that an import
     // can tell what someone changed in Power BI from what is charted's own.
     let mut written = format::write(v, page, theme, shown, &mut visual, pictures);
-    fields::write(model, v, &mut visual);
+    fields::write(model, v, theme, &mut visual);
     let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
     written.insert(BY_FIELD.into(), by_field.json());
     if v.visual_type == "actionButton" {

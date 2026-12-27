@@ -1285,6 +1285,16 @@ pub(super) fn write(
     write_ground(v, page, theme, objects, visual, &mut written);
     write_pictures(&v.visual_type, objects, visual, &mut written, pictures);
     let mut put = |at: At, p: (&str, &str), x: Value| put(visual, &mut written, at, p, x);
+    if TABLES.contains(&v.visual_type.as_str())
+        && drawn::tight(v, theme, objects, shown.and_then(|s| s.rows))
+    {
+        for side in ["top", "bottom"] {
+            let none = Kind::Number(0.0, 100.0)
+                .write(&json!(0))
+                .unwrap_or_default();
+            put(At::Container, ("padding", side), none);
+        }
+    }
     let on = || json!({ "expr": { "Literal": { "Value": "true" } } });
     let text = |o: &str, p: &str| objects.get(o)?.get(p)?.as_str().filter(|s| !s.is_empty());
     match v.visual_type.as_str() {

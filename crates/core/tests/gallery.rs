@@ -545,6 +545,15 @@ fn an_export_says_what_the_data_makes_of_a_page() {
                 w.trim_end_matches('D').parse::<f64>().ok()
             });
             let sum: f64 = widths.sum();
+            if v.visual_type == "table" {
+                assert_eq!(seen[&v.id].rows, Some(rows(&app, p, v).len() - 1), "{id}");
+            }
+            // The headline tables on cards: one row, in a round border.
+            let tight = file["visual"]["visualContainerObjects"]
+                .get("padding")
+                .is_some();
+            let card = sum > 0.0 && v.position.width == 299.0;
+            assert_eq!(tight, card, "{id}");
             assert!(
                 sum <= v.position.width - 22.0,
                 "{id}: {sum} in {}",

@@ -313,6 +313,59 @@ fn card_of(theme: &Value, c: &Colors) -> String {
     own.and_then(hex).unwrap_or(&c.card).to_string()
 }
 
+/// How far Power BI keeps a visual's content from its sides for its border: the line, and for
+/// round corners about where the curve ends (5 pixels for 12, 2 for 4, measured). It is there
+/// beside the visual's padding.
+pub(super) fn inset(v: &Visual, theme: &ReportTheme) -> f64 {
+    let background = |name: &str| v.objects.get("background").and_then(|b| b.get(name));
+    let of_theme = |name: &str| says(&theme.json, &v.visual_type, "border", name);
+    let shown = background("border").or_else(|| of_theme("show"));
+    if shown == Some(&json!(false)) {
+        return 0.0;
+    }
+    let own = background("radius").and_then(Value::as_f64);
+    let own = own.filter(|r| *r > 0.0);
+    let radius = own.or_else(|| of_theme("radius")?.as_f64());
+    (1.0 + 0.3 * radius.unwrap_or(f64::from(RADIUS))).ceil()
+}
+
+/// Whether the rows of a table fit in its visual only without the padding above and below
+/// them: a round border takes from the height too. `out` is what [`objects`] gave, and `rows`
+/// how many there are (one, when that isn't known).
+pub(super) fn tight(v: &Visual, theme: &ReportTheme, out: &Objects, rows: Option<usize>) -> bool {
+    let border = inset(v, theme);
+    if !made_here(&v.id) || border <= 1.0 {
+        return false;
+    }
+    let get = |o: &str, p: &str| out.get(o).and_then(|x| x.get(p));
+    let default = |o: &str, p: &str| Some(&catalog::visual(&v.visual_type)?.prop(o, p)?.default);
+    let size = |o: &str, p: &str| get(o, p).or_else(|| default(o, p)).and_then(Value::as_f64);
+    let line = |o: &str, p: &str| size(o, p).filter(|n| *n > 0.0).map(|n| n * LINE);
+    let on = |o: &str, p: &str| get(o, p) == Some(&json!(true));
+    let text = line("grid", "fontSize").unwrap_or(16.0);
+    let pad = 2.0 * size("grid", "rowPadding").unwrap_or(0.0);
+    let row = text + pad + 1.0;
+    let mut need = line("headers", "fontSize").unwrap_or(text) + pad + 9.0;
+    need += row * rows.unwrap_or(1).max(1) as f64;
+    if on("totals", "show") || on("totals", "rows") {
+        need += line("totals", "fontSize").unwrap_or(text) + pad + 1.0;
+    }
+    if on("title", "show") {
+        need += line("title", "fontSize").unwrap_or(16.0) + 2.0;
+    }
+    if on("title", "subtitleShow") {
+        need += line("title", "subtitleFontSize").unwrap_or(16.0) + 2.0;
+    }
+    let room = v.position.height - 2.0 * border;
+    // Worked out to within a pixel or two.
+    need > room - 2.0 * PADDING - 2.0 && need <= room
+}
+
+/// The height of a line of text, by its size (Segoe UI).
+const LINE: f64 = 1.33;
+/// The padding of a visual, where nothing is said.
+const PADDING: f64 = 5.0;
+
 /// What is behind the cells of a table.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Ground {

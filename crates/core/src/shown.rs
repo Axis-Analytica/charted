@@ -1,5 +1,5 @@
 //! What a report's data says of how charted draws it, for an export to Power BI: how many
-//! small charts, and how large the numbers. Power BI chooses rows for the one and units for
+//! small charts, how many rows, and how large the numbers. Power BI chooses rows for the one and units for
 //! the other in its own way (`charted_tmdl::pbir`'s `seen.rs` says what is done with it).
 
 use charted_model::{Model, Visual};
@@ -47,8 +47,13 @@ fn fields(v: &Visual) -> impl Iterator<Item = (&'static str, usize)> + '_ {
     (NUMBERS.iter()).flat_map(move |r| (0..of(r)).map(move |i| (*r, i)))
 }
 
-/// One row about a visual: `panels`, `stack`, and `role:index` for each number.
+/// One row about a visual: `panels`, `stack`, and `role:index` for each number, or a table's
+/// `rows`.
 fn sql(model: &Model, schema: &Schema, v: &Visual) -> Option<String> {
+    if v.visual_type == "table" {
+        let data = report_visual_sql(model, schema, &v.id, &VisualSqlOptions::default()).ok()?;
+        return Some(format!("SELECT count(*) AS rows FROM ({data}) AS d"));
+    }
     let chart = v.visual_type.ends_with("Chart");
     if !(chart || v.visual_type == "card") || fields(v).next().is_none() {
         return None;
@@ -117,6 +122,7 @@ fn read(v: &Visual, row: &Value) -> Shown {
     let mut out = Shown {
         panels: number("panels").map(|n| n as usize).filter(|n| *n > 0),
         stack: number("stack"),
+        rows: number("rows").map(|n| n as usize),
         ..Default::default()
     };
     for (role, i) in fields(v) {

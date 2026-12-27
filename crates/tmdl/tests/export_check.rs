@@ -1250,6 +1250,8 @@ fn with_columns(ty: &str, width: f64, columns: &[(&str, f64)]) -> Visual {
         .collect();
     let mut v = visual(def(ty), json!({ "columnFormats": formats }));
     v.position.width = width;
+    let none = json!({ "show": false, "border": false });
+    v.objects.insert("background".into(), none);
     let role = if ty == "matrix" { "rows" } else { "columns" };
     v.roles = [(
         role.to_string(),
@@ -1538,4 +1540,77 @@ fn corners_are_round() {
     assert_eq!(radius(zero), (theme.clone(), Value::Null));
     let own = json!({ "background": { "radius": 4 } });
     assert_eq!(radius(own), (theme, json!("4D")));
+}
+
+/// Inside a round border Power BI keeps its content further from the sides. Four headline tables
+/// of 299 by 92 had two scroll bars for it; narrower columns and no padding above and below took
+/// them away.
+#[test]
+fn a_round_border_leaves_a_table_less_room() {
+    let headline = |background: Value, height: f64| {
+        let mut v = with_columns("table", 299.0, &[("region", 154.0), ("day", 126.0)]);
+        v.position.height = height;
+        for (name, o) in [
+            ("background", background),
+            ("grid", json!({ "fontSize": 26, "rowLines": false })),
+            ("headers", json!({ "fontSize": 13 })),
+            ("title", json!({ "show": false })),
+            ("totals", json!({ "show": false })),
+        ] {
+            v.objects.insert(name.into(), o);
+        }
+        v
+    };
+    let look = |v: Visual, rows: usize| {
+        let shown = charted_tmdl::pbir::Shown {
+            rows: Some(rows),
+            ..Default::default()
+        };
+        let (v, _) = seen_as(v, shown);
+        let padding = v["visual"]["visualContainerObjects"].get("padding");
+        let padding = padding.map(|p| p[0]["properties"].clone());
+        (widths(&v).iter().sum::<f64>(), padding)
+    };
+    let none = json!({ "expr": { "Literal": { "Value": "0D" } } });
+    let none = Some(json!({ "top": none, "bottom": none }));
+    let round = json!({ "border": true });
+    let (sum, padding) = look(headline(round.clone(), 92.0), 1);
+    assert!((263.0..=267.0).contains(&sum), "{sum}");
+    assert_eq!(padding, none);
+    // Room enough, or never enough: the padding stays.
+    assert_eq!(look(headline(round.clone(), 110.0), 1).1, None);
+    assert_eq!(look(headline(round, 92.0), 20).1, None);
+    // Without a border there is more.
+    let plain = json!({ "border": false });
+    let (sum, padding) = look(headline(plain, 92.0), 1);
+    assert!((275.0..=277.0).contains(&sum), "{sum}");
+    assert_eq!(padding, None);
+    // The sides keep theirs, and so does a visual from Power BI.
+    let mut theirs = headline(json!({ "border": true }), 92.0);
+    theirs.id = "143a9f40e6397414f4d5".into();
+    let v = visual_of(&files(&model(theirs)));
+    assert_eq!(v["visual"]["visualContainerObjects"].get("padding"), None);
+}
+
+/// The padding an export adds is no setting of anyone's: importing it again neither brings it in
+/// nor tells of it.
+#[test]
+fn padding_of_an_export_does_not_come_back() {
+    let mut v = visual(
+        def("table"),
+        json!({ "grid": { "fontSize": 26 }, "title": { "show": false }, "totals": { "show": false } }),
+    );
+    v.position.height = 108.0;
+    let m = model(v);
+    let kept: Files = report_files(&m).into_iter().collect();
+    let v = visual_of(&kept);
+    assert!(
+        v["visual"]["visualContainerObjects"]
+            .get("padding")
+            .is_some()
+    );
+    let mut skipped = vec![];
+    let back = read_pbir(&base(), &kept, &mut skipped).unwrap();
+    assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
+    assert!(skipped.is_empty(), "{skipped:?}");
 }

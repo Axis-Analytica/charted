@@ -13,6 +13,8 @@ use super::*;
 pub struct Shown {
     /// How many small charts its *Small multiples* field makes.
     pub panels: Option<usize>,
+    /// How many rows a table has.
+    pub rows: Option<usize>,
     /// The largest number of each field, whatever its sign, by role.
     pub largest: BTreeMap<String, Vec<f64>>,
     /// The highest stack of a stacked chart.
