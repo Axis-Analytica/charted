@@ -28,7 +28,7 @@ pub fn defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "page",
-            description: "Adds, renames or resizes, hides, moves, duplicates or removes a page. add returns the new page's id; the user is taken to pages you change.".into(),
+            description: "Adds, renames or resizes, hides, moves, duplicates or removes a page. add returns the new page's id (a new report's empty first page is used, renamed); the user is taken to pages you change.".into(),
             input_schema: schema(
                 json!({
                     "action": { "type": "string", "enum": ["add", "update", "remove", "move", "duplicate"] },
@@ -191,6 +191,27 @@ fn page(cx: &Cx, args: &Value) -> Res<Done> {
                     settings.height = h as u32;
                 }
                 settings.hidden = opt_bool(args, "hidden").unwrap_or(false);
+                // A new report's one empty page becomes the page: left in front of the
+                // others, it is the first thing anyone sees. A page the agent has named
+                // stays: it can add several before it fills them.
+                if let [only] = m.report.pages.as_slice()
+                    && only.visuals.is_empty()
+                    && only.settings.name == "Page 1"
+                {
+                    let id = only.id.clone();
+                    return Ok((
+                        vec![Change::SetPage {
+                            page: id.clone(),
+                            settings,
+                        }],
+                        Done {
+                            text: format!(
+                                "The report's only page was empty, so it is now \"{name}\" (id {id})."
+                            ),
+                            step: Some(Step::new("Added page \"%1\"", &[&name]).page(&id)),
+                        },
+                    ));
+                }
                 Ok((
                     vec![Change::AddPage {
                         page: Page {

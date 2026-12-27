@@ -1090,6 +1090,31 @@ fn an_agent_starts_from_a_schema() {
     let described = ok(&app, &turn, "describe_model", json!({})).text;
     assert!(described.contains("made-up rows"), "{described}");
 
+    // The new project's empty page becomes the report's first, instead of staying before it.
+    let o = ok(
+        &app,
+        &turn,
+        "page",
+        json!({ "action": "add", "name": "Sales" }),
+    );
+    assert!(o.text.contains("now \"Sales\""), "{}", o.text);
+    // Several can be added before the first is filled.
+    ok(
+        &app,
+        &turn,
+        "page",
+        json!({ "action": "add", "name": "Page 1" }),
+    );
+    let pages: Vec<String> = (app.lock().unwrap().session().unwrap())
+        .project
+        .model
+        .report
+        .pages
+        .iter()
+        .map(|p| p.settings.name.clone())
+        .collect();
+    assert_eq!(pages, ["Sales", "Page 1"]);
+
     // The rows draw: totals by category, as for any table.
     let o = ok(
         &app,

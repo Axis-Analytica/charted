@@ -58,6 +58,8 @@ impl Token {
 #[derive(Debug, Default)]
 pub struct Tokens {
     pub list: Vec<Token>,
+    /// The `--` comments that follow something on their line, by line.
+    pub notes: Vec<(u32, String)>,
     /// The line of a quote or comment that is never closed: reading stopped there.
     pub open: Option<u32>,
 }
@@ -172,8 +174,14 @@ pub fn tokens(text: &str) -> Tokens {
             continue;
         }
         if c == '-' && r.second() == Some('-') || c == '#' && mysql {
-            while r.peek().is_some_and(|c| c != '\n') {
+            let mut note = String::new();
+            while let Some(c) = r.peek().filter(|c| *c != '\n') {
+                note.push(c);
                 r.next();
+            }
+            if line == last {
+                out.notes
+                    .push((line, note.trim_start_matches(['-', '#']).trim().into()));
             }
             continue;
         }
