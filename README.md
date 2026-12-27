@@ -46,7 +46,8 @@ back. You install the agent and sign in with its own program; charted never sees
 key or token.
 
 **Your work is in files you can read.** A project is a folder of text that diffs in git, with the
-data beside it. It goes back to Power BI as a Power BI project, after a list of what Power BI will
+data beside it. New projects go in `charted` in your home folder, which OneDrive and iCloud leave
+alone, or in a folder you choose. It goes back to Power BI as a Power BI project, after a list of what Power BI will
 show differently.
 
 | | |

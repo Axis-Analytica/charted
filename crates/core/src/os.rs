@@ -13,13 +13,34 @@ pub fn canonicalize(path: &std::path::Path) -> std::io::Result<PathBuf> {
     dunce::canonicalize(path)
 }
 
+/// The app's identifier (`src-tauri/tauri.conf.json`).
+pub const IDENTIFIER: &str = "io.github.axisanalytica.charted";
+
 /// Where charted keeps its settings, recent files and crash records:
-/// `$XDG_STATE_HOME/charted` (`~/.local/state/charted`) on Linux, the local application
-/// data folder elsewhere.
+/// `$XDG_STATE_HOME/charted` (`~/.local/state/charted`) on Linux, and
+/// `~/Library/Application Support/charted` on macOS.
+///
+/// On Windows it is `state` in the app's own data folder,
+/// `%LOCALAPPDATA%\io.github.axisanalytica.charted`, beside the web view's data. Not
+/// `%LOCALAPPDATA%\charted`: the setup program installs into that one. The first call
+/// moves what earlier versions left there (`crate::statemove`). The uninstaller deletes the
+/// app's data folder when, and only when, its "Delete the application data" is ticked.
 pub fn state_dir() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .or_else(dirs::state_dir)
+    if let Some(d) = std::env::var_os("XDG_STATE_HOME") {
+        return PathBuf::from(d).join("charted");
+    }
+    if cfg!(windows)
+        && let Some(local) = dirs::data_local_dir()
+    {
+        static SETTLED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        return SETTLED
+            .get_or_init(|| {
+                let own = local.join(IDENTIFIER).join("state");
+                crate::statemove::settle(&local.join("charted"), &own)
+            })
+            .clone();
+    }
+    dirs::state_dir()
         .or_else(dirs::data_local_dir)
         .unwrap_or_else(std::env::temp_dir)
         .join("charted")
@@ -216,6 +237,13 @@ pub fn pid_alive(pid: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_identifier_is_the_apps() {
+        let conf = include_str!("../../../src-tauri/tauri.conf.json");
+        let conf: serde_json::Value = serde_json::from_str(conf).unwrap();
+        assert_eq!(conf["identifier"], IDENTIFIER);
+    }
 
     #[test]
     fn this_process_is_alive() {

@@ -29,7 +29,7 @@ APP="/path/to/charted.app/Contents/MacOS/charted"
 
 **Start the app this way every time.** Opened from the Dock, the Finder or by
 double-clicking a project, it does not get these variables: it uses the person's own
-state and Documents folders, and the test's recent files are not there. Quit such a
+state and projects folders, and the test's recent files are not there. Quit such a
 window and start again from the same terminal.
 
 ### The files
@@ -76,7 +76,7 @@ describes them, if a link has moved.
 
 14. Double-click a `.pbix`. If the system offers charted, it opens; if not, say so. This
     window uses the person's own state folder (see above): quit it afterwards, and move
-    the project it made in Documents to the Trash.
+    the project it made in `charted` in your home folder to the Trash.
 
 ## 4. Against Power BI
 

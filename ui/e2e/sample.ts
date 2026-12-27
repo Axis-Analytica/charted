@@ -3,7 +3,7 @@
 // server starts reports on their second page (VITE_CHARTED_START_PAGE in
 // playwright.config.ts), so the overview is drawn only by the specs that are about it;
 // `workPage` goes to the work page from wherever a spec is.
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 export const OVERVIEW = "Sales overview";
 
@@ -21,6 +21,33 @@ export async function workPage(page: Page) {
   const work = page.locator(".page-tab").nth(1).getByRole("tab");
   await work.click();
   await expect(work).toHaveAttribute("aria-selected", "true");
+}
+
+/** Adds a page called `name` and shows it. */
+export async function newPage(page: Page, name: string) {
+  if (test.info().retry) await freeName(page, name);
+  const tabs = page.locator(".page-tab");
+  const before = await tabs.count();
+  await page.getByRole("button", { name: "New page" }).click();
+  await expect(tabs).toHaveCount(before + 1);
+  const tab = tabs.last().getByRole("tab");
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await tab.dblclick();
+  await page.getByRole("textbox", { name: "Page name" }).fill(name);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+}
+
+/** A retry finds the page of the try before it, and two pages can't have one name: without
+ * this no retry of a spec that names a page could pass. */
+async function freeName(page: Page, name: string) {
+  const state = (await coreRpc(page, { type: "state" })) as { project: { model: { report: { pages: { id: string; name: string }[] } } } | null };
+  const old = state.project?.model.report.pages.find((p) => p.name === name);
+  if (!old) return;
+  await coreRpc(page, { type: "commit", label: "Delete page", changes: [{ op: "removePage", page: old.id }] });
+  await page.reload();
+  await expect(page.locator(".report-view")).toBeVisible();
+  await expect(page.getByRole("tab", { name, exact: true })).toHaveCount(0);
 }
 
 /** Shows (or closes) a report pane, in front of its tabs, from the toolbar's Panes menu. */

@@ -391,6 +391,8 @@ fn materialise(db: &Database, query: &Query, select: &str) -> Result<u64, CoreEr
 }
 
 pub struct Session {
+    /// First, so that it ends (writing what is left) before the project is unlocked.
+    autosave: crate::autosave::Autosave,
     pub project: Project,
     history: History,
     db: Database,
@@ -596,6 +598,7 @@ impl Session {
         });
         let schema = crate::visualq::Schema::read(&db, &project.model);
         let mut session = Self {
+            autosave: crate::autosave::Autosave::new(recovery_path(&project)),
             project,
             history: History::with_limit(500),
             db,
@@ -1875,13 +1878,14 @@ impl Session {
     pub fn save(&mut self) -> Result<(), CoreError> {
         self.project.save()?;
         self.history.mark_saved();
-        let _ = std::fs::remove_file(recovery_path(&self.project));
+        self.autosave.remove();
         self.recovery = None;
         Ok(())
     }
 
     /// Replaces the model with the autosaved one. The restore itself is undoable.
     pub fn restore_recovery(&mut self) -> Result<(), CoreError> {
+        self.autosave.settled();
         let r = read_recovery(&self.project)
             .ok_or_else(|| CoreError::Invalid("there is nothing to restore".into()))?;
         let changes = whole_model_changes(&self.project.model, &r.model);
@@ -1909,7 +1913,7 @@ impl Session {
     }
 
     pub fn discard_recovery(&mut self) {
-        let _ = std::fs::remove_file(recovery_path(&self.project));
+        self.autosave.remove();
         self.recovery = None;
     }
 
@@ -1917,7 +1921,7 @@ impl Session {
     /// the cached data of queries that differ from the saved ones (applied, never saved),
     /// which the next open loads again from the saved definitions.
     pub fn discard_changes(mut self) {
-        let _ = std::fs::remove_file(recovery_path(&self.project));
+        self.autosave.remove();
         let Ok(saved) = Project::open(&self.project.manifest_path) else {
             return;
         };
@@ -2001,9 +2005,8 @@ impl Session {
     }
 
     fn write_recovery(&mut self) {
-        let path = recovery_path(&self.project);
         if !self.history.is_dirty() {
-            let _ = std::fs::remove_file(&path);
+            self.autosave.write(|| None);
             return;
         }
         let file = RecoveryFile {
@@ -2011,11 +2014,7 @@ impl Session {
             saved_at: now(),
             model: self.project.model.clone(),
         };
-        if let Ok(json) = serde_json::to_vec(&file)
-            && let Err(e) = atomic::write(&path, &json)
-        {
-            tracing::warn!("could not write recovery file {}: {e}", path.display());
-        }
+        self.autosave.write(move || serde_json::to_vec(&file).ok());
     }
 }
 

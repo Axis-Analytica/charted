@@ -63,7 +63,8 @@ pub enum Command {
         /// The project's name (needed unless --check).
         #[arg(long, required_unless_present = "check")]
         name: Option<String>,
-        /// The folder to create the project in (default: Documents/charted).
+        /// The folder to create the project in (default: the folder charted
+        /// puts new projects in, which is charted in your home folder unless you chose another).
         #[arg(long)]
         into: Option<PathBuf>,
         /// Only read the schema; create nothing.
@@ -109,7 +110,8 @@ pub enum Command {
     /// new charted project, and report what didn't come across.
     ImportPbip {
         input: PathBuf,
-        /// The folder to create the project in (default: Documents/charted).
+        /// The folder to create the project in (default: the folder charted
+        /// puts new projects in, which is charted in your home folder unless you chose another).
         #[arg(long)]
         into: Option<PathBuf>,
         #[arg(long)]
@@ -198,6 +200,11 @@ fn fail(msg: impl std::fmt::Display) -> i32 {
     1
 }
 
+/// Where the app puts new projects.
+fn projects_dir() -> PathBuf {
+    charted_core::projectsdir::dir(&charted_core::os::state_dir())
+}
+
 /// Opens a project as the app does, with what the user has agreed to there.
 fn open(project: &Path) -> Result<charted_core::Session, charted_core::session::CoreError> {
     let consent = charted_core::sources::Consent::read(&charted_core::os::state_dir());
@@ -223,7 +230,7 @@ fn start_from_schema(file: &Path, name: Option<String>, into: Option<PathBuf>, j
         None => None,
         Some(_) if found.schema.tables.is_empty() => None,
         Some(name) => {
-            let parent = into.unwrap_or_else(charted_core::api::projects_dir);
+            let parent = into.unwrap_or_else(projects_dir);
             match charted_core::madeup::create(&parent, name, &found.schema) {
                 Ok(dir) => Some(dir),
                 Err(e) => return fail(e),
@@ -248,7 +255,7 @@ fn start_from_schema(file: &Path, name: Option<String>, into: Option<PathBuf>, j
 }
 
 fn import_pbip(input: &Path, into: Option<PathBuf>, json: bool) -> i32 {
-    let parent = into.unwrap_or_else(charted_core::api::projects_dir);
+    let parent = into.unwrap_or_else(projects_dir);
     let (dir, report) = match charted_core::pbimport::import_for(
         input,
         &parent,

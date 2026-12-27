@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { openThemes, pickTheme, themeCard, workPage } from "./sample";
+import { newPage, openThemes, pickTheme, themeCard, workPage } from "./sample";
 
 const tmp = process.env.CHARTED_E2E_TMP ?? "/tmp/charted-e2e";
 const shots = process.env.CHARTED_SHOTS;
@@ -16,19 +16,6 @@ async function openSample(page: Page) {
 }
 
 /** A fresh page to work on (earlier specs leave visuals on Page 1). */
-async function newPage(page: Page, name: string) {
-  const tabs = page.locator(".page-tab");
-  const before = await tabs.count();
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(tabs).toHaveCount(before + 1);
-  const tab = tabs.last().getByRole("tab");
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-  await tab.dblclick();
-  await page.getByRole("textbox", { name: "Page name" }).fill(name);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
-}
-
 async function save(page: Page) {
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".dirty-dot")).toHaveCount(0);
@@ -182,6 +169,18 @@ test("cross-filter, highlight, Ctrl-click, slicers and edit interactions", async
   await shot(page, "m4-04-highlight");
   await rowLabel();
   await expect.poll(() => seriesCount(column)).toBe(1);
+
+  // The same by a hand that isn't quite still: the matrix is selected, and a pixel or two
+  // between press and release is neither a drag nor a click lost.
+  for (const [by, series] of [[1, 2], [2, 1]] as const) {
+    const b = (await camping.boundingBox())!;
+    await page.mouse.move(b.x + b.width - 12, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width - 12 + by, b.y + b.height / 2);
+    await page.mouse.up();
+    await expect.poll(() => seriesCount(column)).toBe(series);
+  }
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveAccessibleName("Undo Change fields");
 
   // The slicer filters everything else on the page.
   await slicer.locator(".slicer-item", { hasText: "North America" }).click();

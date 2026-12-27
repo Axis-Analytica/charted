@@ -1,5 +1,4 @@
-// A new, empty project: a name and a folder (Documents/charted unless another is
-// chosen). It opens on a blank page, ready to get data.
+// A new, empty project: a name and a folder (ProjectFolder.tsx). It opens on a blank page, ready to get data.
 import { useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import { useT } from "../i18n";
@@ -8,7 +7,7 @@ import { Dialog } from "../kit/Dialog";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { dropUnsaved } from "./leave";
-import { ProjectFolder } from "./ProjectFolder";
+import { keepFolder, ProjectFolder, USUAL_FOLDER } from "./ProjectFolder";
 import { create } from "zustand";
 
 /** Whether the New project dialog is open (Ctrl+N, the welcome screen, File). */
@@ -18,14 +17,14 @@ export function NewProjectDialog() {
   const { t } = useT();
   const open = useNewProject((s) => s.open);
   const [name, setName] = useState("");
-  const [dir, setDir] = useState<string | null>(null);
+  const [folder, setFolder] = useState(USUAL_FOLDER);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!open) return null;
   const close = () => {
     useNewProject.getState().set(false);
     setName("");
-    setDir(null);
+    setFolder(USUAL_FOLDER);
     setError(null);
   };
   const create = async () => {
@@ -35,7 +34,8 @@ export function NewProjectDialog() {
     try {
       // "Don't save" for the project this one replaces takes effect now.
       if (!(await dropUnsaved())) return;
-      const state = await transport.rpc({ type: "newProject", name: name.trim(), dir });
+      const made = await transport.rpc({ type: "newProject", name: name.trim(), dir: folder.dir });
+      const state = await keepFolder(folder, made);
       useApp.setState({ state });
       useReport.getState().set({ view: "report", page: null, selected: [] });
       close();
@@ -74,7 +74,7 @@ export function NewProjectDialog() {
           {/* biome-ignore lint/a11y/noAutofocus: the dialog opens to type a name */}
           <input className="input" value={name} autoFocus placeholder={t("e.g. Sales 2026")} onChange={(e) => setName(e.target.value)} aria-label={t("Project name")} />
         </label>
-        <ProjectFolder name={name} dir={dir} onDir={setDir} />
+        <ProjectFolder name={name} choice={folder} onChoice={setFolder} />
         <p className="new-project-hint">{t("The project is a folder you can keep in git. Next, get data: a CSV, Excel or Parquet file, a folder of files, or a database.")}</p>
         {error && <p className="new-project-error">{error}</p>}
       </form>

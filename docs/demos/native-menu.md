@@ -17,7 +17,7 @@ is in [ARCHITECTURE.md](../ARCHITECTURE.md), "Keys, menus and leaving".
 - Build this branch and run the bundled app (`bin/build`, then open the `.app`), not only
   `bin/dev`. Where a step behaves differently in the two, say so.
 - **Start the app with its own state and documents folders,** so the run never touches
-  the real Recent list, settings or `Documents/charted`:
+  the real Recent list, settings or the projects in `~/charted`:
   `XDG_STATE_HOME=<folder>/state XDG_DOCUMENTS_DIR=<folder>/documents <path to>/charted.app/Contents/MacOS/charted open`.
   Only an app started that way has them. Reopening charted from the Dock, Finder or
   Spotlight starts it without them, on the real folders. Several steps here quit the

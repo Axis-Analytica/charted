@@ -13,4 +13,6 @@ tmp="$(mktemp -d)"
 ui/node_modules/.bin/tauri icon src-tauri/icons/icon.png -o "$tmp" >/dev/null
 cp "$tmp/icon.ico" "$tmp/icon.icns" src-tauri/icons/
 rm -rf "$tmp"
+# The pictures of the Windows setup programs.
+node tools/render-installer.mjs "$svg" src-tauri/windows
 echo "icons rendered from $svg"

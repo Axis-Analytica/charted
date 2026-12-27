@@ -48,7 +48,7 @@ file is the full list.
 - The Mac and Windows installers are not signed yet, so each system asks before the first start.
 - On a Mac and on Windows, PDF export goes through the system's print dialog.
 - charted doesn't check for updates.
-- Of the AI agents, only Claude Code has been used for real work in charted. Codex and the ones that open in a terminal have not been run from start to finish.
+- Claude Code and Codex have built whole reports in charted ([agent-trial.md](agent-trial.md)). The agents that open in a terminal have not been run from start to finish.
 <!-- /site:limits -->
 
 ## Data view
@@ -341,6 +341,10 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
   a project, until you have used *Locate…* or *Refresh* for it in that project on this
   computer. Moving the project's folder asks again. A mapped drive letter looks like any other
   folder and is read.
+- That a folder is uploaded is noticed for OneDrive, iCloud Drive, Dropbox and Google Drive,
+  and on a Mac for any service in *Locations* of the Finder. Nextcloud, backups and company
+  tools that copy a folder are not. macOS doesn't say plainly whether iCloud has Documents
+  and Desktop, so for those charted can only say that it may.
 - `charted export pbit` is an experiment. Power BI Desktop opens such a file, asks for the
   parameters and loads the sample rows (seen on 2026-12-27). *Real source* hasn't been
   tried there. Tables with several partitions keep them,

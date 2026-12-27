@@ -2122,5 +2122,12 @@
   "The new version couldn't be put in place. The version you have is still here.": "Den nye version kunne ikke tages i brug. Den version, du har, er her stadig.",
   "Save changes before updating?": "Gem ændringer, før du opdaterer?",
   "Save and update": "Gem og opdater",
-  "Update without saving": "Opdater uden at gemme"
+  "Update without saving": "Opdater uden at gemme",
+  "%1 uploads this folder, so projects in it and their data leave this computer.": "%1 uploader denne mappe, så projekter i den og deres data forlader denne computer.",
+  "If %1 has your Documents and Desktop folders, it uploads projects in here and their data.": "Hvis %1 har mapperne Dokumenter og Skrivebord, uploader den projekter herinde og deres data.",
+  "Put new projects here from now on": "Læg nye projekter her fremover",
+  "Folder for new projects": "Mappe til nye projekter",
+  "Folder for new projects…": "Mappe til nye projekter…",
+  "Go back to %1": "Gå tilbage til %1",
+  "New projects, samples and imports each get a folder of their own in here. Projects you already have stay where they are.": "Nye projekter, eksempler og importer får hver deres egen mappe herinde. Projekter, du allerede har, bliver, hvor de er."
 }

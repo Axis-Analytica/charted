@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { closeExtraPanes, paneTab, workPage, showPane } from "./sample";
+import { closeExtraPanes, newPage, paneTab, showPane, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -17,19 +17,6 @@ async function openSample(page: Page) {
   if (await explore.isVisible()) await explore.click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await workPage(page);
-}
-
-async function newPage(page: Page, name: string) {
-  const tabs = page.locator(".page-tab");
-  const before = await tabs.count();
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(tabs).toHaveCount(before + 1);
-  const tab = tabs.last().getByRole("tab");
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-  await tab.dblclick();
-  await page.getByRole("textbox", { name: "Page name" }).fill(name);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
 }
 
 async function shot(page: Page, name: string) {
@@ -379,7 +366,7 @@ test("a new project from scratch: name it, get data, build a visual", async ({ p
   await page.getByRole("button", { name: "New project…" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByRole("textbox", { name: "Project name" }).fill("Budget 2026");
-  await expect(dialog).toContainText("charted/Budget 2026");
+  await expect(dialog).toContainText(/charted[\\/]Budget 2026/);
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.locator(".topbar")).toContainText("Budget 2026");
   await expect(page.locator(".page-empty")).toContainText("This project has no data yet");

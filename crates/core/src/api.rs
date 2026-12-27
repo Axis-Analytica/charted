@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use ts_rs::TS;
 
 use crate::dataview::{View, ViewSpec};
+use crate::projectsdir::ProjectsFolder;
 use crate::recent::{self, RecentProject};
 use crate::session::{CoreError, ProjectSnapshot, Session};
 use crate::visualq;
@@ -30,7 +31,7 @@ pub enum Request {
         path: String,
     },
     /// Creates an empty project called `name` (one blank page, no data yet) in a new
-    /// folder under `dir` (Documents/charted by default), and opens it.
+    /// folder under `dir` (the folder for new projects by default), and opens it.
     NewProject {
         name: String,
         dir: Option<String>,
@@ -42,7 +43,7 @@ pub enum Request {
         name: String,
     },
     /// Creates a project from a schema (see [`crate::madeup`]), its tables filled with
-    /// made-up rows, in a new folder under `dir` (Documents/charted by default), and opens
+    /// made-up rows, in a new folder under `dir` (the folder for new projects by default), and opens
     /// it.
     StartFromSchema {
         name: String,
@@ -55,7 +56,7 @@ pub enum Request {
         template: Option<String>,
     },
     /// Opens the sample project, generating it first if needed. Without `dir` it lives
-    /// in the user's documents folder under charted/.
+    /// in the folder for new projects.
     OpenSample {
         dir: Option<String>,
     },
@@ -102,6 +103,11 @@ pub enum Request {
     },
     UndoLayout,
     RedoLayout,
+    /// Keeps the folder new projects go in (per user); none goes back to the usual one
+    /// (`crate::projectsdir`). Projects already made stay where they are.
+    SetProjectsDir {
+        dir: Option<String>,
+    },
     /// Changes the app theme (per user, not the project): "system", "omarchy" or a named
     /// theme (`crate::apptheme::NAMED`); none puts the desktop's default back.
     SetAppTheme {
@@ -171,8 +177,8 @@ pub enum Request {
         path: String,
     },
     /// Imports a Power BI project (.pbip, or a model.bim) as a new project in a new
-    /// folder under `dir` (the documents folder's charted folder by default), and opens
-    /// it with its import report.
+    /// folder under `dir` (the folder for new projects by default), and opens it with its
+    /// import report.
     ImportPowerBi {
         path: String,
         dir: Option<String>,
@@ -233,8 +239,8 @@ pub struct AppState {
     pub project: Option<ProjectSnapshot>,
     pub recent: Vec<RecentProject>,
     pub version: String,
-    /// Where new projects go by default (Documents/charted).
-    pub projects_dir: String,
+    /// Where new projects go unless another folder is named.
+    pub projects_folder: ProjectsFolder,
     /// charted crashed last time (until dismissed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crash: Option<crate::crash::CrashInfo>,
@@ -376,6 +382,11 @@ pub enum DataRequest {
         #[serde(flatten)]
         what: crate::explain::ExplainRequest,
         tag: String,
+    },
+    /// Which cloud service uploads what is in a folder, if one does
+    /// (`crate::synced::Synced`). No project has to be open.
+    FolderSync {
+        path: String,
     },
     /// Reads tables, columns and relationships from pasted text, which is never run
     /// (`charted_schema::SchemaRead`). No project has to be open.
@@ -628,11 +639,11 @@ pub fn shutdown(timeout: std::time::Duration) {
 /// Set by `shutdown`: no new data jobs start.
 static SHUTTING_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Counts a data job as in flight while it lives.
-struct InFlight;
+/// Counts a data job (or a write of the recovery file) as in flight while it lives.
+pub(crate) struct InFlight;
 
 impl InFlight {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Self
     }
@@ -750,6 +761,7 @@ pub struct App {
     layouts: crate::workspace::Layouts,
     commands: Vec<crate::workspace::CommandInfo>,
     app_theme: Option<String>,
+    projects: ProjectsFolder,
 }
 
 /// A tagged query that has registered itself; DuckDB may not be executing it yet.
@@ -917,6 +929,7 @@ impl App {
         let app_theme = crate::apptheme::read(&state_dir);
         Self {
             app_theme,
+            projects: ProjectsFolder::read(&state_dir),
             session: None,
             state_dir,
             running: RUNNING.clone(),
@@ -983,7 +996,7 @@ impl App {
             recent: recent::list(&self.state_dir),
             version: env!("CARGO_PKG_VERSION").into(),
             crash: crate::crash::pending(&self.state_dir),
-            projects_dir: projects_dir().display().to_string(),
+            projects_folder: self.projects.clone(),
             revision: self.revision,
             workspace: self.layouts.workspace.clone(),
             layout_undo: self.layouts.can_undo(),
@@ -994,6 +1007,11 @@ impl App {
                 self.session.as_ref().map(|s| s.project.dir.as_path()),
             ),
         })
+    }
+
+    /// Where new projects go unless the request names a folder.
+    fn projects_dir(&self) -> PathBuf {
+        PathBuf::from(&self.projects.path)
     }
 
     pub fn state_dir(&self) -> &Path {
@@ -1098,17 +1116,19 @@ impl App {
                     .as_deref()
                 {
                     Some(crate::bundle::EXTENSION) => {
-                        let dir = crate::bundle::unpack(p, &projects_dir())?;
+                        let dir = crate::bundle::unpack(p, &self.projects_dir())?;
                         self.open(&dir)?;
                     }
                     Some("pbip" | "bim" | "pbix" | "pbit") => {
-                        self.import_powerbi(p, &projects_dir())?
+                        self.import_powerbi(p, &self.projects_dir())?
                     }
                     _ => self.open(p)?,
                 }
             }
             Request::OpenSample { dir } => {
-                let dir = dir.map(PathBuf::from).unwrap_or_else(default_sample_dir);
+                let dir = dir
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.projects_dir().join(crate::sample::SAMPLE_NAME));
                 if crate::project::locate(&dir).is_err() {
                     crate::sample::create(&dir, charted_samplegen::Scale::Demo)?;
                 }
@@ -1119,19 +1139,21 @@ impl App {
                     return self.apply(Request::OpenSample { dir });
                 }
                 let name = crate::gallery::sample(&sample)?.name;
-                let dir = dir.map_or_else(|| projects_dir().join(name), PathBuf::from);
+                let dir = dir.map_or_else(|| self.projects_dir().join(name), PathBuf::from);
                 if crate::project::locate(&dir).is_err() {
                     crate::gallery::create(&dir, &sample)?;
                 }
                 self.open(&dir)?;
             }
             Request::NewProject { name, dir } => {
-                let parent = dir.map(PathBuf::from).unwrap_or_else(projects_dir);
+                let parent = dir
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.projects_dir());
                 let dir = crate::project::create_empty(&parent, &name)?;
                 self.open(&dir)?;
             }
             Request::StartProject { name } => {
-                let dir = crate::project::create_unique(&projects_dir(), &name)?;
+                let dir = crate::project::create_unique(&self.projects_dir(), &name)?;
                 self.open(&dir)?;
             }
             Request::StartFromSchema {
@@ -1140,7 +1162,9 @@ impl App {
                 schema,
                 template,
             } => {
-                let parent = dir.map(PathBuf::from).unwrap_or_else(projects_dir);
+                let parent = dir
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.projects_dir());
                 let dir = match template {
                     Some(id) => crate::gallery::template::create(&parent, &name, &id, &schema)?,
                     None => crate::madeup::create(&parent, &name, &schema)?,
@@ -1185,6 +1209,10 @@ impl App {
             Request::RedoLayout => {
                 self.layouts.redo();
                 self.layouts.workspace.write(&self.state_dir);
+            }
+            Request::SetProjectsDir { dir } => {
+                crate::projectsdir::choose(&self.state_dir, dir.as_deref().map(Path::new))?;
+                self.projects = ProjectsFolder::read(&self.state_dir);
             }
             Request::SetAppTheme { theme } => self.set_app_theme(theme.as_deref())?,
             Request::SwitchProfile { profile } => self.profile(|l| l.switch(&profile))?,
@@ -1240,7 +1268,9 @@ impl App {
             }
             Request::ImportOssie { path } => self.session_mut()?.import_ossie(Path::new(&path))?,
             Request::ImportPowerBi { path, dir } => {
-                let parent = dir.map(PathBuf::from).unwrap_or_else(projects_dir);
+                let parent = dir
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.projects_dir());
                 self.import_powerbi(Path::new(&path), &parent)?;
             }
             Request::DismissImportReport => self.session_mut()?.import_report = None,
@@ -1333,6 +1363,10 @@ impl App {
         }
         // A schema starts a project, so none has to be open.
         match &request {
+            DataRequest::FolderSync { path } => {
+                let found = crate::synced::by(Path::new(path));
+                return Ok(DataJob::Ready(json(Ok::<_, CoreError>(found))?));
+            }
             DataRequest::ReadSchema { text } => return Ok(DataJob::Schema(text.clone())),
             DataRequest::CheckSchema { schema } => {
                 let found = crate::madeup::check(schema.clone());
@@ -1493,6 +1527,7 @@ impl App {
             DataRequest::ReadImage { path } => return Ok(DataJob::Ready(read_image(path)?)),
             DataRequest::ReadFont { .. }
             | DataRequest::Cancel { .. }
+            | DataRequest::FolderSync { .. }
             | DataRequest::ReadSchema { .. }
             | DataRequest::CheckSchema { .. }
             | DataRequest::TemplateSchema { .. }
@@ -1656,22 +1691,4 @@ fn read_image(path: &str) -> Result<Vec<u8>, CoreError> {
         )));
     }
     std::fs::read(p).map_err(|e| CoreError::Invalid(format!("couldn't read {path}: {e}")))
-}
-
-/// Where new projects go: `$XDG_DOCUMENTS_DIR/charted`.
-pub fn projects_dir() -> PathBuf {
-    default_sample_dir()
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default()
-}
-
-/// `Documents/charted/Harbor & Pine`: `$XDG_DOCUMENTS_DIR`, else the system's documents
-/// folder (user-dirs.dirs on Linux), else `~/Documents`.
-pub fn default_sample_dir() -> PathBuf {
-    let docs = std::env::var_os("XDG_DOCUMENTS_DIR")
-        .map(PathBuf::from)
-        .or_else(dirs::document_dir)
-        .unwrap_or_else(|| crate::os::home_dir().unwrap_or_default().join("Documents"));
-    docs.join("charted").join(crate::sample::SAMPLE_NAME)
 }
