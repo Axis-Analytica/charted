@@ -2,7 +2,7 @@
 import type { DataType } from "../../bridge/generated/DataType";
 import type { Model } from "../../bridge/generated/Model";
 import type { Projection } from "../../bridge/generated/Projection";
-import { formatValue } from "../../format";
+import { formatValue, isDateFormat } from "../../format";
 import { columnOf } from "../../state/report";
 
 export interface FieldFormat {
@@ -10,12 +10,18 @@ export interface FieldFormat {
   format: string | null;
 }
 
+/** Whether a format writes a day ("d MMM yyyy"), not a number under a name ("Standard")
+ * or a time that may be a length. */
+const isDay = (format: string) => isDateFormat(format) && /[yd]/.test(format.replace(/\\.|"[^"]*"/g, "")) && !/^(general number|currency|fixed|standard|percent|scientific|yes\/no|true\/false|on\/off)$/i.test(format.trim());
+
 /** The type and format string a projection's values are shown with. */
 export function projectionFormat(model: Model, p: Projection): FieldFormat {
   if (p.field.kind === "measure") {
     const f = p.field;
     const m = model.tables.find((t) => t.id === f.table)?.measures.find((x) => x.id === f.measure);
-    return { type: "Double", format: m?.formatString ?? null };
+    // A measure's type is that of its format: a date comes as a number too.
+    const format = m?.formatString ?? null;
+    return { type: format && isDay(format) ? "DateTime" : "Double", format };
   }
   const c = columnOf(model, p.field);
   if (!c) return { type: "String", format: null };
@@ -38,6 +44,7 @@ export function fmt(v: unknown, f: FieldFormat, locale: string): string {
 
 /** Display units for a big number: "auto" picks K, M or B by size, like Power BI. */
 export function withUnits(v: number, units: string, f: FieldFormat, locale: string, decimals?: string | number): string {
+  if (f.type === "Date" || f.type === "DateTime" || f.type === "DateTimeTz") return fmt(v, f, locale);
   const abs = Math.abs(v);
   const places = decimalPlaces(decimals);
   const unit = units === "auto" ? (abs >= 1e9 ? "B" : abs >= 1e6 ? "M" : abs >= 1e4 ? "K" : "none") : units;
@@ -124,3 +131,6 @@ export function numberAt(v: { get(i: number): unknown } | undefined, r: number):
   const x = v?.get(r);
   return x === null || x === undefined ? null : Number(x);
 }
+
+/** Whether a format has whole numbers only, so that an axis has none between them. */
+export const wholeOnly = (f: FieldFormat) => f.type === "Int64" || (f.type === "Double" && !!f.format && /[0#]/.test(f.format) && !/[.%]/.test(f.format));
