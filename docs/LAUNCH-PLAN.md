@@ -93,6 +93,11 @@ M11.9 (dynamic format strings), and all of M12
 - A September 2026 preview adds a hosted authoring service for AI agents that works
   from a Mac, again tied to a tenant.
 - No Mac-native editor with a report canvas and a DAX engine was found.
+- Looked at again on 2026-12-27, from the projects' own pages, none of them run. VetroBI
+  (open source, started in November 2026, Linux and Windows, no Mac) is close: Tauri, Rust and
+  DuckDB, `.pbip` and `.pbix`, DAX and Power Query. So don't claim to be the first or the only
+  one. What sets charted apart is the Mac, answers checked against Power BI's own, and an agent
+  that builds with charted's tools.
 - **Do not claim** "the only way to use Power BI on a Mac", "Power BI Desktop for Mac",
   "full compatibility" or anything implying Microsoft's endorsement.
 - **Do claim:** native, local, offline, no account, no licence, open formats that round
@@ -533,8 +538,8 @@ Standard.*
   `write_private`); on Windows they have the permissions of the user's own AppData folder, which
   nobody has looked at on a Windows machine. The PBIP readers refuse absolute paths between a
   project's parts, follow no link that leads out, don't look at network paths and bound sizes
-  (`core/src/pbimport.rs`: `locate`, `read_tree`). Left: making a bundle follows links that
-  lead out of the project, so a project from someone else can have a file of yours packed.
+  (`core/src/pbimport.rs`: `locate`, `read_tree`). A bundle refuses links that
+  lead out of the project, and says which.
 
 **Stage 21. The front door.** *Launch. M. Light for docs; owner for approval. Changed
 2026-12-25.*
