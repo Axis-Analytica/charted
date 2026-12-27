@@ -265,6 +265,13 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Made-up rows fit more schemas: they use the values a column's comment lists, spread over every
+  month, and have bookings before visits, customers who leave and say why, rent that is late,
+  and little scrap.
+- A measure that gives a date is written as a date in cards and charts, not as "1,795.4B".
+- An axis of whole numbers no longer repeats them, and the number above the highest column is no
+  longer cut.
+- An agent's first page takes the place of a new report's empty one.
 - PostgreSQL, tried for the first time on real servers:
   - After a column changed on the server, Refresh and previews missed it, failed, or showed
     wrong values without an error, until charted was restarted. They now read the table as it is.

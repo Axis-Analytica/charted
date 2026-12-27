@@ -187,7 +187,7 @@ has had a run by hand on Windows** (stage 28).
 | 25 Export that survives | The export report and its test are built: 1526 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
 | 26 Draggable panes | Built, tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | Built: five reports, each openable and usable as a template | The owner's eye on the pages; the exports opened in Power BI |
-| 28 Deep testing | **New** | All of it |
+| 28 Deep testing | The agents' part is done: Codex 5 of 5, Claude Code 3 of 5, its two failures from faults in charted fixed since ([agent-trial.md](agent-trial.md)) | The owner's eye on the ten reports, and whether Claude Code needs a second trial; Windows by hand; the ten `.pbix` files |
 
 Twenty-two stages in seven phases, two added since (18a and 19a), and six from
 2026-12-25 (23 to 28, phase H). Each stage ends
@@ -634,7 +634,8 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 
 **Stage 28. Deep testing.** *Launch. M. Owner and agents.*
 - Agents: Claude Code and Codex each build 5 reports from 5 schemas they haven't seen; the
-  owner would show at least 4 of each 5 to a client after small edits.
+  owner would show at least 4 of each 5 to a client after small edits. Done 2026-12-27, for the
+  owner to judge: [agent-trial.md](agent-trial.md).
 - Windows: one full session by hand, with no crash, no lost work and no blocked step.
 - 10 real `.pbix` files: every total matches Power BI, or the import report says why not.
 
