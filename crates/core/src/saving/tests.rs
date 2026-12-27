@@ -157,10 +157,16 @@ fn save(p: &Project, disk: &dyn Disk) -> Result<(), ProjectError> {
 
 /// Every file under `dir`, by its path in it.
 fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    fn add(d: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    files_but(dir, &[])
+}
+
+/// The same without files of these names: Windows lets nobody read a database that is open.
+fn files_but(dir: &Path, not: &[&str]) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn add(d: &Path, dir: &Path, not: &[&str], out: &mut BTreeMap<PathBuf, Vec<u8>>) {
         for e in std::fs::read_dir(d).unwrap().flatten() {
             match e.path() {
-                p if p.is_dir() => add(&p, dir, out),
+                p if p.is_dir() => add(&p, dir, not, out),
+                p if not.iter().any(|n| p.ends_with(n)) => {}
                 p => {
                     let rel = p.strip_prefix(dir).unwrap().to_path_buf();
                     out.insert(rel, std::fs::read(&p).unwrap());
@@ -169,7 +175,7 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         }
     }
     let mut out = BTreeMap::new();
-    add(dir, dir, &mut out);
+    add(dir, dir, not, &mut out);
     out
 }
 
@@ -1029,8 +1035,7 @@ mod meanwhile {
             }
             // As a power cut would leave it now: opened elsewhere, as this one is locked.
             let there = tmp.path().join("copy");
-            let mut left = files(&dir);
-            left.retain(|p, _| !p.ends_with("data.duckdb") && !p.ends_with("data.duckdb.wal"));
+            let left = files_but(&dir, &["data.duckdb", "data.duckdb.wal"]);
             set(&there, &left);
             let mut s = crate::Session::open(&there).unwrap();
             assert_eq!(name(&s.project), if after { "First" } else { "Page 1" });
