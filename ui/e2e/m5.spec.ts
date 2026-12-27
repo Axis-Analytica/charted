@@ -59,7 +59,11 @@ test("clean stores_raw.csv, split and add a conditional column, merge into Store
   await openSample(page);
 
   // A slicer on Store[Region], to see the applied change reach the report.
+  const pages = page.getByRole("navigation", { name: "Pages" }).getByRole("tab");
+  const count = await pages.count();
   await page.getByRole("button", { name: "New page" }).click();
+  // The new page is there a round trip later; a slicer added before is on the old one.
+  await expect(pages.nth(count)).toHaveAttribute("aria-selected", "true");
   const pageBox = (await page.getByTestId("report-page").boundingBox())!;
   await page.mouse.click(pageBox.x + 100, pageBox.y + 100);
   await page.locator(".viz-gallery").getByRole("button", { name: "Slicer", exact: true }).click();

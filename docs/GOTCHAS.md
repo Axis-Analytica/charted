@@ -395,6 +395,18 @@ section for the area you are about to change. The layout of the code is in
   misbehaves under the transform, so positions are clamped when committed.
 - **Charts under the zoomed canvas** render with `devicePixelRatio × scale` and are
   remounted on zoom changes, to stay sharp.
+- **WebKit on a Mac draws a layer of its own at the screen's pixels, before any transform.**
+  A page under `transform: scale(4)` becomes such a layer as soon as something on it is one
+  (a canvas, a scrolling list, Moveable's frame, a fade), and is then a stretched picture.
+  So there a page over 100% is laid out at its size (`layoutScale` in `report/scale.ts`):
+  visuals' frames are multiplied, what is in them has CSS `zoom`, and the transform only
+  covers the steps of a pinch. `?layout=zoom` turns it on in any browser. In CSS, a length
+  on `.page` or `.visual` itself needs `* var(--laid)`; anything inside a visual doesn't.
+  Screenshots by Playwright's WebKit are drawn afresh and look sharp either way.
+- **Two scroll bars that only need each other stay.** Each takes the room that makes the
+  other necessary, and an element's own padding counts as something to scroll to. Tables
+  and matrices go in a `TableBox`, which decides the bars itself (`visuals/tableFit.ts`).
+  `e2e/gallerybars.spec.ts` runs with bars that take room.
 - **elkjs:** don't import `elk.bundled.js` inside your own worker; it detects the
   worker scope and installs its own message handler. Use `elk-api.js` with
   `workerFactory: () => new Worker(elkWorkerUrl)`.
