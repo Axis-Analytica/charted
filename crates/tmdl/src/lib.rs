@@ -470,7 +470,8 @@ fn table_tmdl(
         if default_format {
             let _ = writeln!(out, "\t\tannotation chartedDefaultFormat = true");
         }
-        if is_key != c.is_key {
+        // Only where the key was another column's: a date table without one is given it.
+        if is_key != c.is_key && t.columns.iter().any(|c| c.is_key) {
             let _ = writeln!(out, "\t\tannotation chartedKey = {}", c.is_key);
         }
         // A group or bin column is a plain calculated column to Power BI; the group

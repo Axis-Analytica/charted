@@ -360,9 +360,9 @@ Where the documentation is silent charted made these choices. **(all unverified)
   a project, until you have used *Locate…* or *Refresh* for it in that project on this
   computer. Moving the project's folder asks again. A mapped drive letter looks like any other
   folder and is read.
-- `charted export pbit` is an experiment: Power BI Desktop has opened six such files, with their
-  sample rows. The real source hasn't been tried there. Whether Power BI asks for the parameters before it needs a
-  sign-in for the real source isn't known either. Tables with several partitions keep them,
+- `charted export pbit` is an experiment. Power BI Desktop opens such a file, asks for the
+  parameters and loads the sample rows (seen on 2026-12-27). *Real source* hasn't been
+  tried there. Tables with several partitions keep them,
   and have no sample rows. **(unverified)**
 - charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
 - Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two

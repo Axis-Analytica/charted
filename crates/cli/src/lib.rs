@@ -167,7 +167,7 @@ pub enum ExportFormat {
         check: bool,
     },
     /// EXPERIMENTAL: a Power BI template (.pbit) with rows to draw the report from, and a
-    /// choice between those and the real source. Power BI Desktop has opened a few.
+    /// choice between those and the real source. Power BI Desktop opens it with the sample rows; the real source hasn't been tried there.
     /// Refuses when the file would hold rows that aren't made up, unless told otherwise.
     Pbit {
         project: PathBuf,
@@ -609,8 +609,7 @@ fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
     out
 }
 
-/// A `.pbit`. Power BI Desktop has opened a few with their sample rows; the real source hasn't
-/// been tried there, and it says so every time.
+/// A `.pbit`, whose real source nobody has tried in Power BI Desktop: it says so every time.
 fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
     if !(file.extension()).is_some_and(|e| e.eq_ignore_ascii_case("pbit")) {
         return fail("a template's name ends in .pbit");
@@ -647,7 +646,7 @@ fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
             }
             println!("Wrote {}", file.display());
             println!(
-                "This is an experiment: Power BI Desktop has opened such files with their sample rows, and reading the real source hasn't been tried there. To hand a report over, use `charted export pbip`."
+                "This is an experiment: Power BI Desktop opens such a file with its sample rows, and *Real source* hasn't been tried there. To hand over a project instead, use `charted export pbip`."
             );
             0
         }

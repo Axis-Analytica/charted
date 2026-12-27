@@ -1,7 +1,7 @@
 //! **An experiment:** a project as one `.pbit` template, which Power BI Desktop opens with
 //! rows to draw the report from at once, and a choice between those and the real source.
-//! Power BI Desktop opened six of them in December 2026, with their sample rows. The real
-//! source hasn't been tried there, so only the command line offers it.
+//! Power BI Desktop opens them with their sample rows (seen on 2026-12-27). The real source
+//! hasn't been tried there, and only the command line offers this.
 //!
 //! The model and the report go through the same code as a Power BI project
 //! (`charted_tmdl::pbip`), with each table's query changed to one that holds its rows.

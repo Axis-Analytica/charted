@@ -263,9 +263,8 @@ for opening it on another machine.
 ### A template (`.pbit`), as an experiment
 
 `charted export pbit <project> <file>.pbit` writes the report and its model as one file.
-Power BI Desktop opened six of these in December 2026 with their sample rows. Reading the real
-source from one hasn't been tried there, so it is on the command line only. To hand a report
-over, export a project.
+Power BI Desktop opens these with their sample rows: the six samples were tried in December
+2026. *Real source* hasn't been tried there, so it is on the command line only.
 
 - **Your data stays out unless you say so.** A template is made to be handed to others. When
   any of its rows would be real, the command writes nothing and names the tables. That
@@ -274,7 +273,7 @@ over, export a project.
 - **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
   table are whole; larger ones are thinned, and a table that others look up keeps the rows
   they need.
-- **Sample or real.** Power BI should ask for *Data* on opening: *Sample data*, or *Real
+- **Sample or real.** Power BI asks for *Data* on opening: *Sample data*, or *Real
   source*, which reads what the project's queries read. Tables from a schema, with made-up
   rows, read the table they stand for, under the schema and name it was pasted with, from a
   SQL Server whose *Server* and *Database* are asked for too. The steps of their queries

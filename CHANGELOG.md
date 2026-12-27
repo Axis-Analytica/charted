@@ -18,8 +18,8 @@ afterwards from the Git history and the docs.
   before anything is created, and keeps the place of those that don't.
 - `charted export pbit`, an experiment on the command line: a report as one template file,
   with a sample of its rows and a choice between those and the real source. It refuses to
-  put rows of real data in the file unless `--include-real-rows` says so. Power BI Desktop
-  has opened a few, with their sample rows.
+  put rows of real data in the file unless `--include-real-rows` says so. Power BI
+  Desktop opens them with their sample rows; the real source hasn't been tried there.
 - An export report: before a Power BI project is written, the export dialog lists what
   Power BI will show differently or not at all, by page and visual, with what to do about
   it, and what makes Power BI refuse the model, such as a measure with the name of a column
@@ -255,6 +255,10 @@ afterwards from the Git history and the docs.
   `$620.3K` was `$620K`; donuts were ordered and coloured by name; corners were square. An
   export now says what charted draws. What each fix rests on is in `docs/pbir-shapes.md`.
 - A template (`.pbit`) that was opened in charted can be exported as one again.
+- Power BI export: with a date table whose relationships use a number, such as DateKey,
+  everything about last year was blank in Power BI as soon as a year was chosen.
+- `charted export pbit`: Power BI Desktop refused every file, and the sample could leave out
+  whole products or regions.
 - Made-up rows agree with each other, so a sample used as a template, or a page on a schema,
   starts with believable numbers. A target or budget is near what it is for, this year near
   last year, costs below prices, and most tickets are answered in time; sales against target
