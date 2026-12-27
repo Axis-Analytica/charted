@@ -3,6 +3,36 @@ import { createContext } from "react";
 /** The canvas zoom, so charts can render at enough pixels to stay sharp. */
 export const CanvasScale = createContext(1);
 
+/** How much larger than the report's own pixels the page is laid out (`layoutScale`); the
+ * rest of the zoom is a transform. */
+export const LayoutScale = createContext(1);
+
+/** Whether text on a zoomed page has to be laid out at its size to be sharp. The page is
+ * enlarged with a transform, and WebKit on a Mac draws a layer of its own at the screen's
+ * pixels before any transform: a page that is one (it is as soon as something on it is: a
+ * chart's canvas, a list that scrolls, the frame around the chosen visual, a header fading
+ * in) is then a stretched picture. The other web views draw such layers at the size they
+ * are seen. `?layout=zoom` and `?layout=transform` in the address choose for the tests. */
+const laysOut = (() => {
+  if (typeof document === "undefined" || typeof location === "undefined") return false;
+  const asked = new URLSearchParams(location.search).get("layout");
+  if (asked === "transform" || (asked !== "zoom" && !(/Mac/.test(navigator.platform) && /Apple/.test(navigator.vendor)))) return false;
+  // `zoom` as it is standardized (Safari 26 has it, and Chromium): an element's sizes stay
+  // its own, and its place in the window is what is seen. The code counts on that.
+  const outer = document.createElement("div");
+  outer.style.cssText = "position:absolute;visibility:hidden;zoom:2";
+  const inner = outer.appendChild(document.createElement("div"));
+  inner.style.cssText = "width:10px;height:10px";
+  document.documentElement.append(outer);
+  const ok = inner.offsetWidth === 10 && Math.abs(inner.getBoundingClientRect().width - 20) < 0.5;
+  outer.remove();
+  return ok;
+})();
+
+/** The scale to lay the page out at, for charts drawn at `scale`. A page made smaller is
+ * never soft, and its text would run into the least size a web view draws. */
+export const layoutScale = (scale: number) => (laysOut && scale > 1 ? scale : 1);
+
 /** Changes when the report theme does, so canvas charts re-read its colours. */
 export const ThemeKey = createContext("");
 

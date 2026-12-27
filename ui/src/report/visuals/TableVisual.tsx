@@ -11,6 +11,7 @@ import { CF_KINDS, type CfKind, cellLook, cfColumn, cfKey, columnFormatting, sta
 import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
 import { CellPicture, isPicture, pictureSource } from "./pictures";
 import { ColumnEdge, type Resizable, type Resizing } from "./columnWidths";
+import { TableBox } from "./TableBox";
 import { additive, cellIndex, type Interact, noInteract } from "./interact";
 
 export function TableVisual({ visual, model, data, onSort, interact = noInteract, resizing }: { visual: Visual; model: Model; data: VisualData; onSort(index: number): void; interact?: Interact; resizing?: Resizing }) {
@@ -53,7 +54,7 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
     return { cf, at: (r: number) => cellLook(cf, (k: CfKind) => numberAt(vecs.get(k), r), (k: CfKind) => ranges.get(k) ?? null) };
   });
   return (
-    <div className={`table-visual ${banded ? "is-banded" : ""} ${sized ? "is-sized" : ""}`} style={look.box}>
+    <TableBox className={`${banded ? "is-banded" : ""} ${sized ? "is-sized" : ""}`} style={look.box}>
       <table>
         <thead>
           <tr>
@@ -121,6 +122,6 @@ export function TableVisual({ visual, model, data, onSort, interact = noInteract
           </tfoot>
         )}
       </table>
-    </div>
+    </TableBox>
   );
 }

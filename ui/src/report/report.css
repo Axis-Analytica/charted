@@ -20,6 +20,22 @@
 .canvas-scroller .page { border-radius: var(--radius-page, 0); }
 .canvas-scroller.has-wallpaper .page { background: none; }
 .page-backdrop { position: absolute; inset: 0; border-radius: inherit; background: center no-repeat; pointer-events: none; }
+/* A page laid out at its zoom instead of enlarged (scale.ts, `layoutScale`). The visuals'
+   frames are in the window's own pixels, which Moveable measures, and what is in them is
+   zoomed. The page's edge and paper are a part of their own, to be zoomed as well. */
+.page[data-laid] { background: none; box-shadow: none; }
+.page[data-laid]::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-page, 0); background: var(--bg); box-shadow: 0 0 0 1px var(--border), var(--shadow-page, var(--shadow)); pointer-events: none; }
+.has-wallpaper .page[data-laid]::before { background: none; }
+.page[data-laid] > .page-backdrop { border-radius: var(--radius-page, 0); }
+.page[data-laid]::before, .page[data-laid] > :is(.page-backdrop, .page-empty), .page[data-laid] > .visual > * { zoom: var(--laid); }
+.page[data-laid] > .visual { border-radius: calc(var(--visual-radius, var(--radius-visual, var(--radius-sm))) * var(--laid)); }
+.page[data-laid] > .visual.has-border { box-shadow: 0 0 0 calc(1px * var(--laid)) var(--visual-border, var(--border)); }
+.page[data-laid] > .visual.is-selected { box-shadow: 0 0 0 calc(1px * var(--unzoom, 1) * var(--laid)) var(--accent); }
+/* Charts draw at the screen's pixels already, and take the pointer's place in their own:
+   they are enlarged as on any other page. */
+.page[data-laid] .cartesian { zoom: calc(1 / var(--laid)); flex: none; width: calc(100% / var(--laid)); height: calc(100% / var(--laid)); transform: scale(var(--laid)); transform-origin: 0 0; }
+[dir="rtl"] .page[data-laid] .cartesian { transform-origin: 100% 0; }
+.page[data-laid] .cartesian.kpi-trend { inset: 40% auto auto 0; height: calc(60% / var(--laid)); transform-origin: 0 0; }
 .page-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--fg-faint); pointer-events: none; }
 .page-empty p { margin: 4px 0; font-size: 20px; color: var(--fg-muted); }
 .page-empty .page-empty-hint { font-size: 13px; color: var(--fg-faint); }
@@ -77,17 +93,21 @@
 .card-delta.is-bad .card-delta-value { color: var(--danger); }
 .card-delta-label { color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; }
 .cartesian { width: 100%; height: 100%; }
-.table-visual { overflow: auto; padding: 4px 8px 8px; }
+/* The margins give way before a scroll bar appears, and so does a little of the columns' and
+   the rows' slack (visuals/tableFit.ts). */
+.table-visual { overflow: auto; padding-block: var(--fit-top, 4px) var(--fit-bottom, 8px); padding-inline: var(--fit-start, 8px) var(--fit-end, 8px); }
 .table-visual table { width: 100%; border-collapse: collapse; }
 .table-visual th { position: sticky; top: 0; z-index: 1; background: var(--visual-bg, var(--bg-raised)); text-align: start; font-weight: 600; color: var(--fg-strong); border-bottom: var(--outline, 1px solid var(--border-strong)); }
 .table-visual th button { display: inline-flex; align-items: center; gap: 4px; width: 100%; padding: 6px 8px; border: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; justify-content: flex-start; }
 .table-visual th.is-num button { justify-content: flex-end; }
-.table-visual td { padding: var(--row-pad, 4px) 8px; color: var(--fg); white-space: nowrap; }
+.table-visual td { padding: calc(var(--row-pad, 4px) - var(--row-give, 0px)) 8px; color: var(--fg); white-space: nowrap; }
 .table-visual .is-num { text-align: end; }
 .table-visual .cell-picture { display: inline-block; vertical-align: middle; max-width: 100%; object-fit: contain; }
 .table-visual tbody tr + tr td { border-top: var(--row-line, 0); }
 .table-visual :is(td, th) + :is(td, th) { border-inline-start: var(--column-line, 0); }
 .table-visual.is-sized table { width: auto; }
+.table-visual.is-sized[data-tight] table { width: var(--fit-width); }
+.table-visual[data-tight="last"] :is(td, th):last-child, .table-visual[data-tight="all"] :is(td, th) { min-width: 0 !important; }
 /* The edge of a header, to drag. */
 .table-visual .col-edge { position: absolute; inset-block: 0; inset-inline-end: 0; width: 8px; cursor: col-resize; touch-action: none; user-select: none; }
 .table-visual .col-edge::after { content: ""; position: absolute; inset-block: 3px; inset-inline-end: 0; width: 2px; border-radius: 1px; background: var(--accent); opacity: 0; }
@@ -329,7 +349,7 @@
 .matrix-visual thead th { position: sticky; top: 0; }
 .matrix-corner { text-align: start; padding: 6px 8px; }
 .matrix-col-head { padding: 6px 8px; text-align: end; white-space: nowrap; }
-.matrix-row-head { text-align: start; font-weight: 400; color: var(--fg); white-space: nowrap; padding-block: var(--row-pad, 4px); padding-inline-end: 12px; background: transparent; border-bottom: 0; }
+.matrix-row-head { text-align: start; font-weight: 400; color: var(--fg); white-space: nowrap; padding-block: calc(var(--row-pad, 4px) - var(--row-give, 0px)); padding-inline-end: 12px; background: transparent; border-bottom: 0; }
 .matrix-visual tr.is-subtotal td, .matrix-visual tr.is-subtotal th { font-weight: 600; }
 .table-visual th .matrix-toggle { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-inline-end: 4px; padding: 0; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--fg-muted); vertical-align: -3px; }
 .table-visual th .matrix-toggle:hover { color: var(--fg); border-color: var(--border-strong); }

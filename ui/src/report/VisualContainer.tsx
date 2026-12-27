@@ -38,7 +38,7 @@ import { interaction, interactionKinds, isDataVisual, selectionEffect, useSelect
 import { type VisualData, useVisualData } from "./data";
 import { prop, type VisualDef, visualDef } from "./registry";
 import { clear as seeThrough } from "./backdrop";
-import { CanvasScale } from "./scale";
+import { CanvasScale, LayoutScale } from "./scale";
 import { ReportSlot } from "./slot";
 import { askExport } from "./ExportDialog";
 import { type MenuPoint, useReportMenu } from "./ReportMenu";
@@ -54,6 +54,7 @@ import { Matrix, useExpansion } from "./visuals/Matrix";
 import { Pie } from "./visuals/Pie";
 import { Scatter } from "./visuals/Scatter";
 import { Slicer } from "./visuals/Slicer";
+import { TableBox } from "./visuals/TableBox";
 import { TableVisual } from "./visuals/TableVisual";
 import { Funnel } from "./visuals/Funnel";
 import { Gauge } from "./visuals/Gauge";
@@ -141,6 +142,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const ref = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
   const slot = useContext(ReportSlot);
+  const laid = useContext(LayoutScale);
   // A right-click on a data point: the renderer says which point it was, and then the
   // event reaches the visual, which opens the menu.
   const clicked = useRef<MenuPoint | null>(null);
@@ -271,7 +273,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   };
 
   const p = visual.position;
-  const style = standalone ? undefined : { left: p.x, top: p.y, width: p.width, height: p.height, zIndex: p.z };
+  const style = standalone ? undefined : { left: p.x * laid, top: p.y * laid, width: p.width * laid, height: p.height * laid, zIndex: p.z };
   return (
     <div
       ref={ref}
@@ -543,7 +545,7 @@ export function DataTable({ visual, model, data }: { visual: Visual; model: Mode
   // Values align right; groups (even years) read as labels.
   const numeric = (c: (typeof present)[number]) => !c.group && ["Int64", "Double", "Decimal"].includes(c.format.type);
   return (
-    <div className="table-visual data-table has-lines">
+    <TableBox className="data-table has-lines">
       <table>
         <thead>
           <tr>
@@ -566,6 +568,6 @@ export function DataTable({ visual, model, data }: { visual: Visual; model: Mode
           ))}
         </tbody>
       </table>
-    </div>
+    </TableBox>
   );
 }
