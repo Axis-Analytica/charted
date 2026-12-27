@@ -153,7 +153,10 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                     Err(tungstenite::Error::Io(e))
                         if matches!(
                             e.kind(),
-                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            std::io::ErrorKind::WouldBlock
+                                | std::io::ErrorKind::TimedOut
+                                // Linux: a signal came while it waited. Nothing is wrong.
+                                | std::io::ErrorKind::Interrupted
                         ) =>
                     {
                         continue;
