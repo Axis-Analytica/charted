@@ -17,26 +17,25 @@ const DARK = "#154a2d";
 const PAPER = "#fbfbf4";
 const ORANGE = "#f7a04f";
 
-/** The panel at the side: the mark, and a chart that rises to its orange point. */
-const panel = (w, h) => {
-  const bars = [0.2, 0.31, 0.27, 0.43, 0.52];
-  const step = (w - 36) / bars.length;
-  const top = bars.map((b) => h - b * h * 0.62);
-  const x = (i) => 18 + i * step;
-  const last = bars.length - 1;
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="position:absolute;left:0;top:0">
+/** The mark's axes. The point is drawn by who uses them. */
+const AXES = `<path d="M7.6 5.70V20.6M3.40 16.4H18.30" fill="none" stroke="${PAPER}" stroke-width="2.8" stroke-linecap="round"/>
+      <path d="M7.6 1.85L10.90 6.0H4.30ZM22.15 16.4L18.00 19.70V13.10Z" fill="${PAPER}" stroke="${PAPER}" stroke-width="0.9" stroke-linejoin="round"/>`;
+
+/** The panel at the side: the mark, and its axes again, large and faint, running out of the
+ * picture. No bars: rising ones look like Power BI's logo. */
+const panel = (w, h) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="position:absolute;left:0;top:0">
     <defs><linearGradient id="g" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="${GREEN}"/><stop offset="1" stop-color="${DARK}"/></linearGradient></defs>
     <rect width="${w}" height="${h}" fill="url(#g)"/>
-    ${bars.map((_, i) => `<rect x="${x(i)}" y="${top[i]}" width="${step - 6}" height="${h - top[i]}" rx="3" fill="${PAPER}" opacity="${0.1 + i * 0.035}"/>`).join("")}
-    <circle cx="${x(last) + (step - 6) / 2}" cy="${top[last] - 13}" r="6" fill="${ORANGE}"/>
+    <g transform="translate(-6 ${h - 176}) scale(9)">
+      <g opacity=".13">${AXES}</g>
+      <circle cx="13.6" cy="9.6" r="1.5" fill="${ORANGE}" opacity=".9"/>
+    </g>
     <g transform="translate(18 24) scale(2.1)">
-      <path d="M7.6 5.70V20.6M3.40 16.4H18.30" fill="none" stroke="${PAPER}" stroke-width="2.8" stroke-linecap="round"/>
-      <path d="M7.6 1.85L10.90 6.0H4.30ZM22.15 16.4L18.00 19.70V13.10Z" fill="${PAPER}" stroke="${PAPER}" stroke-width="0.9" stroke-linejoin="round"/>
+      ${AXES}
       <circle cx="15.6" cy="8.5" r="3.2" fill="${ORANGE}"/>
     </g>
     <text x="21" y="104" font-size="25" font-weight="650" letter-spacing="-.5" fill="${PAPER}">charted</text>
   </svg>`;
-};
 /** The icon at `left`, and the name. */
 const row = (left, h, size, text) => `<img src="${icon}" width="${size}" height="${size}" style="position:absolute;left:${left}px;top:${(h - size) / 2}px">
   <span style="position:absolute;left:${left + size + 9}px;top:0;line-height:${h - 2}px;font-size:${text}px;font-weight:650;letter-spacing:-.4px;color:${DARK}">charted</span>`;
