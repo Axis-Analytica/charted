@@ -29,9 +29,9 @@ All of it is now merged, and `main` is the only trunk.
 | Eight conformance fixes (PRs #2 to #9) | Landed through M11. #8 was rewritten on top of #6 |
 | JSON columns (PR #11): *Parse JSON*, expand to columns or rows, extract to a new table | Merged 2026-12-21. Not in the plan when it was written |
 
-Conformance is 3,550 of the 3,550 queries with a recorded answer (3,547 until the
-CONCATENATEX tie orders were solved on 2026-12-25); 650 newer queries, for FORMAT,
-errors, table variables and GENERATE, still wait for Power BI's answers. That number, measured against Microsoft's own
+Conformance is 4,198 of 4,200 queries, all with an answer from Power BI. Power BI Desktop answered
+the newest, for FORMAT, errors, table variables and GENERATE, on 2026-12-27; the two that
+differ are a quirk of Power BI's. That number, measured against Microsoft's own
 engine, is the strongest credibility claim the project has.
 
 Found and fixed on the way: the Mac preview crashed at launch. The hardened runtime
@@ -51,7 +51,7 @@ M11.9 (dynamic format strings), and all of M12
   charted's own tools (no shell, no file writes).
 - Tight security basics: minimal Tauri capabilities, a strict content policy, no
   telemetry, no HTTP client in the app.
-- Clean code hygiene: one TODO, almost no panics on request paths, 3,550 conformance
+- Clean code hygiene: one TODO, almost no panics on request paths, 4,200 conformance
   queries, 53 end-to-end tests on three systems.
 
 ### What blocks a public launch
@@ -172,7 +172,7 @@ has had a run by hand on Windows** (stage 28).
 | 12 AI setup | Built, checked on a Mac | Windows |
 | 13 Agent with an API key | If there is room, else first after launch | |
 | 14 Local models | After launch | |
-| 15 DAX | FORMAT, IFERROR, table variables and many-to-many relationships built | One conformance run: 650 queries have no answers from Power BI yet, and relationships need a second model |
+| 15 DAX | FORMAT, IFERROR and table variables built and checked against Power BI Desktop; many-to-many relationships built | Relationships need a second model |
 | 16 Formatting on import | Built, compared with Power BI, faults fixed | A second look beside Power BI |
 | 17 `.pbix` | Built, checked on a Mac against Power BI | Opening one from the Finder in a built app |
 | 18 Data sources | After launch | |
@@ -409,31 +409,34 @@ after. L. Strong.*
 
 **Stage 15. Finish M11.** *Launch for FORMAT and IFERROR; the rest should. L. Strong.
 Conformance runs need the owner's Power BI sign-in.*
-- M11.8: one FORMAT engine (the most used function in real projects). **Built, not yet
-  checked in Power BI.** One engine in `crates/dax/src/format.rs` behind the SQL and
+- M11.8: one FORMAT engine (the most used function in real projects). **Built, and checked
+  against Power BI Desktop on 2026-12-27.** One engine in `crates/dax/src/format.rs` behind the SQL and
   the interpreter: named formats, custom number and date formats, sections, computed
   format strings and the locale argument.
-- M11.7: IFERROR, ISERROR, ERROR. **Built, not yet checked in Power BI.** The SQL
+- M11.7: IFERROR, ISERROR, ERROR. **Built, and checked likewise.** The SQL
   catches errors in the value's own expression, not ones raised while an iterator or
   aggregate inside it reads its rows (those fail the visual; KNOWN-LIMITS.md).
-- Both wait for one conformance run: 270 of the new queries are in
-  `conformance/queries.json` without answers. The points most likely to differ are
-  listed in KNOWN-LIMITS.md under "FORMAT and errors, not yet checked in Power BI".
+- **Done 2026-12-27:** Power BI Desktop 2.154.956.0 answered the 650 queries that had no
+  answer. charted gave 497 of its answers as it was. The rest had ten causes, all in charted
+  but two: FORMAT (negative currency, scaling commas after the point, a bare point, blank and a
+  fourth section, medium dates, `mm:ss`, `tt`, TRUE as a number, Spanish days, infinity as a
+  date), `1 / 0` under IFERROR, a gapped date shift that IFERROR must not catch, a column's
+  blanks in MEDIAN and PERCENTILE, FIRSTNONBLANK's blank, and whole rows of a table, which
+  filter the tables they look up. The other two: a variable called `top`, which Power BI
+  refuses (the editor and the export report say so now), and the quirk in `known.json`. A
+  rule for TOPN that had been made of that quirk is gone: it gave wrong top lists.
 - **Done 2026-12-25:** the last three known differences, the order of tied items in
   CONCATENATEX. Power BI's order comes from one sorting algorithm, which charted now uses
   (`crates/dax/src/ties.rs`). It is checked for lists of up to nine items.
-- **Built 2026-12-25, not yet checked in Power BI:** a table variable used inside CALCULATE
-  or an iterator, with the rows it had where it was defined; `IN` a table; GENERATE. 210 of
-  the queries without answers are for these. A variable that holds whole rows of a
-  fact table is still refused as a filter in another context, with a message
-  (KNOWN-LIMITS.md).
+- **Built 2026-12-25, checked 2026-12-27:** a table variable used inside CALCULATE
+  or an iterator, with the rows it had where it was defined; `IN` a table; GENERATE;
+  ISCROSSFILTERED; M11.10 (DATATABLE, CROSSJOIN, and ROW); filters with columns of several
+  tables. A variable that holds whole rows of a fact table filters in another context too.
 - **Built 2026-12-25, not yet checked in Power BI:** many-to-many relationships filter;
-  one-to-one relationships no longer count as two paths; ISCROSSFILTERED; M11.10
-  (DATATABLE, CROSSJOIN, and ROW); filters with columns of several tables. On the way,
+  one-to-one relationships no longer count as two paths. On the way,
   filters over several columns were found to be kept or dropped whole when one column was
   replaced, and `FILTER ( ALL ( T ), … )` not to replace the filters on T: wrong numbers,
-  now fixed. 170 of the queries without answers are for these; relationships need a
-  conformance model of their own.
+  now fixed. Relationships need a conformance model of their own.
 - Open: M11.9: dynamic format strings.
 
 **Stage 16. Formatting that survives import (M12).** *Should; area charts are launch.
@@ -636,7 +639,7 @@ An agent's reading of the owner's decisions. The target is late February 2027. T
 decides, not the date.
 
 1. **One session in Power BI** settles several things: the `.pbit` trial (23), how an export looks
-   (25), an export with the JSON steps (18a) and, with the same sign-in, the conformance run (15).
+   (25), an export with the JSON steps (18a) and a conformance model with many-to-many relationships (15).
 2. **A run by hand** of what was built on 25 December: in the real Mac app, then on Windows. The
    scripts are in [demos/](demos/).
 3. **The owner's applications** for signing (0), then signed releases, the updater and the

@@ -1,8 +1,9 @@
 //! What FORMAT's optional third argument changes: separators, the currency format,
 //! month and day names, and the patterns behind the named date formats.
 //!
-//! Only `en-US` has been checked against Power BI. The other tables follow the
-//! cultures' usual conventions and are listed in docs/KNOWN-LIMITS.md as unchecked.
+//! `en-US` has been checked against Power BI, and a few formats of the others (the golden
+//! measure *Format Locale*). The rest of their tables follows the cultures' usual
+//! conventions and is listed in docs/KNOWN-LIMITS.md as unchecked.
 
 /// One culture's conventions. The date patterns are written in FORMAT's own codes
 /// (`m` month, `n` minute), with `/` and `:` standing for the culture's separators.
@@ -59,7 +60,7 @@ pub static EN_US: Locale = Locale {
     name: "en-US",
     decimal: ".",
     group: ",",
-    currency: "$#,0.00",
+    currency: "$#,0.00;($#,0.00)",
     months: EN_MONTHS,
     months_abbr: EN_MONTHS_ABBR,
     days: EN_DAYS,
@@ -232,7 +233,8 @@ static LOCALES: [&Locale; 11] = [
             "viernes",
             "sábado",
         ],
-        days_abbr: ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"],
+        // Power BI gave "do.", "lu.", "mi." and "sá."; the others are Windows' for the culture.
+        days_abbr: ["do.", "lu.", "ma.", "mi.", "ju.", "vi.", "sá."],
         short_date: "dd/mm/yyyy",
         long_date: "dddd, d \"de\" mmmm \"de\" yyyy",
         long_time: "h:nn:ss",

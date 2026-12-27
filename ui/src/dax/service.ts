@@ -7,6 +7,9 @@ export interface DaxDiagnostic {
   message: string;
   start: number;
   end: number;
+  /** Not an error here: a variable's name that Power BI doesn't accept, with another for
+   * it. `message` is empty then (see DaxEditor). */
+  variable?: { name: string; instead: string };
 }
 export interface DaxRange {
   start: number;

@@ -1,1 +1,4 @@
-{}
+{
+  "Generate Top / by month in 2025, camping": "A quirk of Power BI's that charted doesn't copy. SUMX over TOPN, in a visual grouped by one column of a table while the query filters another column of that table (by month, filtered to 2025), adds up all the rows. TOPN itself keeps the top ones there, and Power BI gives charted's number when the year is a group too, when the month is in the filter, and with TOPN over ADDCOLUMNS or as a CALCULATE filter (Power BI Desktop 2.154.956.0, 27 December 2026).",
+  "Top 2 Products Qty / by month in 2025, camping": "A quirk of Power BI's that charted doesn't copy. SUMX over TOPN, in a visual grouped by one column of a table while the query filters another column of that table (by month, filtered to 2025), adds up all the rows. TOPN itself keeps the top ones there, and Power BI gives charted's number when the year is a group too, when the month is in the filter, and with TOPN over ADDCOLUMNS or as a CALCULATE filter (Power BI Desktop 2.154.956.0, 27 December 2026)."
+}

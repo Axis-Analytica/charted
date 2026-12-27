@@ -312,6 +312,8 @@
 .dax-editor:focus-within { border-color: var(--accent); }
 .formula-bar.has-error .dax-editor { border-color: var(--danger); }
 .formula-problem { color: var(--danger); font-size: var(--text-xs); padding-inline: 2px; }
+.formula-warning { color: var(--warning); font-size: var(--text-xs); padding-inline: 2px; }
+.formula-warning p { margin: 0; }
 .formula-tools { display: flex; align-items: center; gap: 2px; }
 .formula-tools .select { height: 28px; max-width: 150px; }
 .quick-measure { display: grid; gap: 12px; }

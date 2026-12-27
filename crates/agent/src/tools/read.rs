@@ -494,7 +494,16 @@ fn check_dax(m: &Model, s: &charted_core::session::Session, args: &Value) -> Res
             ));
         }
     };
-    Done::read(super::diagnostics(src, &ds).unwrap_or_else(|| "OK: no problems.".into()))
+    Done::read(super::diagnostics(src, &ds).unwrap_or_else(|| {
+        let mut out = "OK: no problems.".to_string();
+        for v in charted_dax::refused_names(src) {
+            out.push_str(&format!(
+                " Power BI doesn't accept a variable named {}; use {}.",
+                v.name, v.instead
+            ));
+        }
+        out
+    }))
 }
 
 fn limit(args: &Value, data: bool) -> u64 {

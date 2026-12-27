@@ -11,7 +11,8 @@ pub(super) struct Section {
     int_ph: usize,
     frac_ph: usize,
     grouping: bool,
-    /// Divide by 1000 this many times (commas after the last integer placeholder).
+    /// Divide by 1000 this many times (commas after the last placeholder before
+    /// the point).
     scale: i32,
     percent: bool,
     exponent: bool,
@@ -126,8 +127,11 @@ pub(super) fn parse_section(s: &str) -> Section {
                     // Between digit placeholders: thousands separators.
                     sec.grouping = true;
                 } else if sec.has_digits() && !placeholder(next) {
-                    // After the last digit placeholder: each comma divides by 1000.
-                    sec.scale += run as i32;
+                    // After the last digit placeholder before the point: each comma
+                    // divides by 1000. After the point they do nothing.
+                    if !point {
+                        sec.scale += run as i32;
+                    }
                 } else {
                     lit(&mut sec.toks, &",".repeat(run));
                 }
@@ -338,9 +342,8 @@ fn render(sec: &Section, value: &Dec, loc: &Locale) -> (String, bool) {
                 if sec.int_ph == 0 {
                     overflow(&mut out, int.len());
                 }
-                if shown_frac > 0 {
-                    out.push_str(loc.decimal);
-                }
+                // Also when no decimal follows: `#.##` of 5 is `5.`.
+                out.push_str(loc.decimal);
             }
             Tok::Frac(_) => {
                 if seen_frac < shown_frac {
@@ -366,11 +369,6 @@ fn render(sec: &Section, value: &Dec, loc: &Locale) -> (String, bool) {
         }
     }
     (out, zero && sec.has_digits())
-}
-
-/// The fourth section's text, shown for a blank value.
-pub(super) fn blank_text(sec: &Section, loc: &Locale) -> String {
-    render(sec, &Dec::of(0.0), loc).0
 }
 
 /// A finite number through the sections: positive; negative; zero. A missing or empty

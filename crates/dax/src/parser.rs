@@ -151,7 +151,8 @@ fn describe(t: &Tok) -> String {
 
 /// Names Power BI refuses as variable names: its keywords and the older functions
 /// (newer ones like UPPER or TODAY are allowed), as the Power BI Service answered in
-/// November 2026. Sorted, for binary search.
+/// November 2026 and Desktop in December. [`crate::varnames`] has the names it refuses
+/// that aren't DAX's own. Sorted, for binary search.
 pub(crate) const RESERVED_VARS: &[&str] = &[
     "ADDCOLUMNS",
     "ALL",
@@ -488,7 +489,9 @@ impl Parser {
         {
             self.error(
                 name_span,
-                &format!("\"{name}\" can't be a variable name: Power BI reserves it"),
+                &format!(
+                    "\"{name}\" can't be a variable name: Power BI reserves it. Another name works, such as \"_{name}\""
+                ),
             );
         }
         if matches!(self.peek(), Tok::Eq) {

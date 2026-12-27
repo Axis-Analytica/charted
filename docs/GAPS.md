@@ -73,7 +73,8 @@ since.
 
 - **FORMAT strings** (M11.8, built). FORMAT is the most used function in the corpus (242
   uses). Named formats, custom number formats (sections `#,0;(#,0);-`, `0.0,,"M"`),
-  date and time codes and the locale argument work; a conformance run is still due.
+  date and time codes and the locale argument work, as Power BI Desktop answered in
+  December 2026.
 - **Dynamic format strings** (GA October 2024; M11.9, open): imported measures keep
   their static format.
 - **Error handling** (M11.7, built): IFERROR, ISERROR and ERROR. A measure that errors
@@ -100,9 +101,9 @@ since.
 ### Checked against Power BI itself
 
 Done in M11. Every golden measure in every golden shape is written as the DAX query a
-Power BI visual sends, run through the Power BI Service, and compared with charted's
-answer (`conformance/`, see its README). All 3,550 queries with a recorded answer
-agree; 650 newer ones (FORMAT, errors, table variables, GENERATE, CROSSJOIN and others) have none yet. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
+Power BI visual sends, run in the Power BI Service or Power BI Desktop, and compared with
+charted's answer (`conformance/`, see its README). 4,198 of the 4,200 queries
+agree; the other two are a quirk of Power BI's. The reference interpreter still checks the random tests, and it is corrected whenever Power BI
 disagrees with it. The run is repeated whenever a function family is added; it needs a
 Power BI Pro sign-in.
 
@@ -244,8 +245,8 @@ be. Difficulty out of 10 in brackets.
 1. **M11: DAX that real models use (4).** Done: the cheap families (math, text, date
    and time, the IS-type tests), the statistics people use (MEDIAN(X), PERCENTILE(X),
    STDEV(X), VAR(X), PRODUCT(X), the "A" aggregations), and the conformance run against
-   Power BI. IFERROR / ISERROR / ERROR and the full FORMAT string language are built
-   and wait for a conformance run. DATATABLE, ROW and CROSSJOIN are built too. Still open:
+   Power BI. IFERROR / ISERROR / ERROR, the full FORMAT string language, DATATABLE, ROW and
+   CROSSJOIN are built and checked against Power BI. Still open:
    dynamic format strings.
 2. **M12: formatting depth (4).** Not started. The Format pane settings above for every chart,
    per-series and per-point colours, conditional colour (fx), area and stacked area,

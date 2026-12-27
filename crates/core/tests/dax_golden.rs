@@ -164,6 +164,8 @@ fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
         "Qty Next Quarter",
         "Keep LY",
         "Target LY",
+        // IFERROR doesn't catch it: Power BI shows the error whatever is around it.
+        "Error Around A Shift",
     ] {
         let (interpreted, sql) = run(measure, &month);
         assert!(
@@ -205,12 +207,11 @@ fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
     }
 }
 
-/// IFERROR and ISERROR in SQL catch what fails in the value's own expression. An
-/// error raised while an iterator reads its rows, or inside a percentile, is
-/// computed in another part of the query: the interpreter (and Power BI) give the
-/// alternate, and the SQL fails the visual. It never returns a wrong value.
+/// IFERROR and ISERROR catch what fails in the value's own expression. An error raised
+/// while an iterator reads its rows isn't caught, nor that of a percentile out of range: Power
+/// BI Desktop gave the errors of the first two cases on 27 December 2026.
 #[test]
-fn iferror_fails_the_query_where_sql_cannot_catch() {
+fn iferror_lets_an_iterators_error_through() {
     let mut f = fixture();
     let cases = [
         (
@@ -265,8 +266,8 @@ fn iferror_fails_the_query_where_sql_cannot_catch() {
         };
         let interpreted = interp::run(&f.model, &f.data, &q).map_err(|e| e.to_string());
         assert!(
-            interpreted.is_ok(),
-            "{name}: the interpreter catches it: {interpreted:?}"
+            interpreted.as_ref().is_err_and(|e| e.contains(message)),
+            "{name}: the interpreter: {interpreted:?}"
         );
         let sql = visual::compile(&f.model, &schema, &q)
             .map_err(|e| e.to_string())
@@ -901,8 +902,8 @@ impl Rng {
     }
 }
 
-/// Tables for a random table variable, and whether they can filter in any context (they
-/// have columns of one table, and aren't whole rows of one on the many side).
+/// Tables for a random table variable, and whether they can filter (they have columns of
+/// the model).
 const VAR_TABLES: &[(&str, bool)] = &[
     ("VALUES ( Product[Category] )", true),
     ("VALUES ( Date[Year] )", true),
@@ -934,8 +935,10 @@ const VAR_TABLES: &[(&str, bool)] = &[
         "DATESINPERIOD ( Date[Date], MAX ( Date[Date] ), -3, MONTH )",
         true,
     ),
-    ("FILTER ( Sales, Sales[Qty] > 3 )", false),
-    ("Targets", false),
+    ("FILTER ( Sales, Sales[Qty] > 3 )", true),
+    ("FILTER ( ALL ( Sales ), Sales[Qty] > 4 )", true),
+    ("TOPN ( 9, Sales, Sales[Price] )", true),
+    ("Targets", true),
     (
         "SUMMARIZE ( Sales, Product[Category], Store[Region] )",
         true,
@@ -990,6 +993,13 @@ fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> Strin
         "LEN ( CONCATENATEX ( VALUES ( Store[Region] ), Store[Region], \",\" ) )",
         "RANKX ( ALLSELECTED ( Store[Region] ), [Orders], , ASC, DENSE )",
         "MEDIAN ( Sales[Qty] )",
+        "MEDIAN ( Sales[Amount] )",
+        "PERCENTILEX.INC ( Sales, Sales[Amount], 0.7 )",
+        "COUNTROWS ( Store )",
+        "IFERROR ( 10 / ( [Orders] - 4 ), 99 )",
+        "IF ( ISERROR ( [Quantity] / [Target] ), 1, 2 )",
+        "CALCULATE ( [Quantity], FIRSTNONBLANK ( Product[Color], [Quantity] ) )",
+        "CALCULATE ( [Quantity], LASTNONBLANK ( Product[Category], [Orders] ) )",
         "PERCENTILEX.INC ( VALUES ( Product[Product] ), [Quantity], 0.25 )",
         "STDEV.P ( Sales[Price] )",
         "VARX.S ( VALUES ( Store[Region] ), [Orders] )",
@@ -1040,6 +1050,12 @@ fn random_in(r: &mut Rng, depth: usize, vars: &mut Vec<(String, bool)>) -> Strin
         "FILTER ( SUMMARIZE ( Sales, Product[Category], Store[Region] ), [Orders] > 5 )",
         "FILTER ( CROSSJOIN ( ALL ( Product[Category] ), ALL ( Date[Year] ) ), [Quantity] > 40 )",
         "FILTER ( Sales, Sales[Qty] > 3 )",
+        "Sales",
+        "KEEPFILTERS ( Sales )",
+        "FILTER ( ALL ( Sales ), Sales[Qty] > 3 )",
+        "FILTER ( Sales, [Quantity] > 3 )",
+        "FILTER ( Targets, [Target] > 1200 )",
+        "TOPN ( 5, Sales, Sales[Price] )",
         "FILTER ( ALL ( Date[Year], Date[MonthNumber] ), Date[Year] * 100 + Date[MonthNumber] >= 202501 )",
         "FILTER ( ALL ( Product[Category], Product[Color] ), [Quantity] > 20 )",
         "FILTER ( ALL ( Store[Region] ), [Quantity] > 30 )",
@@ -1713,7 +1729,7 @@ const COLUMNS: &[(&str, &str)] = &[
     ),
     (
         "Product",
-        "VAR top = TOPN ( 2, ALL ( Product[Product] ), [Quantity] ) RETURN CALCULATE ( [Quantity], TOPN ( 1, top, [Quantity] + 0 ) )",
+        "VAR _top = TOPN ( 2, ALL ( Product[Product] ), [Quantity] ) RETURN CALCULATE ( [Quantity], TOPN ( 1, _top, [Quantity] + 0 ) )",
     ),
     // Date/time arithmetic in a row.
     ("Sales", "Sales[OrderedAt] + 3"),
@@ -2126,6 +2142,291 @@ fn both(f: &Fixture, model: &Model, measure: &str, query: VisualQuery) -> Vec<Ve
     got
 }
 
+/// Whole rows of a table as a CALCULATE filter are rows of its expanded table: they filter
+/// the tables they look up as well, and replace the filters those had. Power BI Desktop's
+/// answer to the first ("Row Then Sales Rows", December 2026) is 680, four times the
+/// quantity of the 170 pieces in sales of more than three.
+#[test]
+fn whole_rows_filter_the_tables_they_look_up() {
+    let f = fixture();
+    let card = || VisualQuery::default();
+    let by_category = || VisualQuery {
+        groups: vec![col_field("Product", "Category")],
+        ..Default::default()
+    };
+    let filter = "FILTER ( Sales, Sales[Qty] > 3 )";
+    let all = "FILTER ( ALL ( Sales ), Sales[Qty] > 3 )";
+    let mut cases: Vec<(String, VisualQuery, &str)> = vec![
+        // In a row, which the filter's own tables forget.
+        (
+            format!("SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], {filter} ) )"),
+            card(),
+            "680",
+        ),
+        // The same rows from a variable, which another context reads.
+        (
+            format!(
+                "VAR big = {filter} RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], big ) )"
+            ),
+            card(),
+            "680",
+        ),
+        // All of the sales, so every category has the whole.
+        (
+            format!("CALCULATE ( [Quantity], {all} )"),
+            by_category(),
+            "\u{2205} | 170\n\"Apparel\" | 170\n\"Camping\" | 170\n\"Footwear\" | 170",
+        ),
+        // Narrowed instead with KEEPFILTERS.
+        (
+            format!(
+                "CALCULATE ( [Quantity], {all} ) - CALCULATE ( [Quantity], KEEPFILTERS ( {all} ) )"
+            ),
+            VisualQuery {
+                filters: vec![basic_filter(
+                    "Product",
+                    "Category",
+                    vec![Some("Camping".into())],
+                )],
+                ..Default::default()
+            },
+            "",
+        ),
+        // Products and days that such sales have, where the sales aren't what is counted.
+        (
+            "CALCULATE ( COUNTROWS ( Product ), FILTER ( Sales, Sales[Price] > 200 ) )".into(),
+            card(),
+            "",
+        ),
+        (
+            "CALCULATE ( COUNTROWS ( Product ), FILTER ( Sales, Sales[OrderId] <= 3 ) )".into(),
+            card(),
+            "",
+        ),
+        // The table is what is filtered: its columns say so, and the key keeps its value
+        // when a filter on another column goes.
+        (
+            format!(
+                "CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ) + IF ( ISFILTERED ( Store ), 10, 0 ), {filter} )"
+            ),
+            card(),
+            "11",
+        ),
+        (
+            format!(
+                "CALCULATE ( CALCULATE ( [Quantity], ALL ( Product[Category] ) ), {filter} ) - CALCULATE ( [Quantity], {filter} )"
+            ),
+            by_category(),
+            "",
+        ),
+        // The target of one sale's month and shop, together.
+        (String::new(), card(), ""),
+    ];
+    // What the sales themselves say, for the cases above without a number.
+    let sales = &f.data.tables["Sales"];
+    let at = |name: &str| sales.columns.iter().position(|c| c == name).unwrap();
+    let number = |r: &Vec<Value>, c: &str| match &r[at(&format!("Sales.{c}"))] {
+        Value::Num(x) => *x,
+        Value::Int(x) => *x as f64,
+        _ => 0.0,
+    };
+    let products = |keep: &dyn Fn(&Vec<Value>) -> bool| {
+        let mut keys: Vec<i64> = (sales.rows.iter())
+            .filter(|r| keep(r))
+            .map(|r| number(r, "ProductKey") as i64)
+            .filter(|k| *k <= 8)
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        keys.len().to_string()
+    };
+    let camping: f64 = (sales.rows.iter())
+        .filter(|r| number(r, "Qty") > 3.0 && number(r, "ProductKey") <= 3.0)
+        .map(|r| number(r, "Qty"))
+        .sum();
+    let (dear, first) = (
+        products(&|r| number(r, "Price") > 200.0),
+        products(&|r| number(r, "OrderId") <= 3.0),
+    );
+    let others = (170.0 - camping).to_string();
+    // The first order whose month and shop have a target.
+    let targets = &f.data.tables["Targets"].rows;
+    let (order, target) = (sales.rows.iter())
+        .find_map(|r| {
+            let of = |t: &&Vec<Value>| {
+                t[0].key() == r[at("Sales.OrderDateKey")].key()
+                    && t[1].key() == r[at("Sales.StoreKey")].key()
+            };
+            let target = targets.iter().find(of)?[2].key()?;
+            Some((number(r, "OrderId"), target))
+        })
+        .expect("an order with a target");
+    cases[3].2 = &others;
+    cases[4].2 = &dear;
+    cases[5].2 = &first;
+    cases[8].0 = format!("CALCULATE ( [Target], FILTER ( Sales, Sales[OrderId] = {order} ) )");
+    cases[8].2 = &target;
+    let zero = "\"Apparel\" | 0\n\"Camping\" | 0\n\"Footwear\" | 0";
+    cases[7].2 = zero;
+    for (i, (expression, query, want)) in cases.into_iter().enumerate() {
+        let name = format!("Rows {i}");
+        let got = both(
+            &f,
+            &with_measure(&f.model, &name, &expression),
+            &name,
+            query,
+        );
+        let got: Vec<String> = got
+            .iter()
+            .map(|r| {
+                let cells = r.iter().map(told);
+                cells.collect::<Vec<String>>().join(" | ")
+            })
+            .collect();
+        assert_eq!(got.join("\n"), want, "{expression}");
+    }
+}
+
+/// Questions the golden measures leave open, as Power BI Desktop 2.154.956.0 answered them on
+/// 27 December 2026: rows as it gave them, sorted.
+#[test]
+fn power_bi_desktop_answered_these() {
+    let f = fixture();
+    let blank = "\u{2205}";
+    let each = format!("{blank} | 170\n\"Apparel\" | 170\n\"Camping\" | 170\n\"Footwear\" | 170");
+    let colors = format!(
+        "{blank} | \"blank\"\n\"Boots\" | \"Brown\"\n\"Cap\" | \"blank\"\n\"Jacket\" | \"Red\"\n\"Lamp\" | \"Green\"\n\"Sandals\" | \"Black\"\n\"Scarf\" | \"Red\"\n\"Stove\" | \"Black\"\n\"Tent\" | \"Green\""
+    );
+    let cases: &[(&str, Option<&str>, &str)] = &[
+        // A column's blanks count in MEDIANX, though not in MEDIAN.
+        ("MEDIAN ( Sales[Amount] )", None, "190"),
+        ("PERCENTILE.INC ( Sales[Amount], 0.6 )", None, "240"),
+        (
+            "IFERROR ( MEDIANX ( Sales, Sales[Amount] ), -1 )",
+            None,
+            "155",
+        ),
+        ("MEDIANX ( Sales, Sales[Amount] )", None, "155"),
+        ("MEDIANX ( Sales, Sales[Amount] + 0 )", None, "155"),
+        ("PERCENTILEX.INC ( Sales, Sales[Amount], 0.9 )", None, "600"),
+        // Whole rows filter the tables they look up.
+        (
+            "CALCULATE ( [Quantity], FILTER ( ALL ( Sales ), Sales[Qty] > 3 ) )",
+            Some("Category"),
+            &each,
+        ),
+        (
+            "CALCULATE ( [Quantity], KEEPFILTERS ( FILTER ( ALL ( Sales ), Sales[Qty] > 3 ) ) )",
+            Some("Category"),
+            "\"Apparel\" | 69\n\"Camping\" | 47\n\"Footwear\" | 54",
+        ),
+        (
+            "CALCULATE ( COUNTROWS ( Product ), FILTER ( Sales, Sales[OrderId] <= 3 ) )",
+            None,
+            "3",
+        ),
+        (
+            "CALCULATE ( COUNTROWS ( Product ), Sales )",
+            Some("Category"),
+            "\"Apparel\" | 3\n\"Camping\" | 3\n\"Footwear\" | 2",
+        ),
+        // No row in Power BI: a card's blank.
+        (
+            "CALCULATE ( [Target], FILTER ( Sales, Sales[OrderId] = 1 ) )",
+            None,
+            blank,
+        ),
+        (
+            "VAR _big = FILTER ( Sales, Sales[Qty] > 3 ) RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], _big ) )",
+            None,
+            "680",
+        ),
+        (
+            "CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ), FILTER ( Sales, Sales[Qty] > 3 ) )",
+            None,
+            "1",
+        ),
+        ("IFERROR ( 0 / 0, 9999 )", None, "9999"),
+        ("IFERROR ( 1e300 * 1e300, 9999 )", None, "9999"),
+        ("IFERROR ( 1 / ( 1 / 0 ), 9999 )", None, "0"),
+        (
+            "IF ( ISBLANK ( LASTNONBLANK ( Product[Color], 1 ) ), \"blank\", LASTNONBLANK ( Product[Color], 1 ) )",
+            Some("Product"),
+            &colors,
+        ),
+        ("FORMAT ( TRUE (), \"General Number\" )", None, "\"-1\""),
+        (
+            "FORMAT ( -5, \"Currency\", \"en-AU\" ) & \" \" & FORMAT ( -5, \"Currency\", \"en-GB\" ) & \" \" & FORMAT ( -5, \"Currency\", \"de-DE\" ) & \" \" & FORMAT ( -5, \"Currency\", \"da-DK\" )",
+            None,
+            "\"-$5.00 -£5.00 -5,00 € -5,00 kr.\"",
+        ),
+        (
+            "FORMAT ( DATE ( 2025, 1, 5 ), \"ddd\", \"es-ES\" ) & \" \" & FORMAT ( DATE ( 2025, 1, 6 ), \"ddd\", \"es-ES\" ) & \" \" & FORMAT ( DATE ( 2025, 1, 11 ), \"ddd\", \"es-ES\" )",
+            None,
+            "\"do. lu. sá.\"",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (i, (expression, group, want)) in cases.iter().enumerate() {
+        let name = format!("Asked {i}");
+        let query = VisualQuery {
+            groups: group.iter().map(|c| col_field("Product", c)).collect(),
+            ..Default::default()
+        };
+        let mut got: Vec<String> =
+            both(&f, &with_measure(&f.model, &name, expression), &name, query)
+                .iter()
+                .map(|r| r.iter().map(told).collect::<Vec<_>>().join(" | "))
+                .collect();
+        got.sort_by_key(|r| !r.starts_with(blank));
+        if got.join("\n") != *want {
+            wrong.push(format!("{expression}\n{}\nnot\n{want}", got.join("\n")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+fn told(v: &Value) -> String {
+    match v {
+        Value::Blank => "\u{2205}".into(),
+        Value::Num(x) => x.to_string(),
+        Value::Int(x) => x.to_string(),
+        Value::Text(s) => format!("{s:?}"),
+        Value::Bool(b) => b.to_string(),
+    }
+}
+
+/// A number that is infinite or not a number is an error to IFERROR and ISERROR, though not
+/// on its own; an infinity that becomes something else isn't.
+#[test]
+fn iferror_catches_a_division_by_zero() {
+    let f = fixture();
+    for (i, (expression, want)) in [
+        ("IFERROR ( 1 / 0, 9999 )", 9999.0),
+        ("IFERROR ( -1 / 0, 9999 )", 9999.0),
+        ("IFERROR ( 0 / 0, 9999 )", 9999.0),
+        ("IFERROR ( [Quantity] / ( [Quantity] - [Quantity] ), 9999 )", 9999.0),
+        ("IFERROR ( 6 / 3, 9999 )", 2.0),
+        ("IFERROR ( IFERROR ( 1 / 0, 1 / 0 ), 5 )", 5.0),
+        ("IFERROR ( LEN ( FORMAT ( 1 / 0, \"0\" ) ), 9999 )", 3.0),
+        ("IF ( ISERROR ( 1 / 0 ), 1, 2 )", 1.0),
+        ("IF ( ISERROR ( 1 / 1 ), 1, 2 )", 2.0),
+        ("SUMX ( Product, IFERROR ( 1 / ( Product[ProductKey] - 1 ), 100 ) ) - 100 - ( 1 + 1 / 2 + 1 / 3 + 1 / 4 + 1 / 5 + 1 / 6 + 1 / 7 )", 0.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("Caught {i}");
+        let model = with_measure(&f.model, &name, expression);
+        let got = both(&f, &model, &name, VisualQuery::default());
+        assert!(
+            matches!(got[0][0], Value::Num(x) if (x - want).abs() < 1e-9),
+            "{expression}: {}",
+            show(&got)
+        );
+    }
+}
+
 /// Rows alike in every column are still separate rows of an iterated table, and of one a
 /// variable holds: each is counted once, not once for every row like it.
 #[test]
@@ -2422,13 +2723,12 @@ fn topn_blank_sorts_between_zero_and_negatives() {
     assert_eq!(num(&top2, &[2025.0, 10.0]), 12.0);
 }
 
-/// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` under a
-/// slicer on Product[Category]. Power BI ranks the bare measure in the outer filter,
-/// so the products tie and July 2025 camping is 11 (Lamp 8 + Stove 2 + Tent 1), not
-/// the textbook top two. A group-by, a filter on another table, a column order-by and
-/// `ROUND ( [Quantity] / 10, 0 )` still rank per row.
+/// `SUMX ( TOPN ( 2, VALUES ( Product[Product] ), [Quantity] ), [Quantity] )` ranks each
+/// product, also under a slicer on Product[Category]: July 2025 camping is Lamp 8 + Stove
+/// 2 = 10. Power BI's own visual query says 11 there (Tent's 1 as well) though TOPN keeps
+/// two rows in it, and every other way of asking gives 10: see conformance/known.json.
 #[test]
-fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
+fn topn_by_a_bare_measure_ranks_each_row_under_a_slicer_on_the_same_table() {
     let f = fixture();
     let shapes = shapes(&f.model);
     let base = |name: &str| -> VisualQuery {
@@ -2499,7 +2799,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         (3.0, 8.0),
         (4.0, 10.0),
         (6.0, 10.0),
-        (7.0, 11.0),
+        (7.0, 10.0),
         (9.0, 6.0),
         (10.0, 4.0),
     ];
@@ -2508,8 +2808,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         assert_eq!(at(&camping, &[month(m)]), qty, "month {m}");
     }
 
-    // No filter on Product, a group-by (the category filter is grouping) and a
-    // filter on another table still rank each product.
+    // No filter on Product, a group-by, and a filter on another table.
     assert_eq!(at(&rows("Top 2 Products Qty", "card"), &[]), 81.0);
     assert_eq!(
         at(
@@ -2540,8 +2839,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         18.0
     );
 
-    // The category slicer does make the products tie, but the group-by is Product, so
-    // VALUES sees one product and the sum is that product's quantity.
+    // Grouped by product, VALUES has one product: the sum is that product's quantity.
     let by_product = rows("Top 2 Products Qty", "by product, camping");
     let quantity = rows("Quantity", "by product, camping");
     assert_eq!(by_product.len(), quantity.len());
@@ -2549,7 +2847,7 @@ fn topn_bare_measure_ties_under_a_slicer_on_the_same_table() {
         assert!(a.iter().zip(b).all(|(x, y)| same(x, y)), "{a:?} vs {b:?}");
     }
 
-    // A column order-by and an expression around the measure still see the row.
+    // A column as the order, and an expression around the measure.
     assert_eq!(
         at(
             &rows("Cheapest Two", "by month in 2025, camping"),

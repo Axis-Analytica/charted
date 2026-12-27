@@ -2,7 +2,7 @@
 //! Harbor & Pine sample, checked against the same numbers computed another way.
 
 use arrow_ipc::reader::StreamReader;
-use charted_compiler::visual::VisualQuery;
+use charted_compiler::visual::{QueryFilter, VisualQuery};
 use charted_core::{App, DataRequest, Request};
 use charted_model::*;
 use std::collections::HashMap;
@@ -96,17 +96,69 @@ impl Sample {
     }
 
     fn by(&self, groups: Vec<Projection>, values: Vec<Projection>) -> Vec<Row> {
+        self.ask(groups, values, Vec::new())
+    }
+
+    fn ask(
+        &self,
+        groups: Vec<Projection>,
+        values: Vec<Projection>,
+        filters: Vec<QueryFilter>,
+    ) -> Vec<Row> {
         rows(
             self.app
                 .data(DataRequest::Visual {
                     query: VisualQuery {
                         groups,
                         values,
+                        filters,
                         ..Default::default()
                     },
                 })
                 .unwrap_or_else(|e| panic!("{}", e.message)),
         )
+    }
+}
+
+/// The top 3 brands by a measure are three, also where another column of their table is
+/// filtered: Power BI Desktop counts 3 of Camping's 8 brands (December 2026).
+#[test]
+fn the_top_brands_of_a_category_are_the_best_of_it() {
+    let mut s = Sample::new();
+    let (brand, category) = (s.col("Product", "Brand"), s.col("Product", "Category"));
+    let total = s.measure("Sold", "SUM ( Sales[Amount] )");
+    let top = "TOPN ( 3, VALUES ( Product[Brand] ), [Sold] )";
+    let count = s.measure("Top Brands", &format!("COUNTROWS ( {top} )"));
+    let brands = s.measure("Brands", "COUNTROWS ( VALUES ( Product[Brand] ) )");
+    let sold = s.measure("Top Sold", &format!("SUMX ( {top}, [Sold] )"));
+    let as_filter = s.measure("Top Kept", &format!("CALCULATE ( [Sold], {top} )"));
+    let kept = s.measure(
+        "Camping Top",
+        &format!("CALCULATE ( COUNTROWS ( {top} ), Product[Category] = \"Camping\" )"),
+    );
+    let camping = QueryFilter {
+        field: category.clone(),
+        filter: FilterKind::Basic {
+            values: vec![Some("Camping".into())],
+            exclude: false,
+        },
+    };
+    let values = vec![count, brands, sold, as_filter, kept];
+    // A slicer on the category, and the category as a group.
+    let sliced = s.ask(vec![], values.clone(), vec![camping.clone()]);
+    let grouped = s.by(vec![category], values);
+    let row = grouped.iter().find(|r| r["g0"] == "Camping").unwrap();
+    let mut each: Vec<f64> = (s.ask(vec![brand], vec![total], vec![camping]).iter())
+        .map(|r| num(r, "v0"))
+        .collect();
+    each.sort_by(|a, b| b.total_cmp(a));
+    let best: f64 = each[..3].iter().sum();
+    for r in [&sliced[0], row] {
+        assert_eq!(num(r, "v0"), 3.0, "{r:?}");
+        assert_eq!(num(r, "v1"), 8.0, "{r:?}");
+        assert!(close(num(r, "v2"), best), "{r:?} vs {best}");
+        assert!(close(num(r, "v3"), best), "{r:?} vs {best}");
+        assert_eq!(num(r, "v4"), 3.0, "{r:?}");
     }
 }
 
