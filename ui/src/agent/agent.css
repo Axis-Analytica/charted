@@ -50,7 +50,7 @@
 .agent-consent p { margin: 0 0 8px; line-height: 1.5; }
 
 /* Visuals the agent just added or changed. */
-.visual.is-agent-touched { box-shadow: 0 0 0 2px var(--accent); }
+.visual.is-agent-touched { box-shadow: 0 0 0 calc(2px * var(--laid, 1)) var(--accent); }
 :root[data-motion="on"] .visual.is-agent-touched { animation: agent-touched 1.6s ease-out forwards; }
 @keyframes agent-touched {
   0% { box-shadow: 0 0 0 3px var(--accent); }

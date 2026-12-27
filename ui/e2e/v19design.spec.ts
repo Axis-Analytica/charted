@@ -1,7 +1,7 @@
 // The design tools: zooming and panning the canvas, the right-click menus, moving page
 // tabs, and the colour picker.
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { coreRpc, pickColor, workPage } from "./sample";
+import { coreRpc, overviewPage, pickColor, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
@@ -20,8 +20,15 @@ const scroller = (page: Page) => page.locator(".canvas-scroller").first();
 const paper = (page: Page) => page.getByTestId("report-page").first();
 const visual = (page: Page, i: number) => paper(page).getByTestId("visual").nth(i);
 const percent = (page: Page) => page.locator(".zoom-percent").first();
-/** How large the page is drawn. */
-const scaleOf = (page: Page) => paper(page).evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
+/** How large the page is drawn: the transform's part of it, and the layout's (scale.ts). */
+const scaleOf = (page: Page) => paper(page).evaluate((el) => (el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth) * Number((el as HTMLElement).style.getPropertyValue("--laid") || 1));
+/** Both ways a page is zoomed: enlarged with a transform, and laid out at its size, as in
+ * the Mac app. The second is asked for in the address. */
+const LAYOUTS = [
+  ["", "/?layout=transform"],
+  [", laid out", "/?layout=zoom"],
+] as const;
+let address = "/";
 /** Where a point of the page is in the window. */
 async function onScreen(page: Page, x: number, y: number) {
   const b = (await paper(page).boundingBox())!;
@@ -41,7 +48,7 @@ async function onPage(page: Page, x: number, y: number) {
 }
 
 async function open(page: Page) {
-  await page.goto("/");
+  await page.goto(address);
   const explore = page.locator(".welcome-explore");
   await expect(explore.or(page.locator(".shell"))).toBeVisible();
   if (await explore.isVisible()) await explore.click();
@@ -109,6 +116,7 @@ async function drag(page: Page, from: { x: number; y: number }, by: { x: number;
 test.setTimeout(120_000);
 test.use({ actionTimeout: 15_000, viewport: { width: 1700, height: 960 } });
 test.afterEach(async ({ page }) => {
+  address = "/";
   if (page.url().startsWith("http")) await away(page).catch(() => {});
 });
 
@@ -152,7 +160,9 @@ test("zoom by key, menu and button: it is not part of the report", async ({ page
   expect(await undo.getAttribute("aria-label")).toBe(last);
 });
 
-test("the wheel and a pinch zoom about the pointer", async ({ page }) => {
+for (const [how, to] of LAYOUTS)
+test(`the wheel and a pinch zoom about the pointer${how}`, async ({ page }) => {
+  address = to;
   await fresh(page);
   const spot = await pixel(page, 200, 200);
   const held = await onPage(page, spot.x, spot.y);
@@ -186,6 +196,11 @@ test("the wheel and a pinch zoom about the pointer", async ({ page }) => {
   await expect.poll(() => scaleOf(page)).toBeCloseTo(now * 1.5, 1);
   expect(await there()).toBeLessThan(1.5);
 
+  // Once it stops, a page that is laid out is laid out anew at that size.
+  const laid = () => paper(page).evaluate((el) => Number((el as HTMLElement).style.getPropertyValue("--laid")));
+  await expect.poll(laid).toBeCloseTo(to === LAYOUTS[0][1] ? 1 : now * 1.5, 1);
+  expect(await there()).toBeLessThan(1.5);
+
   // Without Ctrl the wheel scrolls.
   const top = await scroller(page).evaluate((el) => el.scrollTop);
   await page.mouse.wheel(0, 60);
@@ -193,8 +208,9 @@ test("the wheel and a pinch zoom about the pointer", async ({ page }) => {
   expect(await scaleOf(page)).toBeCloseTo(now * 1.5, 1);
 });
 
-for (const size of ["50%", "200%"]) {
-  test(`moving, resizing, choosing and dropping at ${size}`, async ({ page }) => {
+for (const [size, how, where] of [["50%", "", "/"], ...LAYOUTS.map((l) => ["200%", ...l] as const)] as const) {
+  test(`moving, resizing, choosing and dropping at ${size}${how}`, async ({ page }) => {
+    address = where;
     await fresh(page);
     await zoom(page, size);
     const s = size === "50%" ? 0.5 : 2;
@@ -248,7 +264,9 @@ for (const size of ["50%", "200%"]) {
   });
 }
 
-test("charts are sharp and hit where they are drawn, zoomed in and out", async ({ page }) => {
+for (const [how, to] of LAYOUTS)
+test(`charts are sharp and hit where they are drawn, zoomed in and out${how}`, async ({ page }) => {
+  address = to;
   await fresh(page);
   const chart = visual(page, 2).locator(".cartesian");
   const probe = () =>
@@ -278,6 +296,41 @@ test("charts are sharp and hit where they are drawn, zoomed in and out", async (
     await expect.poll(() => chart.evaluate((el) => (el as unknown as { chart: { getOption(): { series: { data: { itemStyle?: { opacity?: number } }[] }[] } } }).chart.getOption().series[0]!.data.filter((d) => (d.itemStyle?.opacity ?? 1) < 1).length)).toBe(0);
   }
 });
+
+async function looksTheSame(page: Page) {
+  const seen: { x: number; y: number; width: number; height: number }[][] = [];
+  for (const [, to] of LAYOUTS) {
+    address = to;
+    await open(page);
+    await overviewPage(page);
+    await expect(paper(page).locator("tbody tr").nth(5)).toBeVisible();
+    await expect(page.locator(".visual-placeholder, .visual-loading")).toHaveCount(0);
+    await scroller(page).focus();
+    await page.keyboard.press("ControlOrMeta+0");
+    for (let n = 0; n < 5; n++) await page.keyboard.press("ControlOrMeta+=");
+    await expect.poll(() => scaleOf(page)).toBeCloseTo(2);
+    await expect(paper(page)).toHaveAttribute("style", to === LAYOUTS[0][1] ? /scale\(2\)/ : /--laid: 2/);
+    // A layer of its own is drawn before any transform: no transform between the page's
+    // text and the window, then.
+    if (to !== LAYOUTS[0][1]) expect(await paper(page).evaluate((el) => [el, ...el.querySelectorAll("td, .visual-title, .slicer-dropdown-btn")].flatMap((e) => { const up: string[] = []; for (let n: Element | null = e; n; n = n.parentElement) up.push(getComputedStyle(n).transform); return up; }).filter((t) => t !== "none"))).toEqual([]);
+    seen.push(
+      await paper(page).evaluate((el) => {
+        const o = el.getBoundingClientRect();
+        return [...el.querySelectorAll(".visual, .visual-title, td, th, canvas, .slicer-dropdown-btn")].map((e) => {
+          const b = e.getBoundingClientRect();
+          return { x: b.x - o.x, y: b.y - o.y, width: b.width, height: b.height };
+        });
+      }),
+    );
+  }
+  const [enlarged, laid] = seen as [(typeof seen)[0], (typeof seen)[0]];
+  expect(laid.length).toBe(enlarged.length);
+  expect(laid.length).toBeGreaterThan(40);
+  for (const [i, a] of enlarged.entries()) for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(laid[i]![k] - a[k]), `${i} ${k}`).toBeLessThan(3);
+}
+
+test("a page laid out at its zoom looks as it does enlarged, and nothing on it is stretched", async ({ page }) => looksTheSame(page));
+test("the same from right to left", async ({ browser }) => inLanguage(browser, "ar", looksTheSame));
 
 test("dragging with Space or the middle button moves the page, not its visuals", async ({ page }) => {
   await fresh(page);
