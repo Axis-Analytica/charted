@@ -24,7 +24,7 @@ BI. Six of charted's own exports were first compared on screen on 26 and 27 Dece
 | What | How it is written | Known from |
 |---|---|---|
 | Visual types and roles | `TYPES` in `pbir.rs`. A scatter chart's *Details* is `Category`, a KPI's trend `TrendLine` | In files. Drawn too, but for `kpi` and `treemap`. `gauge`'s `MinValue` and `MaxValue` weren't seen |
-| Small multiples | Role `Rows`, `smallMultiplesLayout.columnCount` and `rowCount` | In files, for five types. Drawn with `layoutType: 'custom'`, `columnCount` and no `rowCount`: the columns as said, and two rows, the second empty. With `rowCount` it hasn't been drawn yet |
+| Small multiples | Role `Rows`, `smallMultiplesLayout.columnCount` and `rowCount` | In files, for five types. Drawn with `layoutType: 'custom'` and both: the grid as said. Without `rowCount` there are two rows |
 | Fields | `Column`, `Measure`, `Aggregation`; a level as `HierarchyLevel` with its `Hierarchy` inside `Expression` | Drawn. The flat form of a level is refused |
 | Sorting | `sortDefinition.sort`, `isDefaultSort` | In files, Drawn |
 | Numbers | Sizes, widths and units end in `D`; counts, decimals and corners in `L` | In files. `D` for decimals works too (Drawn) |
@@ -54,11 +54,12 @@ BI. Six of charted's own exports were first compared on screen on 26 and 27 Dece
 | Average, min and max lines | `referenceLine`, with the measure's `SelectRef` | In files. `style` there is Schema |
 | Trend line | `trend.show` | In files |
 | Tables: columns, data bars | `columnWidth`, `columnFormatting` by `metadata` | In files, Drawn |
-| Tables and matrices as wide as their visual | `columnHeaders.columnAdjustment` `'growToFit'` | Schema, for both. `'fixedWidth'`, its neighbour, is in files. That it widens the columns is a Guess by its name |
-| What is behind a table's rows | `values.backColorPrimary` and `backColorSecondary`, `columnHeaders`, `total` and `rowHeaders` `.backColor`; the page's colour as `ThemeDataColor` 0 | Drawn for a colour from the theme. The expression is in files, on other parts |
-| The order of a pie | `sortDefinition` by the measure, where charted has no order set | In files. By name when it isn't said (Drawn) |
-| Decimals of a pie's percents | `labels.percentageLabelPrecision` | Schema. Two when it isn't said (Drawn) |
-| Round corners | `border.radius`, in the theme | In files on visuals, Schema in a theme |
+| Tables and matrices as wide as their visual | `columnHeaders.columnAdjustment` `'growToFit'` | Drawn, for both: the columns share what is left. Schema |
+| What is behind a table's rows | `values.backColorPrimary` and `backColorSecondary`, `columnHeaders`, `total` and `rowHeaders` `.backColor`; the page's colour as `ThemeDataColor` 0 | Drawn |
+| The order of a pie | `sortDefinition` by the measure, where charted has no order set | In files, Drawn: the colours follow it. By name when it isn't said |
+| Decimals of a pie's percents | `labels.percentageLabelPrecision` | Drawn. Two when it isn't said |
+| Round corners | `border.radius`, in the theme | In files on visuals, Drawn from the theme. It takes room inside: see below |
+| Padding | `visualContainerObjects.padding`, `top` and `bottom` | Drawn: `0D` takes away 5 pixels at each |
 | Tables: colours by value | `FillRule` or `Conditional` under a `dataViewWildcard`, with `nullColoringStrategy` | In files. The gradient of two colours Drawn |
 | Matrix totals | `subTotals`, `rowTotal`, `columnTotal`; subtotals of rows by `id` `Row` | In files |
 | Cards | `labels`, `categoryLabels`; multi-row: `dataLabels`, `card` | In files, Drawn |
@@ -77,8 +78,10 @@ BI. Six of charted's own exports were first compared on screen on 26 and 27 Dece
 
 Six templates (`charted export pbit`) opened with their rows: Harbor & Pine, Corner Shop and four
 of the gallery. Pages, colours, text sizes, titles, slicers, data bars, colours by a rule and the
-waterfall chart are close to charted's drawing. What differed, and what an export does since. The
-second column was seen; that the third helps wasn't when this was written.
+waterfall chart are close to charted's drawing. What differed, and what an export does since. All
+six were opened again on 27 December with the second column in them, and it does what it says.
+The round corners brought a fault of their own, told under the table; what an export does about
+it now is made of remedies that were seen to work, and wasn't itself seen when this was written.
 
 | Seen | An export now |
 |---|---|
@@ -92,6 +95,25 @@ second column was seen; that the third helps wasn't when this was written.
 | Square corners | says charted's 12 pixels in the theme |
 | **Names of months at an angle** where charted leaves every other one out | nothing: no setting found for it |
 | **The total of a table that scrolls stays in sight.** charted's is under the last row, and scrolls with it | nothing: Power BI has no such choice |
+
+**A round border takes room.** Four headline tables of 299 by 92, with columns of 276 together, had
+both scroll bars as soon as their corners were round. Measured from the side of the visual to its
+table: 6 pixels with a square border, 8 with a radius of 4, 10 with 12. That is the padding of 5,
+the line of 1, and about 0.3 of the radius, at every side (`drawn::inset`). Tried on them:
+
+| Tried | Bars |
+|---|---|
+| Columns of 263 together | Upright only |
+| `padding` 0 at all four sides | None, but the text is 7 pixels from the edge |
+| Both | None |
+| A radius of 4 | Both |
+
+So an export takes the border off the room for the columns too, and writes a `padding` of 0 at the
+top and bottom of a table whose rows fit only so (`drawn::tight`). The sides keep theirs, as here,
+and so does a table with room, or with more rows than would fit anyway. How high a table is, in
+pixels: a line of text is 1.33 of its size; a row is a line, twice the row padding and 1; the
+headers the same and 8 more. By that these tables need 78 pixels; 72 were left, and 82 are without
+the padding. No visual without a border is touched.
 
 **Units and decimals, and data that changes.** What an export says of these follows from the
 numbers it finds, and stays when they change (`pbir/seen.rs`). So the unit is left to Power BI
@@ -141,7 +163,7 @@ trend is.
 
 ## What only a look in Power BI can settle
 
-1. That what an export does since the first look helps: the table above.
+1. That tables in a round border have no bars any more: the last paragraphs above.
 2. The Schema and Guess rows above, the second axis first.
 3. That a dark theme's filter pane and tables take their colours from the theme: the six pages
    were light.

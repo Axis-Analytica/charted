@@ -96,8 +96,10 @@ Tarballs for other systems are on the
 - **Importing:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.
-- **Exporting:** seven exports have been opened in Power BI Desktop, six of them with data. They
-  opened without errors and look close to charted's pages. Their numbers weren't compared one by one.
+- **Exporting:** in December 2026 the sample project was opened in Power BI Desktop and refreshed
+  from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates
+  opened with their sample rows and look close to charted's pages. Reading a template's real source
+  hasn't been tried.
 - **Windows:** it passes the automated tests, and nobody has tried it by hand yet.
 
 Compare a few totals before you rely on them, and keep your original file.

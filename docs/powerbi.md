@@ -292,9 +292,11 @@ Microsoft's theme schema, and a whole export round-trips through charted. Filter
 choices, bookmarks and analytics lines have the shapes found in Microsoft's sample files. Which
 parts are known that well and which aren't is in [pbir-shapes.md](pbir-shapes.md).
 
-**In Power BI Desktop**, one exported project was opened in December 2026, without errors and
-without its data, and six templates with their sample rows. Their pages come close to charted's;
+**In Power BI Desktop**, in December 2026: one exported project, Harbor & Pine, was refreshed from
+its CSV and Parquet files, and its headline numbers equal charted's ($13.7M in sales, 36.7K orders, a margin of 49.1% and $374.55 an order). Six templates opened
+with their sample rows, and their pages come close to charted's;
 [what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026) is written down.
+The real source of a template hasn't been tried.
 The M charted writes for Excel, Folder and other file sources and for the two JSON column steps
 is unchecked.
 
