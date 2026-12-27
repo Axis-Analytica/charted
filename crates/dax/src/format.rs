@@ -389,7 +389,8 @@ impl Formatter {
             "true/false" => Kind::Flag("True", "False"),
             "on/off" => Kind::Flag("On", "Off"),
             "general date" => Kind::GeneralDate,
-            "long date" | "medium date" => Kind::Date(date::parse("dddddd")),
+            "long date" => Kind::Date(date::parse("dddddd")),
+            "medium date" => Kind::Date(date::parse("dd-mmm-yy")),
             "short date" => Kind::Date(date::parse("ddddd")),
             "long time" => Kind::Date(date::parse("ttttt")),
             "medium time" => Kind::Date(date::parse("hh:nn AM/PM")),
@@ -417,21 +418,20 @@ impl Formatter {
             };
         let serial = |us: i64| us as f64 / MICROS_PER_DAY as f64;
         Ok(match value {
-            FormatValue::Blank => match &self.kind {
-                Kind::Number(secs) if secs.len() >= 4 => number::blank_text(&secs[3], loc),
-                _ => String::new(),
-            },
+            // Whatever the format: a fourth section isn't for blanks, as it is elsewhere.
+            FormatValue::Blank => String::new(),
             FormatValue::Text(s) => s.to_string(),
             FormatValue::Bool(b) => match &self.kind {
-                Kind::General | Kind::GeneralNumber => if b { "True" } else { "False" }.into(),
+                Kind::General => if b { "True" } else { "False" }.into(),
                 Kind::Flag(yes, no) => if b { *yes } else { *no }.into(),
-                _ => return self.format(FormatValue::Number(if b { 1.0 } else { 0.0 })),
+                // As a number TRUE is -1 here, as in Visual Basic.
+                _ => return self.format(FormatValue::Number(if b { -1.0 } else { 0.0 })),
             },
             FormatValue::Number(x) => match &self.kind {
                 Kind::General | Kind::GeneralNumber => general(x),
                 Kind::Flag(yes, no) => if x != 0.0 { *yes } else { *no }.into(),
                 // Infinity and NaN have no digits to place.
-                Kind::Number(_) if !x.is_finite() => general(x),
+                Kind::Number(_) | Kind::GeneralDate | Kind::Date(_) if !x.is_finite() => general(x),
                 Kind::Number(secs) => number::format(x, secs, loc),
                 Kind::GeneralDate => date::general(moment(x)?, loc)?,
                 Kind::Date(toks) => date::format(moment(x)?, toks, loc)?,

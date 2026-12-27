@@ -37,7 +37,7 @@ const released = version !== FROM;
 /** When Power BI's answers in conformance/expected.json were recorded. The file carries no
  * date, so it is kept here with the file's fingerprint: record new answers and the build
  * stops until both are updated. */
-const RECORDED = { date: "3 November 2026", sha: "60199b7150a01be3" };
+const RECORDED = { date: "3 November 2026 for those of the Power BI Service, and 27 December 2026 for the newest, which Power BI Desktop gave", sha: "36743676d333fdd0" };
 
 // ---------------------------------------------------------------- markdown, a little of it
 
@@ -124,13 +124,10 @@ function uses(name, seen = new Set()) {
 }
 const usedIn = (list) => new Set([...new Set(list.map((q) => q.measure))].flatMap((m) => [...uses(m)]));
 const compared = usedIn(answered);
-const pending = usedIn(queries.filter((q) => !answered.includes(q)));
-/** Functions with a use of their own (not just alongside others) in the queries that wait. */
-const PARTLY = ["FORMAT", "KEEPFILTERS"].filter((f) => compared.has(f) && pending.has(f));
-const status = (f) => (PARTLY.includes(f) ? "Partly" : compared.has(f) ? "Yes" : "Not yet");
+const status = (f) => (compared.has(f) ? "Yes" : "Not yet");
 const count = (s) => functions.filter((f) => status(f.name) === s).length;
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-const badge = (s) => `<span class="tag ${{ Yes: "yes", Partly: "part", "Not yet": "no" }[s]}">${s}</span>`;
+const badge = (s) => `<span class="tag ${{ Yes: "yes", "Not yet": "no" }[s]}">${s}</span>`;
 
 const daxTables = categories
   .map((c) => `<section id="${slug(c.name)}">\n<h3>${c.name} <span class="count">${c.functions.length}</span></h3>\n${table(`${c.name} functions`, ["Function", "What it does", "Compared with Power BI"], c.functions.map((f) => [`<code>${esc(f.signature)}</code>`, esc(f.about), badge(status(f.name))]), "dax quiet-caption")}\n</section>`)
@@ -227,8 +224,6 @@ const values = {
   recorded: RECORDED.date,
   functions: n(functions.length),
   functionsCompared: n(count("Yes")),
-  functionsPartly: n(count("Partly")),
-  functionsPartlyNames: PARTLY.map((f) => `<code>${f}</code>`).join(" and "),
   functionsNot: n(count("Not yet")),
   recognised: recognised.map((f) => `<code>${f}</code>`).join(", "),
   daxIndex: `<ul class="jump">${categories.map((c) => `<li><a href="#${slug(c.name)}">${c.name}</a></li>`).join("")}</ul>`,
@@ -329,5 +324,5 @@ if (process.argv.includes("--check")) {
   mkdirSync(dest, { recursive: true });
   if (arg("--out")) for (const d of ["img", "fonts"]) cpSync(join(root, "site/public", d), join(dest, d), { recursive: true });
   for (const [f, text] of [...out, ...copies]) writeFileSync(join(dest, f), text);
-  console.log(`site: ${out.size} files written to ${dest}; ${values.functions} functions, ${count("Yes")} compared, ${count("Partly")} partly, ${count("Not yet")} not; ${values.agree} of ${values.asked} answers agree, ${waiting} wait`);
+  console.log(`site: ${out.size} files written to ${dest}; ${values.functions} functions, ${count("Yes")} compared, ${count("Not yet")} not; ${values.agree} of ${values.asked} answers agree, ${waiting} wait`);
 }

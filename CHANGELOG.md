@@ -22,8 +22,11 @@ afterwards from the Git history and the docs.
   before anything is created, and keeps the place of those that don't.
 - `charted export pbit`, an experiment on the command line: a report as one template file,
   with a sample of its rows and a choice between those and the real source. It refuses to
-  put rows of real data in the file unless `--include-real-rows` says so. No Power BI
-  Desktop has opened one yet.
+  put rows of real data in the file unless `--include-real-rows` says so. Power BI
+  Desktop opens them with their sample rows; the real source hasn't been tried there.
+- The DAX editor warns of a variable whose name Power BI doesn't accept, such as `top`, `key` or
+  one with a letter outside a to z, and suggests another (`_top`). The formula still works in
+  charted. The export report names them too: in Power BI the measure would show an error.
 - An export report: before a Power BI project is written, the export dialog lists what
   Power BI will show differently or not at all, by page and visual, with what to do about
   it, and what makes Power BI refuse the model, such as a measure with the name of a column
@@ -265,6 +268,25 @@ afterwards from the Git history and the docs.
   - A server that doesn't answer is given up on after 10 seconds.
   - Errors say what is wrong (the server's name, the port, the password, the database, the
     table, the right to read it) and what to do, in your language.
+- What a first look at exports in Power BI Desktop showed otherwise than charted: tables whose
+  columns were a little too wide got scroll bars over their numbers; rows, headers and totals
+  had the colour of a card on the page, or the page's on a card; five small charts in a row
+  had an empty row under them; tables without widths stayed narrow; `$302.6K` was `$0.30M` and
+  `$620.3K` was `$620K`; donuts were ordered and coloured by name; corners were square. An
+  export now says what charted draws. What each fix rests on is in `docs/pbir-shapes.md`.
+- A template (`.pbit`) that was opened in charted can be exported as one again.
+- Power BI export: with a date table whose relationships use a number, such as DateKey,
+  everything about last year was blank in Power BI as soon as a year was chosen.
+- `charted export pbit`: Power BI Desktop refused every file, and the sample could leave out
+  whole products or regions.
+- Tables and matrices that fit their box no longer get scroll bars where bars take room (a
+  Mac with a mouse, or set to always show them). They covered the headline numbers of the
+  sample reports. A bar that is needed no longer brings the other one with it.
+- Text and borders on a page zoomed in past 100% are sharp in the Mac app, as the charts
+  already were.
+- Quitting, closing or opening another project right after a save waits for the save
+  instead of asking about changes that are being saved. If the save fails, or something was
+  changed meanwhile, it asks as before.
 - Made-up rows agree with each other, so a sample used as a template, or a page on a schema,
   starts with believable numbers. A target or budget is near what it is for, this year near
   last year, costs below prices, and most tickets are answered in time; sales against target
@@ -317,10 +339,9 @@ afterwards from the Git history and the docs.
 - New in DAX: ISCROSSFILTERED, CROSSJOIN, DATATABLE, ROW, and tables with columns of several
   tables as filters.
 - A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
-  had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
-  [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
-  `IN` takes a table too, and GENERATE is evaluated. These follow DAX's documentation; they
-  haven't been compared with Power BI yet.
+  had where it was defined (`VAR _top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
+  [Sales], _top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
+  `IN` takes a table too, and GENERATE is evaluated.
 - In an iterator, the filters of a CALCULATE replace the current row for a measure inside it:
   `SUMX ( VALUES ( T[c] ), DIVIDE ( [Sales], CALCULATE ( [Sales], ALL ( T[c] ) ) ) )` gave each
   row's own value instead of the total.
@@ -336,8 +357,24 @@ afterwards from the Git history and the docs.
 - A matrix or table from Power BI without a title no longer gets one from charted, and a
   shape or picture less than 20 pixels high keeps its height: thin lines were bands.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
-- CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (650 newer ones have none yet).
+- CONCATENATEX with an order expression lists tied values as Power BI does.
+- DAX was compared with Power BI Desktop's answers to 650 more queries, for FORMAT, the error
+  functions, table variables, GENERATE and CROSSJOIN. 4,198 of the 4,200 queries
+  now agree; the other two are a quirk of Power BI's. Fixed on the way:
+  - `TOPN ( 3, …, [Sales] )` gave every row when a slicer or CALCULATE filtered another column
+    of the same table. It gives the top three. (Not in 1.7.0.)
+  - Whole rows of a table as a CALCULATE filter also filter the tables they look up, and replace
+    the filters there: `SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Sales], FILTER (
+    Sales, … ) ) )`, `FILTER ( ALL ( Sales ), … )` and `CALCULATE ( COUNTROWS ( Product ), Sales
+    )` gave other numbers than Power BI. A table variable with such rows is no longer refused.
+  - MEDIAN and PERCENTILE leave out a column's blank values, and FIRSTNONBLANK and LASTNONBLANK
+    never give the blank one.
+  - IFERROR and ISERROR take a division by zero for an error, and still don't catch an error in
+    the rows of a SUMX inside them, as Power BI doesn't. They no longer hide the error of
+    SAMEPERIODLASTYEAR or DATEADD over months that aren't next to each other.
+  - FORMAT: a negative *Currency* is in brackets in en-US, *Medium Date* is `12-Mar-08`, `#.##`
+    keeps its point, commas after the point don't scale, `mm:ss` starts with the month, `tt` is
+    text, a fourth section isn't for blanks, TRUE is -1 as a number, and Spanish days are short.
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

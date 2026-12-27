@@ -1502,11 +1502,11 @@ pub const MEASURES: &[(&str, &str)] = &[
     ),
     (
         "Var Top",
-        "VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( top, [Quantity] )",
+        "VAR _top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( _top, [Quantity] )",
     ),
     (
         "Var Top Per Region",
-        "VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], top ) )",
+        "VAR _top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], _top ) )",
     ),
     (
         "Var Kept Rows",

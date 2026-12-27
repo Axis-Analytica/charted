@@ -1,12 +1,14 @@
 // A one-to-several-line DAX editor (Monaco with the WebAssembly language service).
 // Enter commits and Shift+Enter starts a new line, unless a suggestion list is open;
-// Escape cancels. Problems are underlined as you type.
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+// Escape cancels. Problems are underlined as you type. A variable name that works here and
+// not in Power BI is a warning, also written under the formula.
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Model } from "../bridge/generated/Model";
+import { useT } from "../i18n";
 import { useApp } from "../state/app";
 import { editors } from "./focused";
 import { applyTheme, homes, monaco, registerDax } from "./monaco";
-import { dax, splitFormula, syncModel } from "./service";
+import { dax, splitFormula, syncModel, type DaxDiagnostic } from "./service";
 
 export interface DaxEditorHandle {
   focus(): void;
@@ -45,7 +47,9 @@ interface Props {
 const LINE = 20;
 
 export function DaxEditor({ value, onChange, onCommit, onCancel, model, home = null, measureOf = null, table = false, item = false, label, extra, maxLines = 8, autoFocus, ref }: Props) {
+  const { t } = useT();
   const host = useRef<HTMLDivElement>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   // Callbacks change every render; the editor's commands read the latest.
   const latest = useRef({ onChange, onCommit, onCancel });
@@ -142,21 +146,34 @@ export function DaxEditor({ value, onChange, onCommit, onCancel, model, home = n
     let live = true;
     const { exprStart } = splitFormula(value);
     const expr = value.slice(exprStart);
-    const mark = (p: { message: string; start: number; end: number }): monaco.editor.IMarkerData => {
+    const said = ({ message, variable: v }: Pick<DaxDiagnostic, "message" | "variable">) => (v ? t("This works in charted, but Power BI doesn't accept a variable named \"%1\". Rename it, for example to \"%2\".", v.name, v.instead) : message);
+    const mark = (p: DaxDiagnostic): monaco.editor.IMarkerData => {
       const a = m.getPositionAt(exprStart + p.start);
       const b = m.getPositionAt(exprStart + Math.max(p.end, p.start + 1));
-      return { severity: monaco.MarkerSeverity.Error, message: p.message, startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column };
+      return { severity: p.variable ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error, message: said(p), startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column };
     };
     (table ? dax.tableDiagnostics(expr) : item ? dax.itemDiagnostics(expr) : dax.diagnostics(expr, home, measureOf)).then((ds) => {
       if (!live) return;
       const all = ds.map(mark);
-      if (extra && !ds.length) all.push(mark(extra));
+      if (extra && ds.every((d) => d.variable)) all.push(mark(extra));
+      setWarnings(expr.trim() ? ds.filter((d) => d.variable).map(said) : []);
       monaco.editor.setModelMarkers(m, "dax", expr.trim() ? all : []);
     });
     return () => {
       live = false;
     };
-  }, [value, model, home, measureOf, table, item, extra]);
+  }, [value, model, home, measureOf, table, item, extra, t]);
 
-  return <div ref={host} className="dax-editor" />;
+  return (
+    <>
+      <div ref={host} className="dax-editor" />
+      {warnings.length > 0 && (
+        <div className="formula-warning" role="status">
+          {warnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }

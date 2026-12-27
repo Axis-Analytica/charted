@@ -143,6 +143,17 @@ test("DAX editor: autocomplete, signature help, squiggles; USERELATIONSHIP and A
   await expect(page.locator(".formula-bar .squiggly-error")).toBeVisible();
   await expect(page.locator(".formula-problem")).toContainText("Amont");
   await shot(page, "06-squiggle");
+  // A variable that only Power BI objects to is a warning, and the formula still checks.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Best = VAR top = [Total Sales] RETURN top");
+  await expect(page.locator(".formula-bar .squiggly-warning")).toBeVisible();
+  await expect(page.locator(".formula-warning")).toContainText('a variable named "top"');
+  await expect(page.locator(".formula-warning")).toContainText('to "_top"');
+  await expect(page.locator(".formula-problem")).toBeHidden();
+  await shot(page, "06-variable-name");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Best = VAR _top = [Total Sales] RETURN _top");
+  await expect(page.locator(".formula-warning")).toBeHidden();
   await page.locator(".formula-bar").getByRole("button", { name: "Close formula bar" }).click();
 
   // Ship-date sales and all-years sales next to sales by order year.

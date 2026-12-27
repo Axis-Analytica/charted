@@ -1231,6 +1231,7 @@ impl App {
                     &s.project,
                     Path::new(&dir),
                     &options.unwrap_or_default(),
+                    &crate::shown::seen(s),
                 )?;
             }
             Request::ExportOssie { path } => {

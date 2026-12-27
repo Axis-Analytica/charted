@@ -1,11 +1,12 @@
 //! **An experiment:** a project as one `.pbit` template, which Power BI Desktop opens with
 //! rows to draw the report from at once, and a choice between those and the real source.
-//! No Power BI Desktop has opened one of these yet, so only the command line offers it.
+//! Power BI Desktop opens them with their sample rows (seen on 2026-12-27). The real source
+//! hasn't been tried there, and only the command line offers this.
 //!
 //! The model and the report go through the same code as a Power BI project
 //! (`charted_tmdl::pbip`), with each table's query changed to one that holds its rows.
 
-use charted_compiler::steps::{PowerBiParts, Query, Source, m_ident, m_string, m_type};
+use charted_compiler::steps::{PowerBiParts, Query, Source, m_ident, m_string};
 use charted_model::*;
 use charted_tmdl::mquery::{REAL_SOURCE, SAMPLE_DATA, template_m};
 use serde_json::json;
@@ -141,12 +142,22 @@ fn sample(session: &Session, tables: &[&Table]) -> Result<BTreeMap<Id, (String, 
             .collect();
         let rows = match needed.is_empty() {
             false => format!("({})", needed.join(" OR ")),
-            // Every so many rows, from the whole of the table.
-            true => format!("rowid % {} = 0", all[&t.id].div_ceil(share.max(1)).max(1)),
+            true => spread(all[&t.id].div_ceil(share.max(1)).max(1)),
         };
         out.insert(t.id.clone(), (rows, all[&t.id]));
     }
     Ok(out)
+}
+
+/// One row in `of`, from the whole of the table. Not every so many: rows often repeat in a
+/// pattern (a line for each product of each day), and a step that fits it leaves out whole
+/// products. Multiples of the golden ratio fall evenly between 0 and 1 with no pattern.
+fn spread(of: u64) -> String {
+    const WHOLE: u64 = 1 << 32;
+    format!(
+        "(CAST(rowid AS HUGEINT) * 2654435769) % {WHOLE} < {}",
+        WHOLE / of
+    )
 }
 
 /// A column's name in the database, when a query gives it.
@@ -238,6 +249,8 @@ pub fn export(
     };
     let filled: Vec<&Table> = (project.model.tables.iter())
         .filter(|t| t.calculated.is_none() && t.calculation_group.is_none())
+        // The note of a template that was opened in charted is written anew.
+        .filter(|t| t.id != crate::ids::stable_id("pbit/about"))
         .filter(|t| query_of(t).is_some() && t.columns.iter().any(|c| physical(c).is_some()))
         .collect();
     let rows = sample(session, &filled)?;
@@ -373,7 +386,14 @@ pub fn export(
             session,
         )?;
     }
-    let files = charted_tmdl::pbip(&project.manifest.name, &model, &queries, FOLDER);
+    let files = charted_tmdl::pbip_in(
+        &project.manifest.name,
+        &model,
+        &queries,
+        FOLDER,
+        None,
+        &crate::shown::seen(session),
+    );
     let mut schema =
         charted_tmdl::tmsl::database(&files, &project.manifest.name).map_err(CoreError::Invalid)?;
     unasked(&mut schema);
@@ -421,6 +441,9 @@ fn unasked(schema: &mut serde_json::Value) {
     }
 }
 
+/// What the card adds to the page's height.
+const NOTE_HEIGHT: u32 = 52;
+
 /// Puts a card on the first page that says whose rows the report shows.
 fn mark(
     model: &mut Model,
@@ -433,13 +456,29 @@ fn mark(
         return Ok(());
     }
     let id = |what: &str| crate::ids::stable_id(&format!("pbit/{what}"));
-    let name = free("About the data", session);
     let source = "charted_about_the_data";
     let (table, measure) = (id("about"), id("note"));
+    // A template that was opened in charted has them from the last time.
+    let had = model.tables.iter().position(|t| t.id == table);
+    let name = match had.map(|i| model.tables.remove(i)) {
+        Some(t) => {
+            queries.retain(|q| q.table != t.source);
+            t.name
+        }
+        None => free("About the data", session),
+    };
+    for p in &mut model.report.pages {
+        let before = p.visuals.len();
+        p.visuals.retain(|v| v.id != id("card"));
+        if p.visuals.len() < before {
+            p.settings.height = p.settings.height.saturating_sub(NOTE_HEIGHT);
+        }
+    }
     let chosen = data.map_or(m_string(SAMPLE_DATA), |d| m_ident(d));
+    // A column in `type table [...]` has `text`, not `type text`: Power BI refused the whole
+    // file for it ("Token ',' expected").
     let m = format!(
-        "let\n    Source = #table(type table [Data = {}], {{{{{chosen}}}}})\nin\n    Source",
-        m_type(DataType::String)
+        "let\n    Source = #table(type table [Data = text], {{{{{chosen}}}}})\nin\n    Source"
     );
     queries.push(kept("about", &name, source, m, None));
     let quoted = name.replace('\'', "''");
@@ -490,6 +529,37 @@ fn mark(
         drill: vec![],
         hidden: false,
     });
-    page.settings.height += 52;
+    page.settings.height += NOTE_HEIGHT;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spread;
+
+    #[test]
+    fn a_sample_keeps_every_kind_of_row_however_the_rows_repeat() {
+        let db = charted_engine::Database::open(None, &Default::default()).unwrap();
+        for (period, of) in [(6, 6), (7, 14), (12, 9), (30, 30), (6, 1)] {
+            let from = format!(
+                "(SELECT i AS rowid, i % {period} AS kind FROM range(30000) r(i)) WHERE {}",
+                spread(of)
+            );
+            let n = db
+                .query_u64(&format!("SELECT count(*) FROM {from}"))
+                .unwrap();
+            let share = 30_000 / of;
+            assert!(n.abs_diff(share) <= share / 20 + 1, "{period}, {of}: {n}");
+            let least = db
+                .query_u64(&format!(
+                    "SELECT min(n) FROM (SELECT count(*) AS n FROM {from} GROUP BY kind)"
+                ))
+                .unwrap();
+            let kinds = db
+                .query_u64(&format!("SELECT count(DISTINCT kind) FROM {from}"))
+                .unwrap();
+            assert_eq!(kinds, period, "{period}, {of}");
+            assert!(least >= share / period / 2, "{period}, {of}: {least}");
+        }
+    }
 }

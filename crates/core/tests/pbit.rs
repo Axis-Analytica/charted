@@ -1,5 +1,5 @@
 //! The experimental `.pbit`: which rows it holds, where the real ones are read from, and
-//! that charted opens it with its rows. No Power BI Desktop has opened one.
+//! that charted opens it with its rows. Power BI Desktop does too (seen on 2026-12-27).
 use charted_compiler::steps::{Source, Step};
 use charted_core::interop::export_report;
 use charted_core::pbit::{MAX_ROWS, PbitOptions, export};
@@ -68,6 +68,18 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
             .unwrap()
             .starts_with("\"Sample data\" meta [IsParameterQuery=true, List={")
     );
+    // Power BI reads `text` in a table's type; `type text` there made it refuse the file.
+    let about = m_of(&schema, "About the data");
+    assert!(about.contains("type table [Data = text]"), "{about}");
+    // A date table's key is its date in Power BI, though the relationships use a number:
+    // otherwise everything about last year is blank there.
+    let tables = schema["model"]["tables"].as_array().unwrap();
+    let date = tables.iter().find(|t| t["name"] == "Date").unwrap();
+    let keys: Vec<&Value> = (date["columns"].as_array().unwrap().iter())
+        .filter(|c| c["isKey"] == true)
+        .map(|c| &c["name"])
+        .collect();
+    assert_eq!(keys, ["Date"]);
     // No server to ask for: nothing here came from a schema.
     assert!(!expressions.iter().any(|e| e["name"] == "Server"));
 
@@ -78,6 +90,12 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
     let back = Session::open(&project).unwrap();
     let (was, is) = (&session.project.model, &back.project.model);
     assert_eq!(is.relationships.len(), was.relationships.len());
+    // charted's own key comes back.
+    let date = is.table_by_name("Date").unwrap();
+    let keys: Vec<&str> = (date.columns.iter().filter(|c| c.is_key))
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(keys, ["DateKey"]);
     let db = back.database();
     for t in &told {
         let table = is.table_by_name(&t.table).unwrap();
@@ -272,4 +290,36 @@ fn a_typed_in_table_is_its_own_source() {
         assert_eq!((back.as_slice(), c.as_slice()), (&rows[..], &columns[..]));
         assert!(steps.is_empty(), "{steps:?}");
     }
+}
+
+/// The note about the data is there once, however often a template goes through charted.
+#[test]
+fn a_template_opened_in_charted_makes_a_template_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = sample(dir.path());
+    let file = dir.path().join("Harbor.pbit");
+    let allowed = PbitOptions { real_rows: true };
+    export(&session, &file, &allowed).unwrap();
+    let mut app = App::new(dir.path().join("again"));
+    app.handle(Request::ImportPowerBi {
+        path: file.display().to_string(),
+        dir: Some(dir.path().join("again").display().to_string()),
+    })
+    .unwrap();
+    let opened = app.session().unwrap();
+    let page = |s: &Session| {
+        let p = &s.project.model.report.pages[0];
+        (p.visuals.len(), p.settings.height)
+    };
+    assert_eq!(page(opened), (page(&session).0 + 1, page(&session).1 + 52));
+    let second = dir.path().join("Second.pbit");
+    let told = export(opened, &second, &allowed).unwrap();
+    assert!(
+        !told.iter().any(|t| t.table == "About the data"),
+        "{told:?}"
+    );
+    let schema = schema(&second, dir.path());
+    let tables = schema["model"]["tables"].as_array().unwrap();
+    let about = |t: &&Value| t["name"].as_str().unwrap().starts_with("About the data");
+    assert_eq!(tables.iter().filter(about).count(), 1);
 }

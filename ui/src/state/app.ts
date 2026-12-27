@@ -11,6 +11,7 @@ import type { Request } from "../bridge/generated/Request";
 import type { AppTheme } from "../design/appThemes";
 import { postgresGuide } from "../query/postgresGuide";
 import { newer } from "./revision";
+import { decides, track } from "./settle";
 import { askFor, needOf } from "./sourceNeeds";
 import { toast } from "./toasts";
 
@@ -45,25 +46,30 @@ export const useApp = create<Store>()((set, get) => ({
   look: { theme: null, choice: "omarchy", onOmarchy: false, desktop: null },
   busy: null,
   setEnv: (env, look) => set({ env, look }),
-  async rpc(request, busy) {
-    // Again for as long as the user gives what a source needs (a connector, a password).
-    for (;;) {
-      if (busy) set({ busy });
-      try {
-        applyState(await transport.rpc(request));
-        return true;
-      } catch (e) {
-        const need = needOf(e);
-        if (!need) {
-          toast({ kind: "error", ...(pbixGuide(e) ?? postgresGuide(e) ?? { title: errorMessage(e) }) });
-          return false;
+  rpc(request, busy) {
+    const send = async () => {
+      // Again for as long as the user gives what a source needs (a connector, a password).
+      for (;;) {
+        if (busy) set({ busy });
+        try {
+          applyState(await transport.rpc(request));
+          return true;
+        } catch (e) {
+          const need = needOf(e);
+          if (!need) {
+            toast({ kind: "error", ...(pbixGuide(e) ?? postgresGuide(e) ?? { title: errorMessage(e) }) });
+            return false;
+          }
+          if (busy) set({ busy: null });
+          if (!(await askFor(need))) return false;
+        } finally {
+          if (busy) set({ busy: null });
         }
-        if (busy) set({ busy: null });
-        if (!(await askFor(need))) return false;
-      } finally {
-        if (busy) set({ busy: null });
       }
-    }
+    };
+    // The promise itself, not one that follows it: what callers do with the new state (go
+    // to the page they made) has to come before React draws it.
+    return decides(request) ? track(send()) : send();
   },
   commit(label, changes) {
     return get().rpc({ type: "commit", label, changes });
@@ -76,7 +82,7 @@ export const useApp = create<Store>()((set, get) => ({
       return get().commit(label, changes);
     });
     queue = run.catch(() => {});
-    return run;
+    return track(run);
   },
 }));
 

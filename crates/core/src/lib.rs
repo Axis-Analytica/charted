@@ -36,6 +36,7 @@ pub mod roles;
 pub mod sample;
 pub mod session;
 pub mod shell;
+pub mod shown;
 pub mod sources;
 pub mod stored;
 mod types;

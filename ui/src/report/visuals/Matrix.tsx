@@ -19,6 +19,7 @@ import { fmt, numberAt, projectionFormat } from "./common";
 import { CF_KINDS, type CfKind, type CellLook, cellLook, cfColumn, cfKey, columnFormatting, stats } from "./conditional";
 import { columnFormat, columnStyle, columnText, misreads, tableLook, wholeStyle } from "./tableStyle";
 import { CellPicture, isPicture, pictureSource } from "./pictures";
+import { TableBox } from "./TableBox";
 import { ColumnEdge, type Resizable, type Resizing } from "./columnWidths";
 import { additive, cellIndex, type Interact } from "./interact";
 
@@ -224,7 +225,7 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
   const headerDepth = Math.max(1, cols.length) + (values.length > 1 || !cols.length ? 1 : 0);
 
   return (
-    <div className={`table-visual matrix-visual ${banded ? "is-banded" : ""} ${sized ? "is-sized" : ""}`} style={parts.box}>
+    <TableBox className={`matrix-visual ${banded ? "is-banded" : ""} ${sized ? "is-sized" : ""}`} style={parts.box}>
       <table>
         <thead>
           {cols.length > 0 &&
@@ -337,7 +338,7 @@ export function Matrix({ visual, model, data, interact, resizing }: { visual: Vi
           </tfoot>
         )}
       </table>
-    </div>
+    </TableBox>
   );
 }
 

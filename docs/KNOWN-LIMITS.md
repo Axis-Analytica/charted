@@ -20,7 +20,7 @@ file is the full list.
 
 - A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
 - An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
-- One charted export has been opened in Power BI Desktop. It opened without errors, but no data was loaded, so its numbers and formatting haven't been checked there. The model part of an export has been published to the Power BI Service and queried there.
+- One exported project, Harbor & Pine, was refreshed in Power BI Desktop from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates opened there with their sample rows and look close to charted's ([what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)). A template's real source hasn't been tried, and other numbers weren't compared. The model part of an export has been published to the Power BI Service and queried there.
 - A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.
 - Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
 
@@ -41,7 +41,7 @@ file is the full list.
 
 - Many-to-many and one-to-one relationships filter as Microsoft's documentation says, but the numbers have not been compared with Power BI's.
 - Window functions (`OFFSET`, `INDEX`, `WINDOW`), visual calculations and `UNION` are not there yet. A measure that uses one shows an error rather than a wrong number.
-- `IFERROR`, `ISERROR` and most of `FORMAT` follow Microsoft's documentation and have not been compared with Power BI's answers.
+- `FORMAT` in another language than English (US) follows that country's customs; only a few such formats have been compared with Power BI's answers.
 
 ### On your computer
 
@@ -146,97 +146,61 @@ file is the full list.
 - SAMEPERIODLASTYEAR and its kin on DateTime columns that carry times.
   **(unverified since M11.4 added DateTime)**
 - IFERROR and ISERROR catch an error in the value's own expression (a failed VALUE or
-  DATEVALUE, FIND that finds nothing, ERROR, an invalid argument, a date shift over a
-  selection with gaps), in the measures it refers to, and row by row inside an
-  iterator. They do not catch an error raised while an iterator or aggregate inside
-  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), or inside a
-  percentile: the visual shows the error where Power BI shows the alternate. It is
-  never a wrong value. A few shapes are refused when the measure is saved ("IFERROR or
+  DATEVALUE, FIND that finds nothing, ERROR, an invalid argument, a number divided by
+  zero), in the measures it refers to, and row by row inside an iterator. The error of a
+  date shift over a selection with gaps isn't caught, nor one raised while an iterator inside
+  the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( t[c] ) ), 0 )`), nor that of a
+  percentile out of range (`PERCENTILE.INC ( t[c], 2 )`), as in Power BI. A few shapes are refused when the measure is saved ("IFERROR or
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
 - CROSSFILTER is recognised but not evaluated. UNION,
   CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
   NETWORKDAYS takes no holidays table.
-- FIRSTNONBLANK and LASTNONBLANK of a column with blanks, or whose table has the blank
-  row, count the blank as its first value. **(unverified)**
 - Calculation items apply to the measures a visual shows, not to measures those
   measures use (Power BI applies them to every measure reference). An item's format
   string applies only when it is the one item picked for the visual.
 - A measure that is never blank: dax-support.md says it shows a row only where the
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
-- TOPN ordered by a measure alone keeps every row when a slicer, a filter or CALCULATE
-  filters another column of the same table: "top 3 brands" lists all brands under a filter on
-  the category. It follows one answer recorded from Power BI (July 2025 of *Top 2 Products
-  Qty*, by month, camping) and may be the wrong reading of it: 1.7.0 gave three. An
-  expression around the measure (`[Sales] + 0`) ranks each row.
+- In one case Power BI adds up more than TOPN's rows, and charted doesn't copy it: SUMX over
+  TOPN (or over GENERATE with TOPN) in a visual grouped by one column of a table, with a slicer
+  on another column of that table. *Top 2 Products Qty* by month in 2025 gives the sum of all
+  products in Power BI, and of the top two in charted. TOPN itself keeps two rows there, and
+  Power BI gives charted's number when the year is a group too, or the month is in the filter,
+  or the measure is one of ADDCOLUMNS inside TOPN, or TOPN is a CALCULATE filter (Power BI
+  Desktop, December 2026). Two of the conformance queries differ for it (`known.json`).
 - CONCATENATEX with an order expression leaves tied rows where Power BI does in every
   recorded answer, which cover lists of up to nine values, descending. For longer lists
   and ascending order the same rule is assumed.
 
-### Table variables, filters over several columns and new functions, not yet checked in Power BI
+### What Power BI hasn't been asked
 
-These follow the documented semantics: a variable is evaluated once, where it is defined.
-380 queries in `conformance/queries.json` wait for Power BI's answers. **(all unverified)**
+Power BI answered the queries for FORMAT, the error functions, table variables, GENERATE,
+CROSSJOIN, DATATABLE, ROW and filters over several columns in December 2026, and charted gives
+its answers (`conformance/`, and `power_bi_desktop_answered_these` in
+`crates/core/tests/dax_golden.rs` for questions beside them). These follow the documentation, or what the answers say of
+something near, and are **(all unverified)**:
 
-- Inside another CALCULATE or iterator, a variable holding whole rows of a table on the many
-  side of a relationship (`FILTER ( Sales, … )`) can be iterated but not used as a filter:
-  the measure says so. Power BI filters by the expanded table, which would replace filters on
-  the related tables as well. An automatic date table counts as a related table.
-- A filter over several columns loses only those that another filter or a row replaces; the
-  others keep the values they had, no longer tied together. It is how DAX is described, and
-  no recorded answer contradicts it.
-- After context transition, ISFILTERED is true for the key column of a related table, not for
-  its other columns; Power BI may say so for all (the golden measure *Filtered By A Row* asks
-  it).
 - SUMMARIZE can't group by a column its table has no many-to-one relationship to; the measure
   says so.
 - DATATABLE takes dates written year first only, and needs at least one row.
-- In the context that defines them, whole rows of a fact table as a filter
-  (`CALCULATE ( [Sales], FILTER ( Sales, … ) )`) narrow the related tables' filters. In a row
-  context Power BI is expected to replace those (the golden measure *Row Then Sales Rows*
-  asks it).
-- A current row becomes a filter once: the filters of a CALCULATE replace it for the
-  measures inside too. The recorded answers neither confirm nor contradict this.
 - `IN` a table compares as `IN` a list does (blank equals 0 and ""); TREATAS is strict.
 - DISTINCT of a table expression that may repeat rows is refused.
 - A date shift over a selection with gaps is an error only where its value is used. Inside
   RANKX, TOPN or CONCATENATEX it is one even in an IF branch that isn't taken. When DIVIDE's
-  denominator is blank or zero its numerator isn't computed, so an error there doesn't show; the
-  documentation doesn't say what Power BI does.
+  denominator is blank or zero its numerator isn't computed, so an error there doesn't show.
+- FORMAT in locales other than en-US: separators, month and day names, date order and
+  currency are from general knowledge of those cultures. A few formats of en-GB, en-AU,
+  de-DE, da-DK, fr-FR, it-IT and es-ES are checked, among them a negative *Currency* (brackets
+  in en-US, a minus sign in en-AU, en-GB, de-DE and da-DK).
+- FORMAT of a number outside the years 1 to 9999 under a date format is an error.
+- The names Power BI refuses for a variable (`crates/dax/src/varnames.rs`) are those of 473
+  tried in Power BI Desktop. A name that wasn't tried may be refused too.
 
-### FORMAT and errors, not yet checked in Power BI
+What a visual shows isn't FORMAT: a measure's format string is read by charted's own display
+formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
 
-FORMAT, IFERROR, ISERROR and ERROR follow Microsoft's documentation and have not been
-through the conformance run (270 of the queries in `conformance/queries.json` wait for it).
-Where the documentation is silent charted made these choices. **(all unverified)**
-
-- A value that rounds to zero under its format uses the zero section, or the first
-  section without a minus sign (`FORMAT ( -0.001, "0.00" )` is `0.00`).
-- A number is rounded to 15 significant digits and then half away from zero, so
-  `FORMAT ( 1.005, "0.00" )` is `1.01` and `FORMAT ( 2.5, "0" )` is `3`.
-- No decimal separator is written when no decimals follow (`FORMAT ( 5, "#.##" )` is
-  `5`, where Visual Basic writes `5.`).
-- A fourth section is used for a blank value; with fewer sections blank is empty text.
-- Text passes through unchanged under any format; it is not read as a number or date.
-- `Currency` is `$#,0.00` with a leading minus for negatives; `Scientific` is
-  `0.00E+00`; `Medium Date` is the same as `Long Date`; `Medium Time` is `hh:nn AM/PM`
-  and `Short Time` is `hh:nn`.
-- `General Date` of a whole date has no time, and of a time alone has no date.
-- TRUE and FALSE under a number format are 1 and 0 (Power BI may use -1).
-- A number under a date format is a day count from 30 December 1899; outside years 1
-  to 9999 it is an error. A date under a number format is that day count.
-- `w` and `ww` count weeks from Sunday with week 1 holding 1 January; `c` is the
-  general date; `ttttt` is the long time; `AMPM` follows the locale. Parts of a second
-  are cut, not rounded.
-- Infinity and NaN under a custom number format are written as General Number writes
-  them.
-- Locales other than en-US (separators, month and day names, date order, currency) are
-  from general knowledge of those cultures, not from Power BI.
-- `IFERROR ( 1 / 0, x )` is Infinity, since division by zero is not an error in a
-  measure. Power BI may raise errors charted does not (text plus a number, overflow),
-  and the reverse.
 - New measures get no format string (Power BI shows General too). Undo labels are not
   translated. **(unverified)**
 - Window-function rewrites for EARLIER ranks are not done. They are the follow-up if
@@ -377,10 +341,9 @@ Where the documentation is silent charted made these choices. **(all unverified)
   a project, until you have used *Locate…* or *Refresh* for it in that project on this
   computer. Moving the project's folder asks again. A mapped drive letter looks like any other
   folder and is read.
-- `charted export pbit` is an experiment: no Power BI Desktop has opened such a file. The
-  parts follow two of Microsoft's sample files, but the newer report format inside a
-  template wasn't among them. Whether Power BI asks for the parameters before it needs a
-  sign-in for the real source isn't known either. Tables with several partitions keep them,
+- `charted export pbit` is an experiment. Power BI Desktop opens such a file, asks for the
+  parameters and loads the sample rows (seen on 2026-12-27). *Real source* hasn't been
+  tried there. Tables with several partitions keep them,
   and have no sample rows. **(unverified)**
 - charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
 - Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two
@@ -389,7 +352,9 @@ Where the documentation is silent charted made these choices. **(all unverified)
 - Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
   visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
 - Visual groups are taken apart: members keep their places, layers and visibility.
-- One of charted's exports has been opened in Power BI Desktop, without its data. They are checked against
+- One exported project (Harbor & Pine) was refreshed in Power BI Desktop, from CSV and Parquet
+  files, and six templates were opened with their sample rows. In a template whose rows were thinned, units and decimals follow the
+  whole data, not the sample. Exports are checked against
   Microsoft's schemas and round-trip through charted. The .NET TOM check
   (`TmdlSerializer`) was never run either.
 

@@ -38,7 +38,7 @@ pictures replace those in the README and on the website, which are taken in a hi
 | 1 | 0:00 to 0:08 | The Mac desktop. charted opens from the Dock on the *Executive summary* sample, then *Sales overview*. | "This is charted: a BI tool that runs on your computer. Mac, Windows or Linux, free and open source." |
 | 2 | 0:08 to 0:18 | Pick another year in the slicer; the cards and lines move. Click *Camping* in the bars; the rest filters. | "The report follows every click. It all runs on this computer." |
 | 3 | 0:18 to 0:32 | The Welcome screen, with its three ways to start. *Open a Power BI project*, choose `Harbor sales.pbix`. The pages draw, the import report opens. Rest on the report for three seconds. | "Start from your data, or from a schema, with made-up rows. Or open a Power BI file, with the data inside: charted lists what didn't come across." Without a `.pbix`: "Or open a Power BI project: charted lists what didn't come across." |
-| 4 | 0:32 to 0:46 | *New measure*. Type `Sales Growth % 2 = DIVIDE ( [Total Sales] - [Sales Last Year], [Sales Last Year] )` with the completions showing. Drop it in a table. | "Measures are DAX. On our test model, 3,550 of 3,550 queries gave the same answer as the Power BI Service." |
+| 4 | 0:32 to 0:46 | *New measure*. Type `Sales Growth % 2 = DIVIDE ( [Total Sales] - [Sales Last Year], [Sales Last Year] )` with the completions showing. Drop it in a table. | "Measures are DAX. On our test model, 4,198 of 4,200 queries gave the same answer as Power BI." |
 | 5 | 0:46 to 0:52 | Drag the Fields pane to the left. *Layout*, *The model beside it*. *Themes*: Harbor, and back to Pine. | "Arrange it the way you work." |
 | 6 | 0:52 to 1:08 | The Agent pane. Type "Add a page with sales by month and a region slicer". The page builds itself, marked "sped up". One Undo takes it back, one Redo returns it. | "Or ask the AI agent you already use. It works through charted's own tools, and one Undo takes it all back." |
 | 7 | 1:08 to 1:16 | *Export Power BI project*. Finder shows the folder of text files. | "Your work goes back out as a Power BI project, in plain text files." |
@@ -48,10 +48,10 @@ The notice on the last still, word for word:
 
 > charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.
 
-**Check the number in shot 4 on the day.** It is 3,550 of 3,550, from
-`conformance/expected.json`, with Power BI's answers as of 3 November 2026; 650 newer queries
-have no answer yet. If more answers
-have been recorded since, `node site/build.mjs` prints the new count.
+**Check the number in shot 4 on the day.** It is 4,198 of 4,200, from
+`conformance/expected.json`, with Power BI's answers as of 3 November 2026 (the Service) and
+27 December 2026 (Power BI Desktop). If more answers have been
+recorded since, `node site/build.mjs` prints the new count.
 
 **A 60 second cut:** leave out shots 5 and 7.
 
