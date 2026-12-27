@@ -1294,8 +1294,9 @@ impl<'a> Binder<'a> {
                 {
                     if v.table.is_some() {
                         let n = v.name.clone();
+                        let single = self.single_date(e).is_some();
                         let t = self.table_expr(e, rows)?;
-                        return self.one_value(&n, t, e.span);
+                        return self.one_value(&n, t, single, e.span);
                     }
                     if v.again.is_some() {
                         return self.value_again(name, e.span, rows);
@@ -1799,16 +1800,33 @@ impl<'a> Binder<'a> {
         }
     }
 
-    /// DATEADD of one date: the date that many days, months, quarters or years on, if the
-    /// column has it.
-    fn one_date_later(
-        &mut self,
-        column: &Expr,
-        args: &[Expr],
-        rows: Rows<'a, '_>,
-    ) -> Option<TableExpr> {
-        let (t, c) = self.date_column(column)?;
-        let from = Box::new(self.expr(&args[0], rows)?);
+    /// The date in a table of one date. One shifted twice is worked out at once, without
+    /// asking whether the date column has the day in between.
+    fn date_value(&mut self, e: &Expr, rows: Rows<'a, '_>) -> Option<Bound> {
+        match &e.kind {
+            ExprKind::Table(name) => {
+                let i = (self.vars.iter()).rposition(|v| v.name.eq_ignore_ascii_case(name))?;
+                if self.vars[i].depth != self.depth {
+                    return self.expr(e, rows);
+                }
+                let value = self.vars[i].value.clone();
+                let later = self.vars.split_off(i);
+                let date = self.date_value(&value, rows);
+                self.vars.extend(later);
+                date
+            }
+            ExprKind::Call { name, args }
+                if args.len() == 3 && name.eq_ignore_ascii_case("DATEADD") =>
+            {
+                self.shifted(args, rows)
+            }
+            _ => self.expr(e, rows),
+        }
+    }
+
+    /// The date that so many days, months, quarters or years are after another.
+    fn shifted(&mut self, args: &[Expr], rows: Rows<'a, '_>) -> Option<Bound> {
+        let from = Box::new(self.date_value(&args[0], rows)?);
         let n = self.expr(&args[1], rows)?;
         let months = |k: i64| Bound::Binary {
             op: BinaryOp::Mul,
@@ -1819,7 +1837,7 @@ impl<'a> Binder<'a> {
             func: ScalarFunc::EDate,
             args: vec![(*from).clone(), n],
         };
-        let to = match self.period(&args[2])? {
+        Some(match self.period(&args[2])? {
             Period::Day => Bound::Binary {
                 op: BinaryOp::Add,
                 left: from.clone(),
@@ -1828,15 +1846,19 @@ impl<'a> Binder<'a> {
             Period::Month => date(months(1)),
             Period::Quarter => date(months(3)),
             Period::Year => date(months(12)),
-        };
-        // Nothing comes after no date.
-        let there = Bound::Call {
-            func: ScalarFunc::Not,
-            args: vec![Bound::Call {
-                func: ScalarFunc::IsBlank,
-                args: vec![*from],
-            }],
-        };
+        })
+    }
+
+    /// DATEADD of one date: the date that many days, months, quarters or years on, if the
+    /// column has it.
+    fn one_date_later(
+        &mut self,
+        column: &Expr,
+        args: &[Expr],
+        rows: Rows<'a, '_>,
+    ) -> Option<TableExpr> {
+        let (t, c) = self.date_column(column)?;
+        let to = self.shifted(args, rows)?;
         let is = Bound::Binary {
             op: BinaryOp::Eq,
             left: Box::new(Bound::Column {
@@ -1850,11 +1872,7 @@ impl<'a> Binder<'a> {
                 table: t.id.clone(),
                 columns: vec![c.id.clone()],
             }),
-            condition: Box::new(Bound::Binary {
-                op: BinaryOp::And,
-                left: Box::new(there),
-                right: Box::new(is),
-            }),
+            condition: Box::new(is),
         })
     }
 
@@ -2071,8 +2089,9 @@ impl<'a> Binder<'a> {
     }
 
     /// The value of a table that has one column and at most one row, as Power BI reads it
-    /// where a value is needed. More rows are an error when it is worked out.
-    fn one_value(&mut self, what: &str, t: TableExpr, span: Span) -> Option<Bound> {
+    /// where a value is needed. More rows are an error when it is worked out; with `single`
+    /// there can't be any.
+    fn one_value(&mut self, what: &str, t: TableExpr, single: bool, span: Span) -> Option<Bound> {
         let shape = t.shape(self.model);
         let [(key, name)] = shape.as_slice() else {
             return self.err(
@@ -2093,6 +2112,9 @@ impl<'a> Binder<'a> {
             arg: arg.map(Box::new),
             param: None,
         };
+        if single {
+            return Some(of(AggFunc::Max, Some(cell)));
+        }
         Some(Bound::Call {
             func: ScalarFunc::If,
             args: vec![
@@ -3613,8 +3635,9 @@ impl<'a> Binder<'a> {
                     },
                     span,
                 };
+                let single = self.single_date(&e).is_some();
                 let t = self.table_expr(&e, rows)?;
-                self.one_value(&upper, t, span)
+                self.one_value(&upper, t, single, span)
             }
             "CONTAINS" => self.contains(args, span, rows),
             "ISONORAFTER" | "ISAFTER" => self.on_or_after(&upper, args, span, rows),
