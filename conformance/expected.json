@@ -1,6 +1,6 @@
 {
  "fixture": "045497857c775f06",
- "powerbi": "Service, and Desktop 2.154.956.0 (27 December 2026) for the 650 queries the Service was never asked",
+ "powerbi": "Service, and Desktop 2.154.956.0 (27 December 2026) for the 630 newer queries",
  "results": {
   "Abs Gap / by category": {
    "hash": "d99927802d8b7769",
@@ -113072,86 +113072,6 @@
      27
     ]
    ]
-  },
-  "Var Top / card": {
-   "hash": "0035c5c5f22d29d8",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by category": {
-   "hash": "c8751a8bdbe4ac59",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by year": {
-   "hash": "62aa7bcec8699eeb",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by category and year": {
-   "hash": "eaaae1a17f6cf81a",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by region in 2025": {
-   "hash": "914538a9b280e780",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by year and month": {
-   "hash": "e9a26b1aa818274c",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by month name": {
-   "hash": "b13cb251d7e3d3df",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by color, apparel and camping": {
-   "hash": "f4292d8f7607f23c",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by month in 2025, camping": {
-   "hash": "8c70d11aacfd801c",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top / by product, camping": {
-   "hash": "1d15c9dd083fd55d",
-   "error": "MdxScript(Model) (393, 25) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / card": {
-   "hash": "dfd2f5bc9cf0191b",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by category": {
-   "hash": "304c93afb8c860a6",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by year": {
-   "hash": "7c7c83121c0fd818",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by category and year": {
-   "hash": "179674a617591fed",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by region in 2025": {
-   "hash": "cbbb33c9727d06c3",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by year and month": {
-   "hash": "5f2269de48e33e0f",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by month name": {
-   "hash": "d773a8921ffcb5cc",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by color, apparel and camping": {
-   "hash": "56ca5edb8abfcb9f",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by month in 2025, camping": {
-   "hash": "ea1c9b25398fb53f",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
-  },
-  "Var Top Per Region / by product, camping": {
-   "hash": "9fd9330de5b3dc9a",
-   "error": "MdxScript(Model) (394, 36) Failed to resolve name 'SYNTAXERROR'. It is not a valid table, variable, or function name."
   },
   "Var Kept Rows / card": {
    "hash": "6b7447164c0bf03b",

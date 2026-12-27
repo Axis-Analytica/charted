@@ -1171,6 +1171,43 @@ fn names_power_bi_refuses_are_told() {
     );
 }
 
+/// Power BI opens the model, but the formula is an error there: every kind of formula is
+/// looked at, and one that charted couldn't compute either.
+#[test]
+fn variables_power_bi_refuses_are_told() {
+    let mut m = base();
+    m.tables[0].measures[0].expression = "VAR total = 1 RETURN total".into();
+    assert!(check(&m, vec![], false).is_empty());
+    m.tables[0].measures[0].expression = "VAR top = 1 VAR beløb = 2 RETURN top + beløb".into();
+    m.tables[0].measures[1].expression = "VAR all = 1 RETURN all".into();
+    let mut calc = column("calc", "Calc", DataType::Double);
+    calc.kind = ColumnKind::Calculated {
+        expression: "VAR key = 1 RETURN key".into(),
+        language: Default::default(),
+    };
+    m.tables[0].columns.push(calc);
+    let role = serde_json::from_value(json!({
+        "id": "r", "name": "North",
+        "filters": [{ "table": m.tables[0].id, "expression": "VAR name = 1 RETURN name = 1" }],
+    }));
+    m.roles.push(role.unwrap());
+    let notes = check(&m, vec![], false);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0].what, "Variable names Power BI doesn't accept");
+    assert_eq!(notes[0].level, ExportLevel::Different);
+    let of = |i: usize| m.tables[0].measures[i].name.clone();
+    assert_eq!(
+        notes[0].names,
+        [
+            "Sales[Calc]: key".to_string(),
+            format!("Sales[{}]: top", of(0)),
+            format!("Sales[{}]: beløb", of(0)),
+            format!("Sales[{}]: all", of(1)),
+            "Sales (North): name".into(),
+        ]
+    );
+}
+
 /// Whoever exports made-up rows is told which tables have them, before anything else but
 /// what stops the export.
 #[test]

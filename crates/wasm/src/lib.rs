@@ -59,6 +59,39 @@ struct Diag {
     message: String,
     start: u32,
     end: u32,
+    /// Set when the formula works here but Power BI doesn't accept a variable's name. The
+    /// page words it, in the app's language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    variable: Option<Variable>,
+}
+
+/// A variable's name that Power BI refuses, and one to use for it.
+#[derive(Serialize)]
+struct Variable {
+    name: String,
+    instead: String,
+}
+
+/// The errors of a formula, then its variables that only Power BI objects to.
+fn problems(text: &str, errors: Vec<charted_dax::Diagnostic>) -> String {
+    let refused = charted_dax::refused_names(text)
+        .into_iter()
+        // Those charted refuses too are among the errors.
+        .filter(|r| !errors.iter().any(|d| d.span == r.span))
+        .map(|r| (String::new(), r.span, Some((r.name, r.instead))))
+        .collect::<Vec<_>>();
+    let out: Vec<Diag> = errors
+        .into_iter()
+        .map(|d| (d.message, d.span, None))
+        .chain(refused)
+        .map(|(message, span, variable)| Diag {
+            message,
+            start: to_utf16(text, span.start),
+            end: to_utf16(text, span.end.max(span.start)),
+            variable: variable.map(|(name, instead)| Variable { name, instead }),
+        })
+        .collect();
+    json(&out)
 }
 
 /// Problems in a formula: parse errors and unknown or misused names. `home` is a
@@ -72,15 +105,7 @@ pub fn diagnostics(text: &str, home: Option<String>, measure_of: Option<String>)
             Some(t) => charted_dax::check_measure(&model, text, Some(t)),
             None => charted_dax::check_in(&model, text, home.as_deref()),
         };
-        let out: Vec<Diag> = diags
-            .into_iter()
-            .map(|d| Diag {
-                start: to_utf16(text, d.span.start),
-                end: to_utf16(text, d.span.end.max(d.span.start)),
-                message: d.message,
-            })
-            .collect();
-        json(&out)
+        problems(text, diags)
     })
 }
 
@@ -90,15 +115,7 @@ pub fn table_diagnostics(text: &str) -> String {
     MODEL.with(|cell| {
         let model = cell.borrow();
         let (_, diags) = charted_dax::check_table(&model, text);
-        let out: Vec<Diag> = diags
-            .into_iter()
-            .map(|d| Diag {
-                start: to_utf16(text, d.span.start),
-                end: to_utf16(text, d.span.end.max(d.span.start)),
-                message: d.message,
-            })
-            .collect();
-        json(&out)
+        problems(text, diags)
     })
 }
 
@@ -107,15 +124,7 @@ pub fn table_diagnostics(text: &str) -> String {
 pub fn item_diagnostics(text: &str) -> String {
     MODEL.with(|cell| {
         let model = cell.borrow();
-        let out: Vec<Diag> = charted_dax::check_item(&model, text)
-            .into_iter()
-            .map(|d| Diag {
-                start: to_utf16(text, d.span.start),
-                end: to_utf16(text, d.span.end.max(d.span.start)),
-                message: d.message,
-            })
-            .collect();
-        json(&out)
+        problems(text, charted_dax::check_item(&model, text))
     })
 }
 

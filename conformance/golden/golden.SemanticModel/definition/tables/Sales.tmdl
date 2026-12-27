@@ -1171,10 +1171,10 @@ table Sales
 	measure 'Var Filter Narrows' = VAR here = VALUES ( Product[Category] ) RETURN CALCULATE ( CALCULATE ( [Quantity], KEEPFILTERS ( here ) ), Product[Category] = "Camping" )
 		lineageTag: m:Var Filter Narrows
 
-	measure 'Var Top' = VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( top, [Quantity] )
+	measure 'Var Top' = VAR _top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( _top, [Quantity] )
 		lineageTag: m:Var Top
 
-	measure 'Var Top Per Region' = VAR top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], top ) )
+	measure 'Var Top Per Region' = VAR _top = TOPN ( 3, VALUES ( Product[Product] ), [Quantity] ) RETURN SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], _top ) )
 		lineageTag: m:Var Top Per Region
 
 	measure 'Var Kept Rows' = VAR here = VALUES ( Product[Product] ) RETURN CALCULATE ( COUNTROWS ( here ), ALL ( Product ), 'Date'[Year] = 2025 )

@@ -393,6 +393,11 @@ const MADE_UP: Text = (
     "Power BI shows made-up rows like any others: nothing in the export marks them.",
     "Tell whoever gets the export, or load the real data first.",
 );
+const VARIABLE: Text = (
+    "Variable names Power BI doesn't accept",
+    "The formula gives an error in Power BI, and so does every visual that uses it.",
+    "Rename the variables in the formula: put _ before the name, and use only the letters a to z, digits and _.",
+);
 const LIKE_A_COLUMN: Text = (
     "A measure with the name of a column",
     "Power BI doesn't open a model where a table has a measure and a column of one name, in capitals or not.",
@@ -441,6 +446,7 @@ const OTHERS: &[Text] = &[
     BOOKMARK_DRILL,
     BOOKMARK_FILTER,
     MADE_UP,
+    VARIABLE,
     LIKE_A_COLUMN,
     SAME_MEASURE,
     SAME_COLUMN,
@@ -548,6 +554,7 @@ impl Notes {
 pub fn check(model: &Model, made_up: Vec<String>, themed: bool) -> Vec<ExportNote> {
     let mut notes = Notes(Vec::new());
     names(model, &mut notes);
+    variables(model, &mut notes);
     if !made_up.is_empty() {
         notes.at(ExportLevel::Data, MADE_UP, made_up);
     }
@@ -626,6 +633,39 @@ fn names(model: &Model, notes: &mut Notes) {
             let name = |id: &str| table_name(model, id);
             let both = format!("{} – {}", name(&r.from_table), name(&r.to_table));
             notes.refused(TWO_ACTIVE, vec![both]);
+        }
+    }
+}
+
+/// Formulas with a variable that Power BI won't have, wherever a model has a formula.
+fn variables(model: &Model, notes: &mut Notes) {
+    let mut formula = |of: String, dax: &str| {
+        for r in charted_dax::refused_names(dax) {
+            notes.add(None, None, VARIABLE, [format!("{of}: {}", r.name)]);
+        }
+    };
+    for t in &model.tables {
+        if let Some(c) = &t.calculated {
+            formula(t.name.clone(), &c.expression);
+        }
+        for c in &t.columns {
+            if let ColumnKind::Calculated { expression, .. } = &c.kind {
+                formula(format!("{}[{}]", t.name, c.name), expression);
+            }
+        }
+        for m in &t.measures {
+            formula(format!("{}[{}]", t.name, m.name), &m.expression);
+        }
+        for i in t.calculation_group.iter().flat_map(|g| &g.items) {
+            let of = format!("{}[{}]", t.name, i.name);
+            formula(of.clone(), &i.expression);
+            formula(of, i.format_string.as_deref().unwrap_or_default());
+        }
+    }
+    for r in &model.roles {
+        for f in &r.filters {
+            let of = format!("{} ({})", table_name(model, &f.table), r.name);
+            formula(of, &f.expression);
         }
     }
 }
