@@ -210,12 +210,14 @@ test("the same moves from the keyboard, said aloud", async ({ page }) => {
     for (let i = 0; i < 20 && !(await menu.getByRole("menuitem", { name: item, exact: true }).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
     if (item === "Dock along the bottom") await shot(page, "menu");
     await page.keyboard.press("Enter");
+    // The keyboard stays on the pane it moved, once the move is done: a key pressed before
+    // that goes to a pane on its way.
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole("button", { name: `Move ${pane}`, exact: true })).toBeFocused();
   };
   await choose("Fields", "Dock along the bottom");
   await expect(spot(page, "fields")).toHaveClass(/is-bottom/);
   await expect(said).toHaveText("Fields is now along the bottom");
-  // The keyboard stays on the pane it moved.
-  await expect(page.getByRole("button", { name: "Move Fields" })).toBeFocused();
   await choose("Fields", "Dock on the right");
   await expect.poll(() => places(page)).toEqual({ right: ["fields", "filters+visualizations"] });
   await choose("Fields", "Move right");
