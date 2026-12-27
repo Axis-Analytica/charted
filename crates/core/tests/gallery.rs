@@ -485,3 +485,80 @@ fn a_template_shows_believable_numbers_on_tables_with_other_names() {
         is_believable(&app, id, &format!("{id} renamed"));
     }
 }
+
+/// What a first look in Power BI Desktop showed otherwise than here: small charts in two rows,
+/// "$0.3M" for "$300K", and tables wider than their visual with a bar over their numbers.
+#[test]
+fn an_export_says_what_the_data_makes_of_a_page() {
+    use charted_core::interop::{PbipOptions, export_pbip};
+    let literal = |v: &serde_json::Value, object: &str, name: &str| {
+        let list = v["visual"]["objects"][object].as_array()?;
+        let of = |e: &serde_json::Value| {
+            Some(
+                e["properties"][name]["expr"]["Literal"]["Value"]
+                    .as_str()?
+                    .to_string(),
+            )
+        };
+        list.iter().find_map(of)
+    };
+    for id in ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = open(dir.path(), id);
+        let session = app.session().unwrap();
+        let seen = charted_core::shown::seen(session);
+        let out = dir.path().join("out");
+        export_pbip(&session.project, &out, &PbipOptions::default(), &seen).unwrap();
+        let model = &session.project.model;
+        for (p, v) in
+            (model.report.pages.iter()).flat_map(|p| p.visuals.iter().map(move |v| (p, v)))
+        {
+            let name = std::fs::read_dir(&out).unwrap().flatten().find_map(|e| {
+                let n = e.file_name().into_string().ok()?;
+                n.ends_with(".Report").then_some(n)
+            });
+            let path = out.join(name.unwrap());
+            let path = path.join(format!(
+                "definition/pages/{}/visuals/{}/visual.json",
+                p.id, v.id
+            ));
+            let file: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            if v.roles.contains_key("smallMultiples") {
+                assert_eq!(seen[&v.id].panels, Some(5), "{id}");
+                let grid = ["columnCount", "rowCount"];
+                let grid = grid.map(|n| literal(&file, "smallMultiplesLayout", n));
+                assert_eq!(grid, [Some("5L".into()), Some("1L".into())], "{id}");
+            }
+            // The numbers are those the visual draws.
+            if v.visual_type.ends_with("Chart") {
+                let drawn = rows(&app, p, v);
+                let at = drawn[0].iter().position(|n| n == "values:0").unwrap();
+                let numbers = drawn[1..].iter().filter_map(|r| r[at].parse::<f64>().ok());
+                let most = numbers.map(f64::abs).fold(0.0, f64::max);
+                let known = seen[&v.id].largest["values"][0];
+                assert!((known - most).abs() <= most * 1e-9, "{id}: {known} {most}");
+            }
+            let widths = file["visual"]["objects"]["columnWidth"].as_array();
+            let widths = widths.into_iter().flatten().filter_map(|e| {
+                let w = e["properties"]["value"]["expr"]["Literal"]["Value"].as_str()?;
+                w.trim_end_matches('D').parse::<f64>().ok()
+            });
+            let sum: f64 = widths.sum();
+            if v.visual_type == "table" {
+                assert_eq!(seen[&v.id].rows, Some(rows(&app, p, v).len() - 1), "{id}");
+            }
+            // The headline tables on cards: one row, in a round border.
+            let tight = file["visual"]["visualContainerObjects"]
+                .get("padding")
+                .is_some();
+            let card = sum > 0.0 && v.position.width == 299.0;
+            assert_eq!(tight, card, "{id}");
+            assert!(
+                sum <= v.position.width - 22.0,
+                "{id}: {sum} in {}",
+                v.position.width
+            );
+        }
+    }
+}

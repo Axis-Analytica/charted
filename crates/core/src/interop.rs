@@ -32,11 +32,13 @@ pub fn generated_dialects(model: &Model) -> charted_ossie::GeneratedDialects {
     generated
 }
 
-/// Writes a Power BI project (PBIP with TMDL) into `dir`; returns the .pbip path.
+/// Writes a Power BI project (PBIP with TMDL) into `dir`; returns the .pbip path. `seen` is
+/// what the data says of how the report is drawn ([`crate::shown::seen`]).
 pub fn export_pbip(
     project: &Project,
     dir: &Path,
     options: &PbipOptions,
+    seen: &charted_tmdl::pbir::Seen,
 ) -> Result<std::path::PathBuf, ProjectError> {
     let name = &project.manifest.name;
     if options.with_data {
@@ -53,6 +55,7 @@ pub fn export_pbip(
         &project.queries,
         &folder,
         options.theme.as_ref(),
+        seen,
     );
     for file in &files {
         let path = dir.join(&file.0);

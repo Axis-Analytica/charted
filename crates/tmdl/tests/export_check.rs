@@ -472,7 +472,7 @@ fn the_theme_a_report_is_seen_in_goes_along() {
         name: "Mine".into(),
         json: json!({ "name": "Mine", "background": "#101010", "foreground": "#eeeeee", "backgroundLight": "#202020" }),
     };
-    let given = charted_tmdl::pbir::report_files_in(&m, Some(&app));
+    let given = charted_tmdl::pbir::report_files_in(&m, Some(&app), &Default::default());
     let given: Files = given.into_iter().collect();
     let theme = theme_of(&given);
     let styles = &theme["visualStyles"];
@@ -1204,4 +1204,413 @@ fn every_sentence_is_translated() {
             "i18n/{language}.json lacks {missing:#?}"
         );
     }
+}
+
+// --- What a first look in Power BI Desktop showed (December 2026) ----------------------
+
+fn literal<'a>(v: &'a Value, object: &str, name: &str) -> Option<&'a str> {
+    let list = v["visual"]["objects"][object].as_array()?;
+    let of = |e: &'a Value| {
+        e["properties"]
+            .get(name)?
+            .pointer("/expr/Literal/Value")?
+            .as_str()
+    };
+    list.iter().find_map(of)
+}
+
+/// The colour of a part of a table: a colour, or `theme` and a number.
+fn back(v: &Value, object: &str, name: &str) -> Option<String> {
+    let list = v["visual"]["objects"][object].as_array()?;
+    list.iter()
+        .filter(|e| e.get("selector").is_none())
+        .find_map(|e| {
+            let expr = e["properties"].get(name)?.pointer("/solid/color/expr")?;
+            let own = expr.pointer("/Literal/Value").and_then(Value::as_str);
+            let theme = expr
+                .pointer("/ThemeDataColor/ColorId")
+                .and_then(Value::as_u64);
+            own.map(str::to_string)
+                .or(theme.map(|n| format!("theme{n}")))
+        })
+}
+
+fn widths(v: &Value) -> Vec<f64> {
+    let list = v["visual"]["objects"]["columnWidth"].as_array();
+    let width = |e: &Value| {
+        let w = e["properties"]["value"]["expr"]["Literal"]["Value"].as_str()?;
+        w.trim_end_matches('D').parse().ok()
+    };
+    list.into_iter().flatten().filter_map(width).collect()
+}
+
+fn with_columns(ty: &str, width: f64, columns: &[(&str, f64)]) -> Visual {
+    let formats: serde_json::Map<String, Value> = (columns.iter())
+        .map(|(c, w)| (format!("c:t:{c}|"), json!({ "width": w })))
+        .collect();
+    let mut v = visual(def(ty), json!({ "columnFormats": formats }));
+    v.position.width = width;
+    let none = json!({ "show": false, "border": false });
+    v.objects.insert("background".into(), none);
+    let role = if ty == "matrix" { "rows" } else { "columns" };
+    v.roles = [(
+        role.to_string(),
+        columns.iter().map(|(c, _)| of(c)).collect(),
+    )]
+    .into();
+    v
+}
+
+/// Power BI keeps 11 pixels round a table's columns and 10 for a bar beside its rows. Columns
+/// wider than the rest had a bar under them that covered the only row.
+#[test]
+fn columns_with_widths_fit_their_visual() {
+    let shown = |v: &Visual| widths(&visual_of(&files(&model(v.clone()))));
+    let wide = with_columns("table", 300.0, &[("region", 150.0), ("day", 150.0)]);
+    assert_eq!(shown(&wide), [139.0, 139.0]);
+    // Enough room, and as much more as is meant to be scrolled to: as they are.
+    let fits = with_columns("table", 300.0, &[("region", 100.0), ("day", 178.0)]);
+    assert_eq!(shown(&fits), [178.0, 100.0]);
+    let scrolls = with_columns("table", 300.0, &[("region", 400.0), ("day", 150.0)]);
+    assert_eq!(shown(&scrolls), [150.0, 400.0]);
+    // The fields of a matrix' rows are in one column: the first's width counts.
+    let matrix = with_columns("matrix", 300.0, &[("region", 278.0), ("day", 278.0)]);
+    assert_eq!(shown(&matrix), [278.0, 278.0]);
+    let mut theirs = wide.clone();
+    theirs.id = "143a9f40e6397414f4d5".into();
+    assert_eq!(shown(&theirs), [150.0, 150.0]);
+    // charted's own come back as they were, and one changed in Power BI as it is there.
+    let m = model(wide);
+    let mut kept: Files = report_files(&m).into_iter().collect();
+    let back = read_pbir(&base(), &kept, &mut vec![]).unwrap();
+    assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
+    let path = kept.keys().find(|p| p.ends_with("visual.json")).unwrap();
+    let path = path.clone();
+    let mut v: Value = serde_json::from_str(&kept[&path]).unwrap();
+    v["visual"]["objects"]["columnWidth"][0]["properties"]["value"]["expr"]["Literal"]["Value"] =
+        json!("90D");
+    kept.insert(path, v.to_string());
+    let back = read_pbir(&base(), &kept, &mut vec![]).unwrap();
+    let formats = &back.pages[0].visuals[0].objects["columnFormats"];
+    let of = |c: &str| formats[format!("c:t:{c}|")]["width"].as_f64();
+    let mut now = [of("region"), of("day")];
+    now.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(now, [Some(90.0), Some(150.0)]);
+}
+
+/// A table fills its visual here until a column has a width, and Power BI's stays as narrow as
+/// its text unless told.
+#[test]
+fn a_table_without_widths_grows_to_fit() {
+    let grows = |v: Visual| {
+        let v = visual_of(&files(&model(v)));
+        literal(&v, "columnHeaders", "columnAdjustment").map(str::to_string)
+    };
+    for ty in ["table", "matrix"] {
+        let grow = Some("'growToFit'".to_string());
+        assert_eq!(grows(visual(def(ty), json!({}))), grow, "{ty}");
+        let sized = with_columns(ty, 300.0, &[("region", 100.0)]);
+        assert_eq!(grows(sized), None, "{ty}");
+        let mut theirs = visual(def(ty), json!({}));
+        theirs.id = "143a9f40e6397414f4d5".into();
+        assert_eq!(grows(theirs), None, "{ty}");
+    }
+    let fixed = visual(def("matrix"), json!({ "grid": { "columns": "fixed" } }));
+    assert_eq!(grows(fixed), Some("'fixedWidth'".into()));
+}
+
+/// The cells of a table have no colour here, and always one in Power BI: that of what is
+/// behind them.
+#[test]
+fn the_rows_of_a_table_have_the_colour_behind_them() {
+    let none = json!({ "background": { "show": false } });
+    let parts = |m: &Model| {
+        let v = visual_of(&files(m));
+        let names = [
+            ("columnHeaders", "backColor"),
+            ("values", "backColorPrimary"),
+            ("values", "backColorSecondary"),
+            ("total", "backColor"),
+            ("rowHeaders", "backColor"),
+        ];
+        names.map(|(o, p)| back(&v, o, p))
+    };
+    let all = |c: &str, ty: &str| {
+        let c = Some(c.to_string());
+        let (total, rows) = match ty {
+            "table" => (c.clone(), None),
+            _ => (None, c.clone()),
+        };
+        [c.clone(), c.clone(), c, total, rows]
+    };
+    for ty in ["table", "matrix"] {
+        // On a background of its own, the theme says it. Its name for the headers and the
+        // totals of all tables was missing: they had the page's.
+        let m = model(visual(def(ty), json!({})));
+        assert_eq!(parts(&m), [None, None, None, None, None], "{ty}");
+        let styles = theme_of(&files(&m))["visualStyles"].clone();
+        let card = &styles["*"]["*"]["background"][0]["color"];
+        let theirs = if ty == "table" {
+            "tableEx"
+        } else {
+            "pivotTable"
+        };
+        assert_eq!(&styles[theirs]["*"]["values"][0]["backColorPrimary"], card);
+        assert_eq!(&styles[theirs]["*"]["columnHeaders"][0]["backColor"], card);
+
+        // On the page, in the theme's colour, whichever is picked later.
+        let mut m = model(visual(def(ty), none.clone()));
+        assert_eq!(parts(&m), all("theme0", ty), "{ty}");
+        // On a page with a colour, and through a background of its own.
+        m.report.pages[0].settings.background = Some(Backdrop {
+            color: Some("#000000".into()),
+            ..Default::default()
+        });
+        assert_eq!(parts(&m), all("'#000000'", ty), "{ty}");
+        let half = json!({ "background": { "color": "#ffffff", "transparency": 50 } });
+        m.report.pages[0].visuals[0].objects = serde_json::from_value(half).unwrap();
+        assert_eq!(parts(&m), all("'#808080'", ty), "{ty}");
+        m.report.pages[0].visuals[0].objects = serde_json::from_value(none.clone()).unwrap();
+
+        // On a shape, when it is under all of it.
+        let mut shape = visual(def("shape"), json!({ "shape": { "fill": "#abcdef" } }));
+        shape.id = OTHER.into();
+        m.report.pages[0].visuals.insert(0, shape);
+        let table = |m: &Model| {
+            let mut m = m.clone();
+            // The one file looked at is the table's.
+            let shape = m.report.pages[0].visuals.remove(0);
+            let files: Files = {
+                let mut both = m.clone();
+                both.report.pages[0].visuals.insert(0, shape);
+                files(&both)
+            };
+            let own = files
+                .iter()
+                .filter(|(p, _)| !p.contains(OTHER) || !p.ends_with("visual.json"));
+            let v = visual_of(&own.map(|(p, t)| (p.clone(), t.clone())).collect());
+            back(&v, "values", "backColorPrimary")
+        };
+        assert_eq!(table(&m), Some("'#abcdef'".into()), "{ty}");
+        m.report.pages[0].visuals[0].position.height = 20.0;
+        assert_eq!(table(&m), Some("'#000000'".into()), "{ty}");
+    }
+    // A colour of its own stays, for every row until told otherwise.
+    let own = json!({ "background": { "show": false }, "cells": { "background": "#112233" } });
+    let m = model(visual(def("table"), own));
+    let got = parts(&m);
+    assert_eq!(got[1], Some("'#112233'".into()));
+    assert_eq!(got[2], Some("'#112233'".into()));
+    // charted's own comes back without any of it.
+    let kept: Files = report_files(&m).into_iter().collect();
+    let back = read_pbir(&base(), &kept, &mut vec![]).unwrap();
+    assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
+}
+
+fn seen_as(v: Visual, shown: charted_tmdl::pbir::Shown) -> (Value, Model) {
+    let m = model(v);
+    let seen = [(VISUAL.to_string(), shown)].into();
+    let kept = charted_tmdl::pbir::report_files_in(&m, None, &seen);
+    let kept: Files = kept.into_iter().collect();
+    schemas::validate(kept.iter().filter(|(p, _)| p.starts_with("definition/")));
+    // Whatever the data said, charted's own report comes back.
+    let back = read_pbir(&base(), &kept, &mut vec![]).unwrap();
+    assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
+    let v = visual_of(&kept);
+    let wrong: Vec<String> = unknown(&dictionary(), &v).collect();
+    assert_eq!(wrong, [""; 0]);
+    (v, m)
+}
+
+/// Small charts have as many columns and rows here as there are charts for: Power BI drew two
+/// rows for five charts side by side.
+#[test]
+fn small_charts_have_the_rows_they_have_here() {
+    let grid = |panels: usize, columns: Value| {
+        let v = visual(def("lineChart"), json!({ "smallMultiples": columns }));
+        let shown = charted_tmdl::pbir::Shown {
+            panels: Some(panels),
+            ..Default::default()
+        };
+        let (v, _) = seen_as(v, shown);
+        let of = |n: &str| {
+            literal(&v, "smallMultiplesLayout", n)
+                .unwrap_or("")
+                .to_string()
+        };
+        [of("columnCount"), of("rowCount")]
+    };
+    assert_eq!(grid(5, json!({ "columns": 5 })), ["5L", "1L"]);
+    assert_eq!(grid(5, json!({})), ["3L", "2L"]);
+    assert_eq!(grid(2, json!({})), ["2L", "1L"]);
+    assert_eq!(grid(100, json!({ "columns": 6 })), ["6L", "6L"]);
+    // Without the data nothing is said of the rows.
+    let v = visual_of(&files(&model(visual(def("lineChart"), json!({})))));
+    assert_eq!(literal(&v, "smallMultiplesLayout", "rowCount"), None);
+}
+
+/// Units and decimals left on automatic: said where Power BI's choice is another, and only
+/// then.
+#[test]
+fn numbers_read_as_they_do_here() {
+    let shown = |values: &[f64]| charted_tmdl::pbir::Shown {
+        largest: [("values".to_string(), values.to_vec())].into(),
+        ..Default::default()
+    };
+    let of = |ty: &str, objects: Value, values: &[f64], object: &str| {
+        let mut v = visual(def(ty), objects);
+        while v.roles["values"].len() < values.len() {
+            v.roles.get_mut("values").unwrap().push(measure("m2"));
+        }
+        let (v, _) = seen_as(v, shown(values));
+        let of = |n: &str| literal(&v, object, n).unwrap_or("").to_string();
+        [of("labelDisplayUnits"), of("labelPrecision")]
+    };
+    // "$620.3K" for "$620K"; the unit follows the data in both.
+    let card = |n: f64| of("card", json!({}), &[n], "labels");
+    assert_eq!(card(620_347.0), ["0D", "1L"]);
+    assert_eq!(card(8_316.0), ["0D", ""]);
+    assert_eq!(card(0.378), ["0D", ""]);
+    let set = json!({ "callout": { "displayUnits": "M", "decimals": "3" } });
+    assert_eq!(of("card", set, &[620_347.0], "labels"), ["1000000D", "3L"]);
+
+    let labels = json!({ "dataLabels": { "show": true } });
+    let chart = |n: &[f64], o: &str| of("columnChart", labels.clone(), n, o);
+    // Power BI goes over to millions at a tenth of one: "$0.3M" for "$300K".
+    assert_eq!(chart(&[302_600.0], "labels"), ["1000D", "1L"]);
+    assert_eq!(chart(&[302_600.0], "valueAxis"), ["1000D", ""]);
+    assert_eq!(chart(&[48_000.0], "labels"), ["0D", "1L"]);
+    assert_eq!(chart(&[48_000.0], "valueAxis"), ["0D", ""]);
+    // The axis goes on to a hundred thousand.
+    assert_eq!(chart(&[95_000.0], "valueAxis"), ["1000D", ""]);
+    assert_eq!(chart(&[8_316.0], "labels"), ["1D", ""]);
+    assert_eq!(chart(&[45.0], "labels"), ["0D", ""]);
+    assert_eq!(chart(&[3e8], "labels"), ["1000000D", "1L"]);
+    // One setting for two fields that need another each: left to Power BI.
+    assert_eq!(chart(&[302_600.0, 0.4], "labels"), ["0D", ""]);
+    assert_eq!(chart(&[302_600.0, 0.4], "valueAxis"), ["1000D", ""]);
+    // Labels that aren't there aren't spoken of.
+    assert_eq!(
+        of("columnChart", json!({}), &[302_600.0], "labels"),
+        ["0D", ""]
+    );
+}
+
+/// Pies are ranked by value here and by name in Power BI, which gives the colours too.
+#[test]
+fn a_chart_without_an_order_is_ranked_as_here() {
+    let sort = |ty: &str, by: &str, id: &str| {
+        let mut v = visual(def(ty), json!({}));
+        let role = if ty == "donutChart" {
+            "legend"
+        } else {
+            "category"
+        };
+        v.roles.insert(role.into(), vec![of(by)]);
+        v.id = id.into();
+        let v = visual_of(&files(&model(v)));
+        v["visual"]["query"].get("sortDefinition").cloned()
+    };
+    let by_value = sort("donutChart", "region", VISUAL).unwrap();
+    assert_eq!(by_value["sort"][0]["direction"], json!("Descending"));
+    assert_eq!(
+        by_value["sort"][0]["field"]["Measure"]["Property"],
+        json!("Revenue")
+    );
+    assert!(sort("columnChart", "region", VISUAL).is_some());
+    // Dates and numbers keep their order, and so does what came from Power BI.
+    assert_eq!(sort("columnChart", "day", VISUAL), None);
+    assert_eq!(sort("lineChart", "region", VISUAL), None);
+    assert_eq!(sort("donutChart", "region", "143a9f40e6397414f4d5"), None);
+}
+
+/// A visual's corners are as round as here, unless it says how round.
+#[test]
+fn corners_are_round() {
+    let radius = |objects: Value| {
+        let files = files(&model(visual(def("card"), objects)));
+        let all = theme_of(&files)["visualStyles"]["*"]["*"]["border"][0]["radius"].clone();
+        let own = visual_of(&files);
+        let own = own["visual"]["visualContainerObjects"]["border"][0]["properties"].clone();
+        (all, own["radius"]["expr"]["Literal"]["Value"].clone())
+    };
+    let theme = json!(12);
+    assert_eq!(radius(json!({})), (theme.clone(), Value::Null));
+    let zero = json!({ "background": { "radius": 0 } });
+    assert_eq!(radius(zero), (theme.clone(), Value::Null));
+    let own = json!({ "background": { "radius": 4 } });
+    assert_eq!(radius(own), (theme, json!("4D")));
+}
+
+/// Inside a round border Power BI keeps its content further from the sides. Four headline tables
+/// of 299 by 92 had two scroll bars for it; narrower columns and no padding above and below took
+/// them away.
+#[test]
+fn a_round_border_leaves_a_table_less_room() {
+    let headline = |background: Value, height: f64| {
+        let mut v = with_columns("table", 299.0, &[("region", 154.0), ("day", 126.0)]);
+        v.position.height = height;
+        for (name, o) in [
+            ("background", background),
+            ("grid", json!({ "fontSize": 26, "rowLines": false })),
+            ("headers", json!({ "fontSize": 13 })),
+            ("title", json!({ "show": false })),
+            ("totals", json!({ "show": false })),
+        ] {
+            v.objects.insert(name.into(), o);
+        }
+        v
+    };
+    let look = |v: Visual, rows: usize| {
+        let shown = charted_tmdl::pbir::Shown {
+            rows: Some(rows),
+            ..Default::default()
+        };
+        let (v, _) = seen_as(v, shown);
+        let padding = v["visual"]["visualContainerObjects"].get("padding");
+        let padding = padding.map(|p| p[0]["properties"].clone());
+        (widths(&v).iter().sum::<f64>(), padding)
+    };
+    let none = json!({ "expr": { "Literal": { "Value": "0D" } } });
+    let none = Some(json!({ "top": none, "bottom": none }));
+    let round = json!({ "border": true });
+    let (sum, padding) = look(headline(round.clone(), 92.0), 1);
+    assert!((263.0..=267.0).contains(&sum), "{sum}");
+    assert_eq!(padding, none);
+    // Room enough, or never enough: the padding stays.
+    assert_eq!(look(headline(round.clone(), 110.0), 1).1, None);
+    assert_eq!(look(headline(round, 92.0), 20).1, None);
+    // Without a border there is more.
+    let plain = json!({ "border": false });
+    let (sum, padding) = look(headline(plain, 92.0), 1);
+    assert!((275.0..=277.0).contains(&sum), "{sum}");
+    assert_eq!(padding, None);
+    // The sides keep theirs, and so does a visual from Power BI.
+    let mut theirs = headline(json!({ "border": true }), 92.0);
+    theirs.id = "143a9f40e6397414f4d5".into();
+    let v = visual_of(&files(&model(theirs)));
+    assert_eq!(v["visual"]["visualContainerObjects"].get("padding"), None);
+}
+
+/// The padding an export adds is no setting of anyone's: importing it again neither brings it in
+/// nor tells of it.
+#[test]
+fn padding_of_an_export_does_not_come_back() {
+    let mut v = visual(
+        def("table"),
+        json!({ "grid": { "fontSize": 26 }, "title": { "show": false }, "totals": { "show": false } }),
+    );
+    v.position.height = 108.0;
+    let m = model(v);
+    let kept: Files = report_files(&m).into_iter().collect();
+    let v = visual_of(&kept);
+    assert!(
+        v["visual"]["visualContainerObjects"]
+            .get("padding")
+            .is_some()
+    );
+    let mut skipped = vec![];
+    let back = read_pbir(&base(), &kept, &mut skipped).unwrap();
+    assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
+    assert!(skipped.is_empty(), "{skipped:?}");
 }

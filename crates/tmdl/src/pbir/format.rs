@@ -624,7 +624,7 @@ const ROWS: &[Row] = &[
     row(TABLES, Own, ("columnHeaders", "fontFamily"), ("headers", "fontFamily"), Kind::Font),
     row(TABLES, Own, ("columnHeaders", "alignment"), ("headers", "align"), ALIGN_CELLS),
     row(TABLES, Own, ("columnHeaders", "wordWrap"), ("headers", "wrap"), Kind::Bool),
-    row(MATRIX, Own, ("columnHeaders", "columnAdjustment"), ("grid", "columns"), Kind::Choice(&[("fixedWidth", "fixed")])),
+    row(MATRIX, Own, ("columnHeaders", "columnAdjustment"), ("grid", "columns"), Kind::Choice(&[("fixedWidth", "fixed"), ("growToFit", "auto")])),
     row(MATRIX, Own, ("columnHeaders", "defaultColumnWidth"), ("grid", "columnWidth"), Kind::Number(0.0, 2000.0)),
     row(MATRIX, Own, ("rowHeaders", "showExpandCollapseButtons"), ("rowHeaders", "buttons"), Kind::Bool),
     row(MATRIX, Own, ("rowHeaders", "expandCollapseButtonsColor"), ("rowHeaders", "buttonColor"), Kind::Color),
@@ -933,7 +933,7 @@ pub(super) fn set(objects: &mut Objects, (object, name): (&str, &str), v: Value)
     }
 }
 
-fn unset(objects: &mut Objects, (object, name): (&str, &str)) {
+pub(super) fn unset(objects: &mut Objects, (object, name): (&str, &str)) {
     if let Some(o) = objects.get_mut(object).and_then(Value::as_object_mut) {
         o.remove(name);
         if o.is_empty() {
@@ -1188,6 +1188,44 @@ fn write_rows(ours: &str, objects: &Objects, target: &mut Value, written: &mut O
     }
 }
 
+/// The parts of a table that have a colour of their own in Power BI, always, and none in
+/// charted, where what is behind the table shows.
+const GROUNDS: &[(&str, &str)] = &[
+    ("cells", "background"),
+    ("cells", "altBackground"),
+    ("headers", "background"),
+    ("rowHeaders", "background"),
+    ("totals", "background"),
+];
+
+/// Gives those parts the colour that is behind the table, where it isn't the one the theme
+/// gives all tables. The page's colour stays the theme's, whichever is picked later.
+fn write_ground(
+    v: &Visual,
+    page: &Page,
+    theme: &ReportTheme,
+    objects: &Objects,
+    target: &mut Value,
+    written: &mut Objects,
+) {
+    if !TABLES.contains(&v.visual_type.as_str()) || !drawn::made_here(&v.id) {
+        return;
+    }
+    let color = match drawn::ground(v, page, theme) {
+        drawn::Ground::Card => return,
+        drawn::Ground::Page => theme_color(0)["expr"].clone(),
+        drawn::Ground::Other(c) => text_literal(&c),
+    };
+    for r in rows(&v.visual_type).filter(|r| !r.read_only && GROUNDS.contains(&r.ours)) {
+        let own = objects.get(r.ours.0).and_then(|o| o.get(r.ours.1));
+        let own = own.and_then(|x| r.kind.write(x)).is_some();
+        if !own && !styled(&v.visual_type, r.ours, &theme.json) {
+            let color = json!({ "solid": { "color": { "expr": color } } });
+            put(target, written, r.at, r.theirs, color);
+        }
+    }
+}
+
 /// Takes what a table's rows say now where it isn't what charted `wrote`.
 fn merge_rows(ours: &str, objects: &mut Objects, wrote: &Objects, theirs: &Value, look: &Look) {
     for r in rows(ours).filter(|r| !r.read_only) {
@@ -1235,15 +1273,28 @@ pub(super) fn known(ty: &str, ours: (&str, &str)) -> bool {
 /// property, for [`merge`] to tell whether someone changed it since.
 pub(super) fn write(
     v: &Visual,
+    page: &Page,
     theme: &ReportTheme,
+    shown: Option<&Shown>,
     visual: &mut Value,
     pictures: &mut BTreeMap<String, String>,
 ) -> Objects {
     let mut written = Objects::new();
-    let objects = &drawn::objects(v, theme);
+    let objects = &drawn::objects(v, page, theme, shown);
     write_rows(&v.visual_type, objects, visual, &mut written);
+    write_ground(v, page, theme, objects, visual, &mut written);
     write_pictures(&v.visual_type, objects, visual, &mut written, pictures);
     let mut put = |at: At, p: (&str, &str), x: Value| put(visual, &mut written, at, p, x);
+    if TABLES.contains(&v.visual_type.as_str())
+        && drawn::tight(v, theme, objects, shown.and_then(|s| s.rows))
+    {
+        for side in ["top", "bottom"] {
+            let none = Kind::Number(0.0, 100.0)
+                .write(&json!(0))
+                .unwrap_or_default();
+            put(At::Container, ("padding", side), none);
+        }
+    }
     let on = || json!({ "expr": { "Literal": { "Value": "true" } } });
     let text = |o: &str, p: &str| objects.get(o)?.get(p)?.as_str().filter(|s| !s.is_empty());
     match v.visual_type.as_str() {
@@ -1283,6 +1334,30 @@ pub(super) fn write(
         {
             let custom = json!({ "expr": text_literal("custom") });
             put(At::Visual, ("smallMultiplesLayout", "layoutType"), custom);
+            // Two when it isn't said, and the second empty for five charts side by side.
+            let panels = shown
+                .and_then(|s| s.panels)
+                .filter(|_| drawn::made_here(&v.id));
+            let columns = objects["smallMultiples"]
+                .get("columns")
+                .and_then(Value::as_f64);
+            if let (Some(n), Some(c)) = (panels, columns) {
+                let rows = Kind::Whole(1.0, 6.0).write(&json!(seen::grid(n, c).1));
+                if let Some(rows) = rows {
+                    put(At::Visual, ("smallMultiplesLayout", "rowCount"), rows);
+                }
+            }
+        }
+        // charted's table is as wide as its visual until a column has a width. A matrix has
+        // a setting for it.
+        "table" if drawn::made_here(&v.id) && !drawn::sized(v) => {
+            let grow = json!({ "expr": text_literal("growToFit") });
+            put(At::Visual, ("columnHeaders", "columnAdjustment"), grow);
+        }
+        "pieChart" | "donutChart" if drawn::made_here(&v.id) => {
+            // As many as charted has; Power BI has two.
+            let one = PLACES.write(&json!(1)).unwrap_or_default();
+            put(At::Visual, ("labels", "percentageLabelPrecision"), one);
         }
         _ => {}
     }
