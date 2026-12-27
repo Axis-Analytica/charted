@@ -7,6 +7,7 @@
 // With --fake the agent is e2e/fake-agent.mjs and nothing real starts.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { chromium } from "@playwright/test";
 import { serve } from "./serve.mjs";
@@ -20,6 +21,11 @@ const web = core + 1;
 const run = `${fake ? "fake" : agent}${process.env.TRIAL_ROUND ?? ""}-${n}-${name}`;
 if (existsSync(`${dir}/transcripts/${run}.jsonl`) && !fake) throw new Error(`${run} is there already`);
 const tmp = join(process.env.TMPDIR ?? "/tmp", `charted-trial-${core}`);
+// One at a time: a second run would wipe the folder a paid one is working in.
+await new Promise((resolve, reject) => {
+  const free = createServer().once("error", () => reject(new Error(`a run is going on already (port ${core} is taken)`)));
+  free.listen(core, "127.0.0.1", () => free.close(resolve));
+});
 rmSync(tmp, { recursive: true, force: true });
 for (const d of ["bin", "docs", "state", "run"]) mkdirSync(`${tmp}/${d}`, { recursive: true });
 for (const d of ["projects", "transcripts", "pages"]) mkdirSync(`${dir}/${d}`, { recursive: true });

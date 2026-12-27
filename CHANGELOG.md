@@ -286,6 +286,7 @@ afterwards from the Git history and the docs.
 - After a Refresh, visuals could go on showing the rows from before it.
 - A slicer's title uses the width it has, and two lines where there is room.
 - An agent asking about a page no longer gets the pictures on it as text.
+- The tails of letters in a card's text are no longer cut.
 - Made-up rows fit more schemas: they use the values a column's comment lists, spread over every
   month, and have bookings before visits, customers who leave and say why, rent that is late,
   and little scrap.
