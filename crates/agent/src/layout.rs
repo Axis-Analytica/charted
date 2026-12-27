@@ -113,7 +113,7 @@ pub fn arrange(
     // Height left for charts once the fixed bands are placed.
     let fixed = [
         (Band::Header, 80.0),
-        (Band::Slicer, 72.0),
+        (Band::Slicer, 80.0),
         (Band::Card, 120.0),
         (Band::Table, 280.0),
     ]
@@ -144,7 +144,7 @@ pub fn arrange(
         }
         let (cols, h) = match b {
             Band::Header => (items.len().min(2), 80.0),
-            Band::Slicer => (items.len().min(5), 72.0),
+            Band::Slicer => (items.len().min(5), 80.0),
             Band::Card => (items.len().min(6), 120.0),
             Band::Chart => (per_row.min(items.len()), chart_h),
             Band::Table => (1, 280.0),
