@@ -690,6 +690,12 @@ section for the area you are about to change. The layout of the code is in
   (`charted_core::os::login_shell_path`). *Check again* in AI setup reads it anew into
   `search_path()`; the environment itself is never changed after start-up, so find and
   start agents through `provider::Launcher`, not `Command::new("claude")`.
+- **A new way to load rows is a way for real rows to reach an agent.** Nothing has to be told
+  about it: `invented::check` compares the loaded rows themselves. But add it to
+  `crates/agent/tests/made_up.rs`. A new thing that draws on a page and isn't from the rows
+  (a picture, a value kept from before) needs `ShotContext` to leave it out.
+- **A visual's cached answer is for the rows it was read from.** Its key has the project's
+  `loaded` number: the model is the same after a Refresh, the rows aren't.
 - **A check of an agent must stay passive.** No session, no MCP server, no sign-in, no
   token: `--version` and the program's own status command only, and only after its
   help lists that command. Never echo a program's output into an error (it can name

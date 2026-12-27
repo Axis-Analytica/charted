@@ -17,6 +17,8 @@
 //   where  — says which folder it was started in
 // AI setup's Test (its request says "connection test") reads the visual catalog and says OK.
 import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -79,7 +81,8 @@ if (/connection test/i.test(prompt)) {
   await tool("add_visual", { page: "Rehearsal", type: "barChart", title: "Appointments by site", fields: { category: ["'Site'[SiteName]"], values: ["[Appointments]"] } });
   await tool("add_visual", { page: "Rehearsal", type: "lineChart", title: "Appointments by month", fields: { category: ["'Appointment'[AppointmentDate]"], values: ["[Appointments]"] } });
   await tool("arrange_page", { page: "Rehearsal" });
-  said = "Built the page **Rehearsal** on made-up rows.";
+  const look = await tool("screenshot_page", { page: "Rehearsal" });
+  said = `Built the page **Rehearsal** on made-up rows, and ${look.error ? "couldn't look at it" : "looked at it"}.`;
 } else if (/\bwhere\b/i.test(prompt)) {
   // The folder charted started it in, and the settings it was told to read.
   said = `cwd=${process.cwd()} sources=${flag("--setting-sources")}`;
@@ -120,6 +123,8 @@ if (/connection test/i.test(prompt)) {
   said = "Drafted sorting Store by region; press Apply in the Agent pane.";
 } else if (/\blook\b/i.test(prompt)) {
   const r = await tool("screenshot_page", { page: here() });
+  // For the spec to look at too.
+  if (lastImage && process.env.CHARTED_FAKE_AGENT_STATE) writeFileSync(join(dirname(process.env.CHARTED_FAKE_AGENT_STATE), "agent-saw.png"), Buffer.from(lastImage.data, "base64"));
   const png = lastImage && lastImage.mimeType === "image/png" ? Buffer.from(lastImage.data, "base64") : null;
   said = r.error ? "I can't see the page." : png && png.subarray(1, 4).toString() === "PNG" ? `I saw the page: a PNG of ${png.readUInt32BE(16)}×${png.readUInt32BE(20)} pixels.` : "I got no picture.";
 } else if (/\brules\b/i.test(prompt)) {

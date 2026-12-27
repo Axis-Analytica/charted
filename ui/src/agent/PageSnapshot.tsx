@@ -1,12 +1,13 @@
 // Draws a page for the agent's screenshot_page: off screen, at the page's own size (at
 // most 1280 px wide), once every visual has loaded, then sends it back as a PNG.
 import { toPng } from "html-to-image";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { errorMessage, transport } from "../bridge";
 import type { Model } from "../bridge/generated/Model";
 import { usePageTheme } from "../report/Canvas";
 import { modelSignature } from "../report/data";
+import { ShotContext } from "../report/plainShot";
 import { useAllLoaded } from "../report/PrintLayout";
 import { ThemeKey } from "../report/scale";
 import { VisualContainer } from "../report/VisualContainer";
@@ -20,12 +21,13 @@ export function PageSnapshot({ model }: { model: Model }) {
   return job ? <Shot key={job.id} job={job} model={model} /> : null;
 }
 
-function Shot({ job, model }: { job: { id: string; page: string }; model: Model }) {
+function Shot({ job, model }: { job: { id: string; page: string; plain: boolean }; model: Model }) {
   const root = useRef<HTMLDivElement>(null);
   const theme = usePageTheme(model);
   const ready = useAllLoaded(root, true);
   const page = model.report.pages.find((p) => p.id === job.page);
   const done = useRef(false);
+  const shot = useMemo(() => ({ id: job.id, plain: job.plain }), [job]);
 
   useEffect(() => {
     if (done.current) return;
@@ -46,6 +48,7 @@ function Shot({ job, model }: { job: { id: string; page: string }; model: Model 
   return createPortal(
     <div className="agent-snapshot" aria-hidden>
       <ThemeKey.Provider value={theme.key}>
+        <ShotContext.Provider value={shot}>
         <div ref={root} className="page" data-themed={theme.tokens ? "" : undefined} style={{ ...theme.style, width: page.width, height: page.height }}>
           {page.visuals
             .filter((v) => !v.hidden)
@@ -53,6 +56,7 @@ function Shot({ job, model }: { job: { id: string; page: string }; model: Model 
               <VisualContainer key={v.id} visual={v} page={page} model={model} signature={modelSignature(model)} selected={false} register={noop} onPointerDown={noop} />
             ))}
         </div>
+        </ShotContext.Provider>
       </ThemeKey.Provider>
     </div>,
     document.body,

@@ -21,7 +21,7 @@ interface AgentStore {
   /** The composer's text, kept while the pane is closed. */
   draft: string;
   /** A page the agent asked to see, being drawn (agent/PageSnapshot.tsx). */
-  snapshot: { id: string; page: string } | null;
+  snapshot: { id: string; page: string; plain: boolean } | null;
   /** AI setup is open (agent/AgentSetup.tsx). */
   setup: boolean;
   set(patch: Partial<Pick<AgentStore, "consent" | "draft" | "setup">>): void;
@@ -112,7 +112,7 @@ function applyTurn(turn: TurnRecord) {
 export function initAgent(): () => void {
   const off = transport.onAgent((e: AgentEvent) => {
     if (e.kind === "status") useAgent.setState({ status: e.status });
-    else if (e.kind === "snapshot") useAgent.setState({ snapshot: { id: e.id, page: e.page } });
+    else if (e.kind === "snapshot") useAgent.setState({ snapshot: { id: e.id, page: e.page, plain: e.plain } });
     else applyTurn(e.turn);
   });
   const offNav = useReport.subscribe((s, prev) => {

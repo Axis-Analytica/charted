@@ -59,8 +59,11 @@ What charted sets out to do. A way around any of these is worth reporting.
 - **Agents opened in a terminal are not restricted.** They have their own tools and
   permissions as well as charted's. Their token lasts until charted closes.
 - **Data access is off until you turn it on**, for each project. Without it the agent
-  has no tools that list rows or values, but it does see totals with their labels (see
-  the privacy statement).
+  can't list rows or values or see pages, but it does see totals with their labels (see
+  the privacy statement). The one exception is a project where charted made up every row.
+  That is checked at each call, from the loaded rows and a list in your own settings, never
+  from what the project says about itself; what can't be checked counts as real. A way
+  around it is a vulnerability: please report it.
 - **Changes need you** where they cannot be undone: the agent drafts Power Query changes
   and you apply them, and it asks before deletes.
 - **Downloads need you.** DuckDB's extensions (web files, SQLite, PostgreSQL) are

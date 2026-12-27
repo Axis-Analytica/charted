@@ -104,6 +104,7 @@ const WINDOW_ONLY: &[&str] = &["screenshot_page", "draft_query"];
 struct Headless {
     group: String,
     data: bool,
+    made_up: bool,
     deletes: bool,
 }
 
@@ -117,6 +118,9 @@ impl Turn for Headless {
     fn data(&self) -> bool {
         self.data
     }
+    fn made_up(&self) -> bool {
+        self.made_up
+    }
     /// Nobody to ask: deletes that need an OK happen only with --allow-deletes.
     fn confirm(&self, _what: &str) -> bool {
         self.deletes
@@ -129,9 +133,12 @@ impl Turn for Headless {
 }
 
 /// Serves the tools on a project directly, saving after each change.
-pub fn serve_project(project: &Path, data: bool, deletes: bool) -> i32 {
+/// `made_up`: the agent sees rows and values while charted made all of them up.
+pub fn serve_project(project: &Path, data: bool, made_up: bool, deletes: bool) -> i32 {
     let state = std::env::temp_dir().join(format!("charted-mcp-{}", std::process::id()));
     let mut app = App::new(state.clone());
+    // Which rows are made up is known to charted on this computer, not to this run.
+    app.keep_made_up_in(charted_core::os::state_dir());
     if let Err(e) = app.handle(Request::OpenProject {
         path: project.display().to_string(),
     }) {
@@ -142,13 +149,14 @@ pub fn serve_project(project: &Path, data: bool, deletes: bool) -> i32 {
     let turn = Headless {
         group: uuid::Uuid::new_v4().to_string(),
         data,
+        made_up,
         deletes,
     };
     let code = run(|method, params| {
         Some(if method == "tools/list" {
             let list: Vec<Value> = tools::list()
                 .into_iter()
-                .filter(|t| !WINDOW_ONLY.contains(&t.name) && (data || !tools::DATA_TOOLS.contains(&t.name)))
+                .filter(|t| !WINDOW_ONLY.contains(&t.name) && tools::offered(&turn, t.name))
                 .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                 .collect();
             json!({ "tools": list })

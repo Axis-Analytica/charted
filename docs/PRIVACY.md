@@ -109,9 +109,19 @@ Only with **Let the agent see data** on, for that project:
 - totals up to 100 rows, and visuals that list rows;
 - pictures of report pages, as you see them.
 
-<!-- crates/agent/src/settings.rs: UserSettings::data_projects; host.rs: SetData. -->
-That switch is stored with your user settings, not in the project, so a project someone
-sends you cannot turn it on.
+<!-- crates/core/src/invented.rs: check; crates/agent/src/tools/mod.rs: call, sees_made_up; ui/src/report/plainShot.ts. -->
+There is one exception, for projects that hold nothing real: **while charted made up every
+row in a project**, the agent sees the same with the switch off. The Agent pane says so, with
+a button to turn it off for that project. charted looks at the rows themselves before every
+answer, and compares them with what it made up on this computer. So this stops at once,
+also during a request, when anything else is there: a file or a database, typed rows, a date
+table that charted didn't make as part of the schema, a changed value, or a project from
+someone else. Pictures you put on a page are left out of what it sees then, and so are slicer
+choices that aren't among the made-up values.
+
+<!-- crates/agent/src/settings.rs: UserSettings::data_projects, hidden_made_up; host.rs: SetData, SetMadeUp. -->
+Both are stored with your user settings, not in the project, and so is which rows charted
+made up. A project someone sends you cannot turn either on.
 
 ### Agents in a terminal
 
@@ -136,8 +146,9 @@ Nothing from a project goes with it, so it is sent without the consent dialog.
 ### `charted mcp --project`
 
 <!-- crates/cli/src/mcp.rs: serve_project. -->
-This serves the same tools to an agent you run yourself. Data tools are included only
-if you ask for them when starting it.
+This serves the same tools to an agent you run yourself. It gets rows and values only if you
+start it with `--data`, or while charted made up every row in the project on this computer;
+`--hide-made-up` turns that exception off. It gets no pictures of pages.
 
 ## Kept on your computer
 
