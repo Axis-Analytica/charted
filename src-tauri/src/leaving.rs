@@ -43,7 +43,31 @@ pub fn request(handle: &AppHandle) {
     }
 }
 
-/// The same, from the event loop (a menu item).
+/// Replaces the app and restarts it: runs `replace` and, when that worked, starts the new
+/// version. `None` when the project has unsaved changes, and then nothing was done: the
+/// UI asks about them first, as it does before quitting. The core is held for all of it,
+/// so no change can arrive between the look at the project and the restart. On Windows
+/// `replace` doesn't come back when it works: the setup program takes over.
+pub fn restart<E>(
+    handle: &AppHandle,
+    replace: impl FnOnce() -> Result<(), E>,
+) -> Option<Result<(), E>> {
+    let shared = handle.state::<Shared>();
+    let core = lock(&shared.app);
+    if core.is_dirty() {
+        return None;
+    }
+    if let Err(e) = replace() {
+        // Nothing is confirmed: the next quit still asks about changes made since.
+        return Some(Err(e));
+    }
+    shared.quit.confirm();
+    drop(core);
+    handle.request_restart();
+    Some(Ok(()))
+}
+
+/// `request`, from the event loop (a menu item).
 pub fn request_later(handle: &AppHandle) {
     let handle = handle.clone();
     std::thread::spawn(move || request(&handle));

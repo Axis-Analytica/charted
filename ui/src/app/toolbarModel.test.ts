@@ -55,8 +55,10 @@ describe("the report toolbar", () => {
 describe("the native menu bar", () => {
   it("has every command the toolbars and window menus have", () => {
     const items = (list: ReturnType<typeof buildMenuBar>["menus"]): string[] => list.flatMap((i) => (i.kind === "submenu" ? items(i.items) : i.kind === "command" ? [i.id] : []));
+    // Registered only in a build that has updates (nativeMenu.test.ts).
+    const shortcuts = new Map([["check-updates", { id: "check-updates", keys: "", label: "", group: "General" as const, run: () => {} }]]);
     const bar = (["report", "model"] as const).flatMap((view) => items(
-      buildMenuBar({ t: (s) => s, shortcuts: new Map(), hidden: [], project: { name: "Sales", dirty: false, undoLabel: null, redoLabel: null }, recent: [], view, profiles: [], activeProfile: "", panes: new Set(), typing: false, textRedo: null, fullscreen: false }).menus,
+      buildMenuBar({ t: (s) => s, shortcuts, hidden: [], project: { name: "Sales", dirty: false, undoLabel: null, redoLabel: null }, recent: [], view, profiles: [], activeProfile: "", panes: new Set(), typing: false, textRedo: null, fullscreen: false }).menus,
     ));
     // The menu bar's own Undo and Redo stand for these: they follow what has the keyboard.
     const own = new Set(["undo", "redo", "query-undo", "query-redo"]);

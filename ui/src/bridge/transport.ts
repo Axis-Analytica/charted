@@ -8,6 +8,8 @@ import type { DataRequest } from "./generated/DataRequest";
 import type { EnvSnapshot } from "./generated/EnvSnapshot";
 import type { MenuBar } from "./generated/MenuBar";
 import type { Request } from "./generated/Request";
+import type { UpdateRequest } from "./generated/UpdateRequest";
+import type { UpdateStatus } from "./generated/UpdateStatus";
 
 export interface PickOptions {
   title: string;
@@ -52,10 +54,13 @@ export interface Transport {
    * waits a few seconds for before it quits anyway; not `heard`, that the answer was
    * Cancel, so that the next such request asks again. */
   quitQuestion?(heard: boolean): Promise<void>;
+  /** New versions of charted: what to do about them, and what is going on. */
+  updates(request: UpdateRequest): Promise<UpdateStatus>;
+  onUpdates(callback: (status: UpdateStatus) => void): () => void;
   /** The window's title (the browser tab's, outside the app). */
   setTitle(title: string): void;
   /** Opens one of the few pages the app may open in the browser: charted's own GitHub
-   * issues and discussions, its guide (the README), and the agents' install pages (AI
+   * issues and discussions, its guide (the README), a version's page, and the agents' install pages (AI
    * setup). The shell refuses any other address. */
   openIssue(url: string): Promise<void>;
 }

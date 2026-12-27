@@ -131,6 +131,8 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         // charted's own About, the same on every system: the system's panel would show the
         // notice about Power BI in English only.
         command("about"),
+        // Not there at all in a build without updates.
+        shortcuts.has("check-updates") ? command("check-updates") : null,
         SEPARATOR,
         command("ai-setup"),
         command("themes"),

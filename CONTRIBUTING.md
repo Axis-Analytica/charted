@@ -82,7 +82,9 @@ Focused runs:
 - **The UI isn't run through a formatter.** Match the surrounding style; lines are
   hand-wrapped at about 200 columns. Rust uses `cargo fmt`.
 - **Write commit messages that say what changed and why**, in plain sentences.
-- **No telemetry, ever.** The network is used only for what the user asks for.
+- **No telemetry, ever.** The network is used only for what the user asks for,
+  and for the daily look for a newer version, which sends nothing and can be turned off
+  ([docs/PRIVACY.md](docs/PRIVACY.md)). Nothing may be added to that request.
 
 ## Licence
 

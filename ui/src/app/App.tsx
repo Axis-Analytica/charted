@@ -28,10 +28,12 @@ import { useSchemaStart } from "../schema/state";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";
+import { checkForUpdates, initUpdates, useUpdates } from "../state/updates";
 import { FrameHud } from "./FrameMeter";
 import { KitGallery } from "./KitGallery";
 import { CommandPalette, ShortcutOverlay } from "./Overlays";
 import { installShortcutHandler, useShortcut } from "./shortcuts";
+import { UpdateNotice, UpdatesDialog } from "./Updates";
 import { ProjectView } from "../views/ProjectView";
 import { Welcome } from "../views/Welcome";
 
@@ -88,6 +90,7 @@ function useEnvironment() {
   }, [raw, stored, preview, light, setEnv]);
   useEffect(() => transport.onState(applyState), []);
   useEffect(() => initAgent(), []);
+  useEffect(() => initUpdates(), []);
   useEffect(() => installUseCounter(), []);
 }
 
@@ -108,6 +111,7 @@ export function App() {
   const getData = useGetData((s) => s.open);
   const gallery = useGallery((s) => s.open);
   const schemaStart = useSchemaStart((s) => s.open);
+  const hasUpdates = useUpdates((s) => !!s.status?.configured);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
   const kitOpen = useRef(false);
@@ -169,6 +173,8 @@ export function App() {
     cmd("report-problem", { run: reportProblem }),
     cmd("discussions", { run: openDiscussions }),
     cmd("about", { run: () => setAbout(true) }),
+    // A build without a signing key has no updates, and no command for them.
+    ...(hasUpdates ? [cmd("check-updates", { run: checkForUpdates })] : []),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
     cmd("start-from-schema", { run: startFromSchema }),
@@ -223,12 +229,12 @@ export function App() {
       <ThemeGallery />
       <ConfirmDialog
         open={!!asking}
-        // Two wordings: quitting charted, and closing the project (which opening
-        // another one does too).
-        title={asking === "quit" ? t("Save changes before quitting?") : t("Save changes before closing?")}
+        // Three wordings: quitting charted, restarting it in its new version, and closing
+        // the project (which opening another one does too).
+        title={asking === "quit" ? t("Save changes before quitting?") : asking === "update" ? t("Save changes before updating?") : t("Save changes before closing?")}
         message={t("Your changes to %1 will be lost if you don't save them.", state?.project?.name ?? "")}
-        confirm={asking === "quit" ? t("Save and quit") : t("Save")}
-        alternative={asking === "quit" ? t("Quit without saving") : t("Don't save")}
+        confirm={asking === "quit" ? t("Save and quit") : asking === "update" ? t("Save and update") : t("Save")}
+        alternative={asking === "quit" ? t("Quit without saving") : asking === "update" ? t("Update without saving") : t("Don't save")}
         cancel={t("Cancel")}
         onCancel={cancelLeave}
         onAlternative={() => void answer("discard")}
@@ -236,7 +242,10 @@ export function App() {
       />
       <ExportDialog />
       <SqlDialog />
-      <Toasts />
+      <UpdatesDialog />
+      <Toasts>
+        <UpdateNotice />
+      </Toasts>
       {dirty && <span className="visually-hidden">{t("Unsaved changes")}</span>}
     </I18nProvider>
   );

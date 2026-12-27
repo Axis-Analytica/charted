@@ -36,6 +36,8 @@ dirs = "7"
 dunce = "1"
 # Files dropped on the window arrive from the page in base64 parts.
 base64 = "0.23"
+# Which of two versions is newer (updates.rs).
+semver = "1"
 
 # PostgreSQL passwords live in the system keyring, not in projects: Secret Service on
 # Linux, the Keychain on macOS, the Credential Manager on Windows.

@@ -111,6 +111,11 @@ describe("the menu bar", () => {
     const system = flat(bar().menus).flatMap((i) => (i.kind === "system" ? [i.role] : []));
     expect(system).toEqual(["services", "hide", "hideOthers", "showAll", "cut", "copy", "paste", "selectAll", "fullscreen", "zoom", "bringAllToFront"]);
   });
+  it("has Check for updates only in a build that has updates", () => {
+    const ids = (b = bar()) => menu("menu:app", b).items.map((i) => (i.kind === "command" ? i.id : i.kind));
+    expect(ids()).not.toContain("check-updates");
+    expect(ids(bar({ shortcuts: registry([...PROJECT, reg("check-updates", "")]) })).slice(0, 3)).toEqual(["about", "check-updates", "separator"]);
+  });
   it("takes accelerators and enabled states from the registry", () => {
     // Save is off until there is something to save.
     expect(item("save")).toMatchObject({ label: L("Save"), accelerator: "CmdOrCtrl+S", enabled: false });

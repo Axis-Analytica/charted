@@ -1,5 +1,5 @@
 // Leaving a project with unsaved changes: closing it, quitting charted, or replacing it
-// with another (new, open, import). All three ask the same question, in one dialog
+// with another (new, open, import), or restarting into an update. All ask the same question, in one dialog
 // (App.tsx draws it): Save, Don't save, Cancel.
 import { create } from "zustand";
 import { transport } from "../bridge";
@@ -10,7 +10,7 @@ import { type Answer, type Intent, leavePlan } from "./leavePlan";
 export type { Answer, Intent };
 
 interface Leave {
-  /** The question on screen, and what follows a "switch" once it is answered. */
+  /** The question on screen, and what follows a "switch" or "update" once it is answered. */
   asking: { intent: Intent; then?: () => unknown } | null;
 }
 
@@ -51,6 +51,13 @@ export async function closeRequested() {
 export function beforeSwitch(then: () => unknown) {
   discardOnSwitch = false;
   if (dirty()) useLeave.setState({ asking: { intent: "switch", then } });
+  else void then();
+}
+
+/** Runs `then` (which restarts charted in its new version), asking first when the project
+ * has changes. The shell has the last word here too, and refuses while it has any. */
+export function beforeUpdate(then: () => unknown) {
+  if (dirty()) useLeave.setState({ asking: { intent: "update", then } });
   else void then();
 }
 

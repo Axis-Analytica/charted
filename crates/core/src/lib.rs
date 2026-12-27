@@ -38,6 +38,7 @@ pub mod shell;
 pub mod sources;
 pub mod stored;
 mod types;
+pub mod updates;
 pub mod visualq;
 pub mod workspace;
 

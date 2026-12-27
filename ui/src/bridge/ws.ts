@@ -5,6 +5,7 @@ import type { AgentEvent } from "./generated/AgentEvent";
 import type { AppState } from "./generated/AppState";
 import type { EnvSnapshot } from "./generated/EnvSnapshot";
 import type { MenuBar } from "./generated/MenuBar";
+import type { UpdateStatus } from "./generated/UpdateStatus";
 import type { PickOptions, Transport } from "./transport";
 
 interface Pending {
@@ -21,6 +22,7 @@ export function wsTransport(): Transport {
   const envListeners = new Set<(e: EnvSnapshot) => void>();
   const stateListeners = new Set<(s: AppState) => void>();
   const agentListeners = new Set<(e: AgentEvent) => void>();
+  const updateListeners = new Set<(s: UpdateStatus) => void>();
   let socket: Promise<WebSocket> | null = null;
 
   const connect = () => {
@@ -52,6 +54,10 @@ export function wsTransport(): Transport {
         }
         if (msg.event === "agent") {
           for (const l of agentListeners) l(msg.payload);
+          return;
+        }
+        if (msg.event === "updates") {
+          for (const l of updateListeners) l(msg.payload);
           return;
         }
         const p = pending.get(msg.id);
@@ -113,6 +119,12 @@ export function wsTransport(): Transport {
       const on = (e: Event) => cb(!!(e as CustomEvent).detail);
       window.addEventListener("charted:fullscreen", on);
       return () => window.removeEventListener("charted:fullscreen", on);
+    },
+    updates: (request) => call("updates", request),
+    onUpdates(cb) {
+      updateListeners.add(cb);
+      void connect();
+      return () => updateListeners.delete(cb);
     },
     setTitle: (title) => void (document.title = title),
     openIssue: async (url) => void window.open(url, "_blank", "noopener"),
