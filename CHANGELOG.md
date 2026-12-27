@@ -20,6 +20,9 @@ afterwards from the Git history and the docs.
   with a sample of its rows and a choice between those and the real source. It refuses to
   put rows of real data in the file unless `--include-real-rows` says so. Power BI
   Desktop opens them with their sample rows; the real source hasn't been tried there.
+- The DAX editor warns of a variable whose name Power BI doesn't accept, such as `top`, `key` or
+  one with a letter outside a to z, and suggests another (`_top`). The formula still works in
+  charted. The export report names them too: in Power BI the measure would show an error.
 - An export report: before a Power BI project is written, the export dialog lists what
   Power BI will show differently or not at all, by page and visual, with what to do about
   it, and what makes Power BI refuse the model, such as a measure with the name of a column
@@ -304,10 +307,9 @@ afterwards from the Git history and the docs.
 - New in DAX: ISCROSSFILTERED, CROSSJOIN, DATATABLE, ROW, and tables with columns of several
   tables as filters.
 - A table held in a DAX variable can be used inside CALCULATE and iterators, with the rows it
-  had where it was defined (`VAR top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
-  [Sales], top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
-  `IN` takes a table too, and GENERATE is evaluated. These follow DAX's documentation; they
-  haven't been compared with Power BI yet.
+  had where it was defined (`VAR _top = TOPN ( 5, … ) RETURN SUMX ( VALUES ( … ), CALCULATE (
+  [Sales], _top ) )`). It was the commonest reason a measure of a Power BI report didn't work.
+  `IN` takes a table too, and GENERATE is evaluated.
 - In an iterator, the filters of a CALCULATE replace the current row for a measure inside it:
   `SUMX ( VALUES ( T[c] ), DIVIDE ( [Sales], CALCULATE ( [Sales], ALL ( T[c] ) ) ) )` gave each
   row's own value instead of the total.
@@ -323,8 +325,23 @@ afterwards from the Git history and the docs.
 - A matrix or table from Power BI without a title no longer gets one from charted, and a
   shape or picture less than 20 pixels high keeps its height: thin lines were bands.
 - The value axis of a chart with a legend is titled by its value, not by two of its series.
-- CONCATENATEX with an order expression lists tied values as Power BI does. All 3,550
-  DAX queries with a recorded Power BI answer now agree (650 newer ones have none yet).
+- CONCATENATEX with an order expression lists tied values as Power BI does.
+- DAX was compared with Power BI Desktop's answers to 650 more queries, for FORMAT, the error
+  functions, table variables, GENERATE and CROSSJOIN. 4,178 of the 4,180 queries with an answer
+  now agree; the other two are a quirk of Power BI's. Fixed on the way:
+  - `TOPN ( 3, …, [Sales] )` gave every row when a slicer or CALCULATE filtered another column
+    of the same table. It gives the top three. (Not in 1.7.0.)
+  - Whole rows of a table as a CALCULATE filter also filter the tables they look up, and replace
+    the filters there: `SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Sales], FILTER (
+    Sales, … ) ) )`, `FILTER ( ALL ( Sales ), … )` and `CALCULATE ( COUNTROWS ( Product ), Sales
+    )` gave other numbers than Power BI. A table variable with such rows is no longer refused.
+  - MEDIAN and PERCENTILE leave out a column's blank values, and FIRSTNONBLANK and LASTNONBLANK
+    never give the blank one.
+  - IFERROR and ISERROR take a division by zero for an error, and no longer hide the error of
+    SAMEPERIODLASTYEAR or DATEADD over months that aren't next to each other.
+  - FORMAT: a negative *Currency* is in brackets in en-US, *Medium Date* is `12-Mar-08`, `#.##`
+    keeps its point, commas after the point don't scale, `mm:ss` starts with the month, `tt` is
+    text, a fourth section isn't for blanks, TRUE is -1 as a number, and Spanish days are short.
 - `.pbix` files saved in Power BI's newer layout come in with their data. Every value was
   blank before.
 - Text on a panel of an imported report no longer hides behind it: visuals of the same

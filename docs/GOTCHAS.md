@@ -204,12 +204,20 @@ section for the area you are about to change. The layout of the code is in
   - LOOKUPVALUE ignores every filter and searches only real rows with strict
     equality: blank matches a blank cell, not "" or 0, and never the blank row.
   - Context transition filters the row's expanded table: a Targets row also filters
-    Date and Store to the related rows, replacing their filters.
+    Date and Store to the related rows, replacing their filters. Whole rows as a CALCULATE
+    filter do the same (`Lookups` in `visual.rs`), and all columns of those tables then count
+    as filtered (`Ctx::expanded`).
+  - FIRSTNONBLANK and LASTNONBLANK pass over the column's blank value.
+  - IFERROR and ISERROR take Infinity and NaN for errors, and don't catch a date shift over a
+    selection with gaps.
+  - FORMAT writes TRUE as -1 under a number format, keeps the decimal point of `#.##`, ignores
+    commas after it, and reads `mm:ss` as month and seconds. A visual's own format string
+    is another matter (`ui/src/format`).
   - `VALUES ( table )`, `ALL ( table )` and `ALLSELECTED ( table )` include the blank
     row. The table itself and `DISTINCT ( table )` don't.
-  - MEDIAN and PERCENTILE keep blank values in the sorted list, first. STDEV, VAR,
-    GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and VAR.S of a single value
-    are NaN, of none blank.
+  - MEDIAN and PERCENTILE leave out a column's blanks and keep an expression's in the sorted
+    list, first. STDEV, VAR, GEOMEAN, PRODUCT and AVERAGEA ignore blanks. STDEV.S and
+    VAR.S of a single value are NaN, of none blank.
   - Math functions: a blank first argument is 0, and a result of 0 is then blank
     (`ArgKind::NumBlank`), so `SQRT ( BLANK () )` is blank but `EXP ( BLANK () )` is 1.
     `LN ( BLANK () )` is -Infinity where `LN ( 0 )` is an error. GCD and LCM round
@@ -220,9 +228,9 @@ section for the area you are about to change. The layout of the code is in
     day. A selection with gaps is an error. A DATESINPERIOD anchor before the column's
     first date starts at that date. A row of a marked date table in an iterator
     replaces every filter on the table.
-  - TOPN sorts a blank number between zero and the negatives. A bare measure as the
-    order under a same-table slicer is evaluated in the outer filter, so the rows tie
-    and TOPN keeps them all.
+  - TOPN sorts a blank number between zero and the negatives. *Top 2 Products Qty* by month
+    in 2025 is the sum of every product in Power BI: a quirk of SUMX over TOPN there, not a
+    rule of TOPN (`known.json`). A rule was once made of it, and gave wrong top lists.
   - CONCATENATEX with no order follows the text column's storage order: a blank
     stored in the column first, then first appearance, and a relationship-only blank
     last. An order expression's sort starts from that order but moves ties once there
@@ -233,7 +241,9 @@ section for the area you are about to change. The layout of the code is in
 - **Reserved names.** Power BI refuses an unquoted table named like one of its
   reserved functions (`Date[Date]`) and a variable with such a name (`VAR all`). The
   parser refuses those variables (`RESERVED_VARS`), and the PBIP export quotes those
-  table names (`charted_dax::lexer::quote_tables`).
+  table names (`charted_dax::lexer::quote_tables`). Power BI also refuses variables named like
+  words of MDX (`top`, `key`, `ytd`, `name`) or with letters outside a to z. charted computes
+  those, warns in the editor and names them in the export report (`varnames.rs`).
 - **A date table's date column must be `isKey` in the export,** or Power BI ignores
   the marking.
 

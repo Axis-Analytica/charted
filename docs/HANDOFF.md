@@ -31,9 +31,10 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
   - **DAX.** 222 functions, FORMAT and IFERROR, tables in variables, many-to-many
     relationships ([dax-support.md](dax-support.md)).
   - **The website** in `site/`, built and checked in CI, not published.
-- **Conformance.** All 3,550 queries with a recorded answer agree with the Power BI
-  Service (`conformance/expected.json`), and `conformance/known.json` is empty. 650 newer
-  queries have no answer yet (below).
+- **Conformance.** 4,178 of the 4,180 queries with a recorded answer agree with Power BI
+  (`conformance/expected.json`: 3,550 answers of the Service, 630 of Power BI Desktop
+  2.154.956.0, 27 December 2026). The other two are a quirk of Power BI's that charted doesn't
+  copy (`conformance/known.json`). 20 queries wait for a new answer (below).
 - **Tests.** About 115 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
 - **What hasn't been tried.** Windows by hand. On a Mac, everything since 24 December has run
@@ -49,15 +50,13 @@ hand on a Mac and on Windows, signed releases, then the deep testing of stage 28
 
 Still open from the old plan, with their specs kept in [PLAN.md](PLAN.md):
 
-- M11.7 (IFERROR, ISERROR, ERROR) and M11.8 (one FORMAT engine in Rust) are built and
-  wait for a conformance run in Power BI: 270 of the 650 queries in `conformance/queries.json`
-  have no answers yet. KNOWN-LIMITS.md lists what is most likely to differ.
-- Table variables read in another context, GENERATE, and CALCULATE filters that replace
-  the row of an iterator are built and wait for the same run (210 queries).
-- CROSSJOIN, DATATABLE, ROW, ISCROSSFILTERED and filters over several columns wait for it
-  too (170 queries). Many-to-many and one-to-one relationships are tested only against the
-  interpreter (`crates/core/tests/relationships.rs`): the conformance model has none, and
-  adding one would make every recorded answer stale. They need a model of their own.
+- The golden measures *Var Top* and *Var Top Per Region* had a variable called `top`, which
+  Power BI refuses. It is `_top` now, and their 20 queries need answers again (`run.ps1`).
+- Many-to-many and one-to-one relationships are tested only against the interpreter
+  (`crates/core/tests/relationships.rs`): the conformance model has none, and adding one
+  would make every recorded answer stale. They need a model of their own.
+- What Power BI hasn't been asked about the rest is listed in KNOWN-LIMITS.md under that
+  name: whole rows of a table as a filter in other forms, MEDIANX of a column, and locales.
 - M11.9: dynamic format strings.
 - M12: formatting depth, both ways through PBIR.
 

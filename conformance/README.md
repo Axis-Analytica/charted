@@ -3,6 +3,12 @@
 Charted's DAX is tested against its own reference interpreter
 (`crates/core/tests/dax_golden.rs`). This folder checks both against Power BI itself.
 
+The Power BI Service answered 3,550 of the queries on 3 November 2026, and Power BI Desktop
+2.154.956.0 the 630 newer ones on 27 December 2026. Desktop was asked the 3,550 too. It gives
+the Service's answers but for 20: it writes NaN as `nan` where the Service has `-nan(ind)`,
+and it refuses APPROXIMATEDISTINCTCOUNT, which its storage doesn't support. The Service's
+answers were kept for those.
+
 | File | What it is | Made by |
 | --- | --- | --- |
 | `golden/golden.pbip` | The golden fixture as a Power BI project. Each table's data is *Enter data*, so it needs no files. | `CHARTED_UPDATE_CONFORMANCE=1 bin/heavy cargo test -p charted-core --test conformance` |
@@ -36,8 +42,8 @@ Charted's DAX is tested against its own reference interpreter
    powershell -ExecutionPolicy Bypass -File conformance\run.ps1
    ```
 
-   It finds Desktop's local Analysis Services port, loads the data, runs about 2,000
-   queries (a minute or two) and writes `conformance\expected.json`.
+   It finds Desktop's local Analysis Services port, loads the data, runs about 4,200
+   queries (a few minutes) and writes `conformance\expected.json`.
    - If the data won't load from the script, press **Refresh** in Desktop, then run it
      again with `-NoRefresh`.
    - With several Desktop windows open, pass `-Port <n>`. The port is in
