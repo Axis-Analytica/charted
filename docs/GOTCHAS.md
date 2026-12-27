@@ -579,6 +579,22 @@ section for the area you are about to change. The layout of the code is in
   failed at launch ("cannot be opened because of a problem"). The preview build sets
   `hardenedRuntime: false` in `src-tauri/tauri.macos.conf.json`. Turn it back on only
   with Developer ID signing, and sign the library with the same identity.
+- **macOS: DuckDB's extensions and the hardened runtime.** Signed builds turn the hardened
+  runtime on, which also refuses libraries of other teams at run time: DuckDB's downloaded
+  extensions (httpfs, sqlite, postgres). `packaging/macos.entitlements` allows them.
+  Without it the app starts and every web file fails.
+- **An unset GitHub secret is an empty variable, not none**, and Tauri takes an empty
+  `APPLE_CERTIFICATE` or `TAURI_SIGNING_PRIVATE_KEY` for a real one. The release workflow
+  unsets the empty ones before `tauri bundle`.
+- **Compile first, then bundle with the secrets.** `tauri build` would run every
+  dependency's build script with the signing keys in its environment. The workflow runs
+  `tauri build --no-bundle`, then `tauri bundle` with them.
+- **The updater's `configured` is off in development builds and without a public key.** To
+  see its screens, write the development server's script (`CHARTED_DEV_UPDATES`,
+  `ScriptedFeed` in `crates/core/src/updates.rs`), as `ui/e2e/updates.spec.ts` does.
+- **What the program knows of its own package is patched into it by the bundler**
+  (`tauri::utils::platform::bundle_type`): a `charted` run from `target/` or unpacked from
+  the tarball has none, and one binary can't be put in two packages by hand.
 - **macOS: ad-hoc sign the app** (`signingIdentity: "-"`). An entirely unsigned download
   is reported as "damaged"; an ad-hoc signed one gets the "unverified developer" prompt
   with *Open Anyway*.

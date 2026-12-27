@@ -1,6 +1,6 @@
 # Handoff: where charted stands
 
-Read this first when picking up development. Last updated 2026-12-25. It holds the
+Read this first when picking up development. Last updated 2026-12-27. It holds the
 current state only. Reference material lives in the files listed under "Map of the
 docs".
 
@@ -30,13 +30,18 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     right-click menus, a colour picker, *Show SQL*, and full export of a visual's rows.
   - **DAX.** 222 functions, FORMAT and IFERROR, tables in variables, many-to-many
     relationships ([dax-support.md](dax-support.md)).
+  - **Updates and packages** (stage 6): charted looks for a newer version once a day at most
+    and updates itself when told to. It is off until `tauri.conf.json` has a public key. The
+    release workflow signs when the secrets are there, and also makes a `.deb`, an AppImage,
+    a Homebrew cask and winget manifests.
   - **The website** in `site/`, built and checked in CI, not published.
 - **Conformance.** All 3,550 queries with a recorded answer agree with the Power BI
   Service (`conformance/expected.json`), and `conformance/known.json` is empty. 650 newer
   queries have no answer yet (below).
 - **Tests.** About 115 end-to-end tests in `ui/e2e/`, the golden and random DAX tests, and the
   conformance test. `bin/test` runs all of it.
-- **What hasn't been tried.** Windows by hand. On a Mac, everything since 24 December has run
+- **What hasn't been tried.** The release workflow since 27 December (Linux packages, signing,
+  the update list): run it by hand first. Windows by hand. On a Mac, everything since 24 December has run
   in a headless browser and in tests only, not in the real app. Claude Code or Codex starting
   from a schema. Any export since then in Power BI.
 
@@ -102,7 +107,7 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 |---|---|
 | [LAUNCH-PLAN.md](LAUNCH-PLAN.md) | The one forward plan: where each stage stands, the research, the stages to launch and their order. |
 | [LAUNCH-IDEAS.md](LAUNCH-IDEAS.md) | The owner's ideas of 2026-12-25 (report before data, docking, brand themes, sample gallery, Fabric), what existed of each, and what was decided. The work is in the launch plan. |
-| [SIGNING-SETUP.md](SIGNING-SETUP.md) | The owner's checklist for Apple and Windows signing. |
+| [SIGNING-SETUP.md](SIGNING-SETUP.md) | The owner's checklist: Apple and Windows signing, the updater's key, where the secrets go, and how a release is made. |
 | [PLAN.md](PLAN.md) | The old plan. Superseded, but it keeps the detailed specs for M11.7 to M11.10 and M12. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Crates, UI folders, the request flow, settled decisions, what each milestone added. |
 | [GOTCHAS.md](GOTCHAS.md) | Traps by area: build, DuckDB, DAX, React, Monaco, end-to-end tests, platform. |
@@ -124,6 +129,8 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 - **Signing enrolments.** Apple Developer (needs a D-U-N-S number) and Windows signing
   both have lead time. The checklist is SIGNING-SETUP.md. Both are in the legal
   company's name.
+- **The updater's key** (SIGNING-SETUP.md, Part 3): make it before v1.8.0. Copies released
+  without it can only be replaced by hand.
 - **Try the Mac and Windows builds.** Install the `.dmg` and the setup program from a workflow
   run: the sample, a PBIP import, the agent, PDF export. Note what feels wrong. On the
   Mac, also try `bin/setup`, `bin/dev` and `bin/build`.

@@ -69,6 +69,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
 | `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |
 | `shell.rs` | What the desktop shell decides without a window toolkit, so it is tested where the app can't be built: the native menu bar as data and the smallest update to it, and whether a close or an exit may go ahead (`QuitGuard`). |
+| `updates.rs` | Updates of charted itself: how this copy was installed, when to look, and what may happen next. The shell brings the network; the development server a script. |
 | `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation (the model, and its designed *Sales overview* page). |
 | `gallery/` | The sample gallery: each sample's model and page are built without its data (`draft.rs` is what they are written with), so that `template.rs` can put them on the tables of a schema, by name. What the gallery says of each is `ui/src/gallery/samples.ts`. |
 
@@ -304,7 +305,14 @@ Do not reopen these without the owner.
 - A report's own theme is always Power BI theme JSON, so a pinned theme exports and
   imports like any other.
 - Network: only opt-in, consented DuckDB extension downloads (SQLite, PostgreSQL,
-  httpfs for web files) and what the user's own agent does. No telemetry, ever.
+  httpfs for web files), what the user's own agent does, and the look for a newer version:
+  at most once a day, one fixed file on GitHub, nothing sent, a switch to turn it off. No
+  telemetry, ever.
+- Updates: the rules (when to ask, what to remember, who may be replaced) are in
+  `crates/core/src/updates.rs`, with no network in it; `src-tauri/src/updates.rs` is its feed,
+  on Tauri's updater plugin, whose own commands the page can't reach. A copy that a package
+  manager installed is only told. A release's files are worked out by
+  `packaging/release.mjs`, the same on any machine ([SIGNING-SETUP.md](SIGNING-SETUP.md)).
 - The agent works only through charted's own tools. It gets no shell and no file
   access. charted never handles an AI provider's credentials.
 - Layouts are per user, as named profiles. There are no per-project layouts. Floating
