@@ -3,7 +3,7 @@
 
 charted evaluates DAX by compiling each visual's measures to one SQL query for DuckDB. Every function below is checked against a reference interpreter on a fixture model (golden tests plus thousands of randomly generated measures).
 
-## Evaluated (222 functions)
+## Evaluated (226 functions)
 
 ### Aggregation
 
@@ -99,6 +99,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `BLANK (  )` | Returns blank. |
 | `ERROR ( ErrorText )` | Raises an error with the given message. |
 | `HASONEVALUE ( Column )` | TRUE when the filter context leaves exactly one value of the column. |
+| `ISAFTER ( Value1, Value2, [Order], [Value1, Value2, [Order]]… )` | Whether the first values come after the second ones in the given order. |
 | `ISBLANK ( Value )` | TRUE when the value is blank. |
 | `ISCROSSFILTERED ( TableOrColumn )` | TRUE when the column's table, or a table that filters it, is filtered. |
 | `ISEMPTY ( Table )` | Whether a table has no rows. |
@@ -110,6 +111,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `ISNONTEXT ( Value )` | Whether a value isn't text (blank isn't text). |
 | `ISNUMBER ( Value )` | Whether a value is a number (dates count as numbers). |
 | `ISODD ( Number )` | Whether a number, rounded, is odd. |
+| `ISONORAFTER ( Value1, Value2, [Order], [Value1, Value2, [Order]]… )` | Whether the first values come after the second ones in the given order, or are the same. |
 | `ISSELECTEDMEASURE ( Measure, [Measure]… )` | In a calculation item, TRUE when the item is applied to one of these measures. |
 | `ISTEXT ( Value )` | Whether a value is text. |
 | `LOOKUPVALUE ( ResultColumn, SearchColumn, SearchValue, [SearchColumn, SearchValue]…, [AlternateResult] )` | The value of a column in the row matching the search values. |
@@ -118,6 +120,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `SELECTEDMEASUREFORMATSTRING (  )` | In a calculation item, the format string of the measure the item is applied to. |
 | `SELECTEDMEASURENAME (  )` | In a calculation item, the name of the measure the item is applied to. |
 | `SELECTEDVALUE ( Column, [AlternateResult] )` | The column's value when the filter context leaves exactly one, otherwise the alternate result. |
+| `USERCULTURE (  )` | The language of the person who looks at the report: always en-US in charted. |
 
 ### Logical
 
@@ -231,6 +234,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 |---|---|
 | `ADDCOLUMNS ( Table, Name, Expression, [Name, Expression]… )` | Adds calculated columns to a table. |
 | `CALENDAR ( StartDate, EndDate )` | A table with one column, Date, of every date from the start date to the end date. |
+| `CONTAINS ( Table, Column, Value, [Column, Value]… )` | Whether a table has a row with these values. |
 | `CROSSJOIN ( Table1, Table2, [Table3…] )` | Every row of one table with every row of the others. |
 | `DATATABLE ( ColumnName, DataType, [ColumnName, DataType…], Data )` | A table written out as constants: { { value, … }, … }. |
 | `DISTINCT ( ColumnOrTable )` | The distinct values of a column (without the blank row), or the distinct rows of a table. |
@@ -306,7 +310,7 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **Relationships.** Active many-to-one and one-to-one relationships filter from the one side to the many side; *Both* also filters the other way. USERELATIONSHIP switches an inactive relationship on inside CALCULATE. Changes that would give filters two active paths between tables are refused, as in Power BI. A many-to-many relationship filters by its keys, from its *to* table to its *from* table or both ways: a row counts once however many rows match it, rows that match none are left out of any filter through it (there is no blank row), and RELATED, SUMMARIZE and ALL of the table don't follow it. Not checked against Power BI yet.
 - **Calculated columns** are evaluated per row of their table with no filters, and stored with the data. They may aggregate: `CALCULATE ( SUM ( Sales[Amount] ) )` and measures transition the row into a filter (on every column the row has), `SUM ( Sales[Amount] )` alone is the grand total, RELATEDTABLE, ALLEXCEPT shares, RANKX, EARLIER and variables work as in Power BI. They are recomputed on load, refresh and edits, as set-based SQL (a 20,000-row EARLIER rank takes about 0.3 s).
 - **FILTER as a CALCULATE filter** may test measures and values from the outer context, as running totals do: `FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= MAX ( 'Date'[Date] ) )`. A filter on the date column of a marked date table (or on a date column used in a relationship) replaces every filter on that table, as in Power BI. As a table, ALLSELECTED returns the rows visible without the visual's own grouping.
-- **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a variable), evaluated in the outer filter context; a blank end of DATESBETWEEN is open. Time-intelligence tables can be iterated (`AVERAGEX ( DATESINPERIOD ( … ), [Sales] )`) as well as used as filters.
+- **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a variable), evaluated in the outer filter context; a blank end of DATESBETWEEN is open. **DATEADD** also takes one date, `LASTDATE ( 'Date'[Date] )` or FIRSTDATE, and then any number to shift by. Time-intelligence tables can be iterated (`AVERAGEX ( DATESINPERIOD ( … ), [Sales] )`) as well as used as filters.
 - **RANKX** ranks with blank as zero (or empty text), descending by default; ties share a rank and skip the next ones unless DENSE. The value argument may be left out (`RANKX ( T, e, , ASC )`).
 - **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders descending by default. A blank order value sorts between zero and the negatives, so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a CALCULATE filter or an iterated table. In one case Power BI adds up all the rows of `SUMX ( TOPN ( … ), … )` instead of the top ones, and charted doesn't (KNOWN-LIMITS.md). **CONCATENATEX** takes its delimiter as text. An order expression sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of one text column follow that column's storage order when there is no order expression: a blank stored in the column comes first, then the other values in the order they first appear, and a blank that exists only on the relationship's blank row comes last. With an order expression, up to seven rows keep that order where they tie, and longer lists tie as Power BI's own sort leaves them (checked with up to nine values, descending). Any other source breaks ties by the text.
 - **LOOKUPVALUE** finds the rows whose search columns equal the values (evaluated where it is called), ignoring the filter context, and returns the result column's value; several different values are an error unless there is an alternate result. **CALCULATETABLE** and **RELATEDTABLE** read their rows in the changed context and can be iterated or used as filters.
@@ -316,6 +320,8 @@ Also: `VAR … RETURN`, `IN { … }`, arithmetic, comparison, `&&`, `||` and `&`
 - **PATH** is for calculated columns: a parent that isn't a row heads the path, and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.
 - **Table variables** (`VAR _top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated in the filter context where they are defined and keep those rows wherever they are used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a CALCULATE filter, inside another CALCULATE or iterator too. Power BI refuses many names for them, `top` and `key` among others: the editor warns, and suggests one it accepts (`_top`).
 - **Whole rows of a table as a filter** (`Sales`, `FILTER ( Sales, … )`, `FILTER ( ALL ( Sales ), … )`) filter the tables those rows look up as well, and replace the filters those had, as Power BI's expanded tables do: `CALCULATE ( COUNTROWS ( Product ), Sales )` counts the products sold.
+- **A table of one cell** can stand where a value is needed: `VALUES`, `DISTINCT`, `FILTER`, `TOPN`, `CALCULATETABLE`, `SELECTCOLUMNS`, `SUMMARIZE`, `ROW`, `DATEADD`, `SAMEPERIODLASTYEAR`, `PREVIOUSDAY` or `NEXTDAY` with one column, or a variable that holds such a table. No rows give blank, several an error.
+- **VAR inside a table expression** (`GENERATE ( …, VAR d = T[Days] RETURN FILTER ( … ) )`) works for values made of the current rows' columns, constants and other variables. One that depends on the filters can be used in the context it was defined in only.
 - **IN** takes a list of values or a table expression with as many columns as values.
 - **GENERATE** evaluates its second table in the row context of each row of the first, and leaves out rows with nothing in the second. **CROSSJOIN** has every combination of its tables' rows.
 - **DATATABLE** takes constants of its column types; dates are written `"2025-01-31"` or `"2025-01-31 10:30:00"`. **ROW** is a table of one row.

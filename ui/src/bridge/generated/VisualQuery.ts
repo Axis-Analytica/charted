@@ -18,6 +18,12 @@ groups: Array<Projection>,
  */
 values: Array<Projection>, filters: Array<QueryFilter>, 
 /**
+ * Filters on a value (a measure, or a column with an aggregation) keep the rows of
+ * these groups whose value passes. Empty for the query's own groups. A total or a
+ * subtotal has fewer groups than its visual, and adds up only what the visual shows.
+ */
+valueGroups?: Array<Projection>, 
+/**
  * When empty, groups ascend in their sort order.
  */
 order: Array<OrderBy>, limit: number | null, 

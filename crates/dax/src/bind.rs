@@ -728,6 +728,88 @@ pub enum Bound {
 /// DAX functions charted knows of but cannot evaluate yet, so their message can say so.
 pub const KNOWN: &[&str] = &["CROSSFILTER"];
 
+/// Other DAX functions charted doesn't evaluate, which real reports use: told apart from
+/// a misspelt name.
+const NOT_YET: &[&str] = &[
+    "CALENDARAUTO",
+    "CLOSINGBALANCEMONTH",
+    "CLOSINGBALANCEQUARTER",
+    "CLOSINGBALANCEYEAR",
+    "CONTAINSROW",
+    "CONVERT",
+    "CURRENTGROUP",
+    "CUSTOMDATA",
+    "DETAILROWS",
+    "ENDOFMONTH",
+    "ENDOFQUARTER",
+    "ENDOFYEAR",
+    "EXCEPT",
+    "GENERATEALL",
+    "GROUPBY",
+    "HASONEFILTER",
+    "INDEX",
+    "INTERSECT",
+    "LASTREFRESHTIME",
+    "MATCHBY",
+    "MOVINGAVERAGE",
+    "NATURALINNERJOIN",
+    "NATURALLEFTOUTERJOIN",
+    "NONVISUAL",
+    "OFFSET",
+    "OPENINGBALANCEMONTH",
+    "OPENINGBALANCEQUARTER",
+    "OPENINGBALANCEYEAR",
+    "ORDERBY",
+    "PARTITIONBY",
+    "ROLLUP",
+    "ROLLUPADDISSUBTOTAL",
+    "ROLLUPGROUP",
+    "ROWNUMBER",
+    "RUNNINGSUM",
+    "SAMPLE",
+    "STARTOFMONTH",
+    "STARTOFQUARTER",
+    "STARTOFYEAR",
+    "SUBSTITUTEWITHINDEX",
+    "TOCSV",
+    "TOJSON",
+    "TOPNSKIP",
+    "UNION",
+    "USERNAME",
+    "USEROBJECTID",
+    "USERPRINCIPALNAME",
+    "WINDOW",
+];
+
+/// Why a function charted has no answer for can't be used.
+fn unknown(name: &str) -> String {
+    let upper = name.to_ascii_uppercase();
+    if KNOWN.contains(&upper.as_str()) || NOT_YET.contains(&upper.as_str()) {
+        format!("{upper} isn't supported by charted yet (see docs/dax-support.md)")
+    } else {
+        format!("{name} isn't a DAX function")
+    }
+}
+
+/// Table functions whose one row and one column can stand for a value.
+const AS_VALUE: &[&str] = &[
+    "VALUES",
+    "DISTINCT",
+    "FILTER",
+    "TOPN",
+    "CALCULATETABLE",
+    "SELECTCOLUMNS",
+    "SUMMARIZE",
+    "ROW",
+    "DATEADD",
+    "SAMEPERIODLASTYEAR",
+    "PREVIOUSDAY",
+    "NEXTDAY",
+];
+
+/// What Power BI says when a table with several rows stands where a value is needed.
+const SEVERAL: &str = "A table of multiple values was supplied where a single value was expected.";
+
 /// Whether charted evaluates the function `name` (in capitals).
 pub fn supported(name: &str) -> bool {
     SUPPORTED.contains(&name) || crate::library::LibFn::by_name(name).is_some()
@@ -775,6 +857,7 @@ pub const SUPPORTED: &[&str] = &[
     "COALESCE",
     "CONCATENATE",
     "CONCATENATEX",
+    "CONTAINS",
     "CROSSJOIN",
     "DATATABLE",
     "ROW",
@@ -815,6 +898,8 @@ pub const SUPPORTED: &[&str] = &[
     "ISFILTERED",
     "ISINSCOPE",
     "ISSELECTEDMEASURE",
+    "ISAFTER",
+    "ISONORAFTER",
     "KEEPFILTERS",
     "LASTDATE",
     "LASTNONBLANK",
@@ -865,6 +950,7 @@ pub const SUPPORTED: &[&str] = &[
     "TOTALQTD",
     "TOTALYTD",
     "TRUE",
+    "USERCULTURE",
     "USERELATIONSHIP",
     "VALUES",
     "WEEKDAY",
@@ -887,7 +973,7 @@ pub fn bind_table(model: &Model, expr: &Expr) -> (Option<TableExpr>, Vec<Diagnos
         carried: Vec::new(),
         item: false,
         home: None,
-        found: 0,
+        searches: 0,
     };
     let bound = b.table_expr(expr, &[]);
     let ok = b.diags.is_empty();
@@ -927,7 +1013,7 @@ fn bind_at(
         carried: Vec::new(),
         item: false,
         home: home.and_then(|t| model.table(t)),
-        found: 0,
+        searches: 0,
     };
     let rows: Vec<&Table> = row_table.and_then(|t| model.table(t)).into_iter().collect();
     let bound = b.expr(expr, &rows);
@@ -947,7 +1033,7 @@ pub fn bind_item(model: &Model, expr: &Expr) -> (Option<Bound>, Vec<Diagnostic>)
         carried: Vec::new(),
         item: true,
         home: None,
-        found: 0,
+        searches: 0,
     };
     let bound = b.expr(expr, &[]);
     let ok = b.diags.is_empty();
@@ -970,8 +1056,8 @@ struct Binder<'a> {
     item: bool,
     /// The table the formula belongs to: columns written without a table are its.
     home: Option<&'a Table>,
-    /// How many searches (`found_in`) were bound, to name their variables.
-    found: usize,
+    /// How many searches (`found`) were bound, to name their variables.
+    searches: usize,
 }
 
 /// A variable in scope: its definition, and the context depth it was defined at (its
@@ -984,6 +1070,16 @@ struct Var {
     table: Option<Arc<TableExpr>>,
     /// Whether the table is read in another context, by name (`TableExpr::Var`).
     by_name: bool,
+    /// Set for a value defined inside a table expression, which has no place to keep it:
+    /// its definition is bound again where it is used.
+    again: Option<Seen>,
+}
+
+/// How many row contexts there were where a variable was defined.
+#[derive(Clone, Copy)]
+struct Seen {
+    rows: usize,
+    exts: usize,
 }
 
 /// Functions that return tables (for telling a table variable from a scalar one).
@@ -1198,10 +1294,11 @@ impl<'a> Binder<'a> {
                 {
                     if v.table.is_some() {
                         let n = v.name.clone();
-                        return self.err(
-                            e.span,
-                            format!("{n} is a table; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS"),
-                        );
+                        let t = self.table_expr(e, rows)?;
+                        return self.one_value(&n, t, e.span);
+                    }
+                    if v.again.is_some() {
+                        return self.value_again(name, e.span, rows);
                     }
                     return Some(Bound::Var(v.name.clone()));
                 }
@@ -1233,6 +1330,7 @@ impl<'a> Binder<'a> {
                         depth: self.depth,
                         table: Some(table.clone()),
                         by_name: false,
+                        again: None,
                     });
                     let b = self.expr(body, rows);
                     let by_name = self.vars.pop().is_some_and(|v| v.by_name);
@@ -1253,6 +1351,7 @@ impl<'a> Binder<'a> {
                     depth: self.depth,
                     table: None,
                     by_name: false,
+                    again: None,
                 });
                 let b = self.expr(body, rows);
                 self.vars.pop();
@@ -1632,6 +1731,11 @@ impl<'a> Binder<'a> {
         if !self.arity(name, args, span, min, max) {
             return None;
         }
+        if name == "DATEADD"
+            && let Some(of) = self.single_date(&args[0])
+        {
+            return self.one_date_later(&of, args, rows);
+        }
         let (t, c) = self.date_column(&args[0])?;
         let unit = |n: &str| match &n[n.len() - 3..] {
             "DAY" => Period::Day,
@@ -1670,6 +1774,87 @@ impl<'a> Binder<'a> {
             table: t.id.clone(),
             column: c.id.clone(),
             op,
+        })
+    }
+
+    /// The date column that a table of one date is of: LASTDATE or FIRSTDATE of it, one of
+    /// those shifted by DATEADD, or a variable that is such a table.
+    fn single_date(&self, e: &Expr) -> Option<Expr> {
+        match &e.kind {
+            ExprKind::Table(name) => {
+                let v = (self.vars.iter().rev()).find(|v| v.name.eq_ignore_ascii_case(name))?;
+                self.single_date(&v.value)
+            }
+            ExprKind::Call { name, args } => {
+                let first = args.first()?;
+                match name.to_ascii_uppercase().as_str() {
+                    "LASTDATE" | "FIRSTDATE" => {
+                        matches!(first.kind, ExprKind::Ref { .. }).then(|| first.clone())
+                    }
+                    "DATEADD" => self.single_date(first),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// DATEADD of one date: the date that many days, months, quarters or years on, if the
+    /// column has it.
+    fn one_date_later(
+        &mut self,
+        column: &Expr,
+        args: &[Expr],
+        rows: Rows<'a, '_>,
+    ) -> Option<TableExpr> {
+        let (t, c) = self.date_column(column)?;
+        let from = Box::new(self.expr(&args[0], rows)?);
+        let n = self.expr(&args[1], rows)?;
+        let months = |k: i64| Bound::Binary {
+            op: BinaryOp::Mul,
+            left: Box::new(n.clone()),
+            right: Box::new(Bound::Whole(k)),
+        };
+        let date = |n: Bound| Bound::Call {
+            func: ScalarFunc::EDate,
+            args: vec![(*from).clone(), n],
+        };
+        let to = match self.period(&args[2])? {
+            Period::Day => Bound::Binary {
+                op: BinaryOp::Add,
+                left: from.clone(),
+                right: Box::new(n.clone()),
+            },
+            Period::Month => date(months(1)),
+            Period::Quarter => date(months(3)),
+            Period::Year => date(months(12)),
+        };
+        // Nothing comes after no date.
+        let there = Bound::Call {
+            func: ScalarFunc::Not,
+            args: vec![Bound::Call {
+                func: ScalarFunc::IsBlank,
+                args: vec![*from],
+            }],
+        };
+        let is = Bound::Binary {
+            op: BinaryOp::Eq,
+            left: Box::new(Bound::Column {
+                table: t.id.clone(),
+                column: c.id.clone(),
+            }),
+            right: Box::new(to),
+        };
+        Some(TableExpr::Filter {
+            source: Box::new(TableExpr::All {
+                table: t.id.clone(),
+                columns: vec![c.id.clone()],
+            }),
+            condition: Box::new(Bound::Binary {
+                op: BinaryOp::And,
+                left: Box::new(there),
+                right: Box::new(is),
+            }),
         })
     }
 
@@ -1771,6 +1956,26 @@ impl<'a> Binder<'a> {
     /// Whether an expression is a table (a table function, a table, a table variable).
     fn is_table(&self, e: &Expr) -> bool {
         match &e.kind {
+            // VAR … RETURN gives what comes after RETURN: often one of the variables.
+            ExprKind::Var { .. } => {
+                let mut defined: Vec<(&str, &Expr)> = Vec::new();
+                let mut at = e;
+                while let ExprKind::Var {
+                    name, value, body, ..
+                } = &at.kind
+                {
+                    defined.push((name, value));
+                    at = body;
+                }
+                while let ExprKind::Table(n) = &at.kind
+                    && let Some(i) =
+                        (defined.iter()).rposition(|(name, _)| name.eq_ignore_ascii_case(n))
+                {
+                    at = defined[i].1;
+                    defined.truncate(i);
+                }
+                self.is_table(at)
+            }
             ExprKind::Call { name, .. } => {
                 TABLE_FUNCTIONS.contains(&name.to_ascii_uppercase().as_str())
             }
@@ -1819,6 +2024,215 @@ impl<'a> Binder<'a> {
         Some(t)
     }
 
+    /// A value defined inside a table expression, bound again where it is used: right when
+    /// it means the same there. In another context that is so for what doesn't depend on
+    /// filters, and for the columns of rows no later row of the same table hides.
+    fn value_again(&mut self, name: &str, span: Span, rows: Rows<'a, '_>) -> Option<Bound> {
+        let i = (self.vars.iter()).rposition(|v| v.name.eq_ignore_ascii_case(name))?;
+        let (value, seen, same) = {
+            let v = &self.vars[i];
+            (v.value.clone(), v.again?, v.depth == self.depth)
+        };
+        let later = self.vars.split_off(i);
+        let bound = self.expr(&value, rows);
+        self.vars.extend(later);
+        let bound = bound?;
+        let mut moves = true;
+        walk(&bound, &mut |x| {
+            moves &= match x {
+                Bound::Column { table, .. } | Bound::Related { table, .. } => !rows
+                    [seen.rows.min(rows.len())..]
+                    .iter()
+                    .any(|t| t.id == *table),
+                Bound::Ext { name } => {
+                    !(self.exts.iter().skip(seen.exts)).any(|x| x.eq_ignore_ascii_case(name))
+                }
+                Bound::Number(_)
+                | Bound::Whole(_)
+                | Bound::Text(_)
+                | Bound::Bool(_)
+                | Bound::Blank
+                | Bound::Var(_)
+                | Bound::Call { .. }
+                | Bound::Switch { .. }
+                | Bound::In { .. }
+                | Bound::Unary { .. }
+                | Bound::Binary { .. } => true,
+                _ => false,
+            };
+        });
+        if same || moves {
+            return Some(bound);
+        }
+        self.err(
+            span,
+            format!("{name} is worked out inside a table expression and used in another context there, which charted can't do yet; define it before the table"),
+        )
+    }
+
+    /// The value of a table that has one column and at most one row, as Power BI reads it
+    /// where a value is needed. More rows are an error when it is worked out.
+    fn one_value(&mut self, what: &str, t: TableExpr, span: Span) -> Option<Bound> {
+        let shape = t.shape(self.model);
+        let [(key, name)] = shape.as_slice() else {
+            return self.err(
+                span,
+                format!("{what} is a table of {} columns; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS", shape.len()),
+            );
+        };
+        if t.table().is_none() && t.ext_names().is_empty() {
+            return self.err(
+                span,
+                format!("{what} is a table; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS"),
+            );
+        }
+        let cell = self.cell(key, name)?;
+        let of = |func, arg: Option<Bound>| Bound::Aggregate {
+            func,
+            source: t.clone(),
+            arg: arg.map(Box::new),
+            param: None,
+        };
+        Some(Bound::Call {
+            func: ScalarFunc::If,
+            args: vec![
+                Bound::Binary {
+                    op: BinaryOp::Gt,
+                    left: Box::new(of(AggFunc::CountRows, None)),
+                    right: Box::new(Bound::Number(1.0)),
+                },
+                Bound::Call {
+                    func: ScalarFunc::Error,
+                    args: vec![Bound::Text(SEVERAL.into())],
+                },
+                of(AggFunc::Max, Some(cell)),
+            ],
+        })
+    }
+
+    /// A column of a table expression's rows, by its key in the table's shape.
+    fn cell(&self, key: &str, name: &str) -> Option<Bound> {
+        if key.starts_with('\u{0}') {
+            return Some(Bound::Ext { name: name.into() });
+        }
+        let mut tables = self.model.tables.iter();
+        let t = tables.find(|t| t.column(key).is_some())?;
+        Some(Bound::Column {
+            table: t.id.clone(),
+            column: key.into(),
+        })
+    }
+
+    /// CONTAINS ( table, column, value, … ): whether a row has these values.
+    fn contains(&mut self, args: &[Expr], span: Span, rows: Rows<'a, '_>) -> Option<Bound> {
+        if !self.arity("CONTAINS", args, span, 3, usize::MAX) {
+            return None;
+        }
+        if args.len().is_multiple_of(2) {
+            return self.err(
+                span,
+                "CONTAINS takes a table, then columns and values in pairs",
+            );
+        }
+        let source = self.table_expr(&args[0], rows)?;
+        let shape = source.shape(self.model);
+        let mut pairs = Vec::new();
+        for pair in args[1..].chunks(2) {
+            let added = match &pair[0].kind {
+                ExprKind::Ref { table: None, name } => (shape.iter())
+                    .find(|(k, n)| k.starts_with('\u{0}') && n.eq_ignore_ascii_case(name))
+                    .cloned(),
+                _ => None,
+            };
+            let column = match added {
+                Some(c) => c,
+                None => {
+                    let id = self.column_arg(&pair[0])?.1.id.clone();
+                    let Some(c) = shape.iter().find(|(k, _)| *k == id) else {
+                        return self.err(
+                            pair[0].span,
+                            "CONTAINS looks in the columns of its table, and this isn't one",
+                        );
+                    };
+                    c.clone()
+                }
+            };
+            pairs.push((self.expr(&pair[1], rows)?, column));
+        }
+        self.found(pairs, source, BinaryOp::Eq)
+    }
+
+    /// ISONORAFTER and ISAFTER ( value, value, [order], … ): whether the first values come
+    /// after the second ones in a table sorted this way, or are the same (ISONORAFTER).
+    fn on_or_after(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        span: Span,
+        rows: Rows<'a, '_>,
+    ) -> Option<Bound> {
+        let mut keys = Vec::new();
+        let mut rest = args;
+        while let [a, b, more @ ..] = rest {
+            let (a, b) = (self.expr(a, rows)?, self.expr(b, rows)?);
+            let order = more.first().and_then(|o| match &o.kind {
+                ExprKind::Table(_) | ExprKind::Ref { table: None, .. } => order_keyword(o),
+                ExprKind::Omitted => Some(true),
+                _ => None,
+            });
+            rest = if order.is_some() { &more[1..] } else { more };
+            keys.push((a, b, order.unwrap_or(true)));
+        }
+        if !rest.is_empty() || keys.is_empty() {
+            return self.err(
+                span,
+                format!("{name} takes values in pairs, each with ASC or DESC"),
+            );
+        }
+        let is = |op, a: &Bound, b: &Bound| Bound::Binary {
+            op,
+            left: Box::new(a.clone()),
+            right: Box::new(b.clone()),
+        };
+        let both = |op, a: Bound, b: Bound| Bound::Binary {
+            op,
+            left: Box::new(a),
+            right: Box::new(b),
+        };
+        let mut out = Bound::Bool(name == "ISONORAFTER");
+        for (i, (a, b, ascending)) in keys.iter().rev().enumerate() {
+            let past = is(
+                if *ascending {
+                    BinaryOp::Gt
+                } else {
+                    BinaryOp::Lt
+                },
+                a,
+                b,
+            );
+            out = if i == 0 && name == "ISONORAFTER" {
+                is(
+                    if *ascending {
+                        BinaryOp::Ge
+                    } else {
+                        BinaryOp::Le
+                    },
+                    a,
+                    b,
+                )
+            } else if i == 0 {
+                past
+            } else {
+                both(
+                    BinaryOp::Or,
+                    past,
+                    both(BinaryOp::And, is(BinaryOp::Eq, a, b), out),
+                )
+            };
+        }
+        Some(out)
+    }
+
     /// Whether some row of `source` holds `values`, one for each of its columns (`IN`,
     /// TREATAS); `None` when it has another number of columns. The values are variables,
     /// so that the rows being searched don't hide the columns they read.
@@ -1827,24 +2241,22 @@ impl<'a> Binder<'a> {
         if shape.len() != values.len() {
             return None;
         }
+        self.found(values.into_iter().zip(shape).collect(), source, op)
+    }
+
+    /// The same for some of its columns (`CONTAINS`).
+    fn found(
+        &mut self,
+        pairs: Vec<(Bound, (Id, String))>,
+        source: TableExpr,
+        op: BinaryOp,
+    ) -> Option<Bound> {
         let mut lets = Vec::new();
         let mut condition: Option<Bound> = None;
-        for (value, (key, name)) in values.into_iter().zip(shape) {
-            let own = if key.starts_with('\u{0}') {
-                Bound::Ext { name }
-            } else {
-                let t = self
-                    .model
-                    .tables
-                    .iter()
-                    .find(|t| t.column(&key).is_some())?;
-                Bound::Column {
-                    table: t.id.clone(),
-                    column: key,
-                }
-            };
-            self.found += 1;
-            let var = format!("__found{}", self.found);
+        for (value, (key, name)) in pairs {
+            let own = self.cell(&key, &name)?;
+            self.searches += 1;
+            let var = format!("__found{}", self.searches);
             lets.push((var.clone(), value));
             let same = Bound::Binary {
                 op,
@@ -1890,6 +2302,37 @@ impl<'a> Binder<'a> {
             return t;
         }
         match &e.kind {
+            ExprKind::Var {
+                name, value, body, ..
+            } => {
+                let table = match self.is_table(value) {
+                    true => Some(Arc::new(self.table_expr(value, rows)?)),
+                    false => {
+                        self.expr(value, rows)?;
+                        None
+                    }
+                };
+                let again = table.is_none().then_some(Seen {
+                    rows: rows.len(),
+                    exts: self.exts.len(),
+                });
+                self.vars.push(Var {
+                    name: name.clone(),
+                    value: (**value).clone(),
+                    depth: self.depth,
+                    table,
+                    by_name: false,
+                    again,
+                });
+                let t = self.table_expr(body, rows);
+                let by_name = self.vars.pop().is_some_and(|v| v.by_name);
+                if by_name {
+                    return self
+                        .err(value.span, format!("{name} is a table that this table expression reads in another context, which charted can't do yet"))
+                        .and(None);
+                }
+                t
+            }
             ExprKind::Table(name) => Some(TableExpr::Table(self.table(name, e.span)?.id.clone())),
             ExprKind::List(items) => {
                 let width = |i: &Expr| match &i.kind {
@@ -1965,16 +2408,27 @@ impl<'a> Binder<'a> {
                         Some(TableExpr::AllSelected { table, columns })
                     }
                     "ADDCOLUMNS" | "SELECTCOLUMNS" => {
-                        if !self.arity(&upper, args, e.span, 3, usize::MAX) {
+                        let fewest = if upper == "ADDCOLUMNS" { 3 } else { 2 };
+                        if !self.arity(&upper, args, e.span, fewest, usize::MAX) {
                             return None;
-                        }
-                        if args.len().is_multiple_of(2) {
-                            return self.err(e.span, format!("{upper} takes a table, then names and expressions in pairs")).and(None);
                         }
                         let source = self.table_expr(&args[0], rows)?;
                         let inner = self.inner_rows(&source, rows, args[0].span, &upper)?;
                         let mut cols = Vec::new();
-                        for pair in args[1..].chunks(2) {
+                        let mut rest = &args[1..];
+                        while let [first, more @ ..] = rest {
+                            // SELECTCOLUMNS takes a column without a new name too.
+                            if let (ExprKind::Ref { name, .. }, "SELECTCOLUMNS") = (&first.kind, upper.as_str()) {
+                                let x = self.with_row(&source, |b| b.expr(first, &inner))?;
+                                cols.push((name.clone(), x));
+                                rest = more;
+                                continue;
+                            }
+                            if more.is_empty() {
+                                return self.err(e.span, format!("{upper} takes a table, then names and expressions in pairs")).and(None);
+                            }
+                            let pair = &rest[..2];
+                            rest = &more[1..];
                             let ExprKind::Text(name) = &pair[0].kind else {
                                 return self.err(pair[0].span, "the new column's name, as text").and(None);
                             };
@@ -2168,6 +2622,9 @@ impl<'a> Binder<'a> {
                         })
                     }
                     "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => self.dates(&upper, args, e.span, rows),
+                    _ if KNOWN.contains(&upper.as_str()) || NOT_YET.contains(&upper.as_str()) => {
+                        self.err(e.span, unknown(name)).and(None)
+                    }
                     _ => self
                         .err(
                             e.span,
@@ -2312,6 +2769,9 @@ impl<'a> Binder<'a> {
         {
             return Some(FilterArg::Table(t?));
         }
+        if matches!(e.kind, ExprKind::Var { .. }) && self.is_table(e) {
+            return Some(FilterArg::Table(self.table_expr(e, rows)?));
+        }
         if let ExprKind::Call { name, args } = &e.kind {
             let upper = name.to_ascii_uppercase();
             match upper.as_str() {
@@ -2375,13 +2835,16 @@ impl<'a> Binder<'a> {
                     };
                 }
                 "TREATAS" => return self.treatas(args, e.span, rows),
-                "FILTER" | "VALUES" | "DISTINCT" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE"
-                | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS"
-                | "GENERATE" | "CROSSJOIN" | "FIRSTNONBLANK" | "LASTNONBLANK"
-                | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD"
-                | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY"
-                | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY"
-                | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
+                _ if KNOWN.contains(&upper.as_str()) || NOT_YET.contains(&upper.as_str()) => {
+                    return self.err(e.span, unknown(name)).and(None);
+                }
+                "ROW" | "FILTER" | "VALUES" | "DISTINCT" | "TOPN" | "CALCULATETABLE"
+                | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE"
+                | "SUMMARIZECOLUMNS" | "GENERATE" | "CROSSJOIN" | "FIRSTNONBLANK"
+                | "LASTNONBLANK" | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD"
+                | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN"
+                | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR"
+                | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
                     let t = self.table_expr(e, rows)?;
                     return Some(FilterArg::Table(t));
                 }
@@ -3142,8 +3605,26 @@ impl<'a> Binder<'a> {
                     param: None,
                 })
             }
-            "VALUES" | "DISTINCT" | "ALL" | "FILTER" | "TOPN" | "CALCULATETABLE" | "RELATEDTABLE" | "ADDCOLUMNS" | "SELECTCOLUMNS" | "SUMMARIZE" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATE" | "CROSSJOIN" | "ROW" | "DATATABLE" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
-            | "USERELATIONSHIP" | "SAMEPERIODLASTYEAR" | "DATEADD" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSDAY" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => self.err(
+            _ if AS_VALUE.contains(&upper.as_str()) => {
+                let e = Expr {
+                    kind: ExprKind::Call {
+                        name: name.to_string(),
+                        args: args.to_vec(),
+                    },
+                    span,
+                };
+                let t = self.table_expr(&e, rows)?;
+                self.one_value(&upper, t, span)
+            }
+            "CONTAINS" => self.contains(args, span, rows),
+            "ISONORAFTER" | "ISAFTER" => self.on_or_after(&upper, args, span, rows),
+            // The language of the person who looks: charted writes numbers and dates as in
+            // en-US unless a format says otherwise.
+            "USERCULTURE" => self
+                .arity(&upper, args, span, 0, 0)
+                .then(|| Bound::Text("en-US".into())),
+            "ALL" | "RELATEDTABLE" | "ADDCOLUMNS" | "SUMMARIZECOLUMNS" | "CALENDAR" | "GENERATE" | "CROSSJOIN" | "DATATABLE" | "GENERATESERIES" | "REMOVEFILTERS" | "ALLEXCEPT" | "ALLSELECTED" | "KEEPFILTERS"
+            | "USERELATIONSHIP" | "PARALLELPERIOD" | "DATESYTD" | "DATESQTD" | "DATESMTD" | "DATESINPERIOD" | "DATESBETWEEN" | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => self.err(
                 span,
                 format!("{upper} returns a table; use it inside CALCULATE, an iterator such as SUMX, or COUNTROWS"),
             ),
@@ -3183,10 +3664,7 @@ impl<'a> Binder<'a> {
                     "UTCTODAY" => (ScalarFunc::UtcToday, 0, 0),
                     "WEEKDAY" => (ScalarFunc::Weekday, 1, 2),
                     "EDATE" => (ScalarFunc::EDate, 2, 2),
-                    _ if KNOWN.contains(&upper.as_str()) => {
-                        return self.err(span, format!("{upper} isn't supported by charted yet (see docs/dax-support.md)"));
-                    }
-                    _ => return self.err(span, format!("{name} isn't a DAX function")),
+                    _ => return self.err(span, unknown(name)),
                 };
                 if !self.arity(&upper, args, span, min, max) {
                     return None;

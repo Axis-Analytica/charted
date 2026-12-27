@@ -1273,6 +1273,57 @@ table Sales
 	measure 'Untaken Shift In Rows' = IF ( [Quantity] > 1000000, SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], SAMEPERIODLASTYEAR ( 'Date'[Date] ) ) ), [Quantity] )
 		lineageTag: m:Untaken Shift In Rows
 
+	measure 'One Value' = IF ( HASONEVALUE ( Product[Category] ), VALUES ( Product[Category] ), "all" )
+		lineageTag: m:One Value
+
+	measure 'One Value Or Error' = IFERROR ( "only " & VALUES ( Product[Category] ), "several" )
+		lineageTag: m:One Value Or Error
+
+	measure 'One Value Of Variable' = VAR best = SELECTCOLUMNS ( TOPN ( 1, VALUES ( Product[Product] ), [Quantity], DESC, Product[Product] ), "p", Product[Product] ) RETURN "best: " & best
+		lineageTag: m:One Value Of Variable
+
+	measure 'No Value' = VAR none = FILTER ( VALUES ( Product[Category] ), FALSE () ) RETURN IF ( ISBLANK ( none ), [Quantity] )
+		lineageTag: m:No Value
+
+	measure Contains = IF ( CONTAINS ( VALUES ( Product[Color] ), Product[Color], "Red" ), 1, 0 )
+		lineageTag: m:Contains
+
+	measure 'Contains Two' = COUNTROWS ( FILTER ( ALL ( 'Date'[MonthNumber] ), CONTAINS ( SUMMARIZE ( Sales, 'Date'[Year], 'Date'[MonthNumber] ), 'Date'[MonthNumber], 'Date'[MonthNumber], 'Date'[Year], 2025 ) ) )
+		lineageTag: m:Contains Two
+
+	measure 'Running On Or After' = CALCULATE ( [Quantity], FILTER ( ALLSELECTED ( 'Date'[Date] ), ISONORAFTER ( 'Date'[Date], MAX ( 'Date'[Date] ), DESC ) ) )
+		lineageTag: m:Running On Or After
+
+	measure 'On Or After Two Keys' = VAR m = MAX ( 'Date'[MonthNumber] ) VAR y = MAX ( 'Date'[Year] ) RETURN CALCULATE ( [Quantity], FILTER ( ALL ( 'Date'[Year], 'Date'[MonthNumber] ), ISONORAFTER ( 'Date'[Year], y, DESC, 'Date'[MonthNumber], m, DESC ) ) )
+		lineageTag: m:On Or After Two Keys
+
+	measure After = CALCULATE ( [Quantity], FILTER ( ALL ( 'Date'[Year], 'Date'[MonthNumber] ), ISAFTER ( 'Date'[Year], 2024, ASC, 'Date'[MonthNumber], 6, ASC ) ) )
+		lineageTag: m:After
+
+	measure 'Select Without Names' = SUMX ( SELECTCOLUMNS ( VALUES ( Product[Category] ), Product[Category] ), [Quantity] ^ 2 )
+		lineageTag: m:Select Without Names
+
+	measure 'Var In Generate' = SUMX ( GENERATE ( VALUES ( Product[Category] ), VAR n = LEN ( Product[Category] ) - 6 RETURN FILTER ( ALL ( 'Date'[MonthNumber] ), 'Date'[MonthNumber] <= n ) ), [Quantity] )
+		lineageTag: m:Var In Generate
+
+	measure 'Var In Filter Argument' = CALCULATE ( [Quantity], VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN big )
+		lineageTag: m:Var In Filter Argument
+
+	measure 'Divide Text' = DIVIDE ( [Quantity], "4" )
+		lineageTag: m:Divide Text
+
+	measure 'Day Before Last' = CALCULATE ( [Quantity], DATEADD ( LASTDATE ( 'Date'[Date] ), -1, DAY ) )
+		lineageTag: m:Day Before Last
+
+	measure 'Last Day A Year Ago' = VAR n = 1 VAR d = DATEADD ( LASTDATE ( 'Date'[Date] ), - n, YEAR ) RETURN CALCULATE ( [Quantity], DATESBETWEEN ( 'Date'[Date], DATEADD ( d, -2, MONTH ), d ) )
+		lineageTag: m:Last Day A Year Ago
+
+	measure 'Days Average' = AVERAGEX ( VALUES ( 'Date'[Date] ), DATE ( 2026, 1, 1 ) - 'Date'[Date] )
+		lineageTag: m:Days Average
+
+	measure 'Days Average Negative' = - AVERAGEX ( VALUES ( 'Date'[Date] ), 'Date'[Date] - DATE ( 2026, 1, 1 ) )
+		lineageTag: m:Days Average Negative
+
 	column OrderId
 		dataType: int64
 		lineageTag: Sales.OrderId

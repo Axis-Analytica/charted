@@ -3571,3 +3571,148 @@ error: alternate failed
 "Apparel" | 111
 "Camping" | 82
 "Footwear" | 73
+
+## One Value — card
+"all"
+
+## One Value — by category
+"Apparel" | "Apparel"
+"Camping" | "Camping"
+"Footwear" | "Footwear"
+
+## One Value Or Error — card
+"several"
+
+## One Value Or Error — by category
+∅ | "only "
+"Apparel" | "only Apparel"
+"Camping" | "only Camping"
+"Footwear" | "only Footwear"
+
+## One Value Of Variable — card
+"best: Cap"
+
+## One Value Of Variable — by category
+∅ | "best: "
+"Apparel" | "best: Cap"
+"Camping" | "best: Stove"
+"Footwear" | "best: Boots"
+
+## No Value — card
+269
+
+## No Value — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## Contains — card
+1
+
+## Contains — by category
+∅ | 0
+"Apparel" | 1
+"Camping" | 0
+"Footwear" | 0
+
+## Contains Two — card
+10
+
+## Contains Two — by category
+∅ | 1
+"Apparel" | 8
+"Camping" | 7
+"Footwear" | 9
+
+## Running On Or After — card
+269
+
+## Running On Or After — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## On Or After Two Keys — card
+269
+
+## On Or After Two Keys — by category
+∅ | 3
+"Apparel" | 111
+"Camping" | 82
+"Footwear" | 73
+
+## After — card
+212
+
+## After — by category
+∅ | 3
+"Apparel" | 86
+"Camping" | 61
+"Footwear" | 62
+
+## Select Without Names — card
+24383
+
+## Select Without Names — by category
+∅ | 9
+"Apparel" | 12321
+"Camping" | 6724
+"Footwear" | 5329
+
+## Var In Generate — card
+48
+
+## Var In Generate — by category
+"Apparel" | 12
+"Camping" | 8
+"Footwear" | 28
+
+## Var In Filter Argument — card
+193
+
+## Var In Filter Argument — by category
+∅ | 193
+"Apparel" | 193
+"Camping" | 193
+"Footwear" | 193
+
+## Divide Text — card
+67.25
+
+## Divide Text — by category
+∅ | 0.75
+"Apparel" | 27.75
+"Camping" | 20.5
+"Footwear" | 18.25
+
+## Day Before Last — card
+∅
+
+## Day Before Last — by category
+
+
+## Last Day A Year Ago — card
+3
+
+## Last Day A Year Ago — by category
+"Footwear" | 3
+
+## Days Average — card
+351.625
+
+## Days Average — by category
+∅ | 351.625
+"Apparel" | 351.625
+"Camping" | 351.625
+"Footwear" | 351.625
+
+## Days Average Negative — card
+351.625
+
+## Days Average Negative — by category
+∅ | 351.625
+"Apparel" | 351.625
+"Camping" | 351.625
+"Footwear" | 351.625

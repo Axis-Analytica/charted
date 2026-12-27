@@ -55,6 +55,7 @@ COALESCE|Value1; Value2; [Value]…|Logical|The first argument that is not blank
 COMBINEVALUES|Delimiter; Expression; Expression; [Expression]…|Text|Joins two or more texts with a delimiter.
 CONCATENATE|Text1; Text2|Text|Joins two text strings.
 CONCATENATEX|Table; Expression; [Delimiter]; [OrderBy]; [Order]|Text|Joins an expression evaluated for each row.
+CONTAINS|Table; Column; Value; [Column; Value]…|Table|Whether a table has a row with these values.
 CONTAINSSTRINGEXACT|WithinText; FindText|Text|Whether text contains other text, matching case.
 CONTAINSSTRING|WithinText; FindText|Text|Whether text contains other text, ignoring case; ? and * are wildcards.
 COSH|Number|Math|The hyperbolic cosine of a number.
@@ -112,6 +113,7 @@ HOUR|DateTime|Date and time|The hour of a time.
 IF|LogicalTest; ResultIfTrue; [ResultIfFalse]|Logical|Returns one value when a condition is TRUE and another when it is FALSE.
 IFERROR|Value; ValueIfError|Logical|The value, or another when it is an error.
 INT|Number|Math|Rounds down to an integer.
+ISAFTER|Value1; Value2; [Order]; [Value1; Value2; [Order]]…|Information|Whether the first values come after the second ones in the given order.
 ISBLANK|Value|Information|TRUE when the value is blank.
 ISEMPTY|Table|Information|Whether a table has no rows.
 ISERROR|Value|Information|TRUE when the value is an error.
@@ -124,6 +126,7 @@ ISNONTEXT|Value|Information|Whether a value isn't text (blank isn't text).
 ISNUMBER|Value|Information|Whether a value is a number (dates count as numbers).
 ISO.CEILING|Number; [Significance]|Math|Rounds a number up to the nearest multiple of significance, whatever the signs.
 ISODD|Number|Information|Whether a number, rounded, is odd.
+ISONORAFTER|Value1; Value2; [Order]; [Value1; Value2; [Order]]…|Information|Whether the first values come after the second ones in the given order, or are the same.
 ISSELECTEDMEASURE|Measure; [Measure]…|Information|In a calculation item, TRUE when the item is applied to one of these measures.
 ISTEXT|Value|Information|Whether a value is text.
 KEEPFILTERS|Filter|Filter|Applies a CALCULATE filter on top of existing filters instead of replacing them.
@@ -233,6 +236,7 @@ TRUNC|Number; [NumberOfDigits]|Math|Truncates to an integer or digits.
 UNICHAR|Number|Text|The character with a Unicode number.
 UNICODE|Text|Text|The Unicode number of the first character of text.
 UPPER|Text|Text|Text in upper case.
+USERCULTURE||Information|The language of the person who looks at the report: always en-US in charted.
 USERELATIONSHIP|ColumnName1; ColumnName2|Relationships|Uses an inactive relationship for the duration of a CALCULATE.
 UTCNOW||Date and time|The current date and time in UTC.
 UTCTODAY||Date and time|The current date in UTC.
@@ -337,7 +341,8 @@ pub fn support_markdown() -> String {
          - **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends \
            (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a \
            variable), evaluated in the outer filter context; a blank end of DATESBETWEEN is \
-           open. Time-intelligence tables can be iterated \
+           open. **DATEADD** also takes one date, `LASTDATE ( 'Date'[Date] )` or FIRSTDATE, and \
+           then any number to shift by. Time-intelligence tables can be iterated \
            (`AVERAGEX ( DATESINPERIOD ( … ), [Sales] )`) as well as used as filters.\n\
          - **RANKX** ranks with blank as zero (or empty text), descending by default; ties \
            share a rank and skip the next ones unless DENSE. The value argument may be left \
@@ -383,6 +388,14 @@ pub fn support_markdown() -> String {
            `FILTER ( ALL ( Sales ), … )`) filter the tables those rows look up as well, and \
            replace the filters those had, as Power BI's expanded tables do: \
            `CALCULATE ( COUNTROWS ( Product ), Sales )` counts the products sold.\n\
+         - **A table of one cell** can stand where a value is needed: `VALUES`, `DISTINCT`, \
+           `FILTER`, `TOPN`, `CALCULATETABLE`, `SELECTCOLUMNS`, `SUMMARIZE`, `ROW`, `DATEADD`, \
+           `SAMEPERIODLASTYEAR`, `PREVIOUSDAY` or `NEXTDAY` with one \
+           column, or a variable that holds such a table. No rows give blank, several an \
+           error.\n\
+         - **VAR inside a table expression** (`GENERATE ( …, VAR d = T[Days] RETURN FILTER ( … ) )`) \
+           works for values made of the current rows' columns, constants and other variables. One \
+           that depends on the filters can be used in the context it was defined in only.\n\
          - **IN** takes a list of values or a table expression with as many columns as values.\n\
          - **GENERATE** evaluates its second table in the row context of each row of the \
            first, and leaves out rows with nothing in the second. **CROSSJOIN** has \
