@@ -672,9 +672,9 @@ fn agg_sql(func: AggFunc, arg: Option<(String, ValueType)>) -> (String, ValueTyp
 }
 
 /// The k-th percentile of a sorted list (`agg_sql`), interpolating as Excel does:
-/// inclusive spans the values, exclusive leaves 1/(n+1) at each end. Blanks that an
-/// expression gave are in the list, as in Power BI: landing on one is blank, and between
-/// values it is 0.
+/// inclusive spans the values, exclusive leaves 1/(n+1) at each end. Blanks are in
+/// the list, as in Power BI (MEDIAN and PERCENTILE of a column are bound without them):
+/// landing on one is blank, and between values it is 0.
 fn percentile_sql(list: &str, k: &str, exc: bool) -> String {
     let (name, pos, bad) = if exc {
         (
@@ -5777,14 +5777,8 @@ impl<'a> Compiler<'a> {
                 } else {
                     k.sql
                 };
-                // A column's own blanks are left out; those an expression gives stay.
-                let values = if arg.as_deref().is_some_and(crate::reads_a_column) {
-                    format!("list_filter({}, lambda _p: _p IS NOT NULL)", list.sql)
-                } else {
-                    list.sql
-                };
                 Ok(Scalar {
-                    sql: percentile_sql(&values, &k, *func == AggFunc::PercentileExc),
+                    sql: percentile_sql(&list.sql, &k, *func == AggFunc::PercentileExc),
                     ty: ValueType::Number,
                 })
             }

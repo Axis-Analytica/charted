@@ -278,6 +278,9 @@ struct Interp<'a> {
     /// dates were not one contiguous block. CALCULATE rejects that filter; iterating
     /// the table does not, matching the SQL, which leaves the set empty.
     shift_gap: bool,
+    /// The error on its way out was raised while an aggregate read its rows, which IFERROR
+    /// and ISERROR around it don't catch.
+    row_error: bool,
 }
 
 /// A table variable: its definition and the context it was defined in, where it is
@@ -1478,14 +1481,21 @@ impl<'a> Interp<'a> {
         v
     }
 
+    /// Runs what an aggregate does to read its rows, and notes an error in it.
+    fn reading<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        let out = f(self);
+        self.row_error |= out.is_err();
+        out
+    }
+
     /// A value for IFERROR and ISERROR: None when it fails, or is infinite or not a
-    /// number (`1 / 0`). A date shift over a selection with gaps isn't caught: Power BI
-    /// shows that error whatever is around it.
+    /// number (`1 / 0`). Power BI shows two errors whatever is around them: that of a date
+    /// shift over a selection with gaps, and one raised while an aggregate reads its rows.
     fn caught(&mut self, value: &Bound, ctx: &Ctx, rows: &[Row]) -> Result<Option<Value>> {
         match self.eval(value, ctx, rows) {
             Ok(Value::Num(x)) if !x.is_finite() => Ok(None),
             Ok(v) => Ok(Some(v)),
-            Err(e) if e == crate::visual::DATE_SHIFT_GAP => Err(e),
+            Err(e) if self.row_error || e == crate::visual::DATE_SHIFT_GAP => Err(e),
             Err(_) => Ok(None),
         }
     }
@@ -1595,7 +1605,7 @@ impl<'a> Interp<'a> {
             Some(p) => self.eval(p, ctx, rows)?.numeric().unwrap_or(0.0),
             None => 0.0,
         };
-        let src = self.eval_table(source, ctx, rows)?;
+        let src = self.reading(|i| i.eval_table(source, ctx, rows))?;
         if !src.is_empty() {
             self.touched = true;
         }
@@ -1611,7 +1621,7 @@ impl<'a> Interp<'a> {
             let mut stack = rows.to_vec();
             stack.push(r);
             vals.push(match arg {
-                Some(a) => self.eval(a, ctx, &stack)?,
+                Some(a) => self.reading(|i| i.eval(a, ctx, &stack))?,
                 None => Value::Blank,
             });
         }
@@ -1684,15 +1694,10 @@ impl<'a> Interp<'a> {
                 }
             }
             AggFunc::Median | AggFunc::PercentileInc | AggFunc::PercentileExc => {
-                // A column's blanks are left out. Those an expression gives are in the
-                // list, first, as in Power BI: landing on one is blank, and between values
-                // it is 0.
-                let column = arg.is_some_and(crate::reads_a_column);
-                let mut ns: Vec<Option<f64>> = vals
-                    .iter()
-                    .filter(|v| !(column && v.is_blank()))
-                    .map(|v| v.numeric())
-                    .collect();
+                // Blanks are in the list, first, as in Power BI: landing on one is
+                // blank, and between values it is 0. (MEDIAN and PERCENTILE of a column are
+                // bound without them.)
+                let mut ns: Vec<Option<f64>> = vals.iter().map(|v| v.numeric()).collect();
                 ns.sort_by(|a, b| match (a, b) {
                     (Some(x), Some(y)) => x.total_cmp(y),
                     _ => a.is_some().cmp(&b.is_some()),
@@ -3415,6 +3420,7 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
         dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
+        row_error: false,
     };
     let mut groups: Vec<(Id, Id)> = Vec::new();
     for p in &q.groups {
@@ -3643,6 +3649,7 @@ pub fn calculated_column(
         dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
+        row_error: false,
     };
     let td = it.table(table)?;
     let mut out = Vec::new();
@@ -3668,6 +3675,7 @@ pub fn calculated_table(model: &Model, data: &Data, expression: &str) -> Result<
         dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
+        row_error: false,
     };
     let rows = it.eval_table(&t, &Ctx::default(), &[])?;
     let shape = t.shape(model);
@@ -3709,6 +3717,7 @@ fn secure(model: &Model, data: &Data, filters: &[crate::visual::RowFilter]) -> R
         dated_exts: HashSet::from([charted_dax::bind::ext_key("Date")]),
         touched: false,
         shift_gap: false,
+        row_error: false,
     };
     let mut conds = Vec::new();
     for f in filters {

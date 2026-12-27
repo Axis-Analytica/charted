@@ -424,12 +424,12 @@ pub fn support_markdown() -> String {
            an invalid argument, a number divided by zero, and the same inside \
            measures the expression refers to, or row by row inside an iterator \
            (`SUMX ( t, IFERROR ( … ) )`). An error raised while an iterator or aggregate \
-           inside the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( … ) ), 0 )`), or \
-           inside a percentile, is not caught: the visual shows the error, never a wrong \
-           value. A date shift over a selection with gaps isn't caught, as in Power BI. Without \
+           inside the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( … ) ), 0 )`) is \
+           not caught, as in Power BI, nor is one of a percentile's own argument: the visual \
+           shows the error, never a wrong value. A date shift over a selection with gaps isn't caught, as in Power BI. Without \
            them, dividing by zero gives Infinity or NaN, not an error. **ERROR** stops the measure with its message.\n\
-         - **MEDIAN and PERCENTILE** leave out a column's blank values. The blanks an \
-           expression gives, such as a measure without a value, count as the lowest.\n\
+         - **MEDIAN and PERCENTILE** leave out a column's blank values. In MEDIANX and \
+           PERCENTILEX blanks count, as the lowest values, also those of a column.\n\
          - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat \
            blank as zero unless both are blank.\n\
          - A measure that is never blank shows a row only where the visual's tables have data \

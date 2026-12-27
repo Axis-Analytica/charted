@@ -207,12 +207,12 @@ fn dateadd_errors_on_a_gapped_selection_only_when_it_is_used() {
     }
 }
 
-/// IFERROR and ISERROR in SQL catch what fails in the value's own expression. An
-/// error raised while an iterator reads its rows, or inside a percentile, is
-/// computed in another part of the query: the interpreter (and Power BI) give the
-/// alternate, and the SQL fails the visual. It never returns a wrong value.
+/// IFERROR and ISERROR catch what fails in the value's own expression. An error raised
+/// while an iterator reads its rows isn't caught: Power BI Desktop gave the first case's
+/// conversion error on 27 December 2026. One of a percentile's own argument is computed in
+/// another part of the SQL, which fails the visual where the interpreter gives the alternate.
 #[test]
-fn iferror_fails_the_query_where_sql_cannot_catch() {
+fn iferror_lets_an_iterators_error_through() {
     let mut f = fixture();
     let cases = [
         (
@@ -266,9 +266,10 @@ fn iferror_fails_the_query_where_sql_cannot_catch() {
             ..Default::default()
         };
         let interpreted = interp::run(&f.model, &f.data, &q).map_err(|e| e.to_string());
-        assert!(
+        assert_eq!(
             interpreted.is_ok(),
-            "{name}: the interpreter catches it: {interpreted:?}"
+            name == "Caught Percentile",
+            "{name}: the interpreter: {interpreted:?}"
         );
         let sql = visual::compile(&f.model, &schema, &q)
             .map_err(|e| e.to_string())
@@ -2280,17 +2281,113 @@ fn whole_rows_filter_the_tables_they_look_up() {
         let got: Vec<String> = got
             .iter()
             .map(|r| {
-                let cells = r.iter().map(|v| match v {
-                    Value::Blank => "\u{2205}".into(),
-                    Value::Num(x) => x.to_string(),
-                    Value::Int(x) => x.to_string(),
-                    Value::Text(s) => format!("{s:?}"),
-                    Value::Bool(b) => b.to_string(),
-                });
+                let cells = r.iter().map(told);
                 cells.collect::<Vec<String>>().join(" | ")
             })
             .collect();
         assert_eq!(got.join("\n"), want, "{expression}");
+    }
+}
+
+/// Questions the golden measures leave open, as Power BI Desktop 2.154.956.0 answered them on
+/// 27 December 2026: rows as it gave them, sorted.
+#[test]
+fn power_bi_desktop_answered_these() {
+    let f = fixture();
+    let blank = "\u{2205}";
+    let each = format!("{blank} | 170\n\"Apparel\" | 170\n\"Camping\" | 170\n\"Footwear\" | 170");
+    let colors = format!(
+        "{blank} | \"blank\"\n\"Boots\" | \"Brown\"\n\"Cap\" | \"blank\"\n\"Jacket\" | \"Red\"\n\"Lamp\" | \"Green\"\n\"Sandals\" | \"Black\"\n\"Scarf\" | \"Red\"\n\"Stove\" | \"Black\"\n\"Tent\" | \"Green\""
+    );
+    let cases: &[(&str, Option<&str>, &str)] = &[
+        // A column's blanks count here, though not in MEDIAN ( Sales[Amount] ).
+        ("MEDIANX ( Sales, Sales[Amount] )", None, "155"),
+        ("MEDIANX ( Sales, Sales[Amount] + 0 )", None, "155"),
+        ("PERCENTILEX.INC ( Sales, Sales[Amount], 0.9 )", None, "600"),
+        // Whole rows filter the tables they look up.
+        (
+            "CALCULATE ( [Quantity], FILTER ( ALL ( Sales ), Sales[Qty] > 3 ) )",
+            Some("Category"),
+            &each,
+        ),
+        (
+            "CALCULATE ( [Quantity], KEEPFILTERS ( FILTER ( ALL ( Sales ), Sales[Qty] > 3 ) ) )",
+            Some("Category"),
+            "\"Apparel\" | 69\n\"Camping\" | 47\n\"Footwear\" | 54",
+        ),
+        (
+            "CALCULATE ( COUNTROWS ( Product ), FILTER ( Sales, Sales[OrderId] <= 3 ) )",
+            None,
+            "3",
+        ),
+        (
+            "CALCULATE ( COUNTROWS ( Product ), Sales )",
+            Some("Category"),
+            "\"Apparel\" | 3\n\"Camping\" | 3\n\"Footwear\" | 2",
+        ),
+        // No row in Power BI: a card's blank.
+        (
+            "CALCULATE ( [Target], FILTER ( Sales, Sales[OrderId] = 1 ) )",
+            None,
+            blank,
+        ),
+        (
+            "VAR _big = FILTER ( Sales, Sales[Qty] > 3 ) RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Quantity], _big ) )",
+            None,
+            "680",
+        ),
+        (
+            "CALCULATE ( IF ( ISFILTERED ( Product[Color] ), 1, 0 ), FILTER ( Sales, Sales[Qty] > 3 ) )",
+            None,
+            "1",
+        ),
+        ("IFERROR ( 0 / 0, 9999 )", None, "9999"),
+        ("IFERROR ( 1e300 * 1e300, 9999 )", None, "9999"),
+        ("IFERROR ( 1 / ( 1 / 0 ), 9999 )", None, "0"),
+        (
+            "IF ( ISBLANK ( LASTNONBLANK ( Product[Color], 1 ) ), \"blank\", LASTNONBLANK ( Product[Color], 1 ) )",
+            Some("Product"),
+            &colors,
+        ),
+        ("FORMAT ( TRUE (), \"General Number\" )", None, "\"-1\""),
+        (
+            "FORMAT ( -5, \"Currency\", \"en-AU\" ) & \" \" & FORMAT ( -5, \"Currency\", \"en-GB\" ) & \" \" & FORMAT ( -5, \"Currency\", \"de-DE\" ) & \" \" & FORMAT ( -5, \"Currency\", \"da-DK\" )",
+            None,
+            "\"-$5.00 -£5.00 -5,00 € -5,00 kr.\"",
+        ),
+        (
+            "FORMAT ( DATE ( 2025, 1, 5 ), \"ddd\", \"es-ES\" ) & \" \" & FORMAT ( DATE ( 2025, 1, 6 ), \"ddd\", \"es-ES\" ) & \" \" & FORMAT ( DATE ( 2025, 1, 11 ), \"ddd\", \"es-ES\" )",
+            None,
+            "\"do. lu. sá.\"",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (i, (expression, group, want)) in cases.iter().enumerate() {
+        let name = format!("Asked {i}");
+        let query = VisualQuery {
+            groups: group.iter().map(|c| col_field("Product", c)).collect(),
+            ..Default::default()
+        };
+        let mut got: Vec<String> =
+            both(&f, &with_measure(&f.model, &name, expression), &name, query)
+                .iter()
+                .map(|r| r.iter().map(told).collect::<Vec<_>>().join(" | "))
+                .collect();
+        got.sort_by_key(|r| !r.starts_with(blank));
+        if got.join("\n") != *want {
+            wrong.push(format!("{expression}\n{}\nnot\n{want}", got.join("\n")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+fn told(v: &Value) -> String {
+    match v {
+        Value::Blank => "\u{2205}".into(),
+        Value::Num(x) => x.to_string(),
+        Value::Int(x) => x.to_string(),
+        Value::Text(s) => format!("{s:?}"),
+        Value::Bool(b) => b.to_string(),
     }
 }
 

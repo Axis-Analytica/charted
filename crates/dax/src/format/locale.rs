@@ -233,7 +233,7 @@ static LOCALES: [&Locale; 11] = [
             "viernes",
             "sábado",
         ],
-        // Power BI gave "mi."; the others are Windows' for the same culture.
+        // Power BI gave "do.", "lu.", "mi." and "sá."; the others are Windows' for the culture.
         days_abbr: ["do.", "lu.", "ma.", "mi.", "ju.", "vi.", "sá."],
         short_date: "dd/mm/yyyy",
         long_date: "dddd, d \"de\" mmmm \"de\" yyyy",

@@ -4,7 +4,7 @@ Charted's DAX is tested against its own reference interpreter
 (`crates/core/tests/dax_golden.rs`). This folder checks both against Power BI itself.
 
 The Power BI Service answered 3,550 of the queries on 3 November 2026, and Power BI Desktop
-2.154.956.0 the 630 newer ones on 27 December 2026. Desktop was asked the 3,550 too. It gives
+2.154.956.0 the 650 newer ones on 27 December 2026. Desktop was asked the 3,550 too. It gives
 the Service's answers but for 20: it writes NaN as `nan` where the Service has `-nan(ind)`,
 and it refuses APPROXIMATEDISTINCTCOUNT, which its storage doesn't support. The Service's
 answers were kept for those.

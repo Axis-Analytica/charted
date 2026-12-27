@@ -2595,13 +2595,30 @@ impl<'a> Binder<'a> {
                 Some(a) => Some(Box::new(self.expr(a, rows)?)),
                 None => None,
             };
+            let column = Bound::Column {
+                table: t.id.clone(),
+                column: col.id.clone(),
+            };
+            let mut source = TableExpr::Table(t.id.clone());
+            // These leave out the column's blanks, where MEDIANX and PERCENTILEX of the same
+            // column count them (Power BI Desktop, December 2026).
+            if func == AggFunc::Median || func.takes_k() {
+                let not = |x| Bound::Call {
+                    func: ScalarFunc::Not,
+                    args: vec![x],
+                };
+                source = TableExpr::Filter {
+                    source: Box::new(source),
+                    condition: Box::new(not(Bound::Call {
+                        func: ScalarFunc::IsBlank,
+                        args: vec![column.clone()],
+                    })),
+                };
+            }
             return Some(Bound::Aggregate {
                 func,
-                source: TableExpr::Table(t.id.clone()),
-                arg: Some(Box::new(Bound::Column {
-                    table: t.id.clone(),
-                    column: col.id.clone(),
-                })),
+                source,
+                arg: Some(Box::new(column)),
                 param,
             });
         }
