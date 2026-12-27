@@ -18,8 +18,8 @@ afterwards from the Git history and the docs.
   before anything is created, and keeps the place of those that don't.
 - `charted export pbit`, an experiment on the command line: a report as one template file,
   with a sample of its rows and a choice between those and the real source. It refuses to
-  put rows of real data in the file unless `--include-real-rows` says so. No Power BI
-  Desktop has opened one yet.
+  put rows of real data in the file unless `--include-real-rows` says so. Power BI
+  Desktop opens them with their sample rows; the real source hasn't been tried there.
 - An export report: before a Power BI project is written, the export dialog lists what
   Power BI will show differently or not at all, by page and visual, with what to do about
   it, and what makes Power BI refuse the model, such as a measure with the name of a column
@@ -248,6 +248,10 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Power BI export: with a date table whose relationships use a number, such as DateKey,
+  everything about last year was blank in Power BI as soon as a year was chosen.
+- `charted export pbit`: Power BI Desktop refused every file, and the sample could leave out
+  whole products or regions.
 - Tables and matrices that fit their box no longer get scroll bars where bars take room (a
   Mac with a mouse, or set to always show them). They covered the headline numbers of the
   sample reports. A bar that is needed no longer brings the other one with it.
