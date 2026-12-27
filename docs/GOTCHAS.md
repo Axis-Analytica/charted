@@ -414,6 +414,9 @@ section for the area you are about to change. The layout of the code is in
 - **Pointer drags on canvases must `preventDefault` on pointerdown,** and the area
   needs `user-select: none`. Otherwise a text selection left by an earlier drag turns
   the next drag into a native drag, which fires `pointercancel`.
+- **Moveable takes any movement for a drag.** One pixel between press and release and it
+  swallows the click that follows. `useSteadyClicks` (`report/steady.ts`) keeps movements
+  under four pixels from it and from the marquee.
 - **Moveable must live inside the scaled `.page`** with `zoom={1 / scale}`, and needs
   `updateRect()` after positions change through the model. Its `bounds` option
   misbehaves under the transform, so positions are clamped when committed.
@@ -483,6 +486,10 @@ section for the area you are about to change. The layout of the code is in
   the data arrived: wait for the chart's data, the table's numbers or the slicer's
   results. On CI's slower macOS and Windows machines a failing test gets one retry
   (`CHARTED_E2E_RETRIES`); Linux stays strict.
+- **A retry runs in the project the failed try left.** Two pages can't have one name, so a
+  spec that names a page uses `newPage` of `e2e/sample.ts`, which takes the old one away
+  first. A request the core took two seconds or more for is in the log (`[WebServer] a commit
+  request took…`).
 - **Presses can be lost to settling focus** on slow machines (Ctrl+Z, Ctrl+F, a save).
   Use the button where there is one, or press again once the view is ready.
 - **Playwright runs `target/debug/charted-headless` as built.** After changing Rust, or
@@ -535,6 +542,9 @@ section for the area you are about to change. The layout of the code is in
 
 ## Platform
 
+- **An edit must not wait for the disk.** A flush took a tenth of a second here and up to
+  0.6 s on a quiet Mac, with the app locked, so the recovery file is written on a thread of
+  its own (`crates/core/src/autosave.rs`). Read or delete it only through that.
 - **Tauri's default macOS menu exits behind the app's back.** Its Quit item calls
   `terminate:`, which ends the process without `CloseRequested` or `ExitRequested`, so
   ⌘Q with unsaved changes just quit whenever the page had not taken the key. Never add

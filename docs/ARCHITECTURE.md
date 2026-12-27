@@ -68,6 +68,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `fonts.rs` | The user's font library, copied into a project when the report uses a font. |
 | `os.rs` | Per-system helpers: home and state folders, canonical paths, program lookup with PATHEXT, npm shim to `node script` on Windows, process checks. |
 | `projectsdir.rs`, `synced.rs` | Where new projects go (`charted` in the home folder, or the user's choice in `settings.json`), and which cloud service uploads a folder. |
+| `autosave.rs` | Writes the recovery file behind the edits, the newest only; a save, a discard and closing wait for it. |
 | `statemove.rs` | Windows: brings the settings out of the folder the program is installed in, once (see *GOTCHAS*, Platform). |
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
 | `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |

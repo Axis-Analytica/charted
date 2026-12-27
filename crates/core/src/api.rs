@@ -639,11 +639,11 @@ pub fn shutdown(timeout: std::time::Duration) {
 /// Set by `shutdown`: no new data jobs start.
 static SHUTTING_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Counts a data job as in flight while it lives.
-struct InFlight;
+/// Counts a data job (or a write of the recovery file) as in flight while it lives.
+pub(crate) struct InFlight;
 
 impl InFlight {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Self
     }

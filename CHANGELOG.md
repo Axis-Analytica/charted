@@ -275,6 +275,11 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Edits no longer wait for the disk. Each one waited until its recovery copy was safely
+  written, a tenth of a second or more, and far longer when the disk was busy. The copy is now
+  written behind the edits.
+- A click on a selected visual counts when the mouse moves a little between press and release.
+  A pixel lost the click, and two moved the visual.
 - An agent asked about a project that had been moved failed at every request, because it
   looked for the conversation of the old folder. It starts a new one.
 - PostgreSQL, tried for the first time on real servers:

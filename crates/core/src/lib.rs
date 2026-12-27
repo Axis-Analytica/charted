@@ -7,6 +7,7 @@
 pub mod api;
 pub mod apptheme;
 mod atomic;
+mod autosave;
 pub mod bundle;
 pub mod calcgraph;
 pub mod calcgroups;

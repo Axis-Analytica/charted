@@ -20,6 +20,14 @@ fn lock(app: &Mutex<App>) -> std::sync::MutexGuard<'_, App> {
     app.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// The kind of an `rpc` request.
+fn msg_type(msg: &str) -> String {
+    serde_json::from_str::<Value>(msg)
+        .ok()
+        .and_then(|m| Some(m["params"]["type"].as_str()?.to_string()))
+        .unwrap_or_default()
+}
+
 pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let state_dir = state_dir.unwrap_or_else(|| {
@@ -153,7 +161,22 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                 };
                 let reply = match req["method"].as_str().unwrap_or("") {
                     "rpc" => match serde_json::from_value(params) {
-                        Ok(r) => lock().handle(r).map(|s| serde_json::to_value(s).unwrap()),
+                        Ok(r) => {
+                            let start = std::time::Instant::now();
+                            let mut app = lock();
+                            let waited = start.elapsed();
+                            let done = app.handle(r).map(|s| serde_json::to_value(s).unwrap());
+                            drop(app);
+                            // A test that gives up on a click leaves its reason in the log.
+                            if start.elapsed().as_secs() >= 2 {
+                                eprintln!(
+                                    "a {} request took {:?}, {waited:?} of it waiting its turn",
+                                    msg_type(&msg),
+                                    start.elapsed()
+                                );
+                            }
+                            done
+                        }
                         Err(e) => Err(ApiError {
                             code: "invalid".into(),
                             message: e.to_string(),
