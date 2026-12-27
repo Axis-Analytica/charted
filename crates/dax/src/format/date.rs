@@ -38,7 +38,7 @@ pub(super) enum Tok {
     AmPm(bool),
     /// `A/P` or `a/p`.
     AP(bool),
-    /// `AMPM` or `tt`: the culture's own designators.
+    /// `AMPM`: the culture's own designators. (`tt` is only text to Power BI.)
     AmPmLocale,
     DateSep,
     TimeSep,
@@ -126,7 +126,6 @@ pub(super) fn parse(format: &str) -> Vec<Tok> {
             ('s', 1) => Some(Tok::Second),
             ('s', _) => Some(Tok::Second2),
             ('t', 5) => Some(Tok::LongTime),
-            ('t', 2) => Some(Tok::AmPmLocale),
             _ => None,
         };
         if let Some(t) = tok {
@@ -144,7 +143,8 @@ pub(super) fn parse(format: &str) -> Vec<Tok> {
         }
         i += 1;
     }
-    // `m` and `mm` are minutes right after hours or right before seconds.
+    // `m` and `mm` are minutes right after hours. Before seconds alone they are the month
+    // (`mm:ss`), as Power BI has it.
     let code = |t: &Tok| !matches!(t, Tok::Lit(_) | Tok::DateSep | Tok::TimeSep);
     for i in 0..toks.len() {
         if !matches!(toks[i], Tok::Month | Tok::Month2) {
@@ -155,11 +155,7 @@ pub(super) fn parse(format: &str) -> Vec<Tok> {
             .rev()
             .find(|t| code(t))
             .is_some_and(|t| matches!(t, Tok::Hour | Tok::Hour2));
-        let before_seconds = toks[i + 1..]
-            .iter()
-            .find(|t| code(t))
-            .is_some_and(|t| matches!(t, Tok::Second | Tok::Second2));
-        if after_hours || before_seconds {
+        if after_hours {
             toks[i] = if toks[i] == Tok::Month {
                 Tok::Minute
             } else {

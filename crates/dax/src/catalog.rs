@@ -345,7 +345,8 @@ pub fn support_markdown() -> String {
          - **TOPN** keeps the rows tied at the cut (so it can return more than N). It orders \
            descending by default. A blank order value sorts between zero and the negatives, \
            so it does not tie with zero; RANKX still treats blank as zero. TOPN works as a \
-           CALCULATE filter or an iterated table. **CONCATENATEX** takes its delimiter as text. An order expression \
+           CALCULATE filter or an iterated table. In one case Power BI adds up all the rows of \
+           `SUMX ( TOPN ( … ), … )` instead of the top ones, and charted doesn't (KNOWN-LIMITS.md). **CONCATENATEX** takes its delimiter as text. An order expression \
            sorts the rows (blank as zero or empty text). `VALUES` / `ALL` / `ALLSELECTED` of \
            one text column follow that column's storage order when there is no order expression: a blank stored in the column comes first, \
            then the other values in the order they first appear, and a blank that exists only \
@@ -360,7 +361,7 @@ pub fn support_markdown() -> String {
          - **FIRSTNONBLANK** and **LASTNONBLANK** test their expression for each visible value \
            of the column, in a row context: a measure or CALCULATE sees that value, a plain \
            `SUM` doesn't. They are a table of one row (a filter, or to iterate) or, where a \
-           value is needed, that value.\n\
+           value is needed, that value. The column's blank value is never the one.\n\
          - **ADDCOLUMNS, SELECTCOLUMNS, SUMMARIZE and SUMMARIZECOLUMNS** can be iterated and \
            used as calculated tables; their new columns are named `[Name]` in expressions \
            over them. SUMMARIZE's and SUMMARIZECOLUMNS' new columns are evaluated in each \
@@ -372,16 +373,20 @@ pub fn support_markdown() -> String {
            don't have are dropped.\n\
          - **PATH** is for calculated columns: a parent that isn't a row heads the path, \
            and a loop is an error, as in Power BI. **PATHITEM** with INTEGER reads the id as a number.\n\
-         - **Table variables** (`VAR top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated \
+         - **Table variables** (`VAR _top = TOPN ( 5, VALUES ( … ), [Sales] )`) are evaluated \
            in the filter context where they are defined and keep those rows wherever they are \
            used: iterated, counted, filtered further, searched with `IN` or TREATAS, or as a \
-           CALCULATE filter, inside another CALCULATE or iterator too. There, whole rows \
-           of a table on the many side of a relationship can be iterated but are refused as a \
-           filter (Power BI also filters the related tables by them). Not checked against Power BI yet.\n\
+           CALCULATE filter, inside another CALCULATE or iterator too. Power BI refuses many \
+           names for them, `top` and `key` among others: the editor warns, and suggests one it \
+           accepts (`_top`).\n\
+         - **Whole rows of a table as a filter** (`Sales`, `FILTER ( Sales, … )`, \
+           `FILTER ( ALL ( Sales ), … )`) filter the tables those rows look up as well, and \
+           replace the filters those had, as Power BI's expanded tables do: \
+           `CALCULATE ( COUNTROWS ( Product ), Sales )` counts the products sold.\n\
          - **IN** takes a list of values or a table expression with as many columns as values.\n\
          - **GENERATE** evaluates its second table in the row context of each row of the \
            first, and leaves out rows with nothing in the second. **CROSSJOIN** has \
-           every combination of its tables' rows. Not checked against Power BI yet.\n\
+           every combination of its tables' rows.\n\
          - **DATATABLE** takes constants of its column types; dates are written \
            `\"2025-01-31\"` or `\"2025-01-31 10:30:00\"`. **ROW** is a table of one row.\n\
          - **Filters over several columns**, of one table or more (`FILTER ( Product, … )`, \
@@ -389,8 +394,8 @@ pub fn support_markdown() -> String {
            later filter or row replaces, and keep the values the others have.\n\
          - **ISFILTERED** is about filters on the column itself (or any column of the table), \
            **ISCROSSFILTERED** also about those on the rest of its table and on tables that \
-           filter it. After context transition only the key column of a related table counts \
-           as filtered. Not checked against Power BI yet.\n\
+           filter it. After context transition every column of the row's table and of the \
+           tables it looks up counts as filtered.\n\
          - **CALCULATE in a row context** turns the current rows into filters once; its own \
            filters may then replace them, for the measures inside it too \
            (`SUMX ( VALUES ( T[c] ), CALCULATE ( [Sales], ALL ( T[c] ) ) )` adds up the total).\n\
@@ -406,22 +411,25 @@ pub fn support_markdown() -> String {
            General Date, Long Date, Medium Date, Short Date, Long Time, Medium Time, Short \
            Time), custom number formats (`0 # . , %`, `E+` and `E-`, commas that scale by a \
            thousand, text in quotes or after a backslash, and up to four sections separated \
-           by `;`), and custom date and time formats (`d dd ddd dddd ddddd dddddd w ww m mm mmm \
+           by `;`; commas after the decimal point do nothing, and the point is written even with no \
+           decimals after it), and custom date and time formats (`d dd ddd dddd ddddd dddddd w ww m mm mmm \
            mmmm q y yy yyyy h hh n nn s ss ttttt c AM/PM am/pm A/P a/p AMPM`; `m` after an hour \
-           or before seconds is minutes; codes are read without regard to case). The format \
+           is minutes, else the month; codes are read without regard to case). The format \
            string and the locale may be computed. A blank value gives empty text, and text \
            passes through unchanged. The third argument takes en-US (the default), en-GB, \
-           en-AU, en-NZ, de-DE, fr-FR, es-ES, it-IT, nl-NL, da-DK and pt-BR. What has not \
-           been checked against Power BI yet is listed in KNOWN-LIMITS.md.\n\
+           en-AU, en-NZ, de-DE, fr-FR, es-ES, it-IT, nl-NL, da-DK and pt-BR. en-US is checked \
+           against Power BI; of the others only a few formats are (KNOWN-LIMITS.md).\n\
          - **IFERROR and ISERROR** catch an error raised by the value's own expression: a \
            failed conversion (VALUE, DATEVALUE), FIND or SEARCH that finds nothing, ERROR, \
-           an invalid argument, a date shift over a selection with gaps, and the same inside \
+           an invalid argument, a number divided by zero, and the same inside \
            measures the expression refers to, or row by row inside an iterator \
            (`SUMX ( t, IFERROR ( … ) )`). An error raised while an iterator or aggregate \
            inside the value reads its rows (`IFERROR ( SUMX ( t, VALUE ( … ) ), 0 )`), or \
            inside a percentile, is not caught: the visual shows the error, never a wrong \
-           value. Division by zero is not an error (it is Infinity or NaN, as in Power BI), \
-           so use DIVIDE for that. **ERROR** stops the measure with its message.\n\
+           value. A date shift over a selection with gaps isn't caught, as in Power BI. Without \
+           them, dividing by zero gives Infinity or NaN, not an error. **ERROR** stops the measure with its message.\n\
+         - **MEDIAN and PERCENTILE** leave out a column's blank values. The blanks an \
+           expression gives, such as a measure without a value, count as the lowest.\n\
          - **Text functions** treat blank as empty text; MIN and MAX of two numbers treat \
            blank as zero unless both are blank.\n\
          - A measure that is never blank shows a row only where the visual's tables have data \

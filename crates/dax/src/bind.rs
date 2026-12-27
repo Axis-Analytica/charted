@@ -383,8 +383,9 @@ impl TableExpr {
         }
     }
 
-    /// Model tables whose whole rows these rows have.
-    fn whole_tables(&self) -> Vec<&Id> {
+    /// Model tables whose whole rows these rows have. As a CALCULATE filter such rows are
+    /// of the expanded table: they also filter the tables they look up.
+    pub fn whole_tables(&self) -> Vec<&Id> {
         match self {
             TableExpr::Generate { left, right, .. } => {
                 let mut out = left.whole_tables();
@@ -399,20 +400,6 @@ impl TableExpr {
             TableExpr::Var { value, .. } => value.whole_tables(),
             _ if self.columns().is_none() => self.table().into_iter().collect(),
             _ => Vec::new(),
-        }
-    }
-
-    /// Whether its rows come from a table variable read outside its own context.
-    fn reads_var(&self) -> bool {
-        match self {
-            TableExpr::Var { .. } => true,
-            TableExpr::Filter { source, .. }
-            | TableExpr::Keep { source }
-            | TableExpr::TopN { source, .. }
-            | TableExpr::CalculateTable { source, .. }
-            | TableExpr::AddColumns { source, .. } => source.reads_var(),
-            TableExpr::Generate { left, right, .. } => left.reads_var() || right.reads_var(),
-            _ => false,
         }
     }
 
@@ -1471,7 +1458,9 @@ impl<'a> Binder<'a> {
 
     /// A `Table[Column]` argument, by name, without row-context checks.
     /// FIRSTNONBLANK ( column, expression ): the first of the column's visible values for
-    /// which the expression isn't blank, as TOPN over the FILTER it is short for.
+    /// which the expression isn't blank, as TOPN over the FILTER it is short for. The
+    /// value itself is never the blank one, of the column or of the blank row, so with
+    /// nothing else there is no row (Power BI Desktop, December 2026).
     fn nonblank(
         &mut self,
         name: &str,
@@ -1489,26 +1478,30 @@ impl<'a> Binder<'a> {
         };
         let inner = self.inner_rows(&values, rows, args[0].span, name)?;
         let value = self.with_row(&values, |b| b.expr(&args[1], &inner))?;
-        let blank = Bound::Call {
-            func: ScalarFunc::IsBlank,
-            args: vec![value],
+        let own = Bound::Column {
+            table: t.id.clone(),
+            column: c.id.clone(),
+        };
+        let present = |x: Bound| {
+            Box::new(Bound::Call {
+                func: ScalarFunc::Not,
+                args: vec![Bound::Call {
+                    func: ScalarFunc::IsBlank,
+                    args: vec![x],
+                }],
+            })
         };
         Some(TableExpr::TopN {
             n: Box::new(Bound::Number(1.0)),
             source: Box::new(TableExpr::Filter {
                 source: Box::new(values),
-                condition: Box::new(Bound::Call {
-                    func: ScalarFunc::Not,
-                    args: vec![blank],
+                condition: Box::new(Bound::Binary {
+                    op: BinaryOp::And,
+                    left: present(own.clone()),
+                    right: present(value),
                 }),
             }),
-            order: vec![(
-                Bound::Column {
-                    table: t.id.clone(),
-                    column: c.id.clone(),
-                },
-                name == "FIRSTNONBLANK",
-            )],
+            order: vec![(own, name == "FIRSTNONBLANK")],
         })
     }
 
@@ -1888,32 +1881,6 @@ impl<'a> Binder<'a> {
             };
         }
         Some(out)
-    }
-
-    /// A table as a CALCULATE filter. A variable that holds whole rows of a table on the
-    /// many side of a relationship also filters the tables it relates to (its expanded
-    /// table), which matters once the context isn't the one it was made in. charted
-    /// doesn't do that, so it says so rather than give a wrong number.
-    fn as_filter(&mut self, t: TableExpr, span: Span) -> Option<FilterArg> {
-        if t.reads_var()
-            && let Some(name) = t
-                .whole_tables()
-                .iter()
-                .filter_map(|id| self.model.table(id))
-                .find(|x| {
-                    self.model
-                        .tables
-                        .iter()
-                        .any(|other| other.id != x.id && reaches(self.model, &x.id, &other.id))
-                })
-        {
-            let message = format!(
-                "charted can't yet filter by a table variable that holds whole rows of '{}' inside another CALCULATE or iterator; use the columns you need, such as SUMMARIZE ( … ) or VALUES ( … )",
-                name.name
-            );
-            return self.err(span, message).and(None);
-        }
-        Some(FilterArg::Table(t))
     }
 
     fn table_expr(&mut self, e: &Expr, rows: Rows<'a, '_>) -> Option<TableExpr> {
@@ -2343,7 +2310,7 @@ impl<'a> Binder<'a> {
         if let ExprKind::Table(name) = &e.kind
             && let Some(t) = self.table_var(name, rows)
         {
-            return self.as_filter(t?, e.span);
+            return Some(FilterArg::Table(t?));
         }
         if let ExprKind::Call { name, args } = &e.kind {
             let upper = name.to_ascii_uppercase();
@@ -2416,7 +2383,7 @@ impl<'a> Binder<'a> {
                 | "PREVIOUSMONTH" | "PREVIOUSQUARTER" | "PREVIOUSYEAR" | "NEXTDAY"
                 | "NEXTMONTH" | "NEXTQUARTER" | "NEXTYEAR" => {
                     let t = self.table_expr(e, rows)?;
-                    return self.as_filter(t, e.span);
+                    return Some(FilterArg::Table(t));
                 }
                 _ => {}
             }

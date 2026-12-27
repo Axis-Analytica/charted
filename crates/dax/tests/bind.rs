@@ -530,12 +530,6 @@ fn a_date_columns_parts_are_its_automatic_date_tables_columns() {
         b.unwrap()
     };
     let err = |src: &str| charted_dax::check(&m, src).1[0].message.clone();
-    // Whole rows of a table on the many side also filter the tables it relates to, which
-    // a variable read in another context doesn't do yet.
-    assert!(
-        err("VAR t = FILTER ( 'Sales Lines', 'Sales Lines'[Amount] > 1 ) RETURN SUMX ( VALUES ( Product[Category] ), CALCULATE ( [Total], t ) )")
-            .contains("whole rows of 'Sales Lines'")
-    );
     let Bound::Calculate { filters, .. } = ok(
         "CALCULATE ( [Total], ALL ( 'Sales Lines'[Sold].[Month] ) )",
         None,

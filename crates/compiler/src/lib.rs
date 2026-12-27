@@ -70,6 +70,12 @@ pub fn replaces_date_table(model: &Model, table: &str, columns: &[String]) -> bo
         })
 }
 
+/// Whether an iterator's expression is a column of the model as it is. MEDIAN and
+/// PERCENTILE leave out the blanks of one, and keep those any other expression gives.
+pub(crate) fn reads_a_column(e: &charted_dax::Bound) -> bool {
+    matches!(e, charted_dax::Bound::Column { column, .. } if !column.starts_with('\u{0}'))
+}
+
 /// The physical column a calculated column's values are stored in, next to the loaded
 /// columns of its table.
 pub fn calc_column_name(id: &str) -> String {

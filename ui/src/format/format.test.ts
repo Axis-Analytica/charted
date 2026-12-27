@@ -164,4 +164,12 @@ describe("vectors shared with the Rust FORMAT engine", () => {
   test.each(doc.dates)("%s → %s", (format, expected) => {
     expect(formatDate(moment, format, en)).toBe(expected);
   });
+  // What a visual shows and FORMAT doesn't: Power BI's FORMAT leaves a bare point, ignores
+  // commas after the decimals, and reads tt as text and mm:ss as the month.
+  test("a visual's own reading of a format", () => {
+    expect(formatNumberWith(5, "#.##", en)).toBe("5");
+    expect(formatNumberWith(1234567, '#,0.0,,"M"', en)).toBe("1.2M");
+    expect(formatDate(moment, "h:mm tt", en)).toBe("2:05 PM");
+    expect(formatDate(moment, "mm:ss", en)).toBe("05:09");
+  });
 });
