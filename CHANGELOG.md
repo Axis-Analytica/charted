@@ -30,10 +30,14 @@ afterwards from the Git history and the docs.
 - *Use as a template* puts a sample's page and measures on other tables: *Start from a
   schema* opens with the sample's tables to change, says which visuals find their fields
   before anything is created, and keeps the place of those that don't.
-- `charted export pbit`, an experiment on the command line: a report as one template file,
-  with a sample of its rows and a choice between those and the real source. It refuses to
-  put rows of real data in the file unless `--include-real-rows` says so. Power BI
-  Desktop opens them with their sample rows; the real source hasn't been tried there.
+- *Export Power BI template (.pbit)…*, in the File and Export menus and the command palette, and
+  `charted export pbit`: a report as one file to hand over, with a sample of its rows and a
+  choice between those and the real source. The dialog says first what looks different in Power
+  BI, what Power BI will ask, and whose rows the file would hold. Rows of your own data stay
+  out: made-up rows take their place, or none, unless you choose them, tick that everyone who
+  gets the file may read them, and press a button that says so. On the command line that is
+  `--rows made-up`, `--rows none` or `--include-real-rows`. Power BI Desktop opens such files with
+  their sample rows; the real source hasn't been tried there.
 - The DAX editor warns of a variable whose name Power BI doesn't accept, such as `top`, `key` or
   one with a letter outside a to z, and suggests another (`_top`). The formula still works in
   charted. The export report names them too: in Power BI the measure would show an error.

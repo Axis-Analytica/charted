@@ -22,8 +22,9 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     `.msi`, from the release workflow, which installs and runs the Windows one. A macOS menu
     bar, themes, the Welcome screen, *Get data*, and AI setup.
   - **Power BI files.** `.pbix` and `.pbit` open with their data. Formatting comes across both
-    ways, and an export first lists what Power BI will do differently. `charted export pbit`
-    is an experiment: Power BI Desktop opens it with its sample rows.
+    ways, and an export first lists what Power BI will do differently. A report also exports
+    as one template file (`.pbit`), which Power BI Desktop opens with its sample rows; real
+    rows go into it only when a person says so ([powerbi.md](powerbi.md#a-template-pbit)).
   - **Start from a schema** (`crates/schema`, `crates/core/src/madeup.rs`): pasted table
     definitions become a model with made-up rows, marked as such.
   - **The app.** A labelled toolbar with one catalog of commands, draggable panes, zoom,

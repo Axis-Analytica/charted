@@ -18,11 +18,11 @@ description: What comes across when charted imports a Power BI file, what doesn'
 
 <h2 id="back">Going back to Power BI</h2>
 <ul>
-<li>An export is a Power BI project (<code>.pbip</code>): the model as TMDL, the report as PBIR. charted reads <code>.pbix</code> files and never writes them.</li>
+<li>An export is a Power BI project (<code>.pbip</code>), with the model as TMDL and the report as PBIR, or a template. charted reads <code>.pbix</code> files and never writes them.</li>
 <li>Power Query that charted can't run is kept and goes back word for word. What charted does run is written anew: the same columns, in charted's own M.</li>
 <li>Some of charted's settings have no place in Power BI's format. They travel in the file for charted, and don't show in Power BI.</li>
 <li>One exported project was refreshed in Power BI Desktop from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates opened there with their sample rows and look close to charted's pages; reading a template's real source hasn't been tried. The model has been published to the Power BI Service and queried.</li>
-<li>A single template file (<code>.pbit</code>) to hand over is new, and on the command line only for now.</li>
+<li>A single template file (<code>.pbit</code>) {{next}} is there to hand over. Your own rows stay out of it unless you ask for them: made-up rows take their place, or none. Power BI then asks for the sample or the real source.</li>
 </ul>
 
 <h2 id="visuals">The visuals charted has</h2>

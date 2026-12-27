@@ -61,7 +61,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `postgres.rs` | PostgreSQL: passwords in the system keyring, the read-only connection, the list of tables, how each column is read, and errors as what to do. |
 | `madeup.rs` | A schema to tables with made-up rows: writes them as Parquet, says which tables have such rows now and where each table is in its database. |
 | `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
-| `pbit.rs` | The experimental `.pbit` export: which rows it holds, and the choice between those and the real source. |
+| `pbit.rs`, `pbit/standins.rs` | The `.pbit` export: which rows it holds, what a person has to agree to first (`TemplateRows`), a last look for real rows in what is about to be written (`rows_left`), and the choice between the sample and the real source. `standins.rs` makes up rows for any model in a database of its own, so none of the project's can come along. |
 | `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project or a `.pbix` (both read into one `Content`, then one path makes the project); `.chartedz` bundles. |
 | `calcgraph.rs`, `calcgroups.rs`, `fieldparams.rs`, `roles.rs` | The calculated-item dependency graph; calculation groups; field parameters; roles and *View as*. |
 | `workspace.rs` | Layout profiles, kept per user in `<state dir>/workspace.json`, with their own undo. |
