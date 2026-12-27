@@ -315,14 +315,14 @@ fn explains_what_is_wrong() {
     assert!(err("FOO ( 1 )").contains("isn't a DAX function"));
     assert!(err("DIVIDE ( 1 )").contains("takes 2 to 3 argument(s), not 1"));
     assert!(err("COUNTROWS ( [Total] )").contains("this needs a table"));
-    // Said for what it is, not as if there were no table.
-    let (_, ds) =
-        charted_dax::check_table(&model(), "VAR x = 1 RETURN VALUES ( Product[Category] )");
-    assert!(
-        ds[0].message.contains("VAR … RETURN in front of a table"),
-        "{ds:?}"
-    );
     assert!(err("SUM ( 'Sales Lines'[Amount] ").contains("expected \")\""));
+}
+
+#[test]
+fn a_calculated_table_can_start_with_var() {
+    let (t, ds) =
+        charted_dax::check_table(&model(), "VAR x = 1 RETURN VALUES ( Product[Category] )");
+    assert!(t.is_some() && ds.is_empty(), "{ds:?}");
 }
 
 #[test]

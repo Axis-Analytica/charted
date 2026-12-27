@@ -2655,9 +2655,6 @@ impl<'a> Binder<'a> {
                         .and(None),
                 }
             }
-            ExprKind::Var { .. } => self
-                .err(e.span, "charted can't use VAR … RETURN in front of a table yet: write each variable's value in the place it is used")
-                .and(None),
             _ => self
                 .err(e.span, "this needs a table, such as Sales, VALUES ( Product[Category] ) or FILTER ( … )")
                 .and(None),
