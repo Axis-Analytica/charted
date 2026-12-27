@@ -163,6 +163,97 @@ test("a new project asks about unsaved changes first, and backing out loses noth
   await expect(create).toBeVisible();
 });
 
+/** Holds back the core's answers to the page's saves until `go`. While `failing`, a save
+ * doesn't reach the core and is answered with an error. */
+async function heldSaves(page: Page) {
+  const held: (() => void)[] = [];
+  const saves = {
+    failing: false,
+    async go() {
+      await expect.poll(() => held.length).toBeGreaterThan(0);
+      for (const h of held.splice(0)) h();
+    },
+  };
+  await page.routeWebSocket(/^ws:.*:\d+\/\?token/, (ws) => {
+    const core = ws.connectToServer();
+    const ids = new Set<number>();
+    ws.onMessage((m) => {
+      const r = JSON.parse(String(m)) as { id: number; method: string; params?: { type?: string } };
+      const save = r.method === "rpc" && r.params?.type === "save";
+      if (save && saves.failing) return void held.push(() => ws.send(JSON.stringify({ id: r.id, err: { code: "io", message: "the disk is full" } })));
+      if (save) ids.add(r.id);
+      core.send(m);
+    });
+    core.onMessage((m) => {
+      const id = typeof m === "string" ? (JSON.parse(m) as { id?: number }).id : undefined;
+      if (id !== undefined && ids.delete(id)) held.push(() => ws.send(m));
+      else ws.send(m);
+    });
+  });
+  return saves;
+}
+
+test("leaving right after a save waits for it: nothing is asked, unless it fails or more was changed", async ({ page }) => {
+  const saves = await heldSaves(page);
+  await openSample(page);
+  const pages = await tabs(page).count();
+  const start = page.getByRole("button", { name: "New project…" });
+  const change = async (count: number) => {
+    await newPage(page);
+    await expect(tabs(page)).toHaveCount(count);
+    await expect(dirty(page)).toBeVisible();
+  };
+
+  // Close: the save goes through, and the project closes without a question.
+  await change(pages + 1);
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.keyboard.press("ControlOrMeta+w");
+  await page.waitForTimeout(300);
+  await expect(askClose(page)).toHaveCount(0);
+  await expect(page.locator(".report-view")).toBeVisible();
+  await saves.go();
+  await expect(start).toBeVisible();
+  await expect(askClose(page)).toHaveCount(0);
+
+  // Quit, with a save that fails: the question, as ever.
+  await openSample(page);
+  await expect(tabs(page)).toHaveCount(pages + 1);
+  await change(pages + 2);
+  saves.failing = true;
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.keyboard.press("ControlOrMeta+q");
+  await page.waitForTimeout(300);
+  await expect(askQuit(page)).toHaveCount(0);
+  await saves.go();
+  saves.failing = false;
+  await expect(askQuit(page)).toBeVisible();
+  await askQuit(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(tabs(page)).toHaveCount(pages + 2);
+
+  // Another project, with a change made while the save is under way: it is not in the
+  // save, so it is asked about.
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.waitForTimeout(300);
+  await newPage(page);
+  await expect(tabs(page)).toHaveCount(pages + 3);
+  await page.keyboard.press("ControlOrMeta+n");
+  await page.waitForTimeout(300);
+  await expect(askClose(page)).toHaveCount(0);
+  await saves.go();
+  await expect(askClose(page)).toBeVisible();
+  await askClose(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(tabs(page)).toHaveCount(pages + 3);
+
+  // Take the pages away again.
+  for (let n = pages + 3; n > pages; n--) {
+    await tabs(page).nth(n - 1).press("Backspace");
+    await expect(tabs(page)).toHaveCount(n - 1);
+  }
+  await page.keyboard.press("ControlOrMeta+s");
+  await saves.go();
+  await expect(dirty(page)).toHaveCount(0);
+});
+
 interface Item {
   kind: string;
   id?: string;
