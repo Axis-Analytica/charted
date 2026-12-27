@@ -28,15 +28,19 @@ import { useSchemaStart } from "../schema/state";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";
+import { useSourceNeeds } from "../state/sourceNeeds";
+import { checkForUpdates, initUpdates, useUpdates } from "../state/updates";
 import { FrameHud } from "./FrameMeter";
 import { KitGallery } from "./KitGallery";
 import { CommandPalette, ShortcutOverlay } from "./Overlays";
 import { installShortcutHandler, useShortcut } from "./shortcuts";
+import { UpdateNotice, UpdatesDialog } from "./Updates";
 import { ProjectView } from "../views/ProjectView";
 import { Welcome } from "../views/Welcome";
 
 // Get data previews rows, so it brings the query editor's table and Arrow with it: it
 // loads when it is first opened.
+const SourceNeedsDialog = lazy(() => import("../query/SourceNeeds").then((m) => ({ default: m.SourceNeedsDialog })));
 const GetDataDialog = lazy(() => import("../query/GetData").then((m) => ({ default: m.GetDataDialog })));
 
 // Kept out of the start as Get data is.
@@ -88,6 +92,7 @@ function useEnvironment() {
   }, [raw, stored, preview, light, setEnv]);
   useEffect(() => transport.onState(applyState), []);
   useEffect(() => initAgent(), []);
+  useEffect(() => initUpdates(), []);
   useEffect(() => installUseCounter(), []);
 }
 
@@ -106,8 +111,10 @@ export function App() {
   const asking = useLeave((s) => s.asking?.intent ?? null);
   const onOmarchy = useApp((s) => s.look.onOmarchy);
   const getData = useGetData((s) => s.open);
+  const sourceNeed = useSourceNeeds((s) => s.need !== null);
   const gallery = useGallery((s) => s.open);
   const schemaStart = useSchemaStart((s) => s.open);
+  const hasUpdates = useUpdates((s) => !!s.status?.configured);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
   const kitOpen = useRef(false);
@@ -169,6 +176,8 @@ export function App() {
     cmd("report-problem", { run: reportProblem }),
     cmd("discussions", { run: openDiscussions }),
     cmd("about", { run: () => setAbout(true) }),
+    // A build without a signing key has no updates, and no command for them.
+    ...(hasUpdates ? [cmd("check-updates", { run: checkForUpdates })] : []),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
     cmd("start-from-schema", { run: startFromSchema }),
@@ -198,6 +207,11 @@ export function App() {
           <GetDataDialog />
         </Suspense>
       )}
+      {sourceNeed && (
+        <Suspense fallback={null}>
+          <SourceNeedsDialog />
+        </Suspense>
+      )}
       {schemaStart && (
         <Suspense fallback={null}>
           <SchemaStartDialog />
@@ -223,12 +237,12 @@ export function App() {
       <ThemeGallery />
       <ConfirmDialog
         open={!!asking}
-        // Two wordings: quitting charted, and closing the project (which opening
-        // another one does too).
-        title={asking === "quit" ? t("Save changes before quitting?") : t("Save changes before closing?")}
+        // Three wordings: quitting charted, restarting it in its new version, and closing
+        // the project (which opening another one does too).
+        title={asking === "quit" ? t("Save changes before quitting?") : asking === "update" ? t("Save changes before updating?") : t("Save changes before closing?")}
         message={t("Your changes to %1 will be lost if you don't save them.", state?.project?.name ?? "")}
-        confirm={asking === "quit" ? t("Save and quit") : t("Save")}
-        alternative={asking === "quit" ? t("Quit without saving") : t("Don't save")}
+        confirm={asking === "quit" ? t("Save and quit") : asking === "update" ? t("Save and update") : t("Save")}
+        alternative={asking === "quit" ? t("Quit without saving") : asking === "update" ? t("Update without saving") : t("Don't save")}
         cancel={t("Cancel")}
         onCancel={cancelLeave}
         onAlternative={() => void answer("discard")}
@@ -236,7 +250,10 @@ export function App() {
       />
       <ExportDialog />
       <SqlDialog />
-      <Toasts />
+      <UpdatesDialog />
+      <Toasts>
+        <UpdateNotice />
+      </Toasts>
       {dirty && <span className="visually-hidden">{t("Unsaved changes")}</span>}
     </I18nProvider>
   );

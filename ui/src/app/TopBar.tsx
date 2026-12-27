@@ -22,7 +22,7 @@ import { nativeFrame, nativeMenu } from "./platform";
 /** The File menu, by command. On macOS the system's menu bar lists these (nativeMenu.ts). */
 export const FILE_MENU = ["new-project", "start-from-schema", "samples", "open", "save", "save-bundle", null, "get-data", "refresh", "import-pbip", "import-ossie", null, "export-pbip", "export-ossie", "export-pdf", null, "close"];
 export const EXPORT_MENU = ["export-pbip", "export-pdf", "save-bundle", "export-ossie"];
-export const HELP_MENU = ["help", null, "docs", "report-problem", "discussions", null, "about"];
+export const HELP_MENU = ["help", null, "docs", "report-problem", "discussions", null, "check-updates", "about"];
 
 /** 1: no words on Command palette and the layout's name. 2: none on Export. 3: a short name. */
 const LEVELS = 3;
@@ -38,7 +38,7 @@ export function TopBar({ project }: { project: ProjectSnapshot }) {
   const roving = useRoving(row);
   const entries = (ids: (string | null)[]): (MenuEntry | null)[] =>
     ids.flatMap((id) =>
-      id === null ? [null] : hidden.includes(commandDef(id)?.hide ?? "") ? [] : [commandEntry(id, commands, t, { label: id === "close" ? t("Close project") : undefined, disabled: id === "save" && !project.dirty })],
+      id === null ? [null] : id === "check-updates" && !commands.has(id) ? [] : hidden.includes(commandDef(id)?.hide ?? "") ? [] : [commandEntry(id, commands, t, { label: id === "close" ? t("Close project") : undefined, disabled: id === "save" && !project.dirty })],
     );
   return (
     <header className="topbar">

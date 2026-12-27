@@ -18,11 +18,15 @@ charted-engine.workspace = true
 duckdb.workspace = true
 tauri.workspace = true
 tauri-plugin-window-state = "2"
+# Updates (src/updates.rs). Without `zip`, which only reads Tauri 1's archives.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
 serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true
 tracing.workspace = true
 url = "2"
+# Stopping a download that is under way (Tauri runs on it already).
+tokio = { version = "1", features = ["macros", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["tokio", "file_chooser"] }
@@ -41,6 +45,11 @@ tauri-plugin-opener = "2"
 # The version tao links: used to ask before the system's Quit ends the app
 # (src/leaving.rs, `terminate`).
 objc2 = "0.6"
+
+[dev-dependencies]
+# An app with no window, for the updater's tests.
+tauri = { workspace = true, features = ["test"] }
+tempfile = "3"
 
 [features]
 # Release builds serve the UI from the binary instead of the Vite dev server.

@@ -8,6 +8,20 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- charted looks for a newer version of itself, at most once a day, and says so in a corner of
+  the window. Nothing is downloaded or installed until you choose to, a download is refused
+  unless charted's makers signed it, and unsaved changes are asked about before the restart.
+  *Check for updates…* (Help, or the charted menu on a Mac) looks at once and has the switch to
+  turn the daily look off. Copies from Homebrew, winget, pacman, a `.deb` or the `.msi` are told
+  where their update comes from. The request says nothing about you
+  ([PRIVACY.md](docs/PRIVACY.md)). It starts working with the first release made with a
+  signing key.
+- Packages for more Linux systems: a `.deb` and an AppImage, for x86_64 and aarch64 (Ubuntu
+  22.04, Debian 12 and newer).
+- Get data from PostgreSQL connects first and lists the tables and views you can read, by
+  schema, to choose one or several from. Schema and table names are no longer typed in.
+- When a refresh or a load needs a database password or a connector, charted asks for it and
+  goes on. A password the server refuses can be entered again.
 - A gallery of sample reports, from the Welcome screen, the File menu and the command
   palette: an executive summary, sales against target, a budget variance, a support desk and
   the Harbor & Pine sales page. Each answers one question, and names the idea behind its
@@ -251,6 +265,19 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- PostgreSQL, tried for the first time on real servers:
+  - After a column changed on the server, Refresh and previews missed it, failed, or showed
+    wrong values without an error, until charted was restarted. They now read the table as it is.
+  - `money` and columns of a domain type loaded as text, and arrays, enums, intervals and
+    composite values as types charted doesn't have. They load as numbers, dates and text.
+    `infinity` dates load as blank.
+  - A wrong password couldn't be corrected. Cancelling the password or download question
+    asked it again at once.
+  - A project whose database can't be reached opens, with those tables empty and a banner
+    that offers Refresh. It used not to open at all.
+  - A server that doesn't answer is given up on after 10 seconds.
+  - Errors say what is wrong (the server's name, the port, the password, the database, the
+    table, the right to read it) and what to do, in your language.
 - What a first look at exports in Power BI Desktop showed otherwise than charted: tables whose
   columns were a little too wide got scroll bars over their numbers; rows, headers and totals
   had the colour of a card on the page, or the page's on a card; five small charts in a row
@@ -405,6 +432,10 @@ afterwards from the Git history and the docs.
 
 ### Security
 
+- The release workflow signs what it builds when the certificates are there: the Mac app and
+  its DuckDB library with a Developer ID, notarised, with the hardened runtime; the Windows
+  installers and programs with Azure Artifact Signing. The keys are out of reach of pull
+  requests and of the code that is compiled.
 - Saving a bundle stops when a link in the project leads out of its folder, and names it. The
   bundle took the files there along, so a project from someone else could have made you
   send on files of your own.

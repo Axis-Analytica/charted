@@ -7,6 +7,7 @@
 use charted_agent::host::{AgentRequest, Push};
 use charted_core::env::EnvSnapshot;
 use charted_core::env::watch::EnvPaths;
+use charted_core::updates::UpdateRequest;
 use charted_core::{ApiError, App};
 use serde_json::{Value, json};
 use std::net::TcpListener;
@@ -14,6 +15,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tungstenite::Message;
 use tungstenite::handshake::server::{Request as HsRequest, Response as HsResponse};
+
+fn lock(app: &Mutex<App>) -> std::sync::MutexGuard<'_, App> {
+    app.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
@@ -37,12 +42,36 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                 .retain(|tx| tx.send(Message::Text(text.clone().into())).is_ok());
         })?
     };
+    // Updates follow a script (`CHARTED_DEV_UPDATES`, a file); without one there are none.
+    let updates = {
+        let windows = windows.clone();
+        let state_dir = lock(&app).state_dir().to_path_buf();
+        let core = app.clone();
+        let feed = charted_core::updates::ScriptedFeed {
+            file: std::env::var_os("CHARTED_DEV_UPDATES")
+                .map(PathBuf::from)
+                .unwrap_or_default(),
+            dirty: Box::new(move || lock(&core).is_dirty()),
+        };
+        Arc::new(charted_core::updates::Updates::new(
+            Arc::new(feed),
+            &state_dir,
+            move |status| {
+                let text = json!({ "event": "updates", "payload": status }).to_string();
+                windows
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .retain(|tx| tx.send(Message::Text(text.clone().into())).is_ok());
+            },
+        ))
+    };
     eprintln!("charted dev server on ws://127.0.0.1:{port}");
     for stream in listener.incoming() {
         let stream = stream?;
         let app = app.clone();
         let host = host.clone();
         let windows = windows.clone();
+        let updates = updates.clone();
         let token = token.to_string();
         std::thread::spawn(move || {
             // The handshake callback's error type is fixed by tungstenite.
@@ -163,6 +192,29 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                             .handle(r)
                             .map(|s| serde_json::to_value(s).unwrap())
                             .map_err(charted_agent::host::api_error),
+                        Err(e) => Err(ApiError {
+                            code: "invalid".into(),
+                            message: e.to_string(),
+                            detail: None,
+                        }),
+                    },
+                    "updates" => match serde_json::from_value::<UpdateRequest>(params) {
+                        Ok(r) => {
+                            let (tx, updates) = (tx.clone(), updates.clone());
+                            std::thread::spawn(move || {
+                                // A window that starts stands in for the app's timer.
+                                if r == UpdateRequest::Status {
+                                    updates.tick();
+                                }
+                                let _ = tx.send(match updates.handle(r) {
+                                    Ok(v) => Message::Text(
+                                        json!({ "id": id, "ok": v }).to_string().into(),
+                                    ),
+                                    Err(e) => error(id, e),
+                                });
+                            });
+                            continue;
+                        }
                         Err(e) => Err(ApiError {
                             code: "invalid".into(),
                             message: e.to_string(),

@@ -45,6 +45,11 @@ Focused runs:
   Leave `CHROMIUM_PATH` out to use Playwright's own Chromium
   (`pnpm exec playwright install chromium` once).
   The specs share one sample project, so a spec that changes it must undo the change.
+- **PostgreSQL:** needs a server the tests may make databases and users on, so they are
+  ignored without one. Give it as
+  `CHARTED_TEST_POSTGRES=postgresql://postgres:PASSWORD@127.0.0.1:5432`, then
+  `bin/heavy cargo test -p charted-core --test postgres -- --ignored` and the
+  `postgres.spec.ts` end-to-end spec.
 
 ## How the code is laid out
 
@@ -82,7 +87,9 @@ Focused runs:
 - **The UI isn't run through a formatter.** Match the surrounding style; lines are
   hand-wrapped at about 200 columns. Rust uses `cargo fmt`.
 - **Write commit messages that say what changed and why**, in plain sentences.
-- **No telemetry, ever.** The network is used only for what the user asks for.
+- **No telemetry, ever.** The network is used only for what the user asks for,
+  and for the daily look for a newer version, which sends nothing and can be turned off
+  ([docs/PRIVACY.md](docs/PRIVACY.md)). Nothing may be added to that request.
 
 ## Licence
 

@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AgentEvent } from "./generated/AgentEvent";
 import type { AppState } from "./generated/AppState";
 import type { EnvSnapshot } from "./generated/EnvSnapshot";
+import type { UpdateStatus } from "./generated/UpdateStatus";
 import type { PickOptions, Transport } from "./transport";
 
 function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
@@ -46,6 +47,8 @@ export const tauriTransport: Transport & { printPdf?(path: string, width: number
     return off;
   },
   quitQuestion: (heard) => invoke("quit_question", { heard }),
+  updates: (request) => invoke("updates", { request }),
+  onUpdates: (callback) => subscribe<UpdateStatus>("update-status", callback),
   setTitle: (title) => void getCurrentWindow().setTitle(title),
   openIssue: (url) => invoke("open_issue", { url }),
   ...(/Linux/.test(navigator.userAgent) ? { printPdf: (path: string, width: number, height: number) => invoke<void>("print_pdf", { path, width, height }) } : {}),

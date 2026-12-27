@@ -9,8 +9,10 @@ import type { EnvSnapshot } from "../bridge/generated/EnvSnapshot";
 import type { Model } from "../bridge/generated/Model";
 import type { Request } from "../bridge/generated/Request";
 import type { AppTheme } from "../design/appThemes";
+import { postgresGuide } from "../query/postgresGuide";
 import { newer } from "./revision";
 import { decides, track } from "./settle";
+import { askFor, needOf } from "./sourceNeeds";
 import { toast } from "./toasts";
 
 interface Store {
@@ -46,15 +48,23 @@ export const useApp = create<Store>()((set, get) => ({
   setEnv: (env, look) => set({ env, look }),
   rpc(request, busy) {
     const send = async () => {
-      if (busy) set({ busy });
-      try {
-        applyState(await transport.rpc(request));
-        return true;
-      } catch (e) {
-        toast({ kind: "error", ...(pbixGuide(e) ?? { title: errorMessage(e) }) });
-        return false;
-      } finally {
-        if (busy) set({ busy: null });
+      // Again for as long as the user gives what a source needs (a connector, a password).
+      for (;;) {
+        if (busy) set({ busy });
+        try {
+          applyState(await transport.rpc(request));
+          return true;
+        } catch (e) {
+          const need = needOf(e);
+          if (!need) {
+            toast({ kind: "error", ...(pbixGuide(e) ?? postgresGuide(e) ?? { title: errorMessage(e) }) });
+            return false;
+          }
+          if (busy) set({ busy: null });
+          if (!(await askFor(need))) return false;
+        } finally {
+          if (busy) set({ busy: null });
+        }
       }
     };
     // The promise itself, not one that follows it: what callers do with the new state (go

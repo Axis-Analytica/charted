@@ -25,6 +25,7 @@ pub mod os;
 pub mod pbimport;
 pub mod pbit;
 pub mod pbix;
+pub mod postgres;
 pub mod project;
 pub mod queryedit;
 pub mod recent;
@@ -39,6 +40,7 @@ pub mod shown;
 pub mod sources;
 pub mod stored;
 mod types;
+pub mod updates;
 pub mod visualq;
 pub mod workspace;
 

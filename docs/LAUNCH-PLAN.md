@@ -164,7 +164,7 @@ has had a run by hand on Windows** (stage 28).
 | 1 One trunk, 2 Conformance fixes | **Done** | |
 | 3 Docs | **Done**, kept up as things change | |
 | 4 Platform basics, 5 Native chrome | Built, checked on a Mac | Windows |
-| 6 Signed releases and updates | Windows setup program built and tried in CI; the rest **to do** | Signing (waits on stage 0), the updater, the package lists |
+| 6 Signed releases and updates | Built 2026-12-27: the updater, signing on both systems when the secrets are there, `.deb` and AppImage, cask and winget files | The owner's keys and certificates (stage 0), a first run of the workflow, the release itself |
 | 7 Loose platform ends | After launch, unless there is room | |
 | 8 A designed look | Themes checked on a Mac; the toolbar is in | The toolbar in the real Mac app |
 | 9 First five minutes | Built, checked on a Mac | Windows |
@@ -277,6 +277,14 @@ certificates.*
   longer claims `.pbip` files on Windows, where they belong to Power BI Desktop.*
 - An updater (Tauri's plugin with GitHub Releases); package-manager installs show a
   notice instead.
+- **Progress (2026-12-27).** The updater is built, and stays off until the app has the public
+  key: rules in `crates/core/src/updates.rs`, the network in `src-tauri/src/updates.rs`. The
+  release workflow signs and notarises when the secrets of the GitHub environment `release`
+  are there, and builds as before when they aren't. It also builds the `.deb` and AppImage,
+  and fills in the Homebrew cask and winget manifests (`packaging/`). Not seen working yet:
+  anything that needs a certificate, the Linux packages and the Windows changes (no run of
+  the workflow since). The owner's steps are in [SIGNING-SETUP.md](SIGNING-SETUP.md), Parts 3
+  to 5.
 - Generate and bundle `THIRD_PARTY_LICENSES` (fonts, DuckDB, crates, npm).
 - A Homebrew tap, a winget manifest, an AppImage and `.deb`.
 - Release v1.8.0 with installers attached; update the README's install section.
@@ -479,7 +487,8 @@ L. Strong for the mapping, standard for settings.*
   on a Mac ([demos/pbix.md](demos/pbix.md)).
 
 **Stage 18. Data sources.** *After launch, unless testers hit it. L. Standard.*
-- PostgreSQL checked against a real server; MySQL; SQL Server through a Rust driver.
+- Done: PostgreSQL checked against real servers, and tested on them in CI.
+- MySQL; SQL Server through a Rust driver.
 - M parameters, since server and database names live there.
 
 **Stage 18a. JSON columns, the follow-ups.** *Should; the Power BI check is launch. M.

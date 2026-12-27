@@ -6,6 +6,7 @@ mod menu;
 mod pdf;
 mod pick;
 mod screenshot;
+mod updates;
 
 use charted_agent::host::{AgentRequest, AgentStatus, Host, Push};
 use charted_core::env::EnvSnapshot;
@@ -261,6 +262,8 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
     });
     charted_core::crash::install_hook(state_dir());
     let app = Arc::new(Mutex::new(App::new(state_dir())));
+    // A screenshot or PDF run is a command, not somebody at work: it asks nothing.
+    let alone = screenshot.is_some() || export_pdf.is_some();
     let shared = Shared {
         app,
         agent: Mutex::new(None),
@@ -270,11 +273,11 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
         fullscreen: Default::default(),
     };
     // A screenshot or PDF run has nobody to answer "save changes?": its exit is final.
-    if screenshot.is_some() || export_pdf.is_some() {
+    if alone {
         shared.quit.confirm();
     }
 
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     // Linux uses the desktop portal and xdg-open instead.
     #[cfg(not(target_os = "linux"))]
     let builder = builder
@@ -320,7 +323,8 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             spike_arrow,
             pdf::print_pdf,
             pdf::print_dialog,
-            pdf::exit_with
+            pdf::exit_with,
+            updates::updates
         ])
         .setup(move |tauri_app| {
             #[cfg(target_os = "macos")]
@@ -350,6 +354,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
                 }
                 Err(e) => eprintln!("charted: the agent's socket couldn't start: {e}"),
             }
+            tauri_app.manage(updates::start(tauri_app.handle(), alone));
             if let Some(file) = screenshot.clone() {
                 screenshot::schedule(tauri_app.handle().clone(), file);
             }
@@ -386,18 +391,23 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             // Let queries still running on other threads finish (or stop) before the
             // process exits and DuckDB's static data goes away.
             if let RunEvent::Exit = event {
-                if let Some(host) = app_handle
-                    .state::<Shared>()
-                    .agent
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .take()
-                {
-                    host.shutdown();
-                }
-                charted_core::api::shutdown(std::time::Duration::from_secs(3));
+                end_work(app_handle);
             }
         });
+}
+
+/// Ends the agent and the running queries, before the process goes.
+fn end_work(handle: &tauri::AppHandle) {
+    let host = handle
+        .state::<Shared>()
+        .agent
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .take();
+    if let Some(host) = host {
+        host.shutdown();
+    }
+    charted_core::api::shutdown(std::time::Duration::from_secs(3));
 }
 
 /// Apps opened from the Finder get launchd's short PATH, without Homebrew or

@@ -1,7 +1,7 @@
 //! Reading sources for queries: Excel sheets (read with calamine into a cached CSV),
 //! DuckDB extensions for databases (installed only after the user agrees, as they are
-//! downloaded), PostgreSQL connections (password from the desktop keyring), and noticing
-//! when a source file changes or disappears.
+//! downloaded), and noticing when a source file changes or disappears. PostgreSQL's
+//! connections are in `postgres`.
 
 use calamine::{Data, Reader, open_workbook_auto};
 use charted_compiler::steps::{self, Ctx, Query, Source};
@@ -825,86 +825,27 @@ pub fn load_extensions(
     names.sort();
     names.dedup();
     for name in names {
-        if !installed(db, name) {
-            if !consent.extensions.iter().any(|e| e == name) {
-                return Err(CoreError::Consent(name.to_string()));
-            }
-            db.execute(&format!("INSTALL {name}")).map_err(|e| {
-                CoreError::Invalid(format!("couldn't download DuckDB's {name} extension: {e}"))
-            })?;
+        load_extension(db, name, consent)?;
+    }
+    Ok(())
+}
+
+/// Loads one extension, as `load_extensions` does.
+pub fn load_extension(db: &Database, name: &str, consent: &Consent) -> Result<(), CoreError> {
+    if !installed(db, name) {
+        if !consent.extensions.iter().any(|e| e == name) {
+            return Err(CoreError::Consent(name.to_string()));
         }
-        db.execute(&format!("LOAD {name}")).map_err(|e| {
-            CoreError::Invalid(format!("couldn't load DuckDB's {name} extension: {e}"))
+        db.execute(&format!("INSTALL {name}")).map_err(|e| {
+            CoreError::Invalid(format!("couldn't download DuckDB's {name} extension: {e}"))
         })?;
     }
-    Ok(())
+    db.execute(&format!("LOAD {name}"))
+        .map_err(|e| CoreError::Invalid(format!("couldn't load DuckDB's {name} extension: {e}")))
 }
 
-const KEYRING_SERVICE: &str = "charted";
-
-fn keyring_user(host: &str, port: u16, database: &str, user: &str) -> String {
-    format!("postgresql://{user}@{host}:{port}/{database}")
-}
-
-/// Stores a PostgreSQL password in the desktop keyring.
-pub fn set_password(
-    host: &str,
-    port: u16,
-    database: &str,
-    user: &str,
-    password: &str,
-) -> Result<(), CoreError> {
-    keyring::Entry::new(KEYRING_SERVICE, &keyring_user(host, port, database, user))
-        .and_then(|e| e.set_password(password))
-        .map_err(|e| CoreError::Invalid(format!("couldn't save the password in the keyring: {e}")))
-}
-
-/// Attaches every PostgreSQL database the queries read (read only), with the password
-/// from the keyring. A missing password fails with code `password`.
-pub fn attach_postgres(db: &Database, queries: &[Query]) -> Result<(), CoreError> {
-    for q in queries {
-        let Source::Postgres {
-            host,
-            port,
-            database,
-            user,
-            ..
-        } = &q.source
-        else {
-            continue;
-        };
-        let alias = steps::postgres_alias(host, *port, database, user);
-        let attached = db
-            .query_u64(&format!(
-                "SELECT count(*) FROM duckdb_databases() WHERE database_name = {}",
-                sql::string(&alias)
-            ))
-            .unwrap_or(0)
-            > 0;
-        if attached {
-            continue;
-        }
-        let password =
-            keyring::Entry::new(KEYRING_SERVICE, &keyring_user(host, *port, database, user))
-                .and_then(|e| e.get_password())
-                .map_err(|_| CoreError::Password(format!("{user}@{host}:{port}/{database}")))?;
-        let secret = format!("{alias}_secret");
-        db.execute(&format!(
-            "CREATE OR REPLACE SECRET {} (TYPE postgres, HOST {}, PORT {port}, DATABASE {}, USER {}, PASSWORD {}); ATTACH '' AS {} (TYPE postgres, SECRET {}, READ_ONLY)",
-            sql::ident(&secret),
-            sql::string(host),
-            sql::string(database),
-            sql::string(user),
-            sql::string(&password),
-            sql::ident(&alias),
-            sql::ident(&secret)
-        ))
-        .map_err(|e| CoreError::Invalid(format!("couldn't connect to {host}:{port}/{database}: {e}")))?;
-    }
-    Ok(())
-}
-
-/// Gets everything ready to run the queries and returns the compile context's sheets.
+/// Gets everything ready to run the queries and returns the compile context's sheets, with
+/// how the columns of PostgreSQL tables are read.
 pub fn prepare(
     db: &Database,
     project_dir: &str,
@@ -913,8 +854,10 @@ pub fn prepare(
     consent: &Consent,
 ) -> Result<BTreeMap<String, String>, CoreError> {
     load_extensions(db, queries, consent)?;
-    attach_postgres(db, queries)?;
-    prepare_sheets(project_dir, cache, queries)
+    let tables = crate::postgres::prepare(db, queries)?;
+    let mut sheets = prepare_sheets(project_dir, cache, queries)?;
+    sheets.extend(tables);
+    Ok(sheets)
 }
 
 /// The SQL of a query (up to `upto` steps), ready to run.
@@ -996,6 +939,9 @@ pub enum SourceState {
     /// On the network, by a path that came with an imported file: not looked for until
     /// the user locates it or refreshes (`is_held`).
     Held,
+    /// A database that couldn't be read when the project opened: its table is empty until
+    /// a refresh loads it.
+    Unloaded,
 }
 
 #[cfg(test)]

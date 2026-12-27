@@ -1,10 +1,12 @@
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { useToasts } from "../state/toasts";
 import { Button } from "./Button";
 import { Spinner } from "./misc";
 
-export function Toasts() {
+/** The notifications in the corner; `children` is one that is drawn elsewhere. */
+export function Toasts({ children }: { children?: ReactNode }) {
   const { toasts, dismiss } = useToasts();
   const { t } = useT();
   return (
@@ -27,6 +29,7 @@ export function Toasts() {
           )}
         </div>
       ))}
+      {children}
     </div>
   );
 }

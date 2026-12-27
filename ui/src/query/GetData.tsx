@@ -23,6 +23,7 @@ import { usePreview, useQueryInfo } from "./data";
 import { EnterDataDialog } from "./EnterData";
 import { copyHolder, forgetFile, projectNameFor, recentFiles, rememberFile, searchSources, type SourceChoice, useGetData } from "./getDataState";
 import { ANY_FILE, ConsentDialog, fileFilters, kindOfFile, newQuery, PasswordDialog, projectDir, SourceDialog, type SourceDialogState, type SourceKind, sourceAt } from "./NewSource";
+import { needsPassword, sourceMessage } from "./postgresGuide";
 import { PreviewTable } from "./PreviewTable";
 import { isDirty, uniqueQueryName, useQueryDraft } from "./state";
 import "./query.css";
@@ -53,7 +54,7 @@ interface Staged {
   queries: Query[];
   /** The query previewed. */
   shown: Query;
-  /** A workbook's sheets, each with the query that reads it. */
+  /** A workbook's sheets or a database's tables, each with the query that reads it. */
   sheets?: Query[];
   /** The absolute path of a file picked from disk (remembered among the recent ones). */
   origin?: string;
@@ -210,7 +211,8 @@ function GetData() {
   const failed = preview.error ?? info.error;
   useEffect(() => {
     if (failed?.code === "consent" && failed.detail) setConsent(failed.detail);
-    if (failed?.code === "password" && failed.detail) setPassword(failed.detail);
+    const connection = needsPassword(failed);
+    if (connection) setPassword(connection);
   }, [failed?.code, failed?.detail]);
 
   /** Asks for the preview again, once a connector or a password is there. */
@@ -379,7 +381,7 @@ function GetData() {
                   </span>
                 </div>
                 {staged.sheets && (
-                  <div className="gd-sheets" role="group" aria-label={t("Sheets")}>
+                  <div className="gd-sheets" role="group" aria-label={staged.shown.source.kind === "excel" ? t("Sheets") : t("Tables")}>
                     {staged.sheets.map((q) => {
                       const on = staged.queries.includes(q);
                       return (
@@ -402,15 +404,15 @@ function GetData() {
                   {failed ? (
                     <div className="gd-empty">
                       <p className="qe-error" role="alert">
-                        {failed.message}
+                        {sourceMessage(failed)}
                       </p>
                       {failed.code === "consent" && failed.detail && (
                         <Button size="sm" onPress={() => setConsent(failed.detail!)}>
                           {t("Download…")}
                         </Button>
                       )}
-                      {failed.code === "password" && failed.detail && (
-                        <Button size="sm" onPress={() => setPassword(failed.detail!)}>
+                      {needsPassword(failed) && (
+                        <Button size="sm" onPress={() => setPassword(needsPassword(failed))}>
                           {t("Enter password…")}
                         </Button>
                       )}
@@ -426,7 +428,7 @@ function GetData() {
                 <div className="gd-status">
                   {preview.data && !failed && <span>{rows > PREVIEW_ROWS ? t("%1 columns, the first %2 rows", preview.data.names.length, PREVIEW_ROWS) : t("%1 columns, %2 rows", preview.data.names.length, rows)}</span>}
                   <span className="status-fill" />
-                  <span>{staged.copied ? t("Refresh reads the copy in the project, not the file you dropped.") : t("Types are detected from the file. Change them with Transform first.")}</span>
+                  <span>{staged.copied ? t("Refresh reads the copy in the project, not the file you dropped.") : staged.shown.source.kind === "postgres" ? t("Types come from the database. Change them with Transform first.") : t("Types are detected from the file. Change them with Transform first.")}</span>
                 </div>
               </>
             )}
@@ -441,10 +443,12 @@ function GetData() {
             const f = form;
             setForm(null);
             if (!qs?.length) return;
-            const where = f.kind === "postgres" ? (qs[0]!.source.kind === "postgres" ? `${qs[0]!.source.host}/${qs[0]!.source.database}` : "") : f.path;
+            const from = qs[0]!.source;
+            const where = from.kind === "postgres" ? (qs.length > 1 ? from.host : `${from.host}/${from.database}`) : f.kind === "postgres" ? "" : f.path;
+            const title = from.kind === "postgres" && qs.length > 1 ? from.database : qs[0]!.name;
             setError(null);
             copy.hold(null);
-            setStaged({ title: qs[0]!.name, where, queries: qs, shown: qs[0]!, origin: f.kind === "sqlite" && project ? absolute(project.path, f.path) : undefined });
+            setStaged({ title, where, queries: qs, shown: qs[0]!, sheets: qs.length > 1 ? qs : undefined, origin: f.kind === "sqlite" && project ? absolute(project.path, f.path) : undefined });
           }}
         />
       )}
@@ -462,8 +466,8 @@ function GetData() {
           }}
         />
       )}
-      {consent && <ConsentDialog name={consent} onDone={() => (setConsent(null), again())} />}
-      {password && <PasswordDialog connection={password} onDone={() => (setPassword(null), again())} />}
+      {consent && <ConsentDialog name={consent} onDone={(given) => (setConsent(null), given && again())} />}
+      {password && <PasswordDialog connection={password} refused={failed?.code === "passwordRefused"} onDone={(given) => (setPassword(null), given && again())} />}
     </>
   );
 }

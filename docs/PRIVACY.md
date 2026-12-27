@@ -1,13 +1,44 @@
 # Privacy
 
-charted runs on your computer. It has no account, no telemetry and no update check, and
-it has no server of its own. This page lists what can leave your machine, and when.
+charted runs on your computer. It has no account and no telemetry, and it has no server of
+its own. It asks GitHub once a day at most whether there is a newer version, which you can
+turn off. This page lists what can leave your machine, and when.
 The HTML comments name the code behind each statement, for checking it again.
 
-## Nothing on its own
+## Nothing else on its own
 
-<!-- crates/*/Cargo.toml and src-tauri/Cargo.toml: no HTTP client at run time (ureq is a build dependency of libduckdb-sys). src-tauri/tauri.conf.json: CSP connect-src is 'self' and ipc. -->
-charted's own code has no web client. The window may only connect to the app itself.
+<!-- crates/*/Cargo.toml: no HTTP client at run time (ureq is a build dependency of libduckdb-sys); src-tauri/Cargo.toml: tauri-plugin-updater brings the only one, used by src-tauri/src/updates.rs alone. src-tauri/tauri.conf.json: CSP connect-src is 'self' and ipc. -->
+Looking for updates is the only thing charted's own code does on the web, and the only
+thing charted does without being asked. The window may only connect to the app itself.
+
+## Updates
+
+<!-- crates/core/src/updates.rs: DAY, tick, check, download; src-tauri/src/updates.rs: ask, fetch; src-tauri/tauri.conf.json: plugins.updater. What is sent is tested in src-tauri/src/updates/tests.rs: a_signed_version_is_found_and_downloaded. -->
+At most once a day while it is open, charted fetches one small file from GitHub, the same
+for everybody:
+
+`https://github.com/Axis-Analytica/charted/releases/latest/download/latest.json`
+
+GitHub passes the request on to its own download servers (`githubusercontent.com`). The
+request says nothing about you, your projects, your system or even your version of charted:
+it names the software that asks (`tauri-plugin-updater` and that library's version), and
+charted compares the version numbers on your computer. As with any web request, GitHub sees
+your internet address; its own privacy statement covers what it does with that.
+
+- **To turn it off:** *Help* (on a Mac, the *charted* menu) > *Check for updates…*, and clear
+  *Check for updates automatically*. charted then asks only when you press *Check now* or
+  choose that command.
+- **Nothing is downloaded until you press *Download*.** That fetches the new version from the
+  same place on GitHub. charted checks that it was signed by charted's makers, and throws it
+  away if not. It is put in place only when you press *Restart and update*.
+- **Copies from a package manager** (Homebrew, winget, pacman, a `.deb` or `.msi`) ask in the
+  same way, and only tell you that there is a new version. They download nothing.
+- **When there is no answer**, the daily check says nothing and waits for the next day.
+- **A build with no signing key in it never asks**, and shows nothing about updates. That is
+  every build until charted's makers have made their key, and always a development build.
+
+What charted keeps about this, on your computer (`updates.json` among its settings): whether
+the check is on, when it last asked, and the version it found.
 
 ## DuckDB extensions
 
@@ -19,9 +50,11 @@ extension installed, charted uses it without asking.
 
 ## Data sources you or a project name
 
-<!-- crates/core/src/sources.rs: prepare, attach_postgres; crates/core/src/session.rs: open_with loads tables with no cached data, refresh, apply_queries, prepared; crates/core/src/pbimport.rs: web sources are not loaded on import. -->
+<!-- crates/core/src/sources.rs: prepare; crates/core/src/postgres.rs: Connection::attach; crates/core/src/session.rs: open_with loads tables with no cached data, refresh, apply_queries, prepared; crates/core/src/pbimport.rs: web sources are not loaded on import. -->
 A query that reads a web address requests that address, and a PostgreSQL query connects
-to that server with the password from your keyring. This happens when the data loads:
+to that server with the password from your keyring. The connection only reads. It is
+encrypted when the server offers that; charted does not check the server's certificate. A
+server you have never given charted a password for is not contacted. This happens when the data loads:
 opening a project that has no cached data yet, Refresh, editing queries and applying
 them. Importing a Power BI project does not fetch web files; the first Refresh does.
 
@@ -113,8 +146,10 @@ if you ask for them when starting it.
   loaded data and recovery files elsewhere in `.cache`. Bundles leave `.cache` out, and
   the `.gitignore` charted writes ignores it. A copy of the whole folder includes it.
 
-<!-- crates/core/src/sources.rs: set_password, KEYRING_SERVICE. -->
-- Database passwords are stored in your system's keyring, not in the project.
+<!-- crates/core/src/postgres.rs: Connection::set_password, problem; crates/core/tests/postgres.rs: the_password_is_never_written_down. -->
+- Database passwords are stored in your system's keyring, not in the project. They are not
+  in bundles, exports, error messages or anything the agent can read. The project does
+  hold the server's name, the database and your user name.
 
 <!-- crates/core/src/crash.rs; src-tauri/src/main.rs: open_issue. -->
 - After a crash charted can open a GitHub issue in your browser with the crash report

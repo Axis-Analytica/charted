@@ -9,10 +9,12 @@ describe("leaving a project with unsaved changes", () => {
     // next project takes its place.
     expect(leavePlan("quit", "save")).toEqual({ requests: ["save"], discardLater: false });
     expect(leavePlan("switch", "save")).toEqual({ requests: ["save"], discardLater: false });
+    expect(leavePlan("update", "save")).toEqual({ requests: ["save"], discardLater: false });
   });
-  it("discards at once when closing or quitting", () => {
+  it("discards at once when closing, quitting or updating", () => {
     expect(leavePlan("close", "discard")).toEqual({ requests: ["discardAndClose"], discardLater: false });
     expect(leavePlan("quit", "discard")).toEqual({ requests: ["discardAndClose"], discardLater: false });
+    expect(leavePlan("update", "discard")).toEqual({ requests: ["discardAndClose"], discardLater: false });
   });
   it("discards only when the next project really opens", () => {
     // Backing out of the file dialog or the New project dialog must lose nothing.

@@ -25,8 +25,12 @@ try {
 }
 
 const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_DOCUMENTS_DIR: join(tmp, "docs"), XDG_RUNTIME_DIR: join(tmp, "run"), CHARTED_AGENT_CMD: `node ${agent}` };
+// Database passwords stay in the process: the tests never touch the machine's keyring.
+env.CHARTED_PASSWORDS = "memory";
 const beside = (name) => join(dirname(agent), name);
 Object.assign(env, { CHARTED_AGENT_PROBE: `node ${beside("fake-probe.mjs")}`, CHARTED_AGENT_TERMINAL: `node ${beside("fake-terminal.mjs")}`, CHARTED_FAKE_AGENT_STATE: join(tmp, "agent-state.json") });
+// New versions come from the script updates.spec.ts writes; without it there are none.
+env.CHARTED_DEV_UPDATES = join(tmp, "updates-script.json");
 // The desktop's Hyprland is hidden, so motion is on as on CI (Hyprland may turn it off).
 delete env.HYPRLAND_INSTANCE_SIGNATURE;
 const exe = process.platform === "win32" && !bin.endsWith(".exe") ? `${bin}.exe` : bin;

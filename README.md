@@ -57,6 +57,8 @@ show differently.
 ## What your AI sees
 
 charted has no server and no telemetry. Without an agent, your data stays where you keep it.
+It looks for a new version of itself once a day at most, sends nothing to do so, and stops if
+you turn that off.
 
 When you ask an agent for something, its maker receives your request, the names in your model,
 and the totals that visuals show. It gets rows only if you allow that. If even names or totals

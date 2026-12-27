@@ -131,11 +131,22 @@ pub fn is_issue_url(url: &str) -> bool {
     url.starts_with(&format!("{REPO}/issues/new?"))
 }
 
+/// The page of a released version (`updates.rs`: what's new, and its files).
+pub fn release_page(version: &str) -> String {
+    format!("{REPO}/releases/tag/v{version}")
+}
+
+fn is_release_page(url: &str) -> bool {
+    url.strip_prefix(&release_page(""))
+        .is_some_and(|v| semver::Version::parse(v).is_ok())
+}
+
 /// The pages of charted's own the app opens in the browser: a new issue (prefilled, or
-/// the choice of templates), Discussions, and the guide (the README, which the Welcome
-/// screen's Documentation link opens). Nothing else.
+/// the choice of templates), Discussions, the guide (the README, which the Welcome
+/// screen's Documentation link opens), and a released version's page. Nothing else.
 pub fn is_project_page(url: &str) -> bool {
     is_issue_url(url)
+        || is_release_page(url)
         || url == format!("{REPO}/issues/new/choose")
         || url == format!("{REPO}/discussions")
         || url == format!("{REPO}#readme")
@@ -169,6 +180,9 @@ mod tests {
         assert!(is_project_page(&format!("{REPO}/discussions")));
         assert!(is_project_page(&format!("{REPO}/issues/new/choose")));
         assert!(is_project_page(&format!("{REPO}#readme")));
+        assert!(is_project_page(&release_page("1.8.0")));
+        assert!(!is_project_page(&release_page("1.8.0/../../../evil")));
+        assert!(!is_project_page(&release_page("")));
         assert!(!is_project_page(&format!("{REPO}#readme-and-more")));
         assert!(!is_project_page(&format!("{REPO}/blob/main/README.md")));
         assert!(!is_project_page(&format!("{REPO}/discussions/../../evil")));

@@ -1,8 +1,9 @@
 // What leaving a project with unsaved changes sends to the core (leave.ts asks the
 // question and carries this out). Pure, so it is tested without a window.
 
-/** Why the project is being left. "switch" replaces it with another project. */
-export type Intent = "close" | "quit" | "switch";
+/** Why the project is being left. "switch" replaces it with another project; "update"
+ * restarts charted in its new version. */
+export type Intent = "close" | "quit" | "switch" | "update";
 export type Answer = "save" | "discard";
 
 /** What an answer sends to the core, in order, before the leaving goes ahead.
