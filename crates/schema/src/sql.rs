@@ -69,11 +69,16 @@ struct Later {
     foreign: Vec<Foreign>,
     /// Statements that aren't about tables, by their first word.
     others: Vec<(u32, String)>,
+    /// What a comment says after something on its line.
+    notes: std::collections::HashMap<u32, String>,
 }
 
 pub fn read(all: Tokens, out: &mut SchemaRead) {
     let list = &all.list;
-    let mut later = Later::default();
+    let mut later = Later {
+        notes: all.notes.iter().cloned().collect(),
+        ..Default::default()
+    };
     let mut alters = Vec::new();
     let mut start = 0;
     let mut depth = 0u32;
@@ -604,6 +609,38 @@ const OPTIONS: &[&str] = &[
     "masked",
 ];
 
+/// The values a comment lists: "Attended, Did not attend, Cancelled" or "monthly / annual".
+/// None for anything that reads like a sentence.
+fn listed(comment: &str) -> Vec<String> {
+    const PROSE: &[&str] = &[
+        "a", "an", "and", "are", "as", "be", "by", "can", "for", "from", "if", "in", "is", "it",
+        "may", "must", "null", "of", "see", "the", "this", "to", "used", "when", "where", "with",
+    ];
+    // "One of: a, b".
+    let text = match comment.split_once(':') {
+        Some((before, after)) if before.split_whitespace().count() <= 3 => after,
+        _ => comment,
+    };
+    let by = [',', '|', ';', '/'].into_iter().find(|c| text.contains(*c));
+    let Some(by) = by else { return Vec::new() };
+    let parts: Vec<&str> = (text.split(by))
+        .map(|p| p.trim().trim_matches(['\'', '"', '.']))
+        .map(|p| p.strip_prefix("or ").unwrap_or(p).trim())
+        .collect();
+    let plain = |p: &&str| {
+        let words: Vec<&str> = p.split_whitespace().collect();
+        (1..=3).contains(&words.len())
+            && p.len() <= 30
+            && p.starts_with(char::is_alphanumeric)
+            && !p.contains(['(', ')', '=', '<', ':', '?', '!'])
+            && !(words.iter()).any(|w| PROSE.contains(&w.to_ascii_lowercase().as_str()))
+    };
+    if !(2..=12).contains(&parts.len()) || !parts.iter().all(plain) {
+        return Vec::new();
+    }
+    sqltypes::distinct(parts.into_iter().map(str::to_string))
+}
+
 /// Reads a column. Gives where the next one starts when the comma before it is missing.
 fn column(
     item: &[Token],
@@ -671,6 +708,10 @@ fn column(
     let mut foreign = None;
     let mut checked = None;
     let mut missed = None;
+    // What a comment on it says: its own (COMMENT '…') or one that ends its line.
+    let mut said = (item.last().filter(|_| item[0].first))
+        .and_then(|t| later.notes.get(&t.line))
+        .cloned();
     while let Some(t) = item.get(at) {
         let next = |w: &str| item.get(at + 1).is_some_and(|t| t.is(w));
         if t.first
@@ -702,6 +743,11 @@ fn column(
         } else if t.is("constraint") {
             // Its name can be any word.
             at += 1;
+        } else if t.is("comment")
+            && let Some(Tok::Text(text)) = item.get(at + 1).map(|t| &t.tok)
+        {
+            said = Some(text.clone());
+            at += 1;
         } else if t.is("check") {
             checked = Some(at + 1);
         } else if t.is("references") {
@@ -721,6 +767,16 @@ fn column(
             }
         }
         at += 1;
+    }
+    if let Some(said) = said
+        && c.values.is_empty()
+        && c.data_type == DataType::String
+        && !key
+        && !c.unique
+        && foreign.is_none()
+        && !crate::rows::is_key_like(&crate::words::split(&c.name))
+    {
+        c.values = listed(&said);
     }
     let name = c.name.clone();
     if b.column(c, line, out) {
