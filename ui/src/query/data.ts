@@ -1,7 +1,7 @@
 // The query editor's requests to the core: a step's preview rows, columns (with SQL and
 // M) and profile, cached by everything they depend on.
 import { tableFromIPC, type Vector } from "apache-arrow";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { type ApiError, isApiError, transport } from "../bridge";
 import type { Analysis } from "../bridge/generated/Analysis";
 import type { Query } from "../bridge/generated/Query";
@@ -55,9 +55,19 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   return p;
 }
 
-/** Forgets everything cached (sources changed on disk). */
+/** Counts the times the cache was cleared: what is on screen then asks again. */
+let epoch = 0;
+const waiting = new Set<() => void>();
+const onClear = (f: () => void) => {
+  waiting.add(f);
+  return () => void waiting.delete(f);
+};
+
+/** Forgets everything cached (sources changed on disk, or a password was given). */
 export function clearQueryCache() {
   cache.clear();
+  epoch++;
+  for (const f of waiting) f();
 }
 
 interface State<T> {
@@ -68,6 +78,7 @@ interface State<T> {
 
 function useCached<T>(key: string | null, load: () => Promise<T>): State<T> {
   const [s, setS] = useState<State<T> & { key: string | null }>({ key: null, data: null, error: null, loading: false });
+  const cleared = useSyncExternalStore(onClear, () => epoch);
   useEffect(() => {
     if (!key) {
       setS({ key, data: null, error: null, loading: false });
@@ -84,7 +95,7 @@ function useCached<T>(key: string | null, load: () => Promise<T>): State<T> {
     };
     // The key captures everything the request depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, cleared]);
   return s;
 }
 

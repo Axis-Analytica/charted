@@ -28,6 +28,7 @@ import { useSchemaStart } from "../schema/state";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
 import { applyState, useApp } from "../state/app";
+import { useSourceNeeds } from "../state/sourceNeeds";
 import { FrameHud } from "./FrameMeter";
 import { KitGallery } from "./KitGallery";
 import { CommandPalette, ShortcutOverlay } from "./Overlays";
@@ -37,6 +38,7 @@ import { Welcome } from "../views/Welcome";
 
 // Get data previews rows, so it brings the query editor's table and Arrow with it: it
 // loads when it is first opened.
+const SourceNeedsDialog = lazy(() => import("../query/SourceNeeds").then((m) => ({ default: m.SourceNeedsDialog })));
 const GetDataDialog = lazy(() => import("../query/GetData").then((m) => ({ default: m.GetDataDialog })));
 
 // Kept out of the start as Get data is.
@@ -106,6 +108,7 @@ export function App() {
   const asking = useLeave((s) => s.asking?.intent ?? null);
   const onOmarchy = useApp((s) => s.look.onOmarchy);
   const getData = useGetData((s) => s.open);
+  const sourceNeed = useSourceNeeds((s) => s.need !== null);
   const gallery = useGallery((s) => s.open);
   const schemaStart = useSchemaStart((s) => s.open);
   const [kit, setKit] = useState(false);
@@ -196,6 +199,11 @@ export function App() {
       {getData && (
         <Suspense fallback={null}>
           <GetDataDialog />
+        </Suspense>
+      )}
+      {sourceNeed && (
+        <Suspense fallback={null}>
+          <SourceNeedsDialog />
         </Suspense>
       )}
       {schemaStart && (
