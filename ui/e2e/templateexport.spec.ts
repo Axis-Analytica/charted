@@ -151,7 +151,7 @@ test("real rows need a choice, a tick and the button, each time", async ({ page 
   let d = await openDialog(page, file);
   await expect(d).toContainText("anyone who gets the file can read every row in it");
   const real = d.getByRole("list", { name: "Tables with real rows" });
-  await expect(real.getByRole("listitem").filter({ hasText: "Customer" })).toContainText(/of .* rows would fit/);
+  await expect(real.getByRole("listitem").filter({ hasText: /^Sales/ })).toContainText(/of .* rows would fit/);
   await expect(d.locator(".template-asks dt")).toHaveText(["Data", "SourceFolder"]);
   await expect(d.locator(".template-asks")).toContainText("Filled in: C:\\Data\\");
   await shot(page, "04-real-default");
