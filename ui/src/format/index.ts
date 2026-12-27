@@ -247,6 +247,14 @@ export function isDateFormat(format: string): boolean {
   return /[ydhsHMmn]/.test(bare) && !/[#0@]/.test(bare);
 }
 
+/** Whether a format can only be a date's: one of the named ones, or nothing but its parts
+ * ("General" and "Percent" have a d or an n too). */
+export function isOnlyDateFormat(format: string): boolean {
+  if (format.trim().toLowerCase() in NAMED_DATE) return true;
+  const bare = format.replace(/\\./g, "").replace(/"[^"]*"/g, "").replace(/am\/pm|a\/p/gi, "");
+  return /[ydh]/i.test(bare) && /^[\s,.:/\-ydhsmnt]+$/i.test(bare);
+}
+
 /** Formats a date with VB-style (Excel: "mm" is month unless next to hours or seconds)
  * or .NET-style ("MM" month, "mm" minutes) tokens. Dates are wall-clock (UTC fields). */
 export function formatDate(value: Date, format: string, locale: string, timeZone = "UTC"): string {
@@ -345,6 +353,8 @@ export function formatValue(value: unknown, type: DataType, format: string | nul
     return d.toLocaleString(locale, { timeZone: zone });
   }
   if (typeof value === "number") {
+    // A measure that gives a date.
+    if (format && isOnlyDateFormat(format)) return formatDate(new Date(value), format, locale);
     if (format) return formatNumberWith(value, format, locale);
     return type === "Int64" ? nf(locale, 1, 0, 0, false).format(value) : new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(value);
   }

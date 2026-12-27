@@ -16,6 +16,14 @@ describe("a number in thousands or millions", () => {
     expect(axisLabel(50_000, change, "en-US")).toBe("+$50K");
   });
 
+  it("leaves dates alone", () => {
+    const day = Date.UTC(2025, 11, 1);
+    expect(withUnits(day, "auto", { type: "Date", format: "yyyy-mm-dd" }, "en-US")).toBe("2025-12-01");
+    expect(withUnits(day, "auto", { type: "Double", format: "yyyy-mm-dd" }, "en-US")).toBe("2025-12-01");
+    expect(withUnits(day, "auto", { type: "Date", format: null }, "en-US")).not.toContain("B");
+    for (const format of ["General", "Percent", "Standard", "General Number"]) expect(withUnits(2_000_000, "auto", { type: "Double", format }, "en-US")).toContain("M");
+  });
+
   it("has no plus when its format has none", () => {
     expect(withUnits(19_545_800, "M", dollars, "en-US", "1")).toBe("$19.5M");
     expect(withUnits(1_500, "K", { type: "Int64", format: "#,0" }, "en-US")).toBe("1.5K");

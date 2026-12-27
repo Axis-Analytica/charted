@@ -2,7 +2,7 @@
 import type { DataType } from "../../bridge/generated/DataType";
 import type { Model } from "../../bridge/generated/Model";
 import type { Projection } from "../../bridge/generated/Projection";
-import { formatValue } from "../../format";
+import { formatValue, isOnlyDateFormat } from "../../format";
 import { columnOf } from "../../state/report";
 
 export interface FieldFormat {
@@ -38,6 +38,8 @@ export function fmt(v: unknown, f: FieldFormat, locale: string): string {
 
 /** Display units for a big number: "auto" picks K, M or B by size, like Power BI. */
 export function withUnits(v: number, units: string, f: FieldFormat, locale: string, decimals?: string | number): string {
+  // A date (the first or last of a column, or a measure's) comes as a number too.
+  if (["Date", "DateTime", "DateTimeTz", "Time"].includes(f.type) || (f.format && isOnlyDateFormat(f.format))) return fmt(v, f, locale);
   const abs = Math.abs(v);
   const places = decimalPlaces(decimals);
   const unit = units === "auto" ? (abs >= 1e9 ? "B" : abs >= 1e6 ? "M" : abs >= 1e4 ? "K" : "none") : units;
