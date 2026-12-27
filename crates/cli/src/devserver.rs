@@ -20,6 +20,16 @@ fn lock(app: &Mutex<App>) -> std::sync::MutexGuard<'_, App> {
     app.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// The desktop's settings. It asks other programs, and a connection waits for them.
+fn desktop(paths: &EnvPaths) -> Value {
+    let start = std::time::Instant::now();
+    let now = serde_json::to_value(EnvSnapshot::read(paths)).unwrap();
+    if start.elapsed().as_secs() >= 2 {
+        eprintln!("reading the desktop took {:?}", start.elapsed());
+    }
+    now
+}
+
 /// The kind of an `rpc` request.
 fn msg_type(msg: &str) -> String {
     serde_json::from_str::<Value>(msg)
@@ -101,8 +111,9 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                     Err(r)
                 }
             };
-            let Ok(mut ws) = tungstenite::accept_hdr(stream, check) else {
-                return;
+            let mut ws = match tungstenite::accept_hdr(stream, check) {
+                Ok(ws) => ws,
+                Err(e) => return eprintln!("a window couldn't connect: {e}"),
             };
             let paths = EnvPaths::from_env();
             // Short read timeouts let one thread both read requests and send replies:
@@ -117,7 +128,7 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .push(tx.clone());
-            let mut env_seen = serde_json::to_value(EnvSnapshot::read(&paths)).unwrap();
+            let mut env_seen = desktop(&paths);
             let mut env_checked = std::time::Instant::now();
             'conn: loop {
                 while let Ok(m) = rx.try_recv() {
@@ -127,7 +138,7 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                 }
                 if env_checked.elapsed() > std::time::Duration::from_millis(400) {
                     env_checked = std::time::Instant::now();
-                    let now = serde_json::to_value(EnvSnapshot::read(&paths)).unwrap();
+                    let now = desktop(&paths);
                     if now != env_seen {
                         env_seen = now.clone();
                         let event = json!({ "event": "env", "payload": now });
@@ -147,7 +158,11 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                     {
                         continue;
                     }
-                    Err(_) => break,
+                    Err(tungstenite::Error::ConnectionClosed) => break,
+                    Err(e) => {
+                        eprintln!("a window's connection broke: {e}");
+                        break;
+                    }
                     Ok(_) => continue,
                 };
                 let Ok(req) = serde_json::from_str::<Value>(&msg) else {
@@ -244,7 +259,7 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                             detail: None,
                         }),
                     },
-                    "env" => Ok(serde_json::to_value(EnvSnapshot::read(&paths)).unwrap()),
+                    "env" => Ok(desktop(&paths)),
                     "pick" => Ok(std::env::var("CHARTED_PICK_RESULT")
                         .map(Value::String)
                         .unwrap_or(Value::Null)),

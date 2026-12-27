@@ -124,8 +124,16 @@ export const coreRpc = (page: Page, request: unknown) =>
     ([url, req]) =>
       new Promise<unknown>((resolve, reject) => {
         const ws = new WebSocket(url as string);
+        const what = (req as { type: string }).type;
+        let sent = false;
+        // Without these a lost answer is a test that waits until its time is up, and no reason.
+        setTimeout(() => reject(new Error(`the core didn't answer ${what} in 45 s (${sent ? "sent" : "never connected"}, socket ${ws.readyState})`)), 45_000);
+        ws.onclose = (ev) => reject(new Error(`the core closed the connection before it answered ${what} (${sent ? "sent" : "not sent"}, ${ev.code})`));
         ws.onerror = () => reject(new Error("no connection to the core"));
-        ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "rpc", params: req }));
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ id: 1, method: "rpc", params: req }));
+          sent = true;
+        };
         ws.onmessage = (ev) => {
           if (typeof ev.data !== "string") return;
           const m = JSON.parse(ev.data);
