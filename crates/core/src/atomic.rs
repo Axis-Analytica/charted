@@ -115,19 +115,53 @@ pub fn retry<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     f()
 }
 
-/// What went wrong with a file, for someone to read.
-pub fn explain(path: &Path, e: &Error) -> String {
-    let file = path.display();
-    if is_busy(e) {
-        return format!(
-            "{file} is in use by another program (a sync program such as OneDrive or Dropbox, or a virus scanner, can do that)"
-        );
-    }
+/// What kind of trouble kept `path` from being written, as an error code of the UI's.
+pub fn trouble(path: &Path, e: &Error) -> &'static str {
+    use ErrorKind::*;
+    // Windows denies access to a file that another program has, and to a folder that isn't
+    // the user's to write in.
+    let denied = cfg!(windows) && e.raw_os_error() == Some(5) && !path.is_file();
     match e.kind() {
-        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "the disk is full".into(),
-        ErrorKind::ReadOnlyFilesystem => format!("the disk {file} is on can't be written to"),
+        _ if is_busy(e) && !denied => "fileInUse",
+        StorageFull | QuotaExceeded | FileTooLarge => "diskFull",
+        PermissionDenied | ReadOnlyFilesystem => "notAllowed",
+        _ => "cantWrite",
+    }
+}
+
+/// What went wrong with a file, for someone to read: the same words for a save, an export
+/// and a template.
+pub fn explain(path: &Path, e: &Error) -> String {
+    say(path, e, &path.display().to_string())
+}
+
+fn say(path: &Path, e: &Error, file: &str) -> String {
+    match trouble(path, e) {
+        "fileInUse" => {
+            format!("another program has {file} open, such as OneDrive, Dropbox or a virus scanner")
+        }
+        "diskFull" => "the disk is full".into(),
+        "notAllowed" => format!("{file} is read-only, or charted may not write there"),
         _ => format!("{file}: {e}"),
     }
+}
+
+/// What to do about it, for something that can go elsewhere.
+pub fn remedy(path: &Path, e: &Error) -> &'static str {
+    match trouble(path, e) {
+        "fileInUse" => "Close it there, or save under another name",
+        "diskFull" => "Free some space, or save on another disk",
+        _ => "Choose another folder",
+    }
+}
+
+/// Both, where the file has been named already.
+pub fn advice(path: &Path, e: &Error) -> String {
+    let what = match trouble(path, e) {
+        "cantWrite" => e.to_string(),
+        _ => say(path, e, "the file"),
+    };
+    format!("{what}. {}", remedy(path, e))
 }
 
 /// Says so of a file that is there and may not be changed. (Unix would let it be replaced.)
@@ -146,7 +180,10 @@ fn beside(path: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    path.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
+    // Two threads can be at the same file.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    path.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()))
 }
 
 /// Writes one file: beside the target, then renamed over it, so that a crash leaves the old
@@ -305,6 +342,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_write_that_fails_leaves_nothing_and_says_what_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder has the name.
+        let p = dir.path().join("a.pbit");
+        std::fs::create_dir(&p).unwrap();
+        std::fs::write(p.join("in"), b"x").unwrap();
+        let e = write(&p, b"one").unwrap_err();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "{e}");
+        assert!(advice(&p, &e).contains("another folder"));
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        assert_eq!(trouble(&p, &full), "diskFull");
+        assert!(advice(&p, &full).contains("Free some space"));
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(trouble(&p, &denied), "notAllowed");
+        #[cfg(windows)]
+        assert_eq!(
+            trouble(&p, &std::io::Error::from_raw_os_error(32)),
+            "fileInUse"
+        );
+    }
+
+    #[test]
     fn replaces_contents_and_leaves_no_temp_files() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.json");
@@ -341,6 +400,9 @@ mod tests {
         let say = |e: &Error| explain(Path::new("page.json"), e);
         assert_eq!(say(&full.unwrap_err()), "the disk is full");
         assert!(say(&Error::from(ErrorKind::ResourceBusy)).contains("OneDrive"));
+        // The same words in a template's message.
+        let busy = advice(Path::new("a.pbit"), &Error::from(ErrorKind::ResourceBusy));
+        assert!(busy.contains("another program has the file open"), "{busy}");
     }
 
     #[test]

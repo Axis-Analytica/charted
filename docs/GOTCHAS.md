@@ -330,6 +330,13 @@ section for the area you are about to change. The layout of the code is in
   drift. A line the TMDL writer learns to write that TMSL has another shape for fails there
   with "a line that isn't known", or in the tests, which read both back
   (`crates/tmdl/tests/both`).
+- **A query that says its rows are made up doesn't prove it.** The cache database keeps a table
+  as it was last loaded, also when the change of its query was never saved. The template export
+  compares the table with the query's files (`is_so` in `crates/core/src/pbit.rs`), and counts
+  it as real when they differ.
+- **Rows can be in a query's text**, in M, or in charted's own note on a query (`chartedQuery`),
+  and not only in its table. `rows_left` looks through the finished model for all three; a new
+  place for rows has to be added there and to `nothing_with_rows_gets_past_the_last_look`.
 - **Words for formatting come from Microsoft's theme schema**, never from Power BI's menus:
   the two differ (`Fit` is "Stretch" in the menu, `Normal` is "Fit", `Data` is "Data
   value"), and case matters (`Left` in tables, `left` in titles). A wrong one imports
@@ -553,6 +560,9 @@ section for the area you are about to change. The layout of the code is in
   A file written past them isn't in the journal, so a crash can leave it newer or older than
   the rest. `saving/tests.rs` stops a save at every step; a new step needs to go through its
   `Disk`, or those tests don't see it.
+- **What kept a file from being written has one set of words**, in a save, an export and a
+  template: `atomic::explain` and `remedy` in English, `ui/src/app/fileTrouble.ts` in the
+  user's language, by the codes of `atomic::trouble`. Don't write such a message anew.
 - **Nothing may hold the app's lock and wait for its turn on the disk** while the work it waits
   for needs the lock to end. `api::handle` lets go of the lock first; a save leaves its outcome
   in the session for whoever has the lock (`Session::end_save`).
@@ -694,6 +704,12 @@ section for the area you are about to change. The layout of the code is in
   (`charted_core::os::login_shell_path`). *Check again* in AI setup reads it anew into
   `search_path()`; the environment itself is never changed after start-up, so find and
   start agents through `provider::Launcher`, not `Command::new("claude")`.
+- **A new way to load rows is a way for real rows to reach an agent.** Nothing has to be told
+  about it: `invented::check` compares the loaded rows themselves. But add it to
+  `crates/agent/tests/made_up.rs`. A new thing that draws on a page and isn't from the rows
+  (a picture, a value kept from before) needs `ShotContext` to leave it out.
+- **A visual's cached answer is for the rows it was read from.** Its key has the project's
+  `loaded` number: the model is the same after a Refresh, the rows aren't.
 - **A check of an agent must stay passive.** No session, no MCP server, no sign-in, no
   token: `--version` and the program's own status command only, and only after its
   help lists that command. Never echo a program's output into an error (it can name

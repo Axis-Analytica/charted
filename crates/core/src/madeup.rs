@@ -318,13 +318,21 @@ fn relationship(schema: &Schema, i: usize, from: (Id, Id), to: (Id, Id)) -> Rela
 }
 
 /// Creates a project called `name` under `parent` with the schema's tables, and gives its
-/// folder. Nothing stays behind when it can't be made.
-pub fn create(parent: &Path, name: &str, schema: &Schema) -> Result<PathBuf, CoreError> {
+/// folder. Nothing stays behind when it can't be made. The user's settings (`state_dir`) keep
+/// which rows were made up here.
+pub fn create(
+    parent: &Path,
+    name: &str,
+    schema: &Schema,
+    state_dir: &Path,
+) -> Result<PathBuf, CoreError> {
     schema.check().map_err(CoreError::Invalid)?;
     let dir = crate::project::create_empty(parent, name)?;
     let made = crate::Session::open(&dir).and_then(|mut s| {
-        s.add_schema(schema)?;
-        s.save()
+        let prints = s.add_schema(schema)?;
+        s.save()?;
+        crate::invented::remember(state_dir, &prints);
+        Ok(())
     });
     if let Err(e) = made {
         // The folder is one we just made.
@@ -352,6 +360,12 @@ fn today() -> i64 {
         .unwrap_or_else(|| (crate::session::now() / 86_400) as i64)
 }
 
+/// Made-up rows for each table of `schema`, as if today were no later than `end`.
+pub(crate) fn rows(schema: &Schema, end: Option<i64>) -> Vec<Rows> {
+    let today = today();
+    rows::make(schema, SEED, end.map_or(today, |e| e.min(today)))
+}
+
 /// The last day that rows made up now have, as text.
 pub(crate) fn last_day() -> String {
     let (y, m, d) = civil_from_days(rows::last_day(today()));
@@ -359,12 +373,13 @@ pub(crate) fn last_day() -> String {
 }
 
 /// Makes up the rows of `schema` and writes them into the project's folder. Gives the
-/// queries that load them, in the schema's order.
+/// queries that load them, in the schema's order, and the fingerprints of their rows
+/// ([`crate::invented`]).
 pub(crate) fn write(
     schema: &Schema,
     project_dir: &Path,
     taken: &dyn Fn(&str) -> bool,
-) -> Result<Vec<Query>, CoreError> {
+) -> Result<(Vec<Query>, Vec<String>), CoreError> {
     let made = rows::make(schema, SEED, today());
     let dir = project_dir.join(DIR);
     let failed =
@@ -373,6 +388,7 @@ pub(crate) fn write(
     let db = Database::open(None, &Default::default())?;
     let mut queries: Vec<Query> = Vec::new();
     let mut files: Vec<PathBuf> = Vec::new();
+    let mut prints: Vec<String> = Vec::new();
     let mut names: HashSet<String> = HashSet::new();
     let written = (|| {
         for (t, rows) in schema.tables.iter().zip(&made) {
@@ -401,6 +417,7 @@ pub(crate) fn write(
             }
             files.push(file(&stem));
             write_table(&db, t, rows, &file(&stem))?;
+            prints.push(crate::invented::fingerprint(&db, "rows", &[])?);
             queries.push(Query {
                 id: uuid::Uuid::new_v4().to_string(),
                 name: t.name.clone(),
@@ -423,18 +440,35 @@ pub(crate) fn write(
         }
         return Err(e);
     }
-    Ok(queries)
+    Ok((queries, prints))
 }
 
 fn write_table(db: &Database, t: &SchemaTable, rows: &Rows, file: &Path) -> Result<(), CoreError> {
-    let columns: Vec<String> = (t.columns.iter())
-        .map(|c| {
-            let ty = charted_compiler::sqltype(c.data_type).unwrap_or("VARCHAR");
-            format!("{} {ty}", sql::ident(&c.name))
+    let columns = t.columns.iter().map(|c| (c.name.as_str(), c.data_type));
+    fill(db, "rows", columns, rows)?;
+    db.execute(&format!(
+        "COPY rows TO {} (FORMAT parquet, COMPRESSION zstd)",
+        sql::string(&file.display().to_string())
+    ))?;
+    Ok(())
+}
+
+/// A table of `db` with made-up rows.
+pub(crate) fn fill<'a>(
+    db: &Database,
+    table: &str,
+    columns: impl Iterator<Item = (&'a str, DataType)>,
+    rows: &Rows,
+) -> Result<(), CoreError> {
+    let columns: Vec<String> = columns
+        .map(|(name, data_type)| {
+            let ty = charted_compiler::sqltype(data_type).unwrap_or("VARCHAR");
+            format!("{} {ty}", sql::ident(name))
         })
         .collect();
+    let table = sql::ident(table);
     db.execute(&format!(
-        "CREATE OR REPLACE TABLE rows ({})",
+        "CREATE OR REPLACE TABLE {table} ({})",
         columns.join(", ")
     ))?;
     let every: Vec<usize> = (0..rows.count).collect();
@@ -445,12 +479,8 @@ fn write_table(db: &Database, t: &SchemaTable, rows: &Rows, file: &Path) -> Resu
                 format!("({})", row.join(", "))
             })
             .collect();
-        db.execute(&format!("INSERT INTO rows VALUES {}", values.join(", ")))?;
+        db.execute(&format!("INSERT INTO {table} VALUES {}", values.join(", ")))?;
     }
-    db.execute(&format!(
-        "COPY rows TO {} (FORMAT parquet, COMPRESSION zstd)",
-        sql::string(&file.display().to_string())
-    ))?;
     Ok(())
 }
 

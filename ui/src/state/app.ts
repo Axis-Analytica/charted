@@ -1,6 +1,7 @@
 // Application state mirrored from the Rust core. Rust is the source of truth: every
 // mutation goes through `rpc`, which returns the complete new state.
 import { create } from "zustand";
+import { fileTrouble } from "../app/fileTrouble";
 import { pbixGuide } from "../app/pbixGuide";
 import { errorMessage, transport } from "../bridge";
 import type { AppState } from "../bridge/generated/AppState";
@@ -65,7 +66,7 @@ export const useApp = create<Store>()((set, get) => ({
         } catch (e) {
           const need = needOf(e);
           if (!need) {
-            toast({ kind: "error", ...(pbixGuide(e) ?? postgresGuide(e) ?? { title: errorMessage(e) }) });
+            toast({ kind: "error", ...(pbixGuide(e) ?? postgresGuide(e) ?? fileTrouble(e) ?? { title: errorMessage(e) }) });
             return false;
           }
           if (busy) set({ busy: null });

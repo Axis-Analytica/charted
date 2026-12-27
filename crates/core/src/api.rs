@@ -449,6 +449,18 @@ pub enum DataRequest {
     ExportCheck {
         themed: bool,
     },
+    /// What a Power BI template of the project would hold and ask (JSON `TemplateCheck`).
+    TemplateCheck {
+        tag: String,
+    },
+    /// Writes the project as a Power BI template (`.pbit`), and answers with what it holds
+    /// (a list of `TemplateTable`). `Cancel` with its tag stops it; so does closing the
+    /// project.
+    ExportTemplate {
+        path: String,
+        options: crate::pbit::PbitOptions,
+        tag: String,
+    },
     /// The bytes of an image file to place on a report page (PNG, JPEG, GIF, WebP or
     /// SVG, at most 5 MB).
     ReadImage {
@@ -600,6 +612,14 @@ pub enum DataJob {
     Tagged(Database, String, Running, String, u64),
     /// Cancelled as a tagged query is.
     Export(Database, Box<ExportJob>, Running, String, u64),
+    /// A template to write, or without a file to look at. Cancelled as a tagged query is.
+    Template(
+        Box<crate::pbit::Work>,
+        Option<(PathBuf, crate::pbit::PbitOptions)>,
+        Running,
+        String,
+        u64,
+    ),
     Explain(Database, Box<crate::explain::Plan>, Running, String, u64),
     FieldValues(Database, String),
     Relationship(Database, String),
@@ -696,6 +716,17 @@ impl DataJob {
                     Ok(serde_json::to_vec(&file).unwrap_or_default())
                 });
             }
+            DataJob::Template(work, file, running, tag, id) => {
+                return running.run_on(&work.conn, &tag, id, |_, cancelled| {
+                    let done = match &file {
+                        Some((path, options)) => {
+                            serde_json::to_vec(&crate::pbit::run(&work, path, options, cancelled)?)
+                        }
+                        None => serde_json::to_vec(&crate::pbit::check(&work, cancelled)?),
+                    };
+                    Ok(done.unwrap_or_default())
+                });
+            }
             DataJob::Explain(db, plan, running, tag, id) => {
                 return running.run(&db, &tag, id, |conn, cancelled| {
                     let found = plan.run(conn, cancelled)?;
@@ -755,6 +786,8 @@ impl DataJob {
 pub struct App {
     session: Option<Session>,
     state_dir: PathBuf,
+    /// Where it is kept which rows charted made up (`crate::invented`).
+    made_up_dir: PathBuf,
     running: Running,
     /// Tags of the exports started since the project was opened, for `close` to stop.
     exports: Mutex<Vec<String>>,
@@ -832,6 +865,18 @@ impl Running {
         id: u64,
         f: impl FnOnce(&charted_engine::Connection, &(dyn Fn() -> bool + Sync)) -> Result<T, CoreError>,
     ) -> Result<T, ApiError> {
+        let conn = db.connection().map_err(CoreError::from)?;
+        self.run_on(&conn, tag, id, f)
+    }
+
+    /// `run`, on a connection that nothing else uses meanwhile.
+    fn run_on<T>(
+        &self,
+        conn: &charted_engine::Connection,
+        tag: &str,
+        id: u64,
+        f: impl FnOnce(&charted_engine::Connection, &(dyn Fn() -> bool + Sync)) -> Result<T, CoreError>,
+    ) -> Result<T, ApiError> {
         let cancelled = || ApiError {
             code: "cancelled".into(),
             message: "the request was cancelled, or a newer one replaced it".into(),
@@ -843,7 +888,8 @@ impl Running {
         let stopping = || SHUTTING_DOWN.load(std::sync::atomic::Ordering::SeqCst);
         // Dropped when this job ends, which ends `RunningQuery::stop`.
         let alive = Arc::new(());
-        let result = db.interruptible(
+        let result = charted_engine::interruptible(
+            conn,
             |handle| {
                 let mut m = self.lock();
                 // A newer query with this tag got here first.
@@ -1009,6 +1055,7 @@ impl App {
             app_theme,
             projects: ProjectsFolder::read(&state_dir),
             session: None,
+            made_up_dir: state_dir.clone(),
             state_dir,
             running: RUNNING.clone(),
             exports: Default::default(),
@@ -1072,8 +1119,12 @@ impl App {
     }
 
     pub fn state(&self) -> Result<AppState, CoreError> {
+        let mut project = self.session.as_ref().map(Session::snapshot).transpose()?;
+        if let (Some(p), Some(s)) = (&mut project, &self.session) {
+            p.all_made_up = crate::invented::shown(s, &self.made_up_dir);
+        }
         Ok(AppState {
-            project: self.session.as_ref().map(Session::snapshot).transpose()?,
+            project,
             recent: recent::list(&self.state_dir),
             version: env!("CARGO_PKG_VERSION").into(),
             crash: crate::crash::pending(&self.state_dir),
@@ -1166,8 +1217,30 @@ impl App {
     /// Adds a schema's tables with made-up rows to the open project, for an agent.
     pub fn add_schema(&mut self, schema: &charted_schema::Schema) -> Result<AppState, ApiError> {
         self.revision += 1;
-        self.session_mut()?.add_schema(schema)?;
+        let prints = self.session_mut()?.add_schema(schema)?;
+        crate::invented::remember(&self.made_up_dir, &prints);
         Ok(self.state()?)
+    }
+
+    /// Whether everything in the open project is rows charted made up, going by the rows
+    /// loaded at this moment ([`crate::invented`]). Never from memory: what an agent may see
+    /// hangs on it.
+    pub fn all_made_up(&self) -> Result<(), crate::invented::Not> {
+        match &self.session {
+            Some(s) => crate::invented::check(s, &self.made_up_dir),
+            None => Err(crate::invented::Not::Empty),
+        }
+    }
+
+    /// Keeps which rows are made up somewhere else than the other settings: a run without a
+    /// window has settings of its own that go when it ends.
+    pub fn keep_made_up_in(&mut self, dir: PathBuf) {
+        self.made_up_dir = dir;
+    }
+
+    /// Goes up with every change, whoever makes it.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Changes the layout for an agent request (its changes undo as one).
@@ -1296,9 +1369,12 @@ impl App {
                 let parent = dir
                     .map(PathBuf::from)
                     .unwrap_or_else(|| self.projects_dir());
+                let made_up = self.made_up_dir.clone();
                 return making(move || match template {
-                    Some(id) => crate::gallery::template::create(&parent, &name, &id, &schema),
-                    None => crate::madeup::create(&parent, &name, &schema),
+                    Some(id) => {
+                        crate::gallery::template::create(&parent, &name, &id, &schema, &made_up)
+                    }
+                    None => crate::madeup::create(&parent, &name, &schema, &made_up),
                 });
             }
             Request::CloseProject => drop(self.close()),
@@ -1386,7 +1462,7 @@ impl App {
                 let project = s.project.clone();
                 let (schema, db) = (s.schema().clone(), s.database().clone());
                 return Ok(Some(Box::new(move || {
-                    let seen = crate::shown::of(&project.model, &schema, &db);
+                    let seen = crate::shown::seen_in(&project.model, &schema, &db, &|| false);
                     let options = options.unwrap_or_default();
                     crate::interop::export_pbip(&project, Path::new(&dir), &options, &seen)?;
                     Ok(None)
@@ -1486,6 +1562,29 @@ impl App {
     }
 
     /// Resolves a data request; run the job after releasing any lock on the `App`.
+    /// A template to make, from the project as it is now.
+    fn template(
+        &self,
+        s: &Session,
+        file: Option<(PathBuf, crate::pbit::PbitOptions)>,
+        tag: &str,
+    ) -> Result<DataJob, ApiError> {
+        let work = crate::pbit::Work::of(s)?;
+        if file.is_some() {
+            let mut exports = self.exports.lock().unwrap_or_else(|p| p.into_inner());
+            exports.push(tag.to_string());
+        }
+        let running = self.running.clone();
+        let id = running.number();
+        Ok(DataJob::Template(
+            Box::new(work),
+            file,
+            running,
+            tag.to_string(),
+            id,
+        ))
+    }
+
     pub fn data_job(&self, request: DataRequest) -> Result<DataJob, ApiError> {
         if let DataRequest::Cancel { tags } = &request {
             self.running.cancel(tags);
@@ -1771,6 +1870,11 @@ impl App {
                 let queries = &s.project.queries;
                 let notes = crate::interop::export_report(model, queries, *themed);
                 return Ok(DataJob::Ready(json(Ok(notes))?));
+            }
+            DataRequest::TemplateCheck { tag } => return self.template(s, None, tag),
+            DataRequest::ExportTemplate { path, options, tag } => {
+                let file = (PathBuf::from(path), options.clone());
+                return self.template(s, Some(file), tag);
             }
             DataRequest::OssieDiff { path } => {
                 let d = crate::interop::import_diff(model, Path::new(path))

@@ -970,3 +970,146 @@ fn what_is_not_done_yet_has_no_date_and_the_rows_end_with_a_month() {
         assert!((0.8..0.97).contains(&share), "{share} in time");
     }
 }
+
+fn texts(cells: &[Cell]) -> HashSet<String> {
+    cells
+        .iter()
+        .filter_map(|c| match c {
+            Cell::Text(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_comment_that_lists_values_gives_the_rows_theirs() {
+    let s = clean(
+        "CREATE TABLE visit (
+           visit_id int PRIMARY KEY,
+           state_code varchar(9) NOT NULL, -- new, old
+           status varchar(20) NOT NULL, -- Attended, Did not attend, Cancelled
+           billing varchar(20) COMMENT 'monthly / annual',
+           note1 varchar(90) COMMENT 'see the wiki, or ask',
+           kind varchar(20) -- the kind of visit, if known
+         );",
+    );
+    let values = |c: &str| s.table("visit").unwrap().column(c).unwrap().values.clone();
+    assert_eq!(
+        values("status"),
+        ["Attended", "Did not attend", "Cancelled"]
+    );
+    assert_eq!(values("billing"), ["monthly", "annual"]);
+    for prose in ["note1", "kind", "state_code"] {
+        assert!(values(prose).is_empty(), "{prose}: {:?}", values(prose));
+    }
+    let rows = make(&s, 24, 20_000);
+    assert_eq!(texts(column(&s, &rows, "visit", "status")).len(), 3);
+}
+
+#[test]
+fn appointments_are_spread_over_every_month_and_booked_before() {
+    let s = clean(
+        "CREATE TABLE specialty (specialty_id int PRIMARY KEY, specialty_name varchar(80), target_days int);
+         CREATE TABLE clinician (clinician_id int PRIMARY KEY, full_name varchar(80), specialty_id int REFERENCES specialty);
+         CREATE TABLE appointment (appointment_id int PRIMARY KEY, clinician_id int REFERENCES clinician, booked_on date NOT NULL, appointment_date date NOT NULL);",
+    );
+    let rows = make(&s, 24, 20_000);
+    let of = |c: &str| column(&s, &rows, "appointment", c);
+    // The clinicians have no day of their own to give them.
+    let mut months = HashSet::new();
+    let mut waits = 0;
+    for (booked, seen) in of("booked_on").iter().zip(of("appointment_date")) {
+        let (Cell::Day(a), Cell::Day(b)) = (booked, seen) else {
+            panic!()
+        };
+        assert!(a <= b);
+        waits += b - a;
+        months.insert((civil(*b).0, civil(*b).1));
+    }
+    assert!(months.len() >= 24, "{} months", months.len());
+    let mean = waits as f64 / of("booked_on").len() as f64;
+    assert!((8.0..50.0).contains(&mean), "{mean} days");
+    assert!(rows[0].count <= 24, "{} specialties", rows[0].count);
+    for target in column(&s, &rows, "specialty", "target_days") {
+        assert!(matches!(target, Cell::Int(7..=90)), "{target:?}");
+    }
+}
+
+#[test]
+fn some_leave_and_say_why_and_some_pay_late() {
+    let s = clean(
+        "CREATE TABLE account (account_id int PRIMARY KEY, account_name varchar(80));
+         CREATE TABLE subscription (subscription_id int PRIMARY KEY, account_id int REFERENCES account, started_on date NOT NULL, cancelled_on date, cancel_reason varchar(80), mrr decimal(9,2));
+         CREATE TABLE lease (lease_id int PRIMARY KEY, start_date date NOT NULL, end_date date, monthly_rent decimal(9,2));
+         CREATE TABLE rent_payment (payment_id int PRIMARY KEY, lease_id int REFERENCES lease, due_date date, amount_due decimal(9,2), amount_paid decimal(9,2));
+         CREATE TABLE trm_ref (trm_cd int PRIMARY KEY, trm_desc varchar(30));
+         CREATE TABLE enrl_fct (enrl_sk int PRIMARY KEY, enrl_dt date, wdrw_dt date, pass_flg char(1), fee_amt decimal(9,2));",
+    );
+    let rows = make(&s, 24, 20_000);
+    let of = |t: &str, c: &str| column(&s, &rows, t, c).to_vec();
+    let left = of("subscription", "cancelled_on");
+    let why = of("subscription", "cancel_reason");
+    for ((from, to), why) in of("subscription", "started_on").iter().zip(&left).zip(&why) {
+        assert_eq!(*to == Cell::Null, *why == Cell::Null);
+        if let (Cell::Day(from), Cell::Day(to)) = (from, to) {
+            assert!(from < to);
+        }
+    }
+    assert!(!texts(&why).contains("Damaged"));
+    let share = |c: &[Cell]| c.iter().filter(|c| **c != Cell::Null).count() as f64 / c.len() as f64;
+    assert!((0.15..0.5).contains(&share(&left)), "{}", share(&left));
+    let withdrew = share(&of("enrl_fct", "wdrw_dt"));
+    assert!((0.15..0.5).contains(&withdrew), "{withdrew}");
+    assert_eq!(
+        texts(&of("enrl_fct", "pass_flg")),
+        HashSet::from(["Y".into(), "N".into()])
+    );
+    let terms = texts(&of("trm_ref", "trm_desc"));
+    assert!(terms.contains("Term 1"), "{terms:?}");
+    // A lease runs for months.
+    for (from, to) in of("lease", "start_date")
+        .iter()
+        .zip(&of("lease", "end_date"))
+    {
+        let (Cell::Day(from), Cell::Day(to)) = (from, to) else {
+            panic!()
+        };
+        assert!(to - from >= 180);
+    }
+    let (mut due, mut paid) = (0.0, 0.0);
+    for (d, p) in of("rent_payment", "amount_due")
+        .iter()
+        .zip(&of("rent_payment", "amount_paid"))
+    {
+        let (Cell::Num(d), Cell::Num(p)) = (d, p) else {
+            panic!()
+        };
+        assert!(p <= d);
+        due += d;
+        paid += p;
+    }
+    assert!((0.8..0.97).contains(&(paid / due)), "{}", paid / due);
+}
+
+#[test]
+fn a_factory_scraps_little_and_stops_for_its_own_reasons() {
+    let s = clean(
+        "Lines: LineNo int PK, Line name text, Target per hour int
+Stop reasons: Reason code text PK, Reason text
+Production log: Date date, LineNo int -> Lines.LineNo, Good pieces int, Scrap pieces int, Run minutes int
+Stops: Stop no int PK, Date date, LineNo int -> Lines.LineNo, Reason code text -> Stop reasons.Reason code, Minutes stopped int",
+    );
+    let rows = make(&s, 24, 20_000);
+    let sum = |c: &str| -> i64 {
+        (column(&s, &rows, "Production log", c).iter())
+            .map(|c| if let Cell::Int(n) = c { *n } else { 0 })
+            .sum()
+    };
+    assert!(sum("Scrap pieces") * 10 < sum("Good pieces"));
+    let reasons = texts(column(&s, &rows, "Stop reasons", "Reason"));
+    assert!(
+        reasons.contains("Breakdown") && !reasons.contains("Changed mind"),
+        "{reasons:?}"
+    );
+    assert!(rows[0].count <= 24, "{} lines", rows[0].count);
+}

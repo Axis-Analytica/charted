@@ -1,7 +1,7 @@
 // Buttons and page navigators. In reading view a click acts; while editing a click
 // selects the visual and Ctrl+click acts (the canvas leaves Ctrl+click on these to them).
 import { ArrowLeft, ArrowRight, Bookmark, ChevronsRight, CircleHelp, CornerDownRight, Info, MessageCircleQuestion, RotateCcw } from "lucide-react";
-import type { CSSProperties, MouseEvent } from "react";
+import { type CSSProperties, type MouseEvent, useContext } from "react";
 import type { Model } from "../../bridge/generated/Model";
 import type { Page } from "../../bridge/generated/Page";
 import type { Visual } from "../../bridge/generated/Visual";
@@ -10,6 +10,7 @@ import { keyLabel } from "../../kit/Kbd";
 import { useReport } from "../../state/report";
 import { buttonAction, goToPage, navigatorPages, runAction } from "../actions";
 import { clear, cssFit, cssImage } from "../backdrop";
+import { isPlain, ShotContext } from "../plainShot";
 import { prop, visualDef } from "../registry";
 import { fontStack } from "../../design/fontNames";
 import { useFit } from "./useFit";
@@ -37,7 +38,8 @@ export function ActionButton({ visual, page, model }: { visual: Visual; page: Pa
   // A state that says nothing keeps the button's own fill, so its text stays readable.
   const fill = (state: string, base: string) => (color(state, "fill") || num(state, "transparency") ? clear(color(state, "fill") || base, num(state, "transparency")) : undefined);
   const own = color("button", "fill") || "var(--bg-raised)";
-  const image = filled ? cssImage(color("button", "image")) : undefined;
+  const withoutPicture = isPlain(useContext(ShotContext));
+  const image = filled && !withoutPicture ? cssImage(color("button", "image")) : undefined;
   const plain = filled && !image && !color("button", "fill") && !num("button", "transparency");
   const border = !!p("button", "border");
   const family = color("button", "fontFamily");

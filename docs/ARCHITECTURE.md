@@ -65,7 +65,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `postgres.rs` | PostgreSQL: passwords in the system keyring, the read-only connection, the list of tables, how each column is read, and errors as what to do. |
 | `madeup.rs` | A schema to tables with made-up rows: writes them as Parquet, says which tables have such rows now and where each table is in its database. |
 | `stored.rs` | The rows inside a `.pbix`: each table to a Parquet file in the project (in batches, through a temporary DuckDB, with limits), which tables still show them, and Power BI's stored results of calculated columns and tables. |
-| `pbit.rs` | The experimental `.pbit` export: which rows it holds, and the choice between those and the real source. |
+| `pbit.rs`, `pbit/standins.rs` | The `.pbit` export: which rows it holds, what a person has to agree to first (`TemplateRows`), a last look for real rows in what is about to be written (`rows_left`), and the choice between the sample and the real source. `standins.rs` makes up rows for any model in a database of its own, so none of the project's can come along. |
 | `interop.rs`, `pbimport.rs`, `bundle.rs` | Export PBIP and Ossie, import Ossie with a diff; import a Power BI project or a `.pbix` (both read into one `Content`, then one path makes the project); `.chartedz` bundles. |
 | `calcgraph.rs`, `calcgroups.rs`, `fieldparams.rs`, `roles.rs` | The calculated-item dependency graph; calculation groups; field parameters; roles and *View as*. |
 | `workspace.rs` | Layout profiles, kept per user in `<state dir>/workspace.json`, with their own undo. |
@@ -157,7 +157,8 @@ A project is a plain folder:
 - `fonts/`: the user's fonts the report uses.
 - `agent.md`: the project's instructions for the agent.
 - The agent does not run in the project: its working folders are under
-  `<state dir>/agent-work/`, and the data access switch is in `<state dir>/agent.json`.
+  `<state dir>/agent-work/`, the data access switches are in
+  `<state dir>/agent.json`, and which rows charted made up in `<state dir>/made-up.json`.
 - `.cache/`: the DuckDB database, the lock, recovery, source stamps and the agent's
   chat. Never shared; a `.chartedz` bundle leaves it out.
 
@@ -350,6 +351,15 @@ Do not reopen these without the owner.
   `packaging/release.mjs`, the same on any machine ([SIGNING-SETUP.md](SIGNING-SETUP.md)).
 - The agent works only through charted's own tools. It gets no shell and no file
   access. charted never handles an AI provider's credentials.
+- **What an agent sees without the switch.** While every row in a project is one charted made
+  up, an agent sees rows, values and pages (the owner's decision, 2026-12-28). The project's
+  own mark (`data/made-up`) proves nothing, since it comes with the project. When charted
+  makes a table up, `invented::remember` keeps a fingerprint of all its values in
+  `<state dir>/made-up.json`, and `App::all_made_up` takes the fingerprint of what is loaded
+  now. `tools::call` asks before each answer and again after it (also that nothing changed
+  between), so nothing that comes in meanwhile gets out. It fails closed. The picture is then
+  drawn plain (`plainShot.ts`): no pictures of the user's, no slicer choice from other data.
+  `ProjectSnapshot::all_made_up` is for the Agent pane only and decides nothing.
 - Layouts are per user, as named profiles. There are no per-project layouts. Floating
   panes stay inside the window. The canvas doesn't move; panes move around it.
 - Linux distribution: GitHub release tarballs, AUR (`charted`, `charted-bin`) and
@@ -542,7 +552,7 @@ checked by `tools/i18n-strings.mjs`), and CI.
 
 - `screenshot_page`: the host emits a snapshot event, `ui/src/agent/PageSnapshot.tsx`
   draws the page off screen and captures it with `html-to-image`. It needs *Let the
-  agent see data*.
+  agent see data*, or a project of made-up rows (below).
 - `agent.md` project instructions, the `remember` and `format_visuals` tools,
   `charted mcp --project DIR` (the tools with no window), and `bin/eval`.
 - Slicer names shown once (`objects.header.text`), layer order for the agent, markdown

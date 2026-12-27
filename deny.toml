@@ -25,6 +25,11 @@ ignore = [
     # charted-core reads font names with ttf-parser. It is unmaintained and has no
     # successor release; replacing it is open work.
     { id = "RUSTSEC-2026-0192", reason = "unmaintained; replacement not done yet" },
+    # On Linux, a program that already runs as the user can send a D-Bus message that cuts
+    # charted off from the bus: its file dialogs and the keyring stop working until it is
+    # restarted. Nothing can be read or changed that way. The fix is in zbus 6.9, which
+    # tauri-plugin-opener can't take yet: look again when it can.
+    { id = "RUSTSEC-2026-0724", reason = "local denial of service only; held back by tauri-plugin-opener" },
 ]
 
 [licenses]

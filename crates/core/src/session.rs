@@ -47,6 +47,9 @@ pub enum CoreError {
     /// tables, with how many rows.
     #[error("this template would hold rows of your data, which anyone who gets the file can read: {}. Nothing was written", .0.join(", "))]
     RealRows(Vec<String>),
+    /// A file that couldn't be written, with what to do about it.
+    #[error("couldn't write {}: {}", .0.display(), crate::atomic::advice(.0, .1))]
+    CantWrite(PathBuf, #[source] std::io::Error),
 }
 
 impl CoreError {
@@ -55,6 +58,9 @@ impl CoreError {
         match self {
             CoreError::Project(ProjectError::NotAProject { .. }) => "notAProject",
             CoreError::Project(ProjectError::TooNew { .. }) => "tooNew",
+            CoreError::Project(
+                ProjectError::NotSaved { code, .. } | ProjectError::NotExported { code, .. },
+            ) => code,
             CoreError::Project(_) => "project",
             CoreError::Change(_) => "invalidChange",
             CoreError::Db(_) => "database",
@@ -69,6 +75,7 @@ impl CoreError {
             CoreError::Postgres(_) => "postgres",
             CoreError::PowerBiDesktopFile(_) => "powerBiDesktopFile",
             CoreError::RealRows(_) => "realRows",
+            CoreError::CantWrite(path, e) => crate::atomic::trouble(path, e),
         }
     }
 
@@ -95,6 +102,10 @@ impl CoreError {
             }
             CoreError::Postgres(p) => serde_json::to_string(p).ok(),
             CoreError::PowerBiDesktopFile(kind) => Some(kind.name().into()),
+            CoreError::CantWrite(path, _)
+            | CoreError::Project(
+                ProjectError::NotSaved { path, .. } | ProjectError::NotExported { path, .. },
+            ) => Some(path.display().to_string()),
             _ => None,
         }
     }
@@ -160,6 +171,16 @@ pub struct ProjectSnapshot {
     /// The tables whose rows are made up (see [`crate::madeup`]).
     #[serde(default)]
     pub made_up: Vec<crate::madeup::MadeUpTable>,
+    /// Everything in the project is rows charted made up on this computer, so an agent may
+    /// see it unless the user turned that off (see [`crate::invented`]). For display: what
+    /// an agent gets is checked anew each time.
+    #[serde(default)]
+    pub all_made_up: bool,
+    /// Another number after each time rows were loaded: what a visual showed before may be
+    /// out of date though the model is the same.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub loaded: u64,
     /// The roles of visuals that use field parameters, with the fields picked in them
     /// (see [`crate::fieldparams`]), by visual id.
     #[serde(default)]
@@ -287,6 +308,12 @@ impl Drop for Lock {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// A number no load before had, in this project or another.
+fn next_load() -> u64 {
+    static LOADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    LOADS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn now() -> u64 {
@@ -483,6 +510,10 @@ pub struct Session {
     schema: crate::visualq::Schema,
     /// What each calculated column was last computed from (expression, type, relationships).
     calc_state: std::collections::HashMap<String, String>,
+    /// Which load the rows are from ([`next_load`]).
+    loaded: u64,
+    /// The fingerprints of loaded tables since the last load, for display only.
+    pub(crate) prints: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// Why calculated tables and columns could not be computed, by id.
     calc_errors: std::collections::BTreeMap<String, String>,
     recovery: Option<RecoveryInfo>,
@@ -714,6 +745,8 @@ impl Session {
             schema,
             calc_state: Default::default(),
             calc_errors: Default::default(),
+            loaded: next_load(),
+            prints: Default::default(),
             recovery,
             import_report: None,
             consent,
@@ -733,6 +766,11 @@ impl Session {
 
     pub fn database(&self) -> &Database {
         &self.db
+    }
+
+    /// Whether a calculated table or column couldn't be worked out, or has old values.
+    pub(crate) fn calc_error(&self, id: &str) -> bool {
+        self.calc_errors.contains_key(id)
     }
 
     /// Column types of the loaded tables.
@@ -798,6 +836,8 @@ impl Session {
             import_report: self.import_report.clone(),
             calc_errors: self.calc_errors.clone(),
             made_up: crate::madeup::tables(&self.project.model, &self.project.queries),
+            all_made_up: false,
+            loaded: self.loaded,
             expanded_roles: crate::fieldparams::expanded(&self.project.model),
         })
     }
@@ -1433,8 +1473,12 @@ impl Session {
     }
 
     /// Adds a schema's tables with made-up rows, and its relationships (see
-    /// [`crate::madeup`]). Clears undo, as Apply does.
-    pub fn add_schema(&mut self, schema: &charted_schema::Schema) -> Result<(), CoreError> {
+    /// [`crate::madeup`]). Clears undo, as Apply does. Gives the fingerprints of the rows, for
+    /// [`crate::invented::remember`].
+    pub fn add_schema(
+        &mut self,
+        schema: &charted_schema::Schema,
+    ) -> Result<Vec<String>, CoreError> {
         let found = crate::madeup::check(schema.clone());
         if let Some(e) = found.error {
             return Err(CoreError::Invalid(e));
@@ -1451,7 +1495,7 @@ impl Session {
                 )));
             }
         }
-        let made = crate::madeup::write(&schema, &self.project.dir, &|name| {
+        let (made, prints) = crate::madeup::write(&schema, &self.project.dir, &|name| {
             self.project.queries.iter().any(|q| q.table == name)
                 || model.tables.iter().any(|t| t.source == name)
         })?;
@@ -1469,7 +1513,7 @@ impl Session {
         self.commit(LABEL, changes)?;
         self.history.forget();
         self.write_recovery();
-        Ok(())
+        Ok(prints)
     }
 
     /// Loads every query again from its sources (Refresh).
@@ -1621,6 +1665,11 @@ impl Session {
         // The loaded tables are new: their views and calculated columns start again.
         self.indexes = SharedIndexes::default();
         self.calc_state.clear();
+        self.loaded = next_load();
+        self.prints
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clear();
         self.schema = crate::visualq::Schema::read(&self.db, &self.project.model);
         if !changes.is_empty() {
             self.commit(label, changes)?;

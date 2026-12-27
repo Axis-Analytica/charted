@@ -96,8 +96,8 @@ function AgentCard({ agent, status }: { agent: AgentInfo; status: AgentStatus })
       </p>
       <p className="field-hint">
         {agent.headless
-          ? t("It sees the names in your model, your report's pages and visuals, and the totals of the visuals it checks. Rows only if Let the agent see data is on. It can't read your files or run commands.")
-          : t("It sees the same through charted's tools, and rows only if Let the agent see data is on. It keeps its own tools for files and commands, and asks before using them as usual.")}
+          ? t("It sees the names in your model, your report's pages and visuals, and the totals of the visuals it checks. Pages, rows and values only if Let the agent see data is on, or while charted made up all of the project's data. It can't read your files or run commands.")
+          : t("It sees the same through charted's tools, and pages, rows and values only if Let the agent see data is on, or while charted made up all of the project's data. It keeps its own tools for files and commands, and asks before using them as usual.")}
       </p>
       {agent.error && <Banner tone="warning">{agent.error}</Banner>}
       <div className="agent-card-actions">

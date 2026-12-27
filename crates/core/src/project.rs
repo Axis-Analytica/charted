@@ -44,7 +44,12 @@ pub enum ProjectError {
     #[error(
         "couldn't save: {why}. The files in the project's folder are as they were, and your changes are still here. Save again once that is solved."
     )]
-    NotSaved { why: String },
+    NotSaved {
+        why: String,
+        /// As an error code of the UI's, and the file it is about.
+        code: &'static str,
+        path: PathBuf,
+    },
     #[error(
         "couldn't finish saving: {why}. Your changes are still here, and charted kept what it had to write. Save again once that is solved; otherwise charted finishes it when the project is next opened."
     )]
@@ -53,8 +58,14 @@ pub enum ProjectError {
         "the last save of this project was interrupted, and charted couldn't finish it: {why}. Open the project again once that is solved."
     )]
     NotRecovered { why: String },
+    /// `code` and `path` as in `NotSaved`.
     #[error("couldn't export: {why}. {left}")]
-    NotExported { why: String, left: String },
+    NotExported {
+        why: String,
+        left: String,
+        code: &'static str,
+        path: PathBuf,
+    },
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> ProjectError + '_ {

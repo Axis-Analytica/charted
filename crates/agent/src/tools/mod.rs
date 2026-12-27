@@ -2,6 +2,11 @@
 //! project through the `App` (every change one commit in the request's undo group), and
 //! answers in text for the agent plus a [`Step`] for the Agent pane. They run in the app's
 //! own process, so what the agent may see (`Turn::data`) can't be got round.
+//!
+//! With that switch off there is one exception: a project where charted made up every row
+//! (`App::all_made_up`). The tools that show pages, rows and values ([`SEEING`]) work there
+//! too. It is checked at every call, from the rows that are loaded then, and again before an
+//! answer goes out: a page takes a moment to draw, and real data can come in meanwhile.
 
 mod model;
 mod query;
@@ -11,6 +16,7 @@ mod schema;
 mod workspace;
 
 use charted_core::api::{App, AppState};
+use charted_core::invented::Not;
 use charted_model::{Change, Model};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,6 +31,10 @@ pub trait Turn: Sync {
     fn label(&self) -> &str;
     /// The user lets the agent see data (rows, values).
     fn data(&self) -> bool;
+    /// The user hasn't turned off showing the agent a project whose rows are all made up.
+    fn made_up(&self) -> bool {
+        false
+    }
     /// Asks the user to allow `what` (a big delete); blocks until they answer.
     fn confirm(&self, what: &str) -> bool;
     /// A change landed: the window shows it.
@@ -33,7 +43,8 @@ pub trait Turn: Sync {
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>>;
     fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>);
     /// A page as the window draws it, as a base64 PNG (only where a window is showing).
-    fn snapshot(&self, _page: &str) -> Result<String, String> {
+    /// `plain` leaves out the user's own pictures.
+    fn snapshot(&self, _page: &str, _plain: bool) -> Result<String, String> {
         Err("there's no window to draw the page in here".into())
     }
 }
@@ -142,23 +153,91 @@ pub fn list() -> Vec<ToolDef> {
     v.extend(workspace::defs());
     v.push(ToolDef {
         name: "screenshot_page",
-        description: "A picture of a page as the user sees it: check layout, overlap, legibility and colours after building or tidying. Needs data access (it shows the numbers).".into(),
+        description: "A picture of a page as the user sees it: check layout, overlap, legibility and colours after building or tidying. Needs data access, or a project where charted made up every row (it shows the numbers).".into(),
         input_schema: schema(json!({ "page": { "type": "string", "description": "Name or id" } }), &["page"]),
     });
     v
 }
 
-/// The tools only for a user who lets the agent see data.
+/// The tools only for a user who lets the agent see data, or a project of made-up rows.
 pub const DATA_TOOLS: &[&str] = &["sample_rows", "distinct_values", "screenshot_page"];
+
+/// The tools that show more of a project whose rows are all made up.
+const SEEING: &[&str] = &[
+    "sample_rows",
+    "distinct_values",
+    "screenshot_page",
+    "query_visual",
+    "query_fields",
+];
+
+/// Whether a request has these tools at all. They are listed before a project has tables, as
+/// the list is read once and the tables can come during the request; each call is checked.
+pub fn offered(turn: &dyn Turn, name: &str) -> bool {
+    turn.data() || turn.made_up() || !DATA_TOOLS.contains(&name)
+}
+
+/// A request that sees this project's made-up rows for the length of one call.
+struct Seeing<'a>(&'a dyn Turn);
+
+impl Turn for Seeing<'_> {
+    fn group(&self) -> &str {
+        self.0.group()
+    }
+    fn label(&self) -> &str {
+        self.0.label()
+    }
+    fn data(&self) -> bool {
+        true
+    }
+    fn confirm(&self, what: &str) -> bool {
+        self.0.confirm(what)
+    }
+    fn changed(&self, state: &AppState) {
+        self.0.changed(state)
+    }
+    fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
+        self.0.draft()
+    }
+    fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>) {
+        self.0.set_draft(queries)
+    }
+    /// The user's own pictures aren't made up.
+    fn snapshot(&self, page: &str, _plain: bool) -> Result<String, String> {
+        self.0.snapshot(page, true)
+    }
+}
+
+/// The project's revision when all its rows are made up and the user lets the agent see
+/// that, else why not.
+fn sees_made_up(app: &Mutex<App>, turn: &dyn Turn) -> Result<u64, String> {
+    if !turn.made_up() {
+        return Err(
+            "Rows charted made up are shown to you unless the user turns that off, and they did."
+                .into(),
+        );
+    }
+    let app = app.lock().unwrap_or_else(|p| p.into_inner());
+    match app.all_made_up() {
+        Ok(()) => Ok(app.revision()),
+        Err(Not::Empty) => Err("The project has no tables yet. Without data access it works only while charted made up every row (start_from_schema).".into()),
+        Err(Not::Real(tables)) => Err(format!(
+            "Without data access it works only while charted made up every row of the project, and these have rows it didn't make up, or can't tell that it did: {}.",
+            tables.join(", ")
+        )),
+    }
+}
 
 /// Runs a tool.
 pub fn call(app: &Mutex<App>, turn: &dyn Turn, name: &str, args: &Value) -> Outcome {
-    let cx = Cx { app, turn };
-    if DATA_TOOLS.contains(&name) && !turn.data() {
+    if turn.data() || !SEEING.contains(&name) {
+        let o = run(&Cx { app, turn }, name, args);
+        if !DATA_TOOLS.contains(&name) || turn.data() {
+            return o;
+        }
+        // Turned off while it looked: this answer isn't given, nor asked for again.
         return Outcome {
-            text: format!(
-                "{name} needs data access, which is off: the user hasn't let the agent see rows or values. Work from the model's names and the visuals' totals, or ask the user to turn on \"Let the agent see data\" in the Agent pane."
-            ),
+            text: format!("The user turned data access off while {name} looked."),
             is_error: true,
             image: None,
             step: Some(Step {
@@ -168,15 +247,61 @@ pub fn call(app: &Mutex<App>, turn: &dyn Turn, name: &str, args: &Value) -> Outc
             }),
         };
     }
-    if name == "screenshot_page" {
-        return screenshot(&cx, args);
+    let before = match sees_made_up(app, turn) {
+        Ok(revision) => revision,
+        Err(why) if DATA_TOOLS.contains(&name) => {
+            return Outcome {
+                text: format!(
+                    "{name} needs data access, which is off: the user hasn't let the agent see rows or values. {why} Work from the model's names and the visuals' totals, or ask the user to turn on \"Let the agent see data\" in the Agent pane."
+                ),
+                is_error: true,
+                image: None,
+                step: Some(Step {
+                    tool: name.into(),
+                    ok: false,
+                    ..Step::new("Needs data access: %1", &[name])
+                }),
+            };
+        }
+        // Totals, as without data access.
+        Err(_) => return run(&Cx { app, turn }, name, args),
+    };
+    let seeing = Seeing(turn);
+    let mut o = run(&Cx { app, turn: &seeing }, name, args);
+    // Nothing goes out unless every row was made up all the while.
+    if sees_made_up(app, turn) != Ok(before) {
+        return Outcome {
+            text: format!(
+                "The project changed while {name} looked at it, so there is no answer. Call it again."
+            ),
+            is_error: true,
+            image: None,
+            step: Some(Step {
+                tool: name.into(),
+                ok: false,
+                ..Step::new("Not done: %1", &["the project changed meanwhile"])
+            }),
+        };
     }
-    let result = read::call(&cx, name, args)
-        .or_else(|| report::call(&cx, name, args))
-        .or_else(|| model::call(&cx, name, args))
-        .or_else(|| query::call(&cx, name, args))
-        .or_else(|| schema::call(&cx, name, args))
-        .or_else(|| workspace::call(&cx, name, args))
+    if !o.is_error {
+        o.text = format!(
+            "(Made-up rows: charted invented every name and number here. None of it is a finding.)\n{}",
+            o.text
+        );
+    }
+    o
+}
+
+fn run(cx: &Cx, name: &str, args: &Value) -> Outcome {
+    if name == "screenshot_page" {
+        return screenshot(cx, args);
+    }
+    let result = read::call(cx, name, args)
+        .or_else(|| report::call(cx, name, args))
+        .or_else(|| model::call(cx, name, args))
+        .or_else(|| query::call(cx, name, args))
+        .or_else(|| schema::call(cx, name, args))
+        .or_else(|| workspace::call(cx, name, args))
         .unwrap_or_else(|| fail(format!("there's no tool {name}")));
     match result {
         Ok(Done { text, step }) => Outcome {
@@ -214,7 +339,7 @@ fn screenshot(cx: &Cx, args: &Value) -> Outcome {
     });
     let shot = page.and_then(|(id, name, w, h)| {
         cx.turn
-            .snapshot(&id)
+            .snapshot(&id, false)
             .map(|png| (id, name, w, h, png))
             .map_err(Fail)
     });

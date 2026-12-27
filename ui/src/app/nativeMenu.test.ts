@@ -208,7 +208,7 @@ describe("the menu bar", () => {
     expect(menu("menu:recent", many).items).toHaveLength(10);
   });
   it("leaves out the commands a layout profile hides, and the separators they leave", () => {
-    const hidden = bar({ hidden: ["file-new", "file-save-bundle", "file-import-pbip", "file-import-ossie", "file-export-pbip", "file-export-ossie", "file-export-pdf", "pane-agent", "model-zoom", "model-fit", "file-report-problem", "file-discussions", "file-docs", "file-get-data", "file-start-from-schema", "file-samples"] });
+    const hidden = bar({ hidden: ["file-new", "file-save-bundle", "file-import-pbip", "file-import-ossie", "file-export-pbip", "file-export-pbit", "file-export-ossie", "file-export-pdf", "pane-agent", "model-zoom", "model-fit", "file-report-problem", "file-discussions", "file-docs", "file-get-data", "file-start-from-schema", "file-samples"] });
     for (const id of ["new-project", "start-from-schema", "samples", "save-bundle", "import-pbip", "get-data", "docs", "export-pdf", "toolbar-pane-agent", "model-zoom-in", "model-fit", "report-problem"]) expect(item(id, hidden)).toBeUndefined();
     expect(item("save", hidden)).toBeDefined();
     for (const m of flat(hidden.menus)) {

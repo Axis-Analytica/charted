@@ -1090,6 +1090,31 @@ fn an_agent_starts_from_a_schema() {
     let described = ok(&app, &turn, "describe_model", json!({})).text;
     assert!(described.contains("made-up rows"), "{described}");
 
+    // The new project's empty page becomes the report's first, instead of staying before it.
+    let o = ok(
+        &app,
+        &turn,
+        "page",
+        json!({ "action": "add", "name": "Sales" }),
+    );
+    assert!(o.text.contains("now \"Sales\""), "{}", o.text);
+    // Several can be added before the first is filled.
+    ok(
+        &app,
+        &turn,
+        "page",
+        json!({ "action": "add", "name": "Page 1" }),
+    );
+    let pages: Vec<String> = (app.lock().unwrap().session().unwrap())
+        .project
+        .model
+        .report
+        .pages
+        .iter()
+        .map(|p| p.settings.name.clone())
+        .collect();
+    assert_eq!(pages, ["Sales", "Page 1"]);
+
     // The rows draw: totals by category, as for any table.
     let o = ok(
         &app,
@@ -1282,4 +1307,16 @@ fn a_filter_value_of_the_wrong_kind_says_what_the_column_holds() {
         json!({ "kind": "advanced", "conditions": [{ "op": "less", "value": "soon" }] }),
     );
     assert!(text.contains("holds whole numbers"), "{text}");
+}
+
+/// Rows of someone's data leave the computer in a template only when a person says so in
+/// the app or at a terminal: no tool makes one, or any other file.
+#[test]
+fn no_tool_exports() {
+    for t in charted_agent::tools::list() {
+        let all = format!("{} {}", t.name, t.input_schema).to_lowercase();
+        for word in ["export", "pbit", "real_rows", "realrows"] {
+            assert!(!all.contains(word), "{} takes {word}", t.name);
+        }
+    }
 }

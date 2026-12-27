@@ -192,8 +192,17 @@ fn listed(dir: &Path) -> Vec<(String, bool)> {
     out
 }
 
-fn not_saved(why: String) -> ProjectError {
-    ProjectError::NotSaved { why }
+fn not_saved(path: &Path, e: &io::Error) -> ProjectError {
+    ProjectError::NotSaved {
+        why: atomic::explain(path, e),
+        code: match atomic::trouble(path, e) {
+            "diskFull" => "saveDiskFull",
+            "fileInUse" => "saveFileInUse",
+            "notAllowed" => "saveNotAllowed",
+            _ => "project",
+        },
+        path: path.to_path_buf(),
+    }
 }
 
 /// Compares what the project is to be with what is on the disk. None when they are the same.
@@ -254,11 +263,11 @@ pub(crate) fn plan(dir: &Path, contents: Contents) -> Result<Option<Plan>, Proje
         let old = match atomic::retry(|| std::fs::read(&path)) {
             Ok(old) => Some(old),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(not_saved(atomic::explain(&path, &e))),
+            Err(e) => return Err(not_saved(&path, &e)),
         };
         let changes = (files.get(*i)).is_none_or(|(_, new)| old.as_deref() != Some(new.as_bytes()));
         if changes {
-            atomic::check_writable(&path).map_err(|e| not_saved(atomic::explain(&path, &e)))?;
+            atomic::check_writable(&path).map_err(|e| not_saved(&path, &e))?;
         }
         let _ = found[*i].set(old);
         Ok(())
@@ -329,7 +338,7 @@ impl Plan {
         let unfinished = journal.exists();
         let give_up = |path: &Path, e: io::Error| {
             let _ = disk.remove_dir(&new_files);
-            let e = not_saved(atomic::explain(path, &e));
+            let e = not_saved(path, &e);
             if unfinished { unfinished_save(e) } else { e }
         };
         if unfinished
@@ -371,7 +380,7 @@ impl Plan {
             })
             .and_then(|()| place(manifest));
         if let Err((path, e)) = placed {
-            let e = not_saved(atomic::explain(&path, &e));
+            let e = not_saved(&path, &e);
             return Err(match !unfinished && self.undo(disk).is_ok() {
                 true => e,
                 false => unfinished_save(e),
@@ -410,7 +419,7 @@ impl Plan {
 
 fn unfinished_save(e: ProjectError) -> ProjectError {
     match e {
-        ProjectError::NotSaved { why } => ProjectError::SaveUnfinished { why },
+        ProjectError::NotSaved { why, .. } => ProjectError::SaveUnfinished { why },
         e => e,
     }
 }

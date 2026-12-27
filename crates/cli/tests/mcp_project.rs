@@ -13,10 +13,12 @@ struct Server {
 }
 
 impl Server {
-    fn start(project: &std::path::Path, extra: &[&str]) -> Self {
+    /// `state` stands in for the user's settings, which hold what charted made up.
+    fn start(project: &std::path::Path, state: &std::path::Path, extra: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_charted-headless"))
             .args(["mcp", "--project", &project.display().to_string()])
             .args(extra)
+            .env("XDG_STATE_HOME", state)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -72,7 +74,7 @@ fn an_agent_edits_a_project_with_no_window_and_each_change_is_saved() {
         app.session().unwrap().project.dir.clone()
         // Dropping the app releases the project.
     };
-    let mut s = Server::start(&project, &[]);
+    let mut s = Server::start(&project, dir.path(), &[]);
     let init = s.call("initialize", json!({ "protocolVersion": "2025-06-18" }));
     assert_eq!(init["result"]["serverInfo"]["name"], "charted");
     let names: Vec<String> = s.call("tools/list", json!({}))["result"]["tools"]
@@ -82,9 +84,13 @@ fn an_agent_edits_a_project_with_no_window_and_each_change_is_saved() {
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
     assert!(names.contains(&"add_visual".to_string()));
-    for gone in ["screenshot_page", "draft_query", "sample_rows"] {
+    for gone in ["screenshot_page", "draft_query"] {
         assert!(!names.contains(&gone.to_string()), "{gone} is offered");
     }
+
+    // Rows only with --data: charted didn't make these up for this user.
+    let (text, err) = s.tool("sample_rows", json!({ "table": "Store" }));
+    assert!(err && text.contains("needs data access"), "{text}");
 
     let (text, err) = s.tool("page", json!({ "action": "add", "name": "From a script" }));
     assert!(!err, "{text}");
@@ -140,6 +146,7 @@ fn an_agent_starts_a_project_from_a_schema() {
         let out = Command::new(env!("CARGO_BIN_EXE_charted-headless"))
             .args(["start-from-schema", &schema.display().to_string()])
             .args(args)
+            .env("XDG_STATE_HOME", dir.path())
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -161,10 +168,26 @@ fn an_agent_starts_a_project_from_a_schema() {
     assert!(ok, "{text}");
     let made: Value = serde_json::from_str(&text).unwrap();
     let project = std::path::PathBuf::from(made["project"].as_str().unwrap());
-    let mut s = Server::start(&project, &[]);
-    let (text, bad) = s.tool("describe_model", json!({}));
-    assert!(
-        !bad && text.contains("'store' (") && text.contains("made-up rows"),
-        "{text}"
-    );
+    let rows = json!({ "table": "store" });
+    {
+        let mut s = Server::start(&project, dir.path(), &[]);
+        let (text, bad) = s.tool("describe_model", json!({}));
+        assert!(
+            !bad && text.contains("'store' (") && text.contains("made-up rows"),
+            "{text}"
+        );
+        // Every row is one charted made up here: they can be read without --data.
+        let (text, bad) = s.tool("sample_rows", rows.clone());
+        assert!(!bad && text.starts_with("(Made-up rows"), "{text}");
+    }
+    // Unless the user says no, or it was another computer that made them up.
+    let elsewhere = dir.path().join("elsewhere");
+    for (state, extra) in [
+        (dir.path(), &["--hide-made-up"][..]),
+        (elsewhere.as_path(), &[][..]),
+    ] {
+        let mut s = Server::start(&project, state, extra);
+        let (text, bad) = s.tool("sample_rows", rows.clone());
+        assert!(bad && text.contains("needs data access"), "{text}");
+    }
 }

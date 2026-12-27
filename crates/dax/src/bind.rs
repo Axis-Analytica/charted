@@ -889,9 +889,134 @@ pub fn bind_table(model: &Model, expr: &Expr) -> (Option<TableExpr>, Vec<Diagnos
         home: None,
         found: 0,
     };
-    let bound = b.table_expr(expr, &[]);
+    // Variables in front of the table are written out where they are used.
+    let written = write_out(model, expr);
+    let bound = b.table_expr(written.as_ref().unwrap_or(expr), &[]);
     let ok = b.diags.is_empty();
     (bound.filter(|_| ok), b.diags)
+}
+
+/// `VAR a = … RETURN table`, with each variable's value in the places it is used. That gives
+/// the same only where the value can't come out differently there than in front of the table:
+/// none for a value that reads a measure or changes filters (a row around it would filter
+/// it), or for one used inside a function that changes filters. Those aren't written out, and
+/// the binder says so.
+fn write_out(model: &Model, expr: &Expr) -> Option<Expr> {
+    let ExprKind::Var { .. } = &expr.kind else {
+        return None;
+    };
+    let mut vars: Vec<(String, Expr)> = Vec::new();
+    let mut at = expr;
+    while let ExprKind::Var {
+        name, value, body, ..
+    } = &at.kind
+    {
+        let value = put_in(value, &vars, false)?;
+        if !stays_the_same(model, &value) {
+            return None;
+        }
+        vars.push((name.clone(), value));
+        at = body;
+    }
+    put_in(at, &vars, false)
+}
+
+/// Functions that change what is filtered: a value inside one is worked out anew.
+const FILTERING: &[&str] = &[
+    "CALCULATE",
+    "CALCULATETABLE",
+    "RELATEDTABLE",
+    "SUMMARIZECOLUMNS",
+    "SUMMARIZE",
+    "GENERATE",
+    "GENERATEALL",
+    "TOTALYTD",
+    "TOTALQTD",
+    "TOTALMTD",
+];
+
+/// Whether an expression gives the same in any row, as long as the filters are the same: it
+/// reads no measure and changes no filters.
+fn stays_the_same(model: &Model, e: &Expr) -> bool {
+    match &e.kind {
+        // With or without a table's name before it.
+        ExprKind::Ref { name, .. } => !(model.tables.iter().flat_map(|t| &t.measures))
+            .any(|m| m.name.eq_ignore_ascii_case(name)),
+        ExprKind::Variation { .. } | ExprKind::Error => false,
+        ExprKind::Call { name, args } => {
+            let upper = name.to_ascii_uppercase();
+            !FILTERING.contains(&upper.as_str())
+                && !["RAND", "RANDBETWEEN", "EARLIER", "EARLIEST"].contains(&upper.as_str())
+                && args.iter().all(|a| stays_the_same(model, a))
+        }
+        ExprKind::List(items) | ExprKind::Tuple(items) => {
+            items.iter().all(|a| stays_the_same(model, a))
+        }
+        ExprKind::Unary { expr, .. } => stays_the_same(model, expr),
+        ExprKind::Binary { left, right, .. } => {
+            stays_the_same(model, left) && stays_the_same(model, right)
+        }
+        ExprKind::Var { value, body, .. } => {
+            stays_the_same(model, value) && stays_the_same(model, body)
+        }
+        _ => true,
+    }
+}
+
+/// `e` with `vars` written out, or None when one is used where filters are changed.
+fn put_in(e: &Expr, vars: &[(String, Expr)], filtering: bool) -> Option<Expr> {
+    let each = |items: &[Expr], filtering: bool| -> Option<Vec<Expr>> {
+        items.iter().map(|i| put_in(i, vars, filtering)).collect()
+    };
+    let kind = match &e.kind {
+        ExprKind::Table(name) => {
+            let found = (vars.iter().rev()).find(|(n, _)| n.eq_ignore_ascii_case(name));
+            return match found {
+                Some(_) if filtering => None,
+                Some((_, value)) => Some(value.clone()),
+                None => Some(e.clone()),
+            };
+        }
+        ExprKind::Call { name, args } => ExprKind::Call {
+            name: name.clone(),
+            args: each(
+                args,
+                filtering || FILTERING.contains(&name.to_ascii_uppercase().as_str()),
+            )?,
+        },
+        ExprKind::List(items) => ExprKind::List(each(items, filtering)?),
+        ExprKind::Tuple(items) => ExprKind::Tuple(each(items, filtering)?),
+        ExprKind::Unary { op, expr } => ExprKind::Unary {
+            op: *op,
+            expr: Box::new(put_in(expr, vars, filtering)?),
+        },
+        ExprKind::Binary { op, left, right } => ExprKind::Binary {
+            op: *op,
+            left: Box::new(put_in(left, vars, filtering)?),
+            right: Box::new(put_in(right, vars, filtering)?),
+        },
+        ExprKind::Var {
+            name,
+            name_span,
+            value,
+            body,
+        } => {
+            let value = put_in(value, vars, filtering)?;
+            // One of the same name inside hides the one in front.
+            let left: Vec<(String, Expr)> = (vars.iter())
+                .filter(|(n, _)| !n.eq_ignore_ascii_case(name))
+                .cloned()
+                .collect();
+            ExprKind::Var {
+                name: name.clone(),
+                name_span: *name_span,
+                value: Box::new(value),
+                body: Box::new(put_in(body, &left, filtering)?),
+            }
+        }
+        _ => return Some(e.clone()),
+    };
+    Some(Expr { kind, span: e.span })
 }
 
 /// Binds an expression evaluated per row of `row_table` (a calculated column).
@@ -2176,6 +2301,9 @@ impl<'a> Binder<'a> {
                         .and(None),
                 }
             }
+            ExprKind::Var { .. } => self
+                .err(e.span, "charted can't read these variables here: one uses a measure or CALCULATE, or is used inside a function that changes filters. Write its value in the place it is used")
+                .and(None),
             _ => self
                 .err(e.span, "this needs a table, such as Sales, VALUES ( Product[Category] ) or FILTER ( … )")
                 .and(None),

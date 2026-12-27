@@ -23,7 +23,7 @@ import { prop, visualDef } from "../registry";
 import { canvasRatio, CanvasScale, chartMotion, ThemeKey } from "../scale";
 import { axisParts, barLabel, gapFor, titleRoom, labelParts, legendParts, onColor } from "./chartParts";
 import { pointColor } from "./points";
-import { axisLabel, type FieldFormat, fade, fmt, numberAt, palette, projectionFormat, token } from "./common";
+import { axisLabel, type FieldFormat, fade, fmt, numberAt, palette, projectionFormat, token, wholeOnly } from "./common";
 import { periodLabels, trend } from "./calc";
 import { additive, type Interact } from "./interact";
 
@@ -394,7 +394,9 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
     // Grids: one, or a grid of small multiples with a title each.
     const cols = multiples ? Math.max(1, Math.min(panels.length, prop<number>(o, def, "smallMultiples", "columns") || 3)) : 1;
     const rows = Math.ceil(panels.length / cols);
-    const top = 12 + room.top;
+    // The highest bar can reach the top of its grid: room for the number above it.
+    const over = labels && !horizontal && !stacked && !labelLook.position.startsWith("inside") ? Math.max(0, labelSize - 4) : 0;
+    const top = 12 + room.top + over;
     const bottom = room.bottom ? 12 + room.bottom : 8;
     // Small multiples: a cell per panel, its title above its grid (in pixels).
     const W = Math.max(1, el.current.offsetWidth);
@@ -444,6 +446,8 @@ export function Cartesian({ visual, model, data, interact }: { visual: Visual; m
       position: second ? ("right" as const) : undefined,
       min: percent ? 0 : (look.min ?? shared?.min),
       max: percent ? 1 : (look.max ?? shared?.max),
+      // Without decimals "0, 0.5, 1" would read "0, 1, 1".
+      minInterval: !percent && wholeOnly(f) ? 1 : undefined,
       ...(roomBelow ? { boundaryGap: ["18%", "14%"] } : {}),
       splitLine: { show: !second && valGrid, lineStyle: { ...look.grid, opacity: look.grid.color === border ? 0.6 : 1 } },
       axisLabel: { ...look.label, formatter: (v: number) => (percent ? axisLabel(v, pf, locale) : look.text(v, f, locale)), hideOverlap: true },

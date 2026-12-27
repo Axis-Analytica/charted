@@ -21,8 +21,8 @@ import { useLayout, useWorkspace } from "./layout";
 import { nativeFrame, nativeMenu } from "./platform";
 
 /** The File menu, by command. On macOS the system's menu bar lists these (nativeMenu.ts). */
-export const FILE_MENU = ["new-project", "start-from-schema", "samples", "open", "save", "save-bundle", null, "get-data", "refresh", "import-pbip", "import-ossie", null, "export-pbip", "export-ossie", "export-pdf", null, "projects-folder", null, "close"];
-export const EXPORT_MENU = ["export-pbip", "export-pdf", "save-bundle", "export-ossie"];
+export const FILE_MENU = ["new-project", "start-from-schema", "samples", "open", "save", "save-bundle", null, "get-data", "refresh", "import-pbip", "import-ossie", null, "export-pbip", "export-pbit", "export-ossie", "export-pdf", null, "projects-folder", null, "close"];
+export const EXPORT_MENU = ["export-pbip", "export-pbit", "export-pdf", "save-bundle", "export-ossie"];
 export const HELP_MENU = ["help", null, "docs", "report-problem", "discussions", null, "check-updates", "about"];
 
 /** 1: no words on Command palette and the layout's name. 2: none on Export. 3: a short name. */

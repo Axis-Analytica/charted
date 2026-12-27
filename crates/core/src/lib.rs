@@ -22,6 +22,7 @@ pub mod fonts;
 pub mod gallery;
 pub mod ids;
 pub mod interop;
+pub mod invented;
 pub mod madeup;
 pub mod os;
 pub mod pbimport;

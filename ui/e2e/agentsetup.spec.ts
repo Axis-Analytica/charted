@@ -94,7 +94,7 @@ test("AI setup takes Claude Code from not installed to signed in and working", a
   const claude = card(page, "Claude Code");
   await expect(claude).toContainText("Not installed");
   await expect(claude).toContainText("Runs the Claude Code app on this computer and uses your Claude Code sign-in.");
-  await expect(claude).toContainText("Rows only if Let the agent see data is on");
+  await expect(claude).toContainText("Pages, rows and values only if Let the agent see data is on, or while charted made up all of the project's data.");
   await expect(claude.getByRole("button", { name: "Sign in" })).toHaveCount(0);
   await expect(claude.getByRole("button", { name: "Test" })).toHaveCount(0);
   await expect(card(page, "Codex")).toContainText("Not installed");

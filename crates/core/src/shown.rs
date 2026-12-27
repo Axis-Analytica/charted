@@ -2,6 +2,7 @@
 //! small charts, how many rows, and how large the numbers. Power BI chooses rows for the one and units for
 //! the other in its own way (`charted_tmdl::pbir`'s `seen.rs` says what is done with it).
 
+use charted_engine::Database;
 use charted_model::{Model, Visual};
 use charted_tmdl::pbir::{Seen, Shown};
 use serde_json::Value;
@@ -17,20 +18,26 @@ const ALL: Duration = Duration::from_secs(30);
 
 /// Looks at every visual whose drawing depends on its data. One whose query fails is left out.
 pub fn seen(session: &Session) -> Seen {
-    of(&session.project.model, session.schema(), session.database())
+    let model = &session.project.model;
+    seen_in(model, session.schema(), session.database(), &|| false)
 }
 
-/// The same without the session, which an export doesn't keep waiting.
-pub(crate) fn of(model: &Model, schema: &Schema, db: &charted_engine::Database) -> Seen {
+/// [`seen`], for a job that works on its own copy and can be cancelled.
+pub(crate) fn seen_in(
+    model: &Model,
+    schema: &Schema,
+    db: &Database,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Seen {
     let start = Instant::now();
     let out = Mutex::new(Seen::new());
     // Whether the answer came in time; a query that fails has none to wait for.
     let look = |(v, sql): &(&Visual, String)| {
         let left = ALL.saturating_sub(start.elapsed());
-        if left.is_zero() {
+        if left.is_zero() || cancelled() {
             return false;
         }
-        let rows = match db.json_rows_within(sql, ONE.min(left)) {
+        let rows = match db.json_rows_within(sql, ONE.min(left), cancelled) {
             Ok(Some(rows)) => rows,
             Ok(None) => return false,
             Err(_) => return true,

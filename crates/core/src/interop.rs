@@ -97,8 +97,19 @@ pub(crate) fn export_to(
             )
         };
         return Err(ProjectError::NotExported {
-            why: atomic::explain(&path, &e),
+            why: format!(
+                "{}. {}",
+                atomic::explain(&path, &e),
+                atomic::remedy(&path, &e)
+            ),
             left,
+            // What an earlier export's folder is now needs saying too.
+            code: if fresh {
+                atomic::trouble(&path, &e)
+            } else {
+                "project"
+            },
+            path,
         });
     }
     Ok(dir.join(format!("{}.pbip", charted_tmdl::project_file_name(name))))

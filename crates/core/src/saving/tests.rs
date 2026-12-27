@@ -257,7 +257,7 @@ fn a_step_that_fails_leaves_the_project_as_it_was() {
                     let text = e.to_string();
                     assert!(matches!(e, ProjectError::NotSaved { .. }), "{at}: {text}");
                     assert!(text.contains("as they were"), "{text}");
-                    let why = ["the disk is full", "in use by another program"];
+                    let why = ["the disk is full", "another program has"];
                     assert!(why.iter().any(|w| text.contains(w)), "{text}");
                     assert_eq!(shared(&old.dir), shared_of(&before), "step {at}");
                     assert!(!is_pending(&old.dir), "step {at}");
@@ -659,7 +659,10 @@ fn a_file_that_is_locked_for_a_moment_is_waited_for() {
     let held = open();
     new.model.report.pages[0].visuals[0].position.x = 77.0;
     let e = new.save().unwrap_err().to_string();
-    assert!(e.contains("a.json") && e.contains("in use"), "{e}");
+    assert!(
+        e.contains("a.json") && e.contains("another program has"),
+        "{e}"
+    );
     drop(held);
     new.save().unwrap();
 }
@@ -1109,5 +1112,104 @@ mod meanwhile {
         let s = crate::Session::open(&dir).unwrap();
         assert_eq!(name(&s.project), "First");
         assert!(s.snapshot().unwrap().recovery.is_some());
+    }
+
+    fn csv(tmp: &Path) -> Vec<Query> {
+        let path = tmp.join("real.csv");
+        std::fs::write(&path, "Name\nAgnete Real-Person\n").unwrap();
+        let source = Source::Csv {
+            path: path.display().to_string(),
+            delimiter: None,
+            header: true,
+            encoding: None,
+            decimal: None,
+        };
+        vec![Query {
+            source,
+            no_load: false,
+            ..query("people", "")
+        }]
+    }
+
+    /// Whether an agent may see the rows hangs on this. It must not say yes for a moment
+    /// longer because a save, which has the made-up project, is still under way.
+    #[test]
+    fn real_rows_that_come_during_a_save_are_real_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let gate = Arc::new(Gate::default());
+        let (app, dir) = open(tmp.path(), &gate);
+        let schema = crate::madeup::read("People: Name text\nPets: Name text").schema;
+        app.lock().unwrap().add_schema(&schema).unwrap();
+        assert_eq!(app.lock().unwrap().all_made_up(), Ok(()));
+        let save = start(&app, Request::Save);
+        gate.reached();
+        let before = app.lock().unwrap().revision();
+        assert_eq!(app.lock().unwrap().all_made_up(), Ok(()));
+        // As the agent's tools: nothing looked at from here to there may be given out.
+        let queries = csv(tmp.path());
+        let state = handle(&app, Request::ApplyQueries { queries }).unwrap();
+        assert!(!state.project.unwrap().all_made_up);
+        let real = |app: &Mutex<App>| {
+            let app = app.lock().unwrap();
+            assert!(app.all_made_up().is_err() && app.revision() > before);
+        };
+        real(&app);
+        gate.open();
+        // The save's answer has the project as it is now, not as it saved it.
+        assert_eq!(save.join().unwrap(), Some(true));
+        real(&app);
+        assert_eq!(Project::open(&dir).unwrap().queries.len(), 2);
+    }
+
+    /// The window takes the newer of two answers, so each change has a number of its own.
+    #[test]
+    fn every_change_during_a_save_counts_the_revision_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let gate = Arc::new(Gate::default());
+        let (app, _) = open(tmp.path(), &gate);
+        let other = app.clone();
+        let save = std::thread::spawn(move || {
+            handle(&other, Request::Save).unwrap_or_else(|e| panic!("{}", e.message))
+        });
+        gate.reached();
+        let mut last = app.lock().unwrap().revision();
+        for i in 0..5 {
+            let r = handle(&app, rename(&format!("Name {i}"), &app)).unwrap();
+            assert!(r.revision > last);
+            last = r.revision;
+        }
+        handle(&app, Request::Undo).unwrap();
+        gate.open();
+        let saved = save.join().unwrap();
+        assert!(saved.revision > last + 1);
+        assert!(saved.project.unwrap().dirty);
+        assert_eq!(saved.revision, app.lock().unwrap().revision());
+    }
+
+    /// Projects are made up without the app's lock, so two can be at the same settings.
+    #[test]
+    fn what_is_made_up_side_by_side_is_all_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = Arc::new(Mutex::new(App::new(tmp.path().join("state"))));
+        std::thread::scope(|s| {
+            for i in 0..8 {
+                let state = tmp.path().join("state");
+                s.spawn(move || crate::invented::remember(&state, &[format!("print {i}")]));
+            }
+        });
+        let schema = crate::madeup::read("People: Name text").schema;
+        let r = Request::StartFromSchema {
+            name: "Made".into(),
+            dir: Some(tmp.path().display().to_string()),
+            schema,
+            template: None,
+        };
+        let state = handle(&app, r).unwrap_or_else(|e| panic!("{}", e.message));
+        assert!(state.project.unwrap().all_made_up);
+        let kept = std::fs::read_to_string(tmp.path().join("state/made-up.json")).unwrap();
+        assert!(
+            (0..8).all(|i| kept.contains(&format!("print {i}"))),
+            "{kept}"
+        );
     }
 }

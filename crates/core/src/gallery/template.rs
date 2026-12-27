@@ -81,9 +81,15 @@ pub fn check(id: &str, schema: &Schema) -> Result<TemplateFit, CoreError> {
 
 /// Creates a project called `name` under `parent`: the schema's tables with made-up rows,
 /// and the sample's measures and page on them. Nothing stays behind when it can't be made.
-pub fn create(parent: &Path, name: &str, id: &str, schema: &Schema) -> Result<PathBuf, CoreError> {
+pub fn create(
+    parent: &Path,
+    name: &str,
+    id: &str,
+    schema: &Schema,
+    state_dir: &Path,
+) -> Result<PathBuf, CoreError> {
     let sample = super::model(id, For::Template)?;
-    let dir = crate::madeup::create(parent, name, schema)?;
+    let dir = crate::madeup::create(parent, name, schema, state_dir)?;
     let made = Session::open(&dir).and_then(|mut s| {
         let (changes, pages, _) = fit(&sample, &s.project.model);
         let blank: Vec<Id> = (s.project.model.report.pages.iter())

@@ -11,10 +11,14 @@
 //   layout — floats the Fields pane, puts the model beside the report, hides Align left
 //   rules  — says which project instructions it was given, and remembers one more
 //   look   — takes a picture of the page the user is on (needs data access)
+//   CREATE TABLE — starts from the pasted schema, with one measure and a page of three visuals
+//           on its first table with a number (the agent trial's rehearsal, demo/trial)
 //   fail   — exits with an error
 //   where  — says which folder it was started in
 // AI setup's Test (its request says "connection test") reads the visual catalog and says OK.
 import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -67,6 +71,18 @@ let said = "Nothing to do.";
 if (/connection test/i.test(prompt)) {
   const r = await tool("list_visual_types", { type: "card" });
   said = r.error ? "I couldn't reach the tool." : "OK";
+} else if (/CREATE TABLE/.test(prompt)) {
+  const text = prompt.slice(prompt.indexOf("CREATE TABLE")).replace(/\n\n\([^\n]*\)$/, "");
+  await tool("start_from_schema", { action: "check", text });
+  await tool("start_from_schema", { action: "create", text });
+  await tool("measure", { action: "add", table: "Appointment", name: "Appointments", expression: "COUNTROWS('Appointment')", format: "#,0" });
+  await tool("page", { action: "add", name: "Rehearsal" });
+  await tool("add_visual", { page: "Rehearsal", type: "card", title: "Appointments", fields: { values: ["[Appointments]"] } });
+  await tool("add_visual", { page: "Rehearsal", type: "barChart", title: "Appointments by site", fields: { category: ["'Site'[SiteName]"], values: ["[Appointments]"] } });
+  await tool("add_visual", { page: "Rehearsal", type: "lineChart", title: "Appointments by month", fields: { category: ["'Appointment'[AppointmentDate]"], values: ["[Appointments]"] } });
+  await tool("arrange_page", { page: "Rehearsal" });
+  const look = await tool("screenshot_page", { page: "Rehearsal" });
+  said = `Built the page **Rehearsal** on made-up rows, and ${look.error ? "couldn't look at it" : "looked at it"}.`;
 } else if (/\bwhere\b/i.test(prompt)) {
   // The folder charted started it in, and the settings it was told to read.
   said = `cwd=${process.cwd()} sources=${flag("--setting-sources")}`;
@@ -107,6 +123,8 @@ if (/connection test/i.test(prompt)) {
   said = "Drafted sorting Store by region; press Apply in the Agent pane.";
 } else if (/\blook\b/i.test(prompt)) {
   const r = await tool("screenshot_page", { page: here() });
+  // For the spec to look at too.
+  if (lastImage && process.env.CHARTED_FAKE_AGENT_STATE) writeFileSync(join(dirname(process.env.CHARTED_FAKE_AGENT_STATE), "agent-saw.png"), Buffer.from(lastImage.data, "base64"));
   const png = lastImage && lastImage.mimeType === "image/png" ? Buffer.from(lastImage.data, "base64") : null;
   said = r.error ? "I can't see the page." : png && png.subarray(1, 4).toString() === "PNG" ? `I saw the page: a PNG of ${png.readUInt32BE(16)}×${png.readUInt32BE(20)} pixels.` : "I got no picture.";
 } else if (/\brules\b/i.test(prompt)) {

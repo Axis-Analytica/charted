@@ -16,7 +16,7 @@ description: How charted works with an AI agent you already have, how to set eac
 
 <h2>The agents</h2>
 {{agents}}
-<div class="note"><p><strong>How far each has been tried.</strong> Claude Code has been used for real work in charted. With Codex, AI setup has been tried on a Mac, but no report has been built from start to finish. The agents that open in a terminal have not been run from start to finish either, and nothing here has been tried by hand on Windows. Building a whole report from a schema alone is still to be tested with both. If one doesn't work for you, <a href="{{repo}}/issues/new/choose">please say so</a>.</p></div>
+<div class="note"><p><strong>How far each has been tried.</strong> On a Mac, Claude Code and Codex have each built five whole reports from a schema alone. The agents that open in a terminal have not been run from start to finish, and no agent has been tried by hand on Windows. If one doesn't work for you, <a href="{{repo}}/issues/new/choose">please say so</a>.</p></div>
 
 <h2>What an agent can do</h2>
 <ul>
@@ -28,8 +28,8 @@ description: How charted works with an AI agent you already have, how to set eac
 
 <h2 id="sees">What an agent can see</h2>
 <p>The agent sends what it reads to its maker's service. That includes what you type, your table, column and measure names, your report, and the totals that visuals show or that it asks for, with their labels. A label can be a name from your data. So can a filter in your report.</p>
-<p>It sees rows of your tables and pictures of your pages only when you turn on <em>Let the agent see data</em> for that project. That is off to begin with, and is kept with your own settings, so a project someone sends you can't turn it on. The <a href="{{repo}}/blob/main/docs/PRIVACY.md#the-agent">privacy page</a> has the full list.</p>
-<p>In a project <a href="schema.html">made from a schema</a> {{next}}, every row is made up. The real things left to read are your schema and what you type. If even those may not leave your company, don't use an agent on that project.</p>
+<p>It sees rows of your tables and pictures of your pages only when you turn on <em>Let the agent see data</em> for that project. That is off to begin with, and is kept with your own settings, so a project someone sends you can't turn it on. There is one exception {{next}}: while charted made up every row in a project, the agent sees its rows and pages without that. It stops as soon as other data comes in, and you can turn it off. The <a href="{{repo}}/blob/main/docs/PRIVACY.md#the-agent">privacy page</a> has the full list.</p>
+<p>In a project <a href="schema.html">made from a schema</a> {{next}}, every row is made up, so the agent can look at its own pages and correct them. The real things left to read are your schema and what you type. If even those may not leave your company, don't use an agent on that project.</p>
 
 <h2>Agents outside charted</h2>
-<p>An agent you run elsewhere can use the same tools on a saved project: <code>charted mcp --project &lt;folder&gt;</code> serves them over the Model Context Protocol.</p>
+<p>An agent you run elsewhere can use the same tools on a saved project: <code>charted mcp --project &lt;folder&gt;</code> serves them over the Model Context Protocol. It gives rows and values only with <code>--data</code>, or while charted made up every row in the project on that computer.</p>

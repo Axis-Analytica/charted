@@ -5,7 +5,7 @@
 // the rows in view (windowing.ts), since a field can have thousands of values.
 import { fontStack } from "../../design/fontNames";
 import { ChevronDown, Eraser, Search } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DateUnit } from "../../bridge/generated/DateUnit";
 import type { FilterKind } from "../../bridge/generated/FilterKind";
 import type { Model } from "../../bridge/generated/Model";
@@ -17,6 +17,7 @@ import { useApp } from "../../state/app";
 import { columnOf, editVisual, projectionName } from "../../state/report";
 import { SLICER_LIMIT, useSlicerSearch } from "../../state/slicersearch";
 import { keysOf, type VisualData } from "../data";
+import { isPlain, ShotContext } from "../plainShot";
 import { prop, visualDef } from "../registry";
 import { PERIODS, relativeLabel, UNITS } from "../relative";
 import { fmt, projectionFormat } from "./common";
@@ -56,7 +57,7 @@ export function Slicer({ visual, page, model, data }: { visual: Visual; page: Pa
   const active = !!sel && sel.kind !== "all";
   if (!field) return null;
   return (
-    <div className="slicer" data-style={style} style={slicerText(visual, def)}>
+    <div className={`slicer ${visual.position.height >= 104 ? "is-tall" : ""}`} data-style={style} style={slicerText(visual, def)}>
       {showHeader && (label || active) && (
         <div className="slicer-head" style={{ background: prop<string>(visual.objects, def, "header", "background") || undefined }}>
           <span className="slicer-title" style={{ fontSize: headerSize, color: prop<string>(visual.objects, def, "header", "color") || undefined, fontFamily: fontStack(prop<string>(visual.objects, def, "header", "fontFamily")) }}>{label}</span>
@@ -97,6 +98,9 @@ function ListSlicer({ visual, page, model, data, dropdown, tiles }: { visual: Vi
   // Tiles are the values and nothing else.
   const selectAll = !tiles && prop<boolean>(visual.objects, def, "selection", "selectAll");
   const searchable = !tiles && prop<boolean>(visual.objects, def, "selection", "search");
+  // A value chosen when there was other data is still the choice, but not for an agent
+  // that may only see made-up rows.
+  const plain = isPlain(useContext(ShotContext));
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -284,7 +288,7 @@ function ListSlicer({ visual, page, model, data, dropdown, tiles }: { visual: Vi
         {list}
       </>
     );
-  const summary = chosen.length === 0 ? t("All") : chosen.length === 1 ? (items.find((i) => i.key === chosen[0])?.label ?? chosen[0] ?? t("(Blank)")) : t("Multiple selections");
+  const summary = chosen.length === 0 ? t("All") : chosen.length === 1 ? (items.find((i) => i.key === chosen[0])?.label ?? (plain ? t("Another value") : (chosen[0] ?? t("(Blank)")))) : t("Multiple selections");
   return (
     <div className="slicer-dropdown" ref={root}>
       <button type="button" className="slicer-dropdown-btn" aria-expanded={open} aria-haspopup="listbox" onClick={() => setOpen((o) => !o)}>
@@ -320,7 +324,8 @@ function RangeSlicer({ visual, page, model, data }: { visual: Visual; page: Page
   const date = isDateType(col?.dataType);
   const min = boundText(data?.columns.get("min")?.get(0), date);
   const max = boundText(data?.columns.get("max")?.get(0), date);
-  const sel = visual.selection?.kind === "advanced" ? visual.selection.conditions : [];
+  const plain = isPlain(useContext(ShotContext));
+  const sel = visual.selection?.kind === "advanced" && !plain ? visual.selection.conditions : [];
   const lo = sel.find((c) => c.op === "greaterOrEqual")?.value ?? "";
   const hi = sel.find((c) => c.op === "lessOrEqual")?.value ?? "";
   const [from, setFrom] = useState(lo || min);

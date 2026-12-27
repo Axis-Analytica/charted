@@ -14,6 +14,7 @@ import { useShortcut } from "./shortcuts";
 import { exportPdf } from "../report/PrintLayout";
 import { effectiveTheme } from "../report/themes";
 import { ExportReport } from "./ExportReport";
+import { ExportTemplate } from "./ExportTemplate";
 
 const OSSIE = [{ name: "Apache Ossie", extensions: ["yaml", "yml"] }];
 /** charted on GitHub: problems go to its issues, ideas and questions to Discussions. */
@@ -100,6 +101,7 @@ export function FileCommands({ project }: { project: ProjectSnapshot }) {
   const diff = pending?.diff;
   return (
     <>
+      <ExportTemplate project={project} theme={appTheme} />
       <Dialog
         open={!!exporting}
         onOpenChange={(o) => !o && setExporting(null)}
