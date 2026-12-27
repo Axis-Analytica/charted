@@ -528,7 +528,7 @@ fn narrower(v: &Visual, theme: &ReportTheme, all: &[Field]) -> Option<f64> {
         sum += formats.get(key_of(&f.is))?.get("width")?.as_f64()?;
     }
     let room = v.position.width - BESIDE_COLUMNS - 2.0 * drawn::inset(v, theme);
-    (sum > room && room > 0.0 && sum <= v.position.width * SCROLLED).then(|| room / sum)
+    (sum > room && room > 0.0 && sum <= v.position.width * SCROLLED).then_some(room / sum)
 }
 
 fn write_columns(
