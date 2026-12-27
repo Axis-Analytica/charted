@@ -3,6 +3,7 @@
 * text=auto eol=lf
 *.xlsx binary
 *.png binary
+*.bmp binary
 *.gif binary
 *.mp4 binary
 *.woff2 binary
