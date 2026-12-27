@@ -68,6 +68,18 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
             .unwrap()
             .starts_with("\"Sample data\" meta [IsParameterQuery=true, List={")
     );
+    // Power BI reads `text` in a table's type; `type text` there made it refuse the file.
+    let about = m_of(&schema, "About the data");
+    assert!(about.contains("type table [Data = text]"), "{about}");
+    // A date table's key is its date in Power BI, though the relationships use a number:
+    // otherwise everything about last year is blank there.
+    let tables = schema["model"]["tables"].as_array().unwrap();
+    let date = tables.iter().find(|t| t["name"] == "Date").unwrap();
+    let keys: Vec<&Value> = (date["columns"].as_array().unwrap().iter())
+        .filter(|c| c["isKey"] == true)
+        .map(|c| &c["name"])
+        .collect();
+    assert_eq!(keys, ["Date"]);
     // No server to ask for: nothing here came from a schema.
     assert!(!expressions.iter().any(|e| e["name"] == "Server"));
 
@@ -78,6 +90,12 @@ fn a_template_holds_rows_that_match_and_opens_in_charted_with_them() {
     let back = Session::open(&project).unwrap();
     let (was, is) = (&session.project.model, &back.project.model);
     assert_eq!(is.relationships.len(), was.relationships.len());
+    // charted's own key comes back.
+    let date = is.table_by_name("Date").unwrap();
+    let keys: Vec<&str> = (date.columns.iter().filter(|c| c.is_key))
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(keys, ["DateKey"]);
     let db = back.database();
     for t in &told {
         let table = is.table_by_name(&t.table).unwrap();

@@ -336,13 +336,14 @@ fn table_tmdl(
         prop(&mut out, 2, "lineageTag", &m.id);
     }
     // Power BI marks a date table by its date column's isKey as well as the table's
-    // dataCategory; without the key it ignores the marking (time intelligence then
-    // keeps the filters on the table's other columns), so mark the first date column.
-    let date_key = (t.is_date_table && !t.columns.iter().any(|c| c.is_key))
+    // dataCategory, and a table has one key. Without it on the date, time intelligence keeps
+    // the filters on the table's other columns: with a year chosen, last year is blank. So
+    // the date gets the key, also where the relationships use a number such as DateKey.
+    let is_date = |c: &&Column| matches!(c.data_type, DataType::Date | DataType::DateTime);
+    let date_key = (t.is_date_table)
         .then(|| {
-            t.columns
-                .iter()
-                .find(|c| matches!(c.data_type, DataType::Date | DataType::DateTime))
+            (t.columns.iter().filter(is_date).find(|c| c.is_key))
+                .or_else(|| t.columns.iter().find(is_date))
         })
         .flatten()
         .map(|c| c.id.clone());
@@ -363,7 +364,8 @@ fn table_tmdl(
             }
         }
         prop(&mut out, 2, "dataType", data_type(c.data_type));
-        if c.is_key || date_key.as_ref() == Some(&c.id) {
+        let is_key = (date_key.as_ref()).map_or(c.is_key, |date| *date == c.id);
+        if is_key {
             let _ = writeln!(out, "\t\tisKey");
         }
         if c.hidden {
@@ -467,6 +469,9 @@ fn table_tmdl(
         }
         if default_format {
             let _ = writeln!(out, "\t\tannotation chartedDefaultFormat = true");
+        }
+        if is_key != c.is_key {
+            let _ = writeln!(out, "\t\tannotation chartedKey = {}", c.is_key);
         }
         // A group or bin column is a plain calculated column to Power BI; the group
         // dialog's settings ride along so charted can reopen them.

@@ -6,7 +6,8 @@
 //! calculation groups come in as calculated tables.
 //!
 //! charted's own exports carry each table's query as an annotation (`chartedQuery`),
-//! and the exact type of date columns (`chartedDataType`), so they come back exactly.
+//! the exact type of date columns (`chartedDataType`) and the key of a date table
+//! (`chartedKey`), so they come back exactly.
 
 use charted_compiler::steps::{PowerBiPartition, PowerBiParts, Query, Source, Step};
 use charted_model::*;
@@ -1641,7 +1642,8 @@ fn into_charted(mut sm: Sm, project_name: &str) -> Imported {
                 sort_by: None,
                 display_folder: c.folder.clone(),
                 hidden: c.hidden,
-                is_key: c.key,
+                // The date has the key of a date table in Power BI, whichever charted's is.
+                is_key: (c.annotations.get("chartedKey")).map_or(c.key, |k| k == "true"),
                 extras: c
                     .annotations
                     .get("chartedGroup")
