@@ -24,7 +24,8 @@ export function shade(color: string, percent: number): string {
   return toHex(c.map((v) => v + (to - v) * Math.abs(percent)) as [number, number, number]).toUpperCase();
 }
 
-/** The rows of the theme colours: the colour itself, lighter, darker. */
+/** The rows of the theme colours: the colour itself, lighter, darker. The steps are those that
+ * Power BI writes in report files (ThemeDataColor's Percent), as in microsoft/fabric-toolbox. */
 export const SHADES = [0, 0.6, 0.4, 0.2, -0.25, -0.5];
 
 const KEY = "charted.recentColors";

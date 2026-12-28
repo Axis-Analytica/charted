@@ -21,12 +21,13 @@ impl FunctionDoc {
     }
 }
 
-/// `NAME | params; separated; by semicolons | category | description`.
+/// `NAME | params; separated; by semicolons | category | description`. Argument names follow
+/// Microsoft's public DAX reference (learn.microsoft.com/dax); the descriptions are charted's own.
 const TABLE: &str = "\
-ABS|Number|Math|The absolute value of a number.
-ACOSH|Number|Math|The inverse hyperbolic cosine of a number.
+ABS|Number|Math|How far a number is from zero: ABS ( -3 ) is 3.
+ACOSH|Number|Math|The number, 0 or more, that COSH turns into this one (1 or more).
 ACOS|Number|Math|The arccosine of a number, in radians.
-ACOTH|Number|Math|The inverse hyperbolic cotangent of a number.
+ACOTH|Number|Math|The number that COTH turns into this one (below -1 or above 1).
 ACOT|Number|Math|The arccotangent of a number, in radians.
 ADDCOLUMNS|Table; Name; Expression; [Name; Expression]…|Table|Adds calculated columns to a table.
 ALL|[TableOrColumn]; [Column]…|Filter|Removes filters from a table or columns. As a table, returns all rows or distinct values ignoring filters.
@@ -34,9 +35,9 @@ ALLEXCEPT|Table; Column; [Column]…|Filter|Removes all filters on a table excep
 ALLSELECTED|[TableOrColumn]; [Column]…|Filter|Removes filters from inside the visual, keeping the filters from outside it (slicers, page and report filters).
 AND|Logical1; Logical2|Logical|TRUE when both arguments are TRUE.
 APPROXIMATEDISTINCTCOUNT|Column|Aggregation|The number of distinct values in a column, not counting blank (exact in charted).
-ASINH|Number|Math|The inverse hyperbolic sine of a number.
+ASINH|Number|Math|The number that SINH turns into this one.
 ASIN|Number|Math|The arcsine of a number, in radians.
-ATANH|Number|Math|The inverse hyperbolic tangent of a number.
+ATANH|Number|Math|The number that TANH turns into this one (between -1 and 1).
 ATAN|Number|Math|The arctangent of a number, in radians.
 AVERAGE|Column|Aggregation|The arithmetic mean of a column's numbers.
 AVERAGEA|Column|Aggregation|The mean of a column, counting text as zero.
@@ -46,7 +47,7 @@ BITLSHIFT|Number; ShiftAmount|Bitwise|A whole number shifted left by a number of
 BITOR|Number1; Number2|Bitwise|The bitwise OR of two whole numbers.
 BITRSHIFT|Number; ShiftAmount|Bitwise|A whole number shifted right by a number of bits.
 BITXOR|Number1; Number2|Bitwise|The bitwise exclusive OR of two whole numbers.
-BLANK||Information|Returns blank.
+BLANK||Information|No value at all, like an empty cell.
 CALCULATE|Expression; [Filter]…|Filter|Evaluates an expression in a filter context changed by the filters.
 CALCULATETABLE|Table; [Filter]…|Filter|Evaluates a table in a filter context changed by the filters.
 CALENDAR|StartDate; EndDate|Table|A table with one column, Date, of every date from the start date to the end date.
@@ -58,32 +59,32 @@ CONCATENATEX|Table; Expression; [Delimiter]; [OrderBy]; [Order]|Text|Joins an ex
 CONTAINS|Table; Column; Value; [Column; Value]…|Table|Whether a table has a row with these values.
 CONTAINSSTRINGEXACT|WithinText; FindText|Text|Whether text contains other text, matching case.
 CONTAINSSTRING|WithinText; FindText|Text|Whether text contains other text, ignoring case; ? and * are wildcards.
-COSH|Number|Math|The hyperbolic cosine of a number.
+COSH|Number|Math|The hyperbolic cosine: halfway between e^x and e^-x.
 COS|Number|Math|The cosine of an angle in radians.
 COTH|Number|Math|The hyperbolic cotangent of a number.
-COT|Number|Math|The cotangent of an angle in radians.
+COT|Number|Math|COS divided by SIN of an angle in radians.
 COUNT|Column|Aggregation|The number of non-blank values in a column.
 COUNTA|Column|Aggregation|The number of non-blank values in a column.
 COUNTAX|Table; Expression|Aggregation|The number of rows where an expression is not blank.
 COUNTBLANK|Column|Aggregation|The number of blank values in a column.
-COUNTROWS|[Table]|Aggregation|The number of rows in a table.
+COUNTROWS|[Table]|Aggregation|How many rows a table has under the filters in place.
 COUNTX|Table; Expression|Aggregation|The number of rows for which an expression is not blank.
 CROSSFILTER|Column1; Column2; Direction|Relationships|Changes a relationship's cross-filter direction within a CALCULATE.
 CURRENCY|Value|Other|The value as a currency: rounded to 4 decimals.
 DATE|Year; Month; Day|Date and time|A date from its parts.
 DATEADD|Dates; NumberOfIntervals; Interval|Time intelligence|Dates shifted by a number of intervals.
 DATEDIFF|Date1; Date2; Interval|Date and time|The number of interval boundaries between two dates.
-DATESBETWEEN|Dates; StartDate; EndDate|Time intelligence|Dates between two dates.
+DATESBETWEEN|Dates; StartDate; EndDate|Time intelligence|The dates of a date column from one day to another, both included.
 DATESINPERIOD|Dates; StartDate; NumberOfIntervals; Interval|Time intelligence|Dates in a period starting at a date (ending at it when the number is negative).
 DATESMTD|Dates|Time intelligence|Dates from the start of the month to the last date in context.
 DATESQTD|Dates|Time intelligence|Dates from the start of the quarter to the last date in context.
 DATESYTD|Dates; [YearEndDate]|Time intelligence|Dates from the start of the year to the last date in context.
 DATEVALUE|DateText|Date and time|Converts text to a date.
 DAY|Date|Date and time|The day of the month.
-DEGREES|Angle|Math|Converts radians to degrees.
-DISTINCTCOUNTNOBLANK|Column|Aggregation|The number of distinct values in a column, not counting blank.
+DEGREES|Angle|Math|An angle in degrees, from one in radians: π gives 180.
+DISTINCTCOUNTNOBLANK|Column|Aggregation|How many different values a column has, leaving blank out.
 DISTINCT|ColumnOrTable|Table|The distinct values of a column (without the blank row), or the distinct rows of a table.
-DISTINCTCOUNT|Column|Aggregation|The number of distinct values in a column, counting blank.
+DISTINCTCOUNT|Column|Aggregation|How many different values a column has. Blank is one of them.
 DIVIDE|Numerator; Denominator; [AlternateResult]|Math|Divides, returning the alternate result (blank by default) when the denominator is zero.
 EARLIER|Column; [Number]|Filter|A column's value in an outer row context.
 EDATE|StartDate; Months|Date and time|The date a number of months before or after.
@@ -93,15 +94,15 @@ ERROR|ErrorText|Information|Raises an error with the given message.
 EXACT|Text1; Text2|Text|Whether two texts are the same, matching case.
 EXP|Number|Math|e raised to a power.
 FACT|Number|Math|The factorial of a number.
-FALSE||Logical|The logical value FALSE.
-FILTER|Table; FilterExpression|Filter|The rows of a table for which the expression is TRUE.
-FIND|FindText; WithinText; [StartPosition]; [NotFoundValue]|Text|The position of text within text (case-sensitive).
+FALSE||Logical|FALSE, written as a function.
+FILTER|Table; Filter|Filter|The rows of a table for which the expression is TRUE.
+FIND|FindText; WithinText; [StartNum]; [NotFoundValue]|Text|The position of text within text (case-sensitive).
 FIRSTDATE|Dates|Time intelligence|The first date in context.
-FIRSTNONBLANK|Column; Expression|Filter|The first value of a column for which the expression is not blank.
+FIRSTNONBLANK|Column; Expression|Filter|Going up through a column's values, the first where the expression isn't blank.
 FIXED|Number; [Decimals]; [NoCommas]|Text|A number rounded to a number of decimals, as text with thousands separators.
-FLOOR|Number; Significance|Math|Rounds down to the nearest multiple of significance.
+FLOOR|Number; Significance|Math|Down to a multiple of the significance: FLOOR ( 7, 5 ) is 5.
 FORMAT|Value; FormatString; [LocaleName]|Text|Converts a value to text with a format string.
-GCD|Number1; Number2|Math|The greatest common divisor of two integers.
+GCD|Number1; Number2|Math|The largest whole number that divides both.
 CROSSJOIN|Table1; Table2; [Table3…]|Table|Every row of one table with every row of the others.
 DATATABLE|ColumnName; DataType; [ColumnName; DataType…]; Data|Table|A table written out as constants: { { value, … }, … }.
 GENERATE|Table1; Table2|Table|The cross join of each row of Table1 with Table2 evaluated in its context.
@@ -110,7 +111,7 @@ GEOMEANX|Table; Expression|Statistical|The geometric mean of an expression evalu
 GEOMEAN|Column|Statistical|The geometric mean of a column's numbers.
 HASONEVALUE|Column|Information|TRUE when the filter context leaves exactly one value of the column.
 HOUR|DateTime|Date and time|The hour of a time.
-IF|LogicalTest; ResultIfTrue; [ResultIfFalse]|Logical|Returns one value when a condition is TRUE and another when it is FALSE.
+IF|LogicalTest; ValueIfTrue; [ValueIfFalse]|Logical|Returns one value when a condition is TRUE and another when it is FALSE.
 IFERROR|Value; ValueIfError|Logical|The value, or another when it is an error.
 INT|Number|Math|Rounds down to an integer.
 ISAFTER|Value1; Value2; [Order]; [Value1; Value2; [Order]]…|Information|Whether the first values come after the second ones in the given order.
@@ -131,12 +132,12 @@ ISSELECTEDMEASURE|Measure; [Measure]…|Information|In a calculation item, TRUE 
 ISTEXT|Value|Information|Whether a value is text.
 KEEPFILTERS|Filter|Filter|Applies a CALCULATE filter on top of existing filters instead of replacing them.
 LASTDATE|Dates|Time intelligence|The last date in context.
-LASTNONBLANK|Column; Expression|Filter|The last value of a column for which the expression is not blank.
-LCM|Number1; Number2|Math|The least common multiple of two integers.
-LEFT|Text; [NumberOfCharacters]|Text|Characters from the start of text.
+LASTNONBLANK|Column; Expression|Filter|Going up through a column's values, the last where the expression isn't blank.
+LCM|Number1; Number2|Math|The smallest whole number that both divide.
+LEFT|Text; [NumChars]|Text|Characters from the start of text.
 LEN|Text|Text|The number of characters.
 LN|Number|Math|The natural logarithm.
-LOG10|Number|Math|The base-10 logarithm of a number.
+LOG10|Number|Math|Which power of 10 a number is: LOG10 ( 1000 ) is 3.
 LOG|Number; [Base]|Math|The logarithm in a base (10 by default).
 LOOKUPVALUE|ResultColumn; SearchColumn; SearchValue; [SearchColumn; SearchValue]…; [AlternateResult]|Information|The value of a column in the row matching the search values.
 LOWER|Text|Text|Text in lower case.
@@ -145,7 +146,7 @@ MAXA|Column|Aggregation|The largest value, counting logical values.
 MAXX|Table; Expression|Aggregation|The largest value of an expression evaluated for each row.
 MEDIAN|Column|Aggregation|The median of a column's numbers.
 MEDIANX|Table; Expression|Aggregation|The median of an expression evaluated for each row.
-MID|Text; StartPosition; NumberOfCharacters|Text|Characters from the middle of text.
+MID|Text; StartNum; NumChars|Text|Characters from the middle of text.
 MIN|ColumnOrValue; [Value2]|Aggregation|The smallest value in a column, or the smaller of two values.
 MINA|Column|Aggregation|The smallest value, counting logical values.
 MINUTE|DateTime|Date and time|The minute of a time.
@@ -174,7 +175,7 @@ PERCENTILE.INC|Column; K|Aggregation|The k-th percentile, inclusive.
 PERCENTILEX.EXC|Table; Expression; K|Aggregation|The k-th percentile of an expression evaluated for each row, exclusive.
 PERCENTILEX.INC|Table; Expression; K|Aggregation|The k-th percentile of an expression evaluated for each row, inclusive.
 PI||Math|The number π, 3.14159265358979.
-POWER|Number; Power|Math|A number raised to a power.
+POWER|Number; Power|Math|One number to the power of another: POWER ( 2, 3 ) is 8.
 PREVIOUSDAY|Dates|Time intelligence|The day before the first date.
 PREVIOUSMONTH|Dates|Time intelligence|The dates of the previous month.
 PREVIOUSQUARTER|Dates|Time intelligence|The dates of the previous quarter.
@@ -182,22 +183,22 @@ PREVIOUSYEAR|Dates|Time intelligence|The dates of the previous year.
 PRODUCT|Column|Aggregation|The product of a column's numbers.
 PRODUCTX|Table; Expression|Aggregation|The product of an expression evaluated for each row.
 QUARTER|Date|Date and time|The quarter, 1 to 4.
-QUOTIENT|Numerator; Denominator|Math|The integer part of a division.
-RADIANS|Angle|Math|Converts degrees to radians.
+QUOTIENT|Numerator; Denominator|Math|How many whole times the denominator goes into the numerator: QUOTIENT ( 7, 2 ) is 3.
+RADIANS|Angle|Math|An angle in radians, from one in degrees: 180 gives π.
 RANDBETWEEN|Bottom; Top|Math|A random integer between two numbers.
 RAND||Math|A random number from 0 up to 1.
 RANKX|Table; Expression; [Value]; [Order]; [Ties]|Statistical|The rank of a value among the values of an expression over a table.
 RELATED|Column|Relationships|The value of a column in the related table on the one side of a relationship.
 RELATEDTABLE|Table|Relationships|The rows of a table on the many side related to the current row.
 REMOVEFILTERS|[TableOrColumn]; [Column]…|Filter|Removes filters from tables or columns (in CALCULATE).
-REPLACE|OldText; StartPosition; NumberOfCharacters; NewText|Text|Replaces part of text by position.
+REPLACE|OldText; StartNum; NumChars; NewText|Text|Replaces part of text by position.
 REPT|Text; NumberTimes|Text|Text repeated a number of times.
-RIGHT|Text; [NumberOfCharacters]|Text|Characters from the end of text.
-ROUND|Number; NumberOfDigits|Math|Rounds a number to the given number of digits.
-ROUNDDOWN|Number; NumberOfDigits|Math|Rounds towards zero.
-ROUNDUP|Number; NumberOfDigits|Math|Rounds away from zero.
+RIGHT|Text; [NumChars]|Text|Characters from the end of text.
+ROUND|Number; NumDigits|Math|To a number of decimals, with halves away from zero. A negative number of digits rounds to tens, hundreds and so on.
+ROUNDDOWN|Number; NumDigits|Math|Rounds towards zero.
+ROUNDUP|Number; NumDigits|Math|Rounds away from zero.
 SAMEPERIODLASTYEAR|Dates|Time intelligence|The dates shifted back one year.
-SEARCH|FindText; WithinText; [StartPosition]; [NotFoundValue]|Text|The position of text within text (not case-sensitive).
+SEARCH|FindText; WithinText; [StartNum]; [NotFoundValue]|Text|The position of text within text (not case-sensitive).
 SECOND|DateTime|Date and time|The seconds of a time, 0 to 59.
 SELECTCOLUMNS|Table; Name; Expression; [Name; Expression]…|Table|A table with the given columns.
 SELECTEDMEASURE||Information|In a calculation item, the measure the item is applied to.
@@ -205,22 +206,22 @@ SELECTEDMEASUREFORMATSTRING||Information|In a calculation item, the format strin
 SELECTEDMEASURENAME||Information|In a calculation item, the name of the measure the item is applied to.
 SELECTEDVALUE|Column; [AlternateResult]|Information|The column's value when the filter context leaves exactly one, otherwise the alternate result.
 SIGN|Number|Math|1, 0 or -1 for the sign of a number.
-SINH|Number|Math|The hyperbolic sine of a number.
+SINH|Number|Math|The hyperbolic sine: half of e^x less e^-x.
 SIN|Number|Math|The sine of an angle in radians.
-SQRTPI|Number|Math|The square root of a number times pi.
+SQRTPI|Number|Math|Multiplies by π, then takes the square root.
 SQRT|Number|Math|The square root.
 STDEV.P|Column|Statistical|The standard deviation of a population.
 STDEV.S|Column|Statistical|The standard deviation of a sample.
 STDEVX.P|Table; Expression|Statistical|The standard deviation of a population, from an expression per row.
 STDEVX.S|Table; Expression|Statistical|The standard deviation of a sample, from an expression per row.
-SUBSTITUTE|Text; OldText; NewText; [InstanceNumber]|Text|Replaces text by matching.
+SUBSTITUTE|Text; OldText; NewText; [InstanceNum]|Text|Replaces text by matching.
 SUM|Column|Aggregation|The sum of a column's numbers.
 ROW|Name; Expression; [Name; Expression…]|Table|A table of one row.
 SUMMARIZE|Table; GroupByColumn…; [Name; Expression]…|Table|A table grouped by columns, with optional expressions.
 SUMMARIZECOLUMNS|GroupByColumn…; [Filter]…; [Name; Expression]…|Table|A table grouped by columns with expressions, as visuals use.
-SUMX|Table; Expression|Aggregation|The sum of an expression evaluated for each row of a table.
+SUMX|Table; Expression|Aggregation|Works the expression out for each row of a table and adds up the results.
 SWITCH|Expression; Value; Result; [Value; Result]…; [Else]|Logical|Returns the result for the first value that matches the expression.
-TANH|Number|Math|The hyperbolic tangent of a number.
+TANH|Number|Math|SINH divided by COSH, always between -1 and 1.
 TAN|Number|Math|The tangent of an angle in radians.
 TIMEVALUE|TimeText|Date and time|A time from text such as 15:45 or 3:45 PM.
 TIME|Hour; Minute; Second|Date and time|A time from hours, minutes and seconds (hours past 24 wrap round).
@@ -231,8 +232,8 @@ TOTALQTD|Expression; Dates; [Filter]|Time intelligence|An expression over the qu
 TOTALYTD|Expression; Dates; [Filter]; [YearEndDate]|Time intelligence|An expression over the year to date.
 TREATAS|Table; Column…|Filter|Applies the rows of a table as filters on unrelated columns.
 TRIM|Text|Text|Removes spaces from both ends and repeated spaces between words.
-TRUE||Logical|The logical value TRUE.
-TRUNC|Number; [NumberOfDigits]|Math|Truncates to an integer or digits.
+TRUE||Logical|TRUE, written as a function.
+TRUNC|Number; [NumDigits]|Math|Truncates to an integer or digits.
 UNICHAR|Number|Text|The character with a Unicode number.
 UNICODE|Text|Text|The Unicode number of the first character of text.
 UPPER|Text|Text|Text in upper case.
@@ -247,7 +248,7 @@ VAR.S|Column|Statistical|The variance of a sample.
 VARX.P|Table; Expression|Statistical|The variance of a population, from an expression per row.
 VARX.S|Table; Expression|Statistical|The variance of a sample, from an expression per row.
 WEEKDAY|Date; [ReturnType]|Date and time|The day of the week.
-WEEKNUM|Date; [ReturnType]|Date and time|The week number in the year.
+WEEKNUM|Date; [ReturnType]|Date and time|Which week of its year a date is in. Unless ReturnType says otherwise, 1 January is in week 1 and weeks start on Sunday.
 YEAR|Date|Date and time|The year of a date.
 YEARFRAC|StartDate; EndDate; [Basis]|Date and time|The fraction of a year between two dates.";
 

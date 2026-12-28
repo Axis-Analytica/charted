@@ -91,6 +91,12 @@ Focused runs:
   and for the daily look for a newer version, which sends nothing and can be turned off
   ([docs/PRIVACY.md](docs/PRIVACY.md)). Nothing may be added to that request.
 
+## Where knowledge of Power BI comes from
+
+Work from public sources, the files Power BI writes and tests of your own, and say which in
+the code or the pull request. Contributions made with decompiled or disassembled Microsoft
+code, or with notes made from it, can't be accepted. [AGENTS.md](AGENTS.md) has the details.
+
 ## Licence
 
 charted is Apache-2.0. By contributing you agree that your contribution is licensed the

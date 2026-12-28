@@ -17,10 +17,10 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `COUNTA ( Column )` | The number of non-blank values in a column. |
 | `COUNTAX ( Table, Expression )` | The number of rows where an expression is not blank. |
 | `COUNTBLANK ( Column )` | The number of blank values in a column. |
-| `COUNTROWS ( [Table] )` | The number of rows in a table. |
+| `COUNTROWS ( [Table] )` | How many rows a table has under the filters in place. |
 | `COUNTX ( Table, Expression )` | The number of rows for which an expression is not blank. |
-| `DISTINCTCOUNT ( Column )` | The number of distinct values in a column, counting blank. |
-| `DISTINCTCOUNTNOBLANK ( Column )` | The number of distinct values in a column, not counting blank. |
+| `DISTINCTCOUNT ( Column )` | How many different values a column has. Blank is one of them. |
+| `DISTINCTCOUNTNOBLANK ( Column )` | How many different values a column has, leaving blank out. |
 | `MAX ( ColumnOrValue, [Value2] )` | The largest value in a column, or the larger of two values. |
 | `MAXA ( Column )` | The largest value, counting logical values. |
 | `MAXX ( Table, Expression )` | The largest value of an expression evaluated for each row. |
@@ -36,7 +36,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `PRODUCT ( Column )` | The product of a column's numbers. |
 | `PRODUCTX ( Table, Expression )` | The product of an expression evaluated for each row. |
 | `SUM ( Column )` | The sum of a column's numbers. |
-| `SUMX ( Table, Expression )` | The sum of an expression evaluated for each row of a table. |
+| `SUMX ( Table, Expression )` | Works the expression out for each row of a table and adds up the results. |
 
 ### Bitwise
 
@@ -71,7 +71,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `UTCNOW (  )` | The current date and time in UTC. |
 | `UTCTODAY (  )` | The current date in UTC. |
 | `WEEKDAY ( Date, [ReturnType] )` | The day of the week. |
-| `WEEKNUM ( Date, [ReturnType] )` | The week number in the year. |
+| `WEEKNUM ( Date, [ReturnType] )` | Which week of its year a date is in. Unless ReturnType says otherwise, 1 January is in week 1 and weeks start on Sunday. |
 | `YEAR ( Date )` | The year of a date. |
 | `YEARFRAC ( StartDate, EndDate, [Basis] )` | The fraction of a year between two dates. |
 
@@ -85,10 +85,10 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `CALCULATE ( Expression, [Filter]… )` | Evaluates an expression in a filter context changed by the filters. |
 | `CALCULATETABLE ( Table, [Filter]… )` | Evaluates a table in a filter context changed by the filters. |
 | `EARLIER ( Column, [Number] )` | A column's value in an outer row context. |
-| `FILTER ( Table, FilterExpression )` | The rows of a table for which the expression is TRUE. |
-| `FIRSTNONBLANK ( Column, Expression )` | The first value of a column for which the expression is not blank. |
+| `FILTER ( Table, Filter )` | The rows of a table for which the expression is TRUE. |
+| `FIRSTNONBLANK ( Column, Expression )` | Going up through a column's values, the first where the expression isn't blank. |
 | `KEEPFILTERS ( Filter )` | Applies a CALCULATE filter on top of existing filters instead of replacing them. |
-| `LASTNONBLANK ( Column, Expression )` | The last value of a column for which the expression is not blank. |
+| `LASTNONBLANK ( Column, Expression )` | Going up through a column's values, the last where the expression isn't blank. |
 | `REMOVEFILTERS ( [TableOrColumn], [Column]… )` | Removes filters from tables or columns (in CALCULATE). |
 | `TREATAS ( Table, Column… )` | Applies the rows of a table as filters on unrelated columns. |
 
@@ -96,7 +96,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 
 | Function | Description |
 |---|---|
-| `BLANK (  )` | Returns blank. |
+| `BLANK (  )` | No value at all, like an empty cell. |
 | `ERROR ( ErrorText )` | Raises an error with the given message. |
 | `HASONEVALUE ( Column )` | TRUE when the filter context leaves exactly one value of the column. |
 | `ISAFTER ( Value1, Value2, [Order], [Value1, Value2, [Order]]… )` | Whether the first values come after the second ones in the given order. |
@@ -128,65 +128,65 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 |---|---|
 | `AND ( Logical1, Logical2 )` | TRUE when both arguments are TRUE. |
 | `COALESCE ( Value1, Value2, [Value]… )` | The first argument that is not blank. |
-| `FALSE (  )` | The logical value FALSE. |
-| `IF ( LogicalTest, ResultIfTrue, [ResultIfFalse] )` | Returns one value when a condition is TRUE and another when it is FALSE. |
+| `FALSE (  )` | FALSE, written as a function. |
+| `IF ( LogicalTest, ValueIfTrue, [ValueIfFalse] )` | Returns one value when a condition is TRUE and another when it is FALSE. |
 | `IFERROR ( Value, ValueIfError )` | The value, or another when it is an error. |
 | `NOT ( Logical )` | Reverses TRUE and FALSE. |
 | `OR ( Logical1, Logical2 )` | TRUE when either argument is TRUE. |
 | `SWITCH ( Expression, Value, Result, [Value, Result]…, [Else] )` | Returns the result for the first value that matches the expression. |
-| `TRUE (  )` | The logical value TRUE. |
+| `TRUE (  )` | TRUE, written as a function. |
 
 ### Math
 
 | Function | Description |
 |---|---|
-| `ABS ( Number )` | The absolute value of a number. |
+| `ABS ( Number )` | How far a number is from zero: ABS ( -3 ) is 3. |
 | `ACOS ( Number )` | The arccosine of a number, in radians. |
-| `ACOSH ( Number )` | The inverse hyperbolic cosine of a number. |
+| `ACOSH ( Number )` | The number, 0 or more, that COSH turns into this one (1 or more). |
 | `ACOT ( Number )` | The arccotangent of a number, in radians. |
-| `ACOTH ( Number )` | The inverse hyperbolic cotangent of a number. |
+| `ACOTH ( Number )` | The number that COTH turns into this one (below -1 or above 1). |
 | `ASIN ( Number )` | The arcsine of a number, in radians. |
-| `ASINH ( Number )` | The inverse hyperbolic sine of a number. |
+| `ASINH ( Number )` | The number that SINH turns into this one. |
 | `ATAN ( Number )` | The arctangent of a number, in radians. |
-| `ATANH ( Number )` | The inverse hyperbolic tangent of a number. |
+| `ATANH ( Number )` | The number that TANH turns into this one (between -1 and 1). |
 | `CEILING ( Number, Significance )` | Rounds up to the nearest multiple of significance. |
 | `COS ( Number )` | The cosine of an angle in radians. |
-| `COSH ( Number )` | The hyperbolic cosine of a number. |
-| `COT ( Number )` | The cotangent of an angle in radians. |
+| `COSH ( Number )` | The hyperbolic cosine: halfway between e^x and e^-x. |
+| `COT ( Number )` | COS divided by SIN of an angle in radians. |
 | `COTH ( Number )` | The hyperbolic cotangent of a number. |
-| `DEGREES ( Angle )` | Converts radians to degrees. |
+| `DEGREES ( Angle )` | An angle in degrees, from one in radians: π gives 180. |
 | `DIVIDE ( Numerator, Denominator, [AlternateResult] )` | Divides, returning the alternate result (blank by default) when the denominator is zero. |
 | `EVEN ( Number )` | Rounds a number away from zero to the nearest even integer. |
 | `EXP ( Number )` | e raised to a power. |
 | `FACT ( Number )` | The factorial of a number. |
-| `FLOOR ( Number, Significance )` | Rounds down to the nearest multiple of significance. |
-| `GCD ( Number1, Number2 )` | The greatest common divisor of two integers. |
+| `FLOOR ( Number, Significance )` | Down to a multiple of the significance: FLOOR ( 7, 5 ) is 5. |
+| `GCD ( Number1, Number2 )` | The largest whole number that divides both. |
 | `INT ( Number )` | Rounds down to an integer. |
 | `ISO.CEILING ( Number, [Significance] )` | Rounds a number up to the nearest multiple of significance, whatever the signs. |
-| `LCM ( Number1, Number2 )` | The least common multiple of two integers. |
+| `LCM ( Number1, Number2 )` | The smallest whole number that both divide. |
 | `LN ( Number )` | The natural logarithm. |
 | `LOG ( Number, [Base] )` | The logarithm in a base (10 by default). |
-| `LOG10 ( Number )` | The base-10 logarithm of a number. |
+| `LOG10 ( Number )` | Which power of 10 a number is: LOG10 ( 1000 ) is 3. |
 | `MOD ( Number, Divisor )` | The remainder after division. |
 | `MROUND ( Number, Multiple )` | Rounds a number to the nearest multiple. |
 | `ODD ( Number )` | Rounds a number away from zero to the nearest odd integer. |
 | `PI (  )` | The number π, 3.14159265358979. |
-| `POWER ( Number, Power )` | A number raised to a power. |
-| `QUOTIENT ( Numerator, Denominator )` | The integer part of a division. |
-| `RADIANS ( Angle )` | Converts degrees to radians. |
+| `POWER ( Number, Power )` | One number to the power of another: POWER ( 2, 3 ) is 8. |
+| `QUOTIENT ( Numerator, Denominator )` | How many whole times the denominator goes into the numerator: QUOTIENT ( 7, 2 ) is 3. |
+| `RADIANS ( Angle )` | An angle in radians, from one in degrees: 180 gives π. |
 | `RAND (  )` | A random number from 0 up to 1. |
 | `RANDBETWEEN ( Bottom, Top )` | A random integer between two numbers. |
-| `ROUND ( Number, NumberOfDigits )` | Rounds a number to the given number of digits. |
-| `ROUNDDOWN ( Number, NumberOfDigits )` | Rounds towards zero. |
-| `ROUNDUP ( Number, NumberOfDigits )` | Rounds away from zero. |
+| `ROUND ( Number, NumDigits )` | To a number of decimals, with halves away from zero. A negative number of digits rounds to tens, hundreds and so on. |
+| `ROUNDDOWN ( Number, NumDigits )` | Rounds towards zero. |
+| `ROUNDUP ( Number, NumDigits )` | Rounds away from zero. |
 | `SIGN ( Number )` | 1, 0 or -1 for the sign of a number. |
 | `SIN ( Number )` | The sine of an angle in radians. |
-| `SINH ( Number )` | The hyperbolic sine of a number. |
+| `SINH ( Number )` | The hyperbolic sine: half of e^x less e^-x. |
 | `SQRT ( Number )` | The square root. |
-| `SQRTPI ( Number )` | The square root of a number times pi. |
+| `SQRTPI ( Number )` | Multiplies by π, then takes the square root. |
 | `TAN ( Number )` | The tangent of an angle in radians. |
-| `TANH ( Number )` | The hyperbolic tangent of a number. |
-| `TRUNC ( Number, [NumberOfDigits] )` | Truncates to an integer or digits. |
+| `TANH ( Number )` | SINH divided by COSH, always between -1 and 1. |
+| `TRUNC ( Number, [NumDigits] )` | Truncates to an integer or digits. |
 
 ### Other
 
@@ -257,18 +257,18 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | `CONTAINSSTRING ( WithinText, FindText )` | Whether text contains other text, ignoring case; ? and * are wildcards. |
 | `CONTAINSSTRINGEXACT ( WithinText, FindText )` | Whether text contains other text, matching case. |
 | `EXACT ( Text1, Text2 )` | Whether two texts are the same, matching case. |
-| `FIND ( FindText, WithinText, [StartPosition], [NotFoundValue] )` | The position of text within text (case-sensitive). |
+| `FIND ( FindText, WithinText, [StartNum], [NotFoundValue] )` | The position of text within text (case-sensitive). |
 | `FIXED ( Number, [Decimals], [NoCommas] )` | A number rounded to a number of decimals, as text with thousands separators. |
 | `FORMAT ( Value, FormatString, [LocaleName] )` | Converts a value to text with a format string. |
-| `LEFT ( Text, [NumberOfCharacters] )` | Characters from the start of text. |
+| `LEFT ( Text, [NumChars] )` | Characters from the start of text. |
 | `LEN ( Text )` | The number of characters. |
 | `LOWER ( Text )` | Text in lower case. |
-| `MID ( Text, StartPosition, NumberOfCharacters )` | Characters from the middle of text. |
-| `REPLACE ( OldText, StartPosition, NumberOfCharacters, NewText )` | Replaces part of text by position. |
+| `MID ( Text, StartNum, NumChars )` | Characters from the middle of text. |
+| `REPLACE ( OldText, StartNum, NumChars, NewText )` | Replaces part of text by position. |
 | `REPT ( Text, NumberTimes )` | Text repeated a number of times. |
-| `RIGHT ( Text, [NumberOfCharacters] )` | Characters from the end of text. |
-| `SEARCH ( FindText, WithinText, [StartPosition], [NotFoundValue] )` | The position of text within text (not case-sensitive). |
-| `SUBSTITUTE ( Text, OldText, NewText, [InstanceNumber] )` | Replaces text by matching. |
+| `RIGHT ( Text, [NumChars] )` | Characters from the end of text. |
+| `SEARCH ( FindText, WithinText, [StartNum], [NotFoundValue] )` | The position of text within text (not case-sensitive). |
+| `SUBSTITUTE ( Text, OldText, NewText, [InstanceNum] )` | Replaces text by matching. |
 | `TRIM ( Text )` | Removes spaces from both ends and repeated spaces between words. |
 | `UNICHAR ( Number )` | The character with a Unicode number. |
 | `UNICODE ( Text )` | The Unicode number of the first character of text. |
@@ -280,7 +280,7 @@ charted evaluates DAX by compiling each visual's measures to one SQL query for D
 | Function | Description |
 |---|---|
 | `DATEADD ( Dates, NumberOfIntervals, Interval )` | Dates shifted by a number of intervals. |
-| `DATESBETWEEN ( Dates, StartDate, EndDate )` | Dates between two dates. |
+| `DATESBETWEEN ( Dates, StartDate, EndDate )` | The dates of a date column from one day to another, both included. |
 | `DATESINPERIOD ( Dates, StartDate, NumberOfIntervals, Interval )` | Dates in a period starting at a date (ending at it when the number is negative). |
 | `DATESMTD ( Dates )` | Dates from the start of the month to the last date in context. |
 | `DATESQTD ( Dates )` | Dates from the start of the quarter to the last date in context. |
