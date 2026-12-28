@@ -319,10 +319,17 @@ fn explains_what_is_wrong() {
     let (_, ds) =
         charted_dax::check_table(&model(), "VAR x = [Total] RETURN FILTER ( Product, x > 1 )");
     assert!(
-        ds[0].message.contains("can't read these variables here"),
+        ds[0].message.contains("it was worked out before the rows"),
         "{ds:?}"
     );
     assert!(err("SUM ( 'Sales Lines'[Amount] ").contains("expected \")\""));
+}
+
+#[test]
+fn a_calculated_table_can_start_with_var() {
+    let (t, ds) =
+        charted_dax::check_table(&model(), "VAR x = 1 RETURN VALUES ( Product[Category] )");
+    assert!(t.is_some() && ds.is_empty(), "{ds:?}");
 }
 
 #[test]
@@ -369,7 +376,74 @@ fn table_variables_are_read_in_the_context_that_defines_them() {
         )
         .contains("both have the column")
     );
-    assert!(err("VAR t = VALUES ( Product[Category] ) RETURN t + 1").contains("is a table"));
+    assert!(err("VAR t = SUMMARIZE ( 'Sales Lines', 'Sales Lines'[Qty], 'Sales Lines'[Channel] ) RETURN t + 1").contains("columns"));
+}
+
+#[test]
+fn a_table_of_one_cell_stands_for_its_value() {
+    for src in [
+        "VALUES ( Product[Category] )",
+        "VAR t = VALUES ( Product[Category] ) RETURN \"in \" & t",
+        "SELECTCOLUMNS ( TOPN ( 1, Product, Product[Category] ), Product[Category] )",
+        "ROW ( \"a\", 1 ) + 1",
+    ] {
+        ok(src);
+    }
+    // Which has to be one column, and isn't what clears a filter.
+    assert!(
+        err("SUMMARIZE ( 'Sales Lines', 'Sales Lines'[Qty], 'Sales Lines'[Channel] )")
+            .contains("2 columns")
+    );
+    assert!(err("ALL ( Product[Category] )").contains("returns a table"));
+}
+
+#[test]
+fn variables_inside_a_table_expression() {
+    ok(
+        "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), VAR c = Product[Category] RETURN FILTER ( ALL ( 'Sales Lines'[Qty] ), \"x\" = c ) ) )",
+    );
+    ok(
+        "CALCULATE ( [Total], VAR t = FILTER ( ALL ( Product[Category] ), Product[Category] = \"A\" ) RETURN t )",
+    );
+    // A row of the same table hides the one the variable read, and a total depends on where
+    // it is worked out.
+    for src in [
+        "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), VAR c = Product[Category] RETURN FILTER ( SELECTCOLUMNS ( ALL ( Product[Category] ), \"x\", Product[Category] ), [x] = c && COUNTROWS ( FILTER ( ALL ( Product[Category] ), Product[Category] = c ) ) > 0 ) ) )",
+        "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), VAR n = COUNTROWS ( Product ) RETURN FILTER ( ALL ( 'Sales Lines'[Qty] ), 'Sales Lines'[Qty] = n ) ) )",
+    ] {
+        assert!(
+            err(src).contains("it was worked out before the rows"),
+            "{src}"
+        );
+    }
+}
+
+#[test]
+fn functions_power_bi_has_and_charted_doesnt_are_told_from_misspelt_ones() {
+    assert!(err("USERNAME ()").contains("isn't supported by charted yet"));
+    assert!(
+        err("COUNTROWS ( UNION ( Product, Product ) )").contains("isn't supported by charted yet")
+    );
+    assert!(
+        err(
+            "CALCULATE ( [Total], CROSSFILTER ( 'Sales Lines'[Channel], Product[Category], BOTH ) )"
+        )
+        .contains("CROSSFILTER isn't supported")
+    );
+    assert!(err("SUMM ( Product[Category] )").contains("isn't a DAX function"));
+}
+
+#[test]
+fn contains_and_is_on_or_after_take_their_arguments_in_groups() {
+    ok("CONTAINS ( 'Sales Lines', 'Sales Lines'[Qty], 1, 'Sales Lines'[Channel], \"Web\" )");
+    assert!(err("CONTAINS ( Product, Product[Category] )").contains("argument"));
+    assert!(
+        err("CONTAINS ( VALUES ( 'Sales Lines'[Qty] ), Product[Category], \"A\" )")
+            .contains("this isn't one")
+    );
+    ok("ISONORAFTER ( 1, 2 )");
+    ok("ISONORAFTER ( 1, 2, DESC, 3, 4 )");
+    assert!(err("ISONORAFTER ( 1, 2, DESC, 3 )").contains("in pairs"));
 }
 
 #[test]
@@ -389,7 +463,7 @@ fn tables_written_out_and_crossed() {
         err("COUNTROWS ( CROSSJOIN ( ALL ( Product ), VALUES ( Product[Category] ) ) )")
             .contains("both have the column")
     );
-    assert!(err("ROW ( \"a\", 1 )").contains("returns a table"));
+    ok("ROW ( \"a\", 1 )");
 }
 
 #[test]

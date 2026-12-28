@@ -878,6 +878,27 @@ fn drill_to(active: &[bool]) -> Vec<DrillStep> {
     steps
 }
 
+/// Whether a visual works a field out from others, as *Show value as* and visual
+/// calculations do, rather than showing one of the model's.
+fn is_derived(field: &Value) -> bool {
+    let plain = ["Column", "Measure", "Aggregation", "HierarchyLevel"];
+    !plain.iter().any(|k| field.get(k).is_some())
+}
+
+/// A field left out of a visual, for the import report: its name, and the well it was in
+/// when that says why (tooltips).
+fn field_label(model: &Model, p: &Projection, well: &str) -> String {
+    let name = match &p.field {
+        FieldRef::Column { table, column } => (model.table(table))
+            .and_then(|t| t.column(column))
+            .map(|c| c.name.as_str()),
+        FieldRef::Measure { table, measure } => (model.table(table))
+            .and_then(|t| t.measures.iter().find(|m| m.id == *measure))
+            .map(|m| m.name.as_str()),
+    };
+    format!("[{}] ({well})", name.unwrap_or("?"))
+}
+
 /// A Power BI field expression as a charted projection.
 fn projection(
     model: &Model,
@@ -1235,7 +1256,9 @@ fn import_visual(
         *reading.shown_as.entry((theirs, as_)).or_default() += 1;
     }
     let mut roles: BTreeMap<String, Vec<Projection>> = BTreeMap::new();
-    let mut lost = 0;
+    // Fields that don't come along: without a place here, not in the model, and worked out
+    // by the visual itself.
+    let (mut no_place, mut missing, mut derived) = (Vec::new(), Vec::new(), Vec::new());
     let mut active: Vec<bool> = Vec::new();
     // A matrix's levels: which of them are open.
     let mut levels: [Vec<expansion::Level>; 2] = Default::default();
@@ -1286,18 +1309,42 @@ fn import_visual(
                         }
                         roles.entry(r.into()).or_default().push(proj);
                     }
-                    _ => lost += 1,
+                    (None, Some(proj)) => no_place.push(field_label(model, &proj, theirs)),
+                    (_, None) => {
+                        let field = p.get("field");
+                        let name = field.and_then(parts::property);
+                        let name = name.map_or_else(|| "?".into(), |n| format!("[{n}]"));
+                        if field.is_some_and(is_derived) {
+                            derived.push(name);
+                        } else {
+                            missing.push(name);
+                        }
+                    }
                 }
             }
         }
     }
-    if lost > 0 {
+    if !(no_place.is_empty() && missing.is_empty() && derived.is_empty()) {
+        let mut why = Vec::new();
+        if !derived.is_empty() {
+            why.push(format!(
+                "worked out by the visual itself, such as a percent of the total: {}",
+                derived.join(", ")
+            ));
+        }
+        if !missing.is_empty() {
+            why.push(format!("not in the model: {}", missing.join(", ")));
+        }
+        if !no_place.is_empty() {
+            why.push(format!(
+                "without a place in charted's {ours}: {}",
+                no_place.join(", ")
+            ));
+        }
         skipped.push(Skipped {
             kind: "field".into(),
             name: format!("{page}: {pbi_type} {name}"),
-            reason: format!(
-                "{lost} of its fields aren't in the model or have no place in charted's {ours}"
-            ),
+            reason: format!("some of its fields are left out; {}", why.join("; ")),
             code: SkipCode::VisualFields,
         });
     }
@@ -1398,7 +1445,7 @@ fn import_visual(
                 code: SkipCode::VisualShownAs,
             });
         }
-        match parts::slicer_choice(vis.get("objects"), of) {
+        match parts::slicer_choice(model, vis.get("objects"), roles.values().flatten().next()) {
             Ok(choice) => selection = choice,
             Err(()) => skipped.push(Skipped {
                 kind: "filter".into(),

@@ -25,13 +25,38 @@ pub(super) fn query_aliases(query: &Value) -> BTreeMap<String, String> {
 
 // --- Filters ------------------------------------------------------------------------
 
-/// What a filter's definition keeps, or None when it says something charted doesn't
-/// read (Top N, relative dates, conditions on totals).
-fn condition(def: &Value) -> Option<FilterKind> {
+/// What a filter's definition keeps of `field`'s values, or None when it says something
+/// charted doesn't read.
+fn condition(model: &Model, field: &Projection, def: &Value) -> Option<FilterKind> {
     let [one] = def.get("Where")?.as_array()?.as_slice() else {
         return None;
     };
     let c = one.get("Condition")?;
+    let on_column = is_plain_column(field);
+    if let Some(i) = c.get("In").filter(|i| i.get("Table").is_some()) {
+        return on_column.then(|| top_n(model, field, i, def)).flatten();
+    }
+    if let Some(b) = c.get("Between") {
+        return on_column.then(|| last_days(b)).flatten();
+    }
+    let term = |c: &Value| term(c, on_column);
+    if !on_column {
+        // A value has conditions, not a list to choose from.
+        let (both, or) = match (c.get("And"), c.get("Or")) {
+            (Some(b), None) => (b, false),
+            (None, Some(b)) => (b, true),
+            _ => {
+                return Some(FilterKind::Advanced {
+                    conditions: vec![term(c)?],
+                    or: false,
+                });
+            }
+        };
+        return Some(FilterKind::Advanced {
+            conditions: vec![term(both.get("Left")?)?, term(both.get("Right")?)?],
+            or,
+        });
+    }
     let (inner, exclude) = match c.get("Not") {
         Some(n) => (n.get("Expression")?, true),
         None => (c, false),
@@ -72,8 +97,88 @@ fn condition(def: &Value) -> Option<FilterKind> {
     })
 }
 
-/// One comparison of the filter's column with a value.
-fn term(c: &Value) -> Option<Condition> {
+fn is_plain_column(p: &Projection) -> bool {
+    p.aggregation.is_none() && matches!(p.field, FieldRef::Column { .. })
+}
+
+/// Top N: the field's values among those a query inside the filter picks, ordered by a
+/// measure or a summarised column.
+fn top_n(model: &Model, field: &Projection, of: &Value, def: &Value) -> Option<FilterKind> {
+    let name = of.pointer("/Table/SourceRef/Source")?.as_str()?;
+    let from = def.get("From")?.as_array()?;
+    let source = (from.iter()).find(|s| s.get("Name").and_then(Value::as_str) == Some(name))?;
+    let query = source.pointer("/Expression/Subquery/Query")?;
+    // A query with conditions of its own picks from fewer values.
+    if query.get("Where").is_some() {
+        return None;
+    }
+    let ([one], [order]) = (
+        query.get("Select")?.as_array()?.as_slice(),
+        query.get("OrderBy")?.as_array()?.as_slice(),
+    ) else {
+        return None;
+    };
+    let aliases = query_aliases(query);
+    (projection(model, one, &aliases)?.field == field.field).then_some(())?;
+    let by = projection(model, order.get("Expression")?, &aliases)?;
+    (!is_plain_column(&by)).then_some(())?;
+    Some(FilterKind::TopN {
+        count: u32::try_from(query.get("Top")?.as_u64()?).ok()?,
+        bottom: order.get("Direction").and_then(Value::as_u64) == Some(1),
+        by,
+    })
+}
+
+/// *Is in the last …*, today included: from so many days, weeks, months or years before
+/// tomorrow to today. charted has no such filter without today, or from another day.
+fn last_days(between: &Value) -> Option<FilterKind> {
+    is_column(between.get("Expression")?).then_some(())?;
+    let day = |v: &'static str| {
+        let span = between.get(v)?.get("DateSpan")?;
+        (span.get("TimeUnit")?.as_u64() == Some(0)).then_some(())?;
+        span.get("Expression")
+    };
+    day("UpperBound")?.get("Now")?;
+    let shift = |v: &'static str, of: &Value| {
+        let add = of.get("DateAdd")?;
+        let n = add.get("Amount")?.as_i64()?;
+        Some((n, add.get("TimeUnit")?.as_u64()?, add.get(v)?.clone()))
+    };
+    let (back, unit, tomorrow) = shift("Expression", day("LowerBound")?)?;
+    let (1, 0, today) = shift("Expression", &tomorrow)? else {
+        return None;
+    };
+    today.get("Now")?;
+    Some(FilterKind::RelativeDate {
+        period: RelativePeriod::Last,
+        count: u32::try_from(back.checked_neg()?).ok().filter(|n| *n > 0)?,
+        unit: match unit {
+            0 => DateUnit::Days,
+            1 => DateUnit::Weeks,
+            2 => DateUnit::Months,
+            3 => DateUnit::Years,
+            _ => return None,
+        },
+    })
+}
+
+/// The value a condition compares with. A date can be given as the second it is in, which
+/// is the date itself, or as its day: from that day on, and before it, are the date itself
+/// too, but the other comparisons mean any time of the day.
+fn compared(v: &Value, kind: Option<u64>) -> Option<Option<String>> {
+    const SECOND: u64 = 5;
+    let Some(span) = v.get("DateSpan") else {
+        return literal_text(v);
+    };
+    let unit = span.get("TimeUnit")?.as_u64()?;
+    let value = literal_text(span.get("Expression")?)?;
+    let midnight = value.as_ref().is_some_and(|v| v.len() == 10);
+    let whole_day = unit == 0 && midnight && matches!(kind, Some(2 | 3));
+    (unit == SECOND || whole_day).then_some(value)
+}
+
+/// One comparison of the filter's column with a value, or of its measure or total.
+fn term(c: &Value, on_column: bool) -> Option<Condition> {
     let (c, not) = match c.get("Not") {
         Some(n) => (n.get("Expression")?, true),
         None => (c, false),
@@ -82,9 +187,10 @@ fn term(c: &Value) -> Option<Condition> {
         .into_iter()
         .find(|k| c.get(k).is_some())?;
     let c = c.get(kind)?;
-    is_column(c.get("Left")?).then_some(())?;
-    let value = literal_text(c.get("Right")?)?;
-    let op = match (kind, c.get("ComparisonKind").and_then(Value::as_u64), not) {
+    (is_column(c.get("Left")?) == on_column).then_some(())?;
+    let comparison = c.get("ComparisonKind").and_then(Value::as_u64);
+    let value = compared(c.get("Right")?, comparison)?;
+    let op = match (kind, comparison, not) {
         ("Comparison", None | Some(0), false) if value.is_none() => FilterOp::IsBlank,
         ("Comparison", None | Some(0), true) if value.is_none() => FilterOp::IsNotBlank,
         _ if value.is_none() => return None,
@@ -107,7 +213,7 @@ fn term(c: &Value) -> Option<Condition> {
 }
 
 /// The name of the field in an expression, for the import report.
-fn property(v: &Value) -> Option<&str> {
+pub(super) fn property(v: &Value) -> Option<&str> {
     match v {
         Value::Object(o) => o
             .get("Level")
@@ -150,14 +256,10 @@ pub(super) fn filters(
         };
         let field = projection(model, expr, &BTreeMap::new());
         let def = f.get("filter").filter(|d| d.get("Where").is_some());
-        // A filter on a total isn't one on the column's values.
-        let plain = field
-            .as_ref()
-            .is_some_and(|p| p.aggregation.is_none() && matches!(p.field, FieldRef::Column { .. }));
-        let kind = match def {
-            Some(d) if plain => condition(d),
-            Some(_) => None,
-            None => Some(FilterKind::All),
+        let kind = match (def, &field) {
+            (Some(d), Some(p)) => condition(model, p, d),
+            (Some(_), None) => None,
+            (None, _) => Some(FilterKind::All),
         };
         if kind.is_none() {
             skipped.push(Skipped {
@@ -182,8 +284,10 @@ pub(super) fn filters(
                     Some(n) if !n.is_empty() => n.to_string(),
                     _ => format!("{owner}-f{i}"),
                 },
+                // A filter on a total isn't one on the column's values.
                 field: Projection {
-                    aggregation: None,
+                    aggregation: (field.aggregation)
+                        .filter(|_| kind.as_ref().is_some_and(|k| *k != FilterKind::All)),
                     ..field
                 },
                 filter: kind.unwrap_or(FilterKind::All),
@@ -234,20 +338,28 @@ pub(super) fn page_filters(
 /// What a slicer's saved state chooses: None when nothing, Err when charted can't say.
 /// `of` is the column it slices by: with several, a choice can be on another of them.
 pub(super) fn slicer_choice(
+    model: &Model,
     objects: Option<&Value>,
-    of: Option<&Column>,
+    of: Option<&Projection>,
 ) -> Result<Option<FilterKind>, ()> {
+    let column = of.and_then(|p| match &p.field {
+        FieldRef::Column { table, column } => model.table(table)?.column(column),
+        FieldRef::Measure { .. } => None,
+    });
     match objects.and_then(|o| o.pointer("/general/0/properties/filter/filter")) {
         Some(def)
             if def.get("Where").is_some()
-                && of.is_some_and(|c| {
+                && column.is_some_and(|c| {
                     let on = def.get("Where").and_then(|w| property_in(w));
                     on.is_some_and(|n| !n.eq_ignore_ascii_case(&c.name))
                 }) =>
         {
             Err(())
         }
-        Some(def) if def.get("Where").is_some() => condition(def).map(Some).ok_or(()),
+        Some(def) if def.get("Where").is_some() => of
+            .and_then(|p| condition(model, p, def))
+            .map(Some)
+            .ok_or(()),
         _ => Ok(None),
     }
 }
@@ -528,6 +640,8 @@ pub(super) fn bookmarks(
     let mut held = 0;
     // Bookmarks that also show or hide visuals, which charted's don't.
     let mut display: Vec<String> = Vec::new();
+    // And those with a slicer's choice that charted doesn't read.
+    let mut unread: Vec<String> = Vec::new();
     let pages: HashMap<&str, &Page> = report.pages.iter().map(|p| (p.id.as_str(), p)).collect();
     for (i, b) in list.iter().enumerate() {
         let text = |k: &str| b.get(k).and_then(Value::as_str);
@@ -541,7 +655,7 @@ pub(super) fn bookmarks(
             skipped.push(Skipped {
                 kind: "bookmark".into(),
                 name: name.into(),
-                reason: "the page it shows wasn't imported".into(),
+                reason: "the page it shows isn't in the report".into(),
                 code: SkipCode::BookmarkParts,
             });
             continue;
@@ -612,11 +726,16 @@ pub(super) fn bookmarks(
                     .and_then(|s| s.pointer("/orderBy/0"))
                     .and_then(|s| sort_of(model, &v.roles, s));
                 held += filters.len();
+                let sliced = v.roles.values().flatten().next();
+                let selection = slicer_choice(model, objects, sliced).unwrap_or_else(|()| {
+                    unread.push(own.name.clone());
+                    None
+                });
                 own.visuals.insert(
                     v.id.clone(),
                     VisualState {
                         filters,
-                        selection: slicer_choice(objects, first_column(model, v)).unwrap_or(None),
+                        selection,
                         sort: sort.or_else(|| v.sort.clone()),
                         drill: single
                             .and_then(|s| drill_of(model, v, s.get("activeProjections")?))
@@ -646,29 +765,33 @@ pub(super) fn bookmarks(
         }
         out.push(own);
     }
-    if !display.is_empty() {
-        let more = display.len().saturating_sub(5);
-        display.truncate(5);
-        let mut name = display.join(", ");
+    unread.dedup();
+    let mut tell = |mut names: Vec<String>, reason: &str| {
+        if names.is_empty() {
+            return;
+        }
+        let more = names.len().saturating_sub(5);
+        names.truncate(5);
+        let mut name = names.join(", ");
         if more > 0 {
             name.push_str(&format!(" and {more} more"));
         }
         skipped.push(Skipped {
             kind: "bookmark".into(),
             name,
-            reason: "showing and hiding visuals isn't part of charted's bookmarks; the page, filters, slicers and sorting are".into(),
+            reason: reason.into(),
             code: SkipCode::BookmarkParts,
         });
-    }
+    };
+    tell(
+        display,
+        "showing and hiding visuals isn't part of charted's bookmarks; the page, filters, slicers and sorting are",
+    );
+    tell(
+        unread,
+        "charted doesn't read what one of its slicers had chosen, so the bookmark clears that slicer",
+    );
     report.bookmarks = out;
-}
-
-/// The column a slicer slices by.
-fn first_column<'a>(model: &'a Model, v: &Visual) -> Option<&'a Column> {
-    match &v.roles.values().flatten().next()?.field {
-        FieldRef::Column { table, column } => model.table(table)?.column(column),
-        FieldRef::Measure { .. } => None,
-    }
 }
 
 /// How far a bookmark has a visual drilled down: the levels it lists as active, by role.

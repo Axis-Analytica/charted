@@ -119,6 +119,18 @@ impl Sample {
         }]);
     }
 
+    fn filter(&mut self, visual: &str, filter: ReportFilter) {
+        let model = self.model();
+        let (page, v) = model.report.visual(visual).unwrap();
+        self.commit(vec![Change::UpdateVisual {
+            page: page.id.clone(),
+            visual: Visual {
+                filters: vec![filter],
+                ..v.clone()
+            },
+        }]);
+    }
+
     /// The visual's rows as named text cells.
     fn rows(&self, visual: &str) -> Vec<BTreeMap<String, String>> {
         let bytes = self
@@ -439,4 +451,124 @@ fn small_multiples_group_by_their_field() {
         .len();
     assert_eq!(rows.len(), expected);
     assert!(rows[0].contains_key("key:smallMultiples:0"));
+}
+
+/// A filter on a value decides which of the visual's rows are shown, and its totals and
+/// subtotals add up those rows, not the ones whose own total would pass.
+#[test]
+fn a_value_filters_totals_add_up_the_rows_it_keeps() {
+    let mut s = sample();
+    let (category, region, sales) = (
+        s.col("Product", "Category"),
+        s.col("Store", "Region"),
+        s.measure("Total Sales"),
+    );
+    s.add(
+        "m",
+        "matrix",
+        vec![
+            ("rows", vec![category.clone(), region.clone()]),
+            ("values", vec![sales.clone()]),
+        ],
+        serde_json::json!({}),
+    );
+    s.add(
+        "t",
+        "table",
+        vec![(
+            "values",
+            vec![category.clone(), region.clone(), sales.clone()],
+        )],
+        serde_json::json!({}),
+    );
+    let leaves = |s: &Sample| -> Vec<(String, String, f64)> {
+        let deep = |r: &&BTreeMap<String, String>| r["level:rows"] == "2";
+        let all = s.rows("m");
+        let rows = all.iter().filter(deep);
+        rows.map(|r| {
+            (
+                r["rows:0"].clone(),
+                r["rows:1"].clone(),
+                r["values:0"].parse().unwrap(),
+            )
+        })
+        .collect()
+    };
+    let before = leaves(&s);
+    let mut sorted: Vec<f64> = before.iter().map(|r| r.2).collect();
+    sorted.sort_by(f64::total_cmp);
+    let cut = sorted[sorted.len() / 2];
+    let kept: Vec<_> = before.iter().filter(|r| r.2 > cut).cloned().collect();
+    assert!(!kept.is_empty() && kept.len() < before.len());
+    let filter = ReportFilter {
+        id: "f-value".into(),
+        field: sales.clone(),
+        filter: FilterKind::Advanced {
+            conditions: vec![Condition {
+                op: FilterOp::Greater,
+                value: Some(cut.to_string()),
+                value2: None,
+            }],
+            or: false,
+        },
+    };
+    for id in ["m", "t"] {
+        s.filter(id, filter.clone());
+    }
+    assert_eq!(leaves(&s), kept);
+    let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+    for r in s.rows("m").iter().filter(|r| r["level:rows"] != "2") {
+        let of = |x: &&(String, String, f64)| r["level:rows"] == "0" || x.0 == r["rows:0"];
+        let want: f64 = kept.iter().filter(of).map(|x| x.2).sum();
+        assert!(
+            near(r["values:0"].parse().unwrap(), want),
+            "{r:?}, not {want}"
+        );
+    }
+    let bytes = s
+        .app
+        .data(DataRequest::ReportVisual {
+            visual: "t".into(),
+            totals: true,
+            filters: vec![],
+            highlight: vec![],
+            tag: None,
+            search: None,
+            roles: vec![],
+        })
+        .unwrap();
+    let total: f64 = named(bytes)[0]["values:2"].parse().unwrap();
+    assert!(near(total, kept.iter().map(|x| x.2).sum()), "{total}");
+}
+
+/// As TOPN: all that tie for the last place are in.
+#[test]
+fn top_n_keeps_those_that_tie_for_the_last_place() {
+    let mut s = sample();
+    let category = s.col("Product", "Category");
+    let mut one = category.clone();
+    one.aggregation = Some(Aggregation::DistinctCount);
+    s.add(
+        "col",
+        "columnChart",
+        vec![
+            ("category", vec![category.clone()]),
+            ("values", vec![one.clone()]),
+        ],
+        serde_json::json!({}),
+    );
+    let filter = FilterKind::TopN {
+        count: 2,
+        bottom: false,
+        by: one,
+    };
+    s.filter(
+        "col",
+        ReportFilter {
+            id: "f-top".into(),
+            field: category,
+            filter,
+        },
+    );
+    assert_eq!(s.rows("col").len(), 6);
 }

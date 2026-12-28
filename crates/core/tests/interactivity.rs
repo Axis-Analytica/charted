@@ -920,6 +920,104 @@ fn calculation_group(id: &str, name: &str, precedence: i32, items: &[(&str, &str
     }
 }
 
+/// Items that build on others of their group, as Microsoft's own time intelligence example
+/// does: the year before, the change on it, and that as a share.
+#[test]
+fn calculation_items_can_use_the_groups_other_items() {
+    let mut s = Sample::new();
+    let py = "CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( 'Date'[Date] ) )";
+    let group = calculation_group(
+        "time",
+        "Time",
+        0,
+        &[
+            ("Now", "SELECTEDMEASURE ()"),
+            ("PY", py),
+            (
+                "YoY",
+                "SELECTEDMEASURE () - CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] = \"PY\" )",
+            ),
+            (
+                "YoY %",
+                "DIVIDE ( CALCULATE ( SELECTEDMEASURE (), Time[Name] = \"YoY\" ), CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] = \"PY\", ALL ( Product ) ) )",
+            ),
+            (
+                "Round",
+                "CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] = \"Round\" )",
+            ),
+            (
+                "Odd",
+                "CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] IN { \"PY\", \"YoY\" } )",
+            ),
+        ],
+    );
+    s.commit(vec![group]);
+    let (item, year, units) = (
+        s.col("Time", "Name"),
+        s.col("Date", "Year"),
+        s.measure("Units"),
+    );
+    let one_of = |s: &mut Sample, names: &[&str]| {
+        s.update("grid", |v| {
+            v.filters = vec![ReportFilter {
+                id: "f".into(),
+                field: item.clone(),
+                filter: FilterKind::Basic {
+                    values: names.iter().map(|n| Some(n.to_string())).collect(),
+                    exclude: false,
+                },
+            }]
+        })
+    };
+    s.add(
+        "grid",
+        "table",
+        vec![("values", vec![item.clone(), year, units])],
+    );
+    one_of(&mut s, &["Now", "PY", "YoY", "YoY %"]);
+    let got: HashMap<(String, String), f64> = s
+        .data("grid", vec![], vec![])
+        .iter()
+        .filter(|r| r.contains_key("values:2"))
+        .map(|r| {
+            (
+                (r["key:values:0"].clone(), r["key:values:1"].clone()),
+                num(r, "values:2"),
+            )
+        })
+        .collect();
+    let of = |item: &str, year: &str| got.get(&(item.to_string(), year.to_string())).copied();
+    let mut years = 0;
+    for ((name, year), now) in &got {
+        let Some(py) = of("PY", year).filter(|_| name == "Now") else {
+            continue;
+        };
+        years += 1;
+        assert_eq!(of("YoY", year), Some(now - py), "{year}");
+        let share = of("YoY %", year).unwrap();
+        assert!((share - (now - py) / py).abs() < 1e-9, "{year}: {share}");
+    }
+    assert!(years > 0, "{got:?}");
+    // One that goes round in a circle, or picks others in a way charted doesn't follow, is
+    // an error rather than another item's value.
+    for name in ["Round", "Odd"] {
+        one_of(&mut s, &[name]);
+        let asked = s.app.data(DataRequest::ReportVisual {
+            visual: "grid".into(),
+            totals: false,
+            filters: vec![],
+            highlight: vec![],
+            tag: None,
+            search: None,
+            roles: vec![],
+        });
+        assert!(asked.is_err_and(|e| e.message.contains(name)), "{name}");
+    }
+    let (unread, formats) = charted_core::calcgroups::limits(s.model());
+    assert_eq!(unread, ["Time[Round]", "Time[Odd]"]);
+    assert!(formats.is_empty());
+}
+
 #[test]
 fn calculation_groups_apply_the_items_picked_to_a_visuals_measures() {
     let mut s = Sample::new();

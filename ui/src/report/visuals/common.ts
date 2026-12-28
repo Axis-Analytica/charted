@@ -44,7 +44,7 @@ export function fmt(v: unknown, f: FieldFormat, locale: string): string {
 
 /** Display units for a big number: "auto" picks K, M or B by size, like Power BI. */
 export function withUnits(v: number, units: string, f: FieldFormat, locale: string, decimals?: string | number): string {
-  if (f.type === "Date" || f.type === "DateTime" || f.type === "DateTimeTz") return fmt(v, f, locale);
+  if (f.type === "Date" || f.type === "DateTime" || f.type === "DateTimeTz" || f.type === "Time") return fmt(v, f, locale);
   const abs = Math.abs(v);
   const places = decimalPlaces(decimals);
   const unit = units === "auto" ? (abs >= 1e9 ? "B" : abs >= 1e6 ? "M" : abs >= 1e4 ? "K" : "none") : units;

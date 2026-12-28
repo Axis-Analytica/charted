@@ -29,7 +29,7 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     definitions become a model with made-up rows, marked as such.
   - **The app.** A labelled toolbar with one catalog of commands, draggable panes, zoom,
     right-click menus, a colour picker, *Show SQL*, and full export of a visual's rows.
-  - **DAX.** 222 functions, FORMAT and IFERROR, tables in variables, many-to-many
+  - **DAX.** 226 functions, FORMAT and IFERROR, tables in variables, many-to-many
     relationships ([dax-support.md](dax-support.md)).
   - **Updates and packages** (stage 6): charted looks for a newer version once a day at most
     and updates itself when told to. It is off until `tauri.conf.json` has a public key. The

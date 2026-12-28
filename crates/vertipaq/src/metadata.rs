@@ -183,6 +183,9 @@ impl ColumnRow {
     /// does, but for the others it counts the dictionary's values, and gives 1 for a
     /// column of nulls. A dictionary may well keep values no row uses any more, so a wrong
     /// distinct count alone may be harmless.
+    ///
+    /// Without rows it isn't looked at: a table that never had any, such as one that only
+    /// holds measures or that Power BI reads with DirectQuery, still has a count of 1.
     pub fn check(&self, tally: &Tally) -> Result<()> {
         let differs = |recorded: Option<i64>, counted: u64| {
             recorded.is_some_and(|n| u64::try_from(n) != Ok(counted))
@@ -197,7 +200,7 @@ impl ColumnRow {
         if self.encoding == Some(1) && tally.nulls > 0 {
             distinct = distinct.saturating_sub(1).max(1);
         }
-        if differs(self.distinct, distinct) {
+        if tally.rows > 0 && differs(self.distinct, distinct) {
             return Err(Error::Corrupt("the engine counted other distinct values"));
         }
         Ok(())

@@ -92,6 +92,11 @@ pub struct VisualQuery {
     pub values: Vec<Projection>,
     #[serde(default)]
     pub filters: Vec<QueryFilter>,
+    /// Filters on a value (a measure, or a column with an aggregation) keep the rows of
+    /// these groups whose value passes. Empty for the query's own groups. A total or a
+    /// subtotal has fewer groups than its visual, and adds up only what the visual shows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub value_groups: Vec<Projection>,
     /// When empty, groups ascend in their sort order.
     #[serde(default)]
     pub order: Vec<OrderBy>,
@@ -617,6 +622,11 @@ fn related_refs(b: &Bound, out: &mut Vec<(Id, Id)>) {
 
 fn agg_sql(func: AggFunc, arg: Option<(String, ValueType)>) -> (String, ValueType) {
     let (x, ty) = arg.unwrap_or(("NULL".into(), ValueType::Number));
+    // Days between two dates are a date in DAX, and add up and average as numbers.
+    let x = match func {
+        AggFunc::Sum | AggFunc::Average => serial_sql(&(x, ty)),
+        _ => x,
+    };
     match func {
         AggFunc::Sum => (format!("sum({x})"), ValueType::Number),
         AggFunc::Average => (format!("avg({x})"), ValueType::Number),
@@ -758,6 +768,14 @@ fn serial_sql(x: &(String, ValueType)) -> String {
         format!("(epoch(CAST({} AS TIMESTAMP)) / 86400 + 25569)", x.0)
     } else {
         x.0.clone()
+    }
+}
+
+/// An argument of DIVIDE: text is read as the number it says, or is an error.
+fn divided(x: &(String, ValueType)) -> String {
+    match x.1 {
+        ValueType::Text => format!("CAST({} AS DOUBLE)", x.0),
+        _ => serial_sql(x),
     }
 }
 
@@ -1742,8 +1760,8 @@ fn call_sql(func: &ScalarFunc, a: &[(String, ValueType)]) -> Result<(String, Val
             (
                 format!(
                     "(CASE WHEN coalesce({b}, 0) = 0 THEN {alt} ELSE ({x}) / ({b}) END)",
-                    x = serial_sql(&a[0]),
-                    b = serial_sql(&a[1])
+                    x = divided(&a[0]),
+                    b = divided(&a[1])
                 ),
                 num,
             )
@@ -5999,6 +6017,70 @@ fn projection_bound(p: &Projection) -> Result<Bound> {
     }
 }
 
+/// The value filters of a query as a filter on the columns of its `value_groups`: the
+/// rows of those groups whose values pass.
+fn value_set(c: &mut Compiler, q: &VisualQuery) -> Result<CFilter> {
+    let plain = |f: &&QueryFilter| {
+        matches!(f.field.field, FieldRef::Column { .. }) && f.field.aggregation.is_none()
+    };
+    let on_values: Vec<&QueryFilter> = q.filters.iter().filter(|f| !plain(f)).collect();
+    let sub = compile(
+        c.model,
+        c.catalog,
+        &VisualQuery {
+            groups: q.value_groups.clone(),
+            values: on_values.iter().map(|f| f.field.clone()).collect(),
+            filters: q.filters.iter().filter(plain).cloned().collect(),
+            security: q.security.clone(),
+            ..Default::default()
+        },
+    )?;
+    let passes: Vec<String> = (on_values.iter().zip(&sub.value_types).enumerate())
+        .filter_map(|(i, (f, ty))| value_predicate(&format!("r.v{i}"), *ty, &f.filter))
+        .collect();
+    let mut columns = Vec::new();
+    for g in &q.value_groups {
+        let FieldRef::Column { table: t, column } = &g.field else {
+            return Err(CompileError::Field("only columns can be grouped by".into()));
+        };
+        columns.push((t.clone(), column.clone()));
+    }
+    let picks: Vec<String> = (0..columns.len())
+        .map(|i| format!("r.g{i} AS v{i}"))
+        .collect();
+    let mut sql = format!("SELECT {} FROM ({}) AS r", picks.join(", "), sub.sql);
+    if !passes.is_empty() {
+        sql.push_str(&format!(" WHERE {}", passes.join(" AND ")));
+    }
+    let set = c.add_cte(sql, Vec::new());
+    let ids: Vec<Id> = columns.iter().map(|(_, id)| id.clone()).collect();
+    Ok(CFilter {
+        table: columns[0].0.clone(),
+        columns: ids.clone(),
+        pred: Pred::InSet {
+            set,
+            columns: ids.iter().cloned().zip(0..).collect(),
+            identity: ids,
+            keys: Vec::new(),
+            gap: None,
+        },
+        query: true,
+        read_in: None,
+        lookups: None,
+    })
+}
+
+/// Whether a value passes a filter, as SQL. None for a filter that keeps everything.
+fn value_predicate(sql: &str, ty: ValueType, kind: &FilterKind) -> Option<String> {
+    match ty {
+        ValueType::Text => predicate(sql, DataType::String, kind),
+        ValueType::Bool => predicate(sql, DataType::Boolean, kind),
+        ValueType::Date => predicate(sql, DataType::Date, kind),
+        ValueType::DateTime => predicate(sql, DataType::DateTime, kind),
+        _ => predicate(&format!("CAST({sql} AS DOUBLE)"), DataType::Double, kind),
+    }
+}
+
 pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<Compiled> {
     // Keys: the groups, plus hidden sort-by columns that order them.
     let mut keys: Vec<Key> = Vec::new();
@@ -6087,21 +6169,28 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
                             groups: vec![f.field.clone()],
                             values: vec![by.clone()],
                             filters: others,
-                            order: vec![OrderBy {
-                                target: OrderTarget::Value(0),
-                                descending: !bottom,
-                            }],
-                            limit: Some(*count),
+                            value_groups: q.value_groups.clone(),
+                            order: Vec::new(),
+                            limit: None,
                             keys: false,
                             security: q.security.clone(),
                         },
                     )?;
+                    // As TOPN does, all that tie for the last place are kept.
+                    let way = if *bottom {
+                        "ASC NULLS FIRST"
+                    } else {
+                        "DESC NULLS LAST"
+                    };
                     filters.push(CFilter {
                         table: t.clone(),
                         columns: vec![column.clone()],
                         pred: Pred::Sql(
                             column.clone(),
-                            format!("CAST(\u{7} AS VARCHAR) IN (SELECT CAST(g0 AS VARCHAR) FROM ({}) AS topn)", sub.sql),
+                            format!(
+                                "CAST(\u{7} AS VARCHAR) IN (SELECT CAST(g0 AS VARCHAR) FROM ({}) AS topn QUALIFY rank() OVER (ORDER BY v0 {way}) <= {count})",
+                                sub.sql
+                            ),
                         ),
                         query: true,
                         read_in: None,
@@ -6120,6 +6209,12 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
             },
             _ => value_filters.push((projection_bound(&f.field)?, &f.filter)),
         }
+    }
+    let same_groups = q.value_groups.len() == q.groups.len()
+        && (q.value_groups.iter()).all(|v| q.groups.iter().any(|g| g.field == v.field));
+    if !value_filters.is_empty() && !q.value_groups.is_empty() && !same_groups {
+        filters.push(value_set(&mut c, q)?);
+        value_filters.clear();
     }
     c.top_filters = filters.clone();
     for f in &q.security {
@@ -6219,7 +6314,7 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
     let mut where_: Vec<String> = Vec::new();
     for (v, kind) in &vfilters {
         let (sql, _) = c.render(v, "k");
-        if let Some(p) = predicate(&format!("CAST({sql} AS DOUBLE)"), DataType::Double, kind) {
+        if let Some(p) = value_predicate(&sql, v.ty, kind) {
             where_.push(p);
         }
     }
