@@ -2,7 +2,7 @@
 // in the report) and a shape.
 import { textFont } from "../../design/fontNames";
 import { ImagePlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { Page } from "../../bridge/generated/Page";
 import type { Visual } from "../../bridge/generated/Visual";
 import { errorMessage, transport } from "../../bridge";
@@ -12,6 +12,7 @@ import { useApp } from "../../state/app";
 import { toast } from "../../state/toasts";
 import { editVisual } from "../../state/report";
 import { clear } from "../backdrop";
+import { isPlain, ShotContext } from "../plainShot";
 import { prop, visualDef } from "../registry";
 import { useFit } from "./useFit";
 
@@ -93,6 +94,7 @@ export function ImageVisual({ visual, page }: { visual: Visual; page: Page }) {
   const { t } = useT();
   const def = visualDef("image");
   const src = prop<string>(visual.objects, def, "image", "src");
+  const plain = isPlain(useContext(ShotContext));
   const fit = prop<string>(visual.objects, def, "image", "fit");
   if (!src)
     return (
@@ -101,6 +103,8 @@ export function ImageVisual({ visual, page }: { visual: Visual; page: Page }) {
         <span>{t("Choose an image")}</span>
       </button>
     );
+  // Said, so that the agent takes it for a picture and not for an empty space.
+  if (plain) return <div className="image-empty">{t("A picture")}</div>;
   return <img className="image-visual" src={src} alt={prop<string>(visual.objects, def, "image", "alt")} style={{ objectFit: fit as "contain" | "cover" | "fill" }} draggable={false} />;
 }
 

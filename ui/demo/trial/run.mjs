@@ -7,6 +7,7 @@
 // With --fake the agent is e2e/fake-agent.mjs and nothing real starts.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { chromium } from "@playwright/test";
 import { serve } from "./serve.mjs";
@@ -16,9 +17,15 @@ const fake = process.argv.includes("--fake");
 const dir = process.env.TRIAL_DIR;
 const core = Number(process.env.TRIAL_PORT ?? 7481);
 const web = core + 1;
-const run = `${fake ? "fake" : agent}-${n}-${name}`;
+// TRIAL_ROUND: 2 for a second trial of the same schemas, beside the first.
+const run = `${fake ? "fake" : agent}${process.env.TRIAL_ROUND ?? ""}-${n}-${name}`;
 if (existsSync(`${dir}/transcripts/${run}.jsonl`) && !fake) throw new Error(`${run} is there already`);
 const tmp = join(process.env.TMPDIR ?? "/tmp", `charted-trial-${core}`);
+// One at a time: a second run would wipe the folder a paid one is working in.
+await new Promise((resolve, reject) => {
+  const free = createServer().once("error", () => reject(new Error(`a run is going on already (port ${core} is taken)`)));
+  free.listen(core, "127.0.0.1", () => free.close(resolve));
+});
 rmSync(tmp, { recursive: true, force: true });
 for (const d of ["bin", "docs", "state", "run"]) mkdirSync(`${tmp}/${d}`, { recursive: true });
 for (const d of ["projects", "transcripts", "pages"]) mkdirSync(`${dir}/${d}`, { recursive: true });
@@ -28,6 +35,8 @@ for (const id of ["claude", "codex"]) {
   writeFileSync(`${tmp}/bin/${id}`, `#!/bin/sh\nexec "${process.execPath}" "${process.cwd()}/demo/trial/shim.mjs" ${id} "$@"\n`);
   chmodSync(`${tmp}/bin/${id}`, 0o755);
 }
+// macOS can take a minute to look at a script it hasn't seen: not on the agent's time.
+execFileSync(`${tmp}/bin/${agent}`, ["warm-up"], { env: { ...process.env, TRIAL_FAKE: "1" }, stdio: "ignore" });
 // Nothing of an agent this was started from; its own sign-in is in the real home folder.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|CODEX|OPENAI)/.test(k)));
 Object.assign(env, {
@@ -71,7 +80,8 @@ try {
         await call("agent", { type: "answer", id: i.id, allow: true });
       }
     }
-    if (!status.running) break;
+    // The request itself says when it is over: "running" is set a moment after it starts.
+    if (status.turns.at(-1).status !== "running" && !status.running) break;
     if (Date.now() - from > 25 * 60_000) await call("agent", { type: "stop" });
     await sleep(1000);
   }
@@ -88,7 +98,22 @@ try {
   const clean = lines
     .filter((l) => l.type !== "rate_limit_event" && !(l.type === "system" && l.subtype !== "init"))
     .map((l) => (l.type === "system" ? { at: l.at, type: "system", subtype: "init", tools: l.tools } : l.message?.model ? { ...l, message: { ...l.message, model: "default" } } : l));
-  const said = JSON.stringify(clean).replaceAll(process.env.HOME, "~");
+  // The pictures it saw are files of their own.
+  let saw = 0;
+  const shown = (v) => {
+    if (Array.isArray(v)) return v.map(shown);
+    if (!v || typeof v !== "object") return v;
+    const png = v.type === "image" ? (v.source?.data ?? v.data) : null;
+    if (png) {
+      const file = `${run}-saw-${++saw}.png`;
+      writeFileSync(`${dir}/transcripts/${file}`, Buffer.from(png, "base64"));
+      return { type: "image", file };
+    }
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shown(x)]));
+  };
+  // Claude Code gives each answer twice; the second is for its own use.
+  for (const l of clean) delete l.tool_use_result;
+  const said = JSON.stringify(shown(clean)).replaceAll(process.env.HOME, "~");
   if (/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(said)) throw new Error("an email address in the transcript");
   writeFileSync(`${dir}/transcripts/${run}.jsonl`, `${JSON.parse(said).map((l) => JSON.stringify(l)).join("\n")}\n`);
 
@@ -96,7 +121,7 @@ try {
   const [input, cached, output] = (process.env.TRIAL_CODEX_PRICE ?? "0,0,0").split(",").map(Number);
   const cost = agent === "codex" && !fake ? ((usage?.input_tokens - usage?.cached_input_tokens) * input + usage?.cached_input_tokens * cached + usage?.output_tokens * output) / 1e6 : (turn.costUsd ?? null);
   const steps = turn.items.filter((i) => i.kind === "step");
-  const row = { run, agent, name, status: turn.status, seconds, cost, usage, steps: steps.length, failed: steps.filter((s) => !s.step.ok).map((s) => s.step), asked: asked.length, said: turn.items.filter((i) => i.kind === "text").map((i) => i.text), errors: turn.items.filter((i) => i.kind === "error").map((i) => i.message), pages: model.report.pages.map((p) => ({ name: p.name, visuals: p.visuals.length })) };
+  const row = { run, agent, name, status: turn.status, seconds, cost, usage, steps: steps.length, saw, failed: steps.filter((s) => !s.step.ok).map((s) => s.step), asked: asked.length, said: turn.items.filter((i) => i.kind === "text").map((i) => i.text), errors: turn.items.filter((i) => i.kind === "error").map((i) => i.message), pages: model.report.pages.map((p) => ({ name: p.name, visuals: p.visuals.length })) };
   appendFileSync(`${dir}/runs.jsonl`, `${JSON.stringify(row)}\n`);
   console.log(JSON.stringify(row, null, 1));
   const at = `${dir}/projects/${run}`;

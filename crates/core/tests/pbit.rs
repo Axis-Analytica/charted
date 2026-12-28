@@ -146,7 +146,8 @@ CREATE TABLE warehouse.shop.FACT_SALES (
 /// A project from a schema, changed by `edit` and opened again.
 fn schema_start(dir: &Path, edit: impl FnOnce(&mut charted_core::project::Project)) -> Session {
     let read = charted_core::madeup::read(SCHEMA);
-    let folder = charted_core::madeup::create(dir, "Shop", &read.schema).unwrap();
+    let folder =
+        charted_core::madeup::create(dir, "Shop", &read.schema, &dir.join("state")).unwrap();
     let mut p = charted_core::project::Project::open(&folder).unwrap();
     edit(&mut p);
     p.save().unwrap();

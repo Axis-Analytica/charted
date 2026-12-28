@@ -22,7 +22,12 @@ consented: boolean,
 /**
  * The agent may see rows and values in this project.
  */
-data: boolean, running: boolean, turns: Array<TurnRecord>, 
+data: boolean, 
+/**
+ * The user lets the agent see the project while charted made up all its rows. Whether
+ * that is so now is the project's `allMadeUp`.
+ */
+madeUp: boolean, running: boolean, turns: Array<TurnRecord>, 
 /**
  * Queries the agent has drafted changes to, waiting for the user to apply them.
  */

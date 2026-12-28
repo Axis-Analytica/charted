@@ -8,6 +8,14 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- While charted made up every row in a project, the agent can see its pages, rows and values
+  without *Let the agent see data*, and so correct what it built. The Agent pane says so and
+  can turn it off. It stops at once when anything else comes in, also during a request
+  ([PRIVACY.md](docs/PRIVACY.md)).
+- Calculated tables can start with `VAR … RETURN`, unless a variable uses a measure or
+  `CALCULATE`.
+- An agent is told of variable names Power BI refuses when it saves a measure, not only at the
+  export.
 - charted looks for a newer version of itself, at most once a day, and says so in a corner of
   the window. Nothing is downloaded or installed until you choose to, a download is refused
   unless charted's makers signed it, and unsaved changes are asked about before the restart.
@@ -275,6 +283,10 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- After a Refresh, visuals could go on showing the rows from before it.
+- A slicer's title uses the width it has, and two lines where there is room.
+- An agent asking about a page no longer gets the pictures on it as text.
+- The tails of letters in a card's text are no longer cut.
 - Made-up rows fit more schemas: they use the values a column's comment lists, spread over every
   month, and have bookings before visits, customers who leave and say why, rent that is late,
   and little scrap.

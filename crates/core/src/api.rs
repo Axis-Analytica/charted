@@ -754,6 +754,8 @@ impl DataJob {
 pub struct App {
     session: Option<Session>,
     state_dir: PathBuf,
+    /// Where it is kept which rows charted made up (`crate::invented`).
+    made_up_dir: PathBuf,
     running: Running,
     /// Tags of the exports started since the project was opened, for `close` to stop.
     exports: Mutex<Vec<String>>,
@@ -931,6 +933,7 @@ impl App {
             app_theme,
             projects: ProjectsFolder::read(&state_dir),
             session: None,
+            made_up_dir: state_dir.clone(),
             state_dir,
             running: RUNNING.clone(),
             exports: Default::default(),
@@ -991,8 +994,12 @@ impl App {
     }
 
     pub fn state(&self) -> Result<AppState, CoreError> {
+        let mut project = self.session.as_ref().map(Session::snapshot).transpose()?;
+        if let (Some(p), Some(s)) = (&mut project, &self.session) {
+            p.all_made_up = crate::invented::shown(s, &self.made_up_dir);
+        }
         Ok(AppState {
-            project: self.session.as_ref().map(Session::snapshot).transpose()?,
+            project,
             recent: recent::list(&self.state_dir),
             version: env!("CARGO_PKG_VERSION").into(),
             crash: crate::crash::pending(&self.state_dir),
@@ -1042,8 +1049,30 @@ impl App {
     /// Adds a schema's tables with made-up rows to the open project, for an agent.
     pub fn add_schema(&mut self, schema: &charted_schema::Schema) -> Result<AppState, ApiError> {
         self.revision += 1;
-        self.session_mut()?.add_schema(schema)?;
+        let prints = self.session_mut()?.add_schema(schema)?;
+        crate::invented::remember(&self.made_up_dir, &prints);
         Ok(self.state()?)
+    }
+
+    /// Whether everything in the open project is rows charted made up, going by the rows
+    /// loaded at this moment ([`crate::invented`]). Never from memory: what an agent may see
+    /// hangs on it.
+    pub fn all_made_up(&self) -> Result<(), crate::invented::Not> {
+        match &self.session {
+            Some(s) => crate::invented::check(s, &self.made_up_dir),
+            None => Err(crate::invented::Not::Empty),
+        }
+    }
+
+    /// Keeps which rows are made up somewhere else than the other settings: a run without a
+    /// window has settings of its own that go when it ends.
+    pub fn keep_made_up_in(&mut self, dir: PathBuf) {
+        self.made_up_dir = dir;
+    }
+
+    /// Goes up with every change, whoever makes it.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Changes the layout for an agent request (its changes undo as one).
@@ -1166,8 +1195,14 @@ impl App {
                     .map(PathBuf::from)
                     .unwrap_or_else(|| self.projects_dir());
                 let dir = match template {
-                    Some(id) => crate::gallery::template::create(&parent, &name, &id, &schema)?,
-                    None => crate::madeup::create(&parent, &name, &schema)?,
+                    Some(id) => crate::gallery::template::create(
+                        &parent,
+                        &name,
+                        &id,
+                        &schema,
+                        &self.made_up_dir,
+                    )?,
+                    None => crate::madeup::create(&parent, &name, &schema, &self.made_up_dir)?,
                 };
                 self.open(&dir)?;
             }

@@ -2,7 +2,7 @@
 // report and model, and watch it work. Its changes land live and each request undoes in
 // one step; its steps are listed as it goes, and Stop ends it. What it may see is set
 // here too (Let the agent see data), and asked once per agent (AgentConsent).
-import { Check, ChevronDown, ChevronRight, Database, FileCog, MessageSquarePlus, NotebookPen, RotateCcw, Send, Settings2, Sparkles, Square, SquareTerminal, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Database, Eye, EyeOff, FileCog, MessageSquarePlus, NotebookPen, RotateCcw, Send, Settings2, Sparkles, Square, SquareTerminal, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentInfo } from "../bridge/generated/AgentInfo";
 import type { Item } from "../bridge/generated/Item";
@@ -45,6 +45,8 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
   const setup = () => useAgent.getState().set({ setup: true });
   const blocked = blocker(status);
   const notice = signedOutAgent(status);
+  // Every row in the project is one charted made up: the agent sees it without the switch.
+  const madeUp = useApp((s) => !!s.state?.project?.allMadeUp);
   const turns = status?.turns ?? [];
   const last = turns[turns.length - 1];
   useEffect(() => {
@@ -58,7 +60,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
         <span>{t("Agent")}</span>
         <span className="agent-head-tools">
           <IconButton
-            label={status?.data ? t("The agent can see data (rows and values); click to stop it") : t("Let the agent see data")}
+            label={status?.data ? t("The agent can see data (rows and values); click to stop it") : madeUp ? t("Let the agent see data, also when it isn't made up") : t("Let the agent see data")}
             icon={<Database size={14} />}
             pressed={!!status?.data}
             onPress={() => void request({ type: "setData", on: !status?.data })}
@@ -114,6 +116,19 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
               {t("%1 isn't signed in, so it can't answer requests.", notice.agent.label)}
             </Banner>
           )}
+          {madeUp && !status?.data && (
+            <div className="agent-madeup" role="note">
+              {status?.madeUp ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
+              <span>
+                {status?.madeUp
+                  ? t("The agent can see this project's pages and values, because charted made up all of its data. That stops as soon as other data comes in.")
+                  : t("The agent can't see this project's pages and values, though charted made up all of its data.")}
+              </span>
+              <Button size="sm" variant="ghost" onPress={() => void request({ type: "setMadeUp", on: !status?.madeUp })}>
+                {status?.madeUp ? t("Don't show it") : t("Show it")}
+              </Button>
+            </div>
+          )}
           <div className="pane-body agent-transcript" aria-live="polite">
             {turns.length === 0 && !!status?.instructions.trim() && (
               <Banner tone="info">
@@ -135,6 +150,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
         <AgentConsent
           agent={agent.label}
           data={!!status?.data}
+          madeUp={madeUp && !!status?.madeUp}
           instructions={!!status?.instructions.trim()}
           onCancel={() => useAgent.getState().set({ consent: null })}
           onAgree={async () => {

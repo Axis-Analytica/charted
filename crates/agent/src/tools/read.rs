@@ -423,10 +423,35 @@ pub fn describe_report(m: &Model, page: Option<&str>) -> Res<String> {
             );
         }
         if !v.objects.is_empty() {
-            let _ = writeln!(out, "    format: {}", Value::Object(v.objects.clone()));
+            let _ = writeln!(
+                out,
+                "    format: {}",
+                without_pictures(&Value::Object(v.objects.clone()))
+            );
         }
     }
     Ok(out)
+}
+
+/// Settings without the pictures in them: one is the user's own, says nothing as text, and
+/// can be megabytes long.
+fn without_pictures(v: &Value) -> Value {
+    match v {
+        Value::String(s)
+            if s.trim_start()
+                .get(..5)
+                .is_some_and(|x| x.eq_ignore_ascii_case("data:")) =>
+        {
+            "(a picture)".into()
+        }
+        Value::Array(a) => a.iter().map(without_pictures).collect(),
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, v)| (k.clone(), without_pictures(v)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        v => v.clone(),
+    }
 }
 
 /// The fonts charted ships with (ui/src/design/fonts.ts).
