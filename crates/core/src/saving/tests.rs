@@ -1218,3 +1218,65 @@ mod meanwhile {
         );
     }
 }
+
+/// A report whose index isn't there (a folder half synchronised) isn't an empty report:
+/// the next save must not delete its pages.
+#[test]
+fn a_missing_report_index_never_costs_the_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, _) = edited(tmp.path());
+    let index = old.dir.join("report/report.json");
+    let text = std::fs::read(&index).unwrap();
+    let pages = |f: BTreeMap<PathBuf, Vec<u8>>| {
+        let of = |p: &PathBuf| p.starts_with("report/pages");
+        f.into_iter()
+            .filter(|(p, _)| of(p))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = pages(shared(&old.dir));
+    assert!(!before.is_empty());
+    std::fs::remove_file(&index).unwrap();
+    let opened = Project::open(&old.dir);
+    std::fs::write(&index, &text).unwrap();
+    // Refusing to open it, or to save it, is fine too.
+    if let Ok(mut p) = opened {
+        p.model.description = Some("Edited".into());
+        let _ = p.save();
+    }
+    assert_eq!(pages(shared(&old.dir)), before);
+}
+
+/// Folders of the project that are links lead a recovery nowhere else.
+#[cfg(unix)]
+#[test]
+fn a_recovery_follows_no_link_out_of_the_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = crate::project::create_empty(tmp.path(), "P").unwrap();
+    let outside = tmp.path().join("outside");
+    std::fs::create_dir_all(outside.join("P1")).unwrap();
+    std::fs::write(outside.join("P1/keep.txt"), "mine").unwrap();
+    std::fs::write(outside.join("page.json"), "mine").unwrap();
+    std::fs::create_dir_all(dir.join("report")).unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("report/pages"));
+    std::os::unix::fs::symlink(&outside, dir.join("report/pages")).unwrap();
+    let before = files(&outside);
+    let manifest = std::fs::read_to_string(dir.join("P.charted")).unwrap();
+    let put = |path: &str, new: &str| Put {
+        path: path.into(),
+        old: None,
+        new: new.into(),
+    };
+    let j = Journal {
+        generation: 1,
+        files: vec![
+            put("report/pages/new.json", "{}"),
+            put("P.charted", &manifest),
+        ],
+        remove: vec![("report/pages/page.json".into(), mark(b"mine"))],
+        spare: vec!["report/pages/P1".into()],
+    };
+    std::fs::create_dir_all(dir.join(CACHE_DIR)).unwrap();
+    std::fs::write(dir.join(CACHE_DIR).join(JOURNAL), j.to_bytes()).unwrap();
+    let _ = Project::open(&dir);
+    assert_eq!(files(&outside), before);
+}

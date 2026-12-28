@@ -1651,3 +1651,71 @@ fn padding_of_an_export_does_not_come_back() {
     assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
     assert!(skipped.is_empty(), "{skipped:?}");
 }
+
+/// A filter on a sum goes to Power BI as one on the sum, or the report names it.
+#[test]
+fn a_filter_on_a_sum_is_not_one_on_each_row() {
+    let def = def("table");
+    let mut v = visual(def, json!({}));
+    let sum = Projection {
+        aggregation: Some(Aggregation::Sum),
+        ..of("amount")
+    };
+    v.filters = vec![filter(
+        sum.clone(),
+        FilterKind::Advanced {
+            conditions: vec![condition(FilterOp::Greater, Some("100"), None)],
+            or: false,
+        },
+    )];
+    let m = model(v);
+    let sent = visual_of(&files(&m))
+        .pointer("/filterConfig/filters/0")
+        .cloned()
+        .unwrap_or_default()
+        .to_string();
+    let notes = format!("{:?}", what(&check(&m, vec![], false)));
+    println!("{sent}\n{notes}");
+    assert!(
+        sent.contains("Aggregation") || !sent.contains("Comparison"),
+        "a filter per row: {sent}"
+    );
+}
+
+/// What was changed in Power BI after charted's export is what comes back.
+#[test]
+fn a_filter_changed_in_power_bi_is_the_one_that_comes_back() {
+    let basic = |v: &str| FilterKind::Basic {
+        values: vec![Some(v.into())],
+        exclude: false,
+    };
+    let mut m = model(visual(def("table"), json!({})));
+    m.report.filters = vec![filter(of("region"), basic("East"))];
+    m.report.pages[0].settings.filters = vec![filter(of("region"), basic("East"))];
+    m.report.pages[0].visuals[0].filters = vec![filter(of("region"), basic("East"))];
+    let edited: Files = report_files(&m)
+        .into_iter()
+        .map(|(p, text)| {
+            let Ok(mut v) = serde_json::from_str::<Value>(&text) else {
+                return (p, text);
+            };
+            if let Some(f) = v.get_mut("filterConfig") {
+                *f = serde_json::from_str(&f.to_string().replace("'East'", "'West'")).unwrap();
+            }
+            (p, v.to_string())
+        })
+        .collect();
+    let back = read_pbir(&base(), &edited, &mut vec![]).unwrap();
+    let page = &back.pages[0];
+    let found = [
+        ("report", &back.filters),
+        ("page", &page.settings.filters),
+        ("visual", &page.visuals[0].filters),
+    ];
+    let wrong: Vec<_> = found
+        .iter()
+        .filter(|(_, f)| f.first().map(|f| &f.filter) != Some(&basic("West")))
+        .map(|(w, f)| format!("{w}: {f:?}"))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

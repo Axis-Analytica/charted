@@ -1320,3 +1320,87 @@ fn no_tool_exports() {
         }
     }
 }
+
+/// Rows written inside a kept Power Query are rows: they need data access.
+#[test]
+fn rows_inside_a_kept_power_query_need_data_access() {
+    let (_d, app) = sample();
+    let mut queries = app
+        .lock()
+        .unwrap()
+        .session()
+        .unwrap()
+        .project
+        .queries
+        .clone();
+    let mut kept = queries[0].clone();
+    kept.id = "contacts".into();
+    kept.name = "Contacts".into();
+    kept.table = "contacts".into();
+    kept.no_load = true;
+    kept.steps = vec![];
+    kept.source = charted_compiler::steps::Source::PowerQuery {
+        m: "let Source = #table({\"Name\"}, {{\"Ada Example\"}, {\"Bea Example\"}}), Kept = Table.Buffer(Source) in Kept".into(),
+        snapshot: None,
+        columns: vec![],
+        partitions: vec![],
+    };
+    queries.push(kept);
+    let mut turn = Fake::new("kept");
+    turn.set_draft(Some(queries));
+    let ask = |turn: &Fake| {
+        ok(
+            &app,
+            turn,
+            "describe_queries",
+            json!({ "query": "Contacts" }),
+        )
+        .text
+    };
+    let off = ask(&turn);
+    assert!(
+        !off.contains("Ada Example") && !off.contains("Bea Example"),
+        "{off}"
+    );
+    turn.data = true;
+    assert!(ask(&turn).contains("Ada Example"));
+}
+
+/// A measure that joins a column's values is a list of them, not a total.
+#[test]
+fn a_measure_that_lists_values_needs_data_access() {
+    let (_d, app) = sample();
+    let turn = Fake::new("list");
+    ok(
+        &app,
+        &turn,
+        "query_fields",
+        json!({ "values": ["[Total Sales]"] }),
+    );
+    let made = tools::call(
+        &app,
+        &turn,
+        "measure",
+        &json!({
+            "action": "add", "table": "Customer", "name": "Roster",
+            "expression": "CONCATENATEX ( TOPN ( 60, Customer, Customer[CustomerKey], ASC ), Customer[Customer], \"; \" )",
+        }),
+    );
+    println!("measure: {} {}", made.is_error, made.text);
+    let got = tools::call(
+        &app,
+        &turn,
+        "query_fields",
+        &json!({ "values": ["[Roster]"] }),
+    );
+    println!(
+        "got: {} {}",
+        got.is_error,
+        got.text.chars().take(300).collect::<String>()
+    );
+    assert!(
+        got.is_error || got.text.matches("; ").count() < 5,
+        "{}",
+        got.text.chars().take(200).collect::<String>()
+    );
+}

@@ -50,3 +50,58 @@ fn unsaved_edits_are_offered_again_and_saved_ones_are_not() {
     let s = Session::open(&dir).unwrap();
     assert_eq!(s.project.model.report.pages[0].settings.name, "Kept");
 }
+
+/// charted ends after a query was applied and before the project is saved: what opens again
+/// has rows that go with its queries, the saved ones or the new ones.
+#[test]
+fn a_query_applied_and_never_saved_leaves_no_rows_of_its_own() {
+    use charted_core::api::{App, Request};
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = App::new(tmp.path().join("state"));
+    let made = app
+        .handle(Request::OpenSample {
+            dir: Some(tmp.path().join("p").display().to_string()),
+        })
+        .unwrap();
+    let project = made.project.unwrap().path;
+    let table = "SELECT count(*) AS n FROM store";
+    let count = |a: &App| {
+        let rows = a
+            .session()
+            .unwrap()
+            .database()
+            .json_rows(table, None)
+            .unwrap();
+        format!("{rows:?}")
+    };
+    app.handle(Request::Save).unwrap();
+    let saved = count(&app);
+    let mut queries = app.session().unwrap().project.queries.clone();
+    let q = queries.iter_mut().find(|q| q.table == "store").unwrap();
+    q.steps.push(
+        serde_json::from_value(serde_json::json!({ "op": "keepTopRows", "count": 3 })).unwrap(),
+    );
+    let steps = q.steps.len();
+    app.handle(Request::ApplyQueries { queries }).unwrap();
+    let applied = count(&app);
+    assert_ne!(saved, applied);
+    drop(app);
+    let mut app = App::new(tmp.path().join("state"));
+    app.handle(Request::OpenProject { path: project }).unwrap();
+    let q = app
+        .session()
+        .unwrap()
+        .project
+        .queries
+        .iter()
+        .find(|q| q.table == "store")
+        .unwrap()
+        .clone();
+    let now = count(&app);
+    let goes_with = if q.steps.len() == steps {
+        &applied
+    } else {
+        &saved
+    };
+    assert_eq!(&now, goes_with, "{} steps", q.steps.len());
+}
