@@ -703,3 +703,141 @@ fn random_measures_agree_with_the_reference_interpreter() {
         failures.join("\n\n")
     );
 }
+
+/// A table of a category, an amount and what was paid, blanks included.
+fn paid() -> Fixture {
+    let b = || Value::Blank;
+    let tables: Vec<FixtureTable> = vec![(
+        "Sales".into(),
+        vec![
+            ("Category".into(), DataType::String),
+            ("Amount".into(), DataType::Double),
+            ("Paid".into(), DataType::Double),
+        ],
+        vec![
+            vec![t("A"), n(100.0), b()],
+            vec![t("B"), n(30.0), n(1.0)],
+            vec![t("C"), n(40.0), n(-1.0)],
+            vec![b(), n(100.0), n(-1.0)],
+        ],
+    )];
+    let (model, db, data) = load(&tables);
+    Fixture { model, db, data }
+}
+
+/// A variable that reads a related column belongs to the row it was worked out in. Inside
+/// another row charted can't keep it, and says so: it gave 64 here for 22, and so did the
+/// interpreter, which reads the same formula.
+#[test]
+fn a_variable_keeps_its_row_through_a_relationship() {
+    let f = model();
+    // Per sale, how many sales are of a product in the same category: Tents 4 by 4, Boots
+    // 2 by 2, Hats 1, and the sale of an unknown product.
+    let inside = "SUMX ( Sales, COUNTROWS ( VAR c = RELATED ( Product[Category] ) RETURN FILTER ( Sales, RELATED ( Product[Category] ) = c ) ) )";
+    let (want, got, _) = run(&f, inside, by(&[]));
+    assert!(
+        want.is_err() && got.is_err(),
+        "{} {}",
+        told(&want),
+        told(&got)
+    );
+    assert!(told(&got).contains("before the rows"), "{}", told(&got));
+    let in_front = "SUMX ( Sales, VAR c = RELATED ( Product[Category] ) RETURN COUNTROWS ( FILTER ( Sales, RELATED ( Product[Category] ) = c ) ) )";
+    gives(&f, in_front, by(&[]), "22");
+}
+
+/// The total of a visual with a filter on a value adds up the rows shown.
+#[test]
+fn a_filter_for_blank_values_keeps_the_same_rows_in_the_total() {
+    let f = paid();
+    let paid = Projection {
+        aggregation: Some(Aggregation::Sum),
+        ..column("Sales", "Paid")
+    };
+    let filter = |conditions: Vec<(FilterOp, Option<&str>)>| QueryFilter {
+        field: paid.clone(),
+        filter: FilterKind::Advanced {
+            conditions: conditions
+                .into_iter()
+                .map(|(op, v)| Condition {
+                    op,
+                    value: v.map(Into::into),
+                    value2: None,
+                })
+                .collect(),
+            or: true,
+        },
+    };
+    let mut bad = vec![];
+    for (what, conditions, rows, total) in [
+        (
+            "blank or > 0",
+            vec![(FilterOp::IsBlank, None), (FilterOp::Greater, Some("0"))],
+            "\"A\" | 100\n\"B\" | 30",
+            "130",
+        ),
+        (
+            "blank",
+            vec![(FilterOp::IsBlank, None)],
+            "\"A\" | 100",
+            "100",
+        ),
+        (
+            "not 1",
+            vec![(FilterOp::NotEquals, Some("1"))],
+            "∅ | 100\n\"A\" | 100\n\"C\" | 40",
+            "240",
+        ),
+    ] {
+        let detail = VisualQuery {
+            filters: vec![filter(conditions.clone())],
+            ..by(&[("Sales", "Category")])
+        };
+        let whole = VisualQuery {
+            filters: vec![filter(conditions)],
+            value_groups: vec![column("Sales", "Category")],
+            ..by(&[])
+        };
+        for (q, expected) in [(detail, rows), (whole, total)] {
+            let (want, got, _) = run(&f, "SUM ( Sales[Amount] )", q);
+            // The interpreter doesn't decide which groups a total has.
+            let agreed = want.is_err() || told(&want) == expected;
+            if told(&got) != expected || !agreed {
+                bad.push(format!(
+                    "{what}: expected {expected:?}, SQL {:?}, interpreter {:?}",
+                    told(&got),
+                    told(&want)
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A blank category that is among the first is kept like any other.
+#[test]
+fn a_top_n_filter_keeps_a_blank_that_wins() {
+    let f = paid();
+    let amount = Projection {
+        aggregation: Some(Aggregation::Sum),
+        ..column("Sales", "Amount")
+    };
+    let q = |groups: &[(&str, &str)]| VisualQuery {
+        filters: vec![QueryFilter {
+            field: column("Sales", "Category"),
+            filter: FilterKind::TopN {
+                count: 1,
+                bottom: false,
+                by: amount.clone(),
+            },
+        }],
+        ..by(groups)
+    };
+    gives(
+        &f,
+        "SUM ( Sales[Amount] )",
+        q(&[("Sales", "Category")]),
+        "∅ | 100\n\"A\" | 100",
+    );
+    gives(&f, "SUM ( Sales[Amount] )", q(&[]), "200");
+}

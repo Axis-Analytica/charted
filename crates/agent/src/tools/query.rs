@@ -143,7 +143,12 @@ fn describe(cx: &Cx, args: &Value) -> Res<Done> {
             for p in partitions {
                 let _ = writeln!(out, "  partition \"{}\" ({})", p.name, p.kind);
             }
-            if opt_str(args, "query").is_some() {
+            // It can have rows written in it (#table, or Enter Data's packed text).
+            if opt_str(args, "query").is_some() && !cx.turn.data() {
+                out.push_str(
+                    "  its Power Query isn't shown: it can hold rows, and data access is off\n",
+                );
+            } else if opt_str(args, "query").is_some() {
                 let m = charted_compiler::steps::to_m(q, &queries);
                 let shown: String = m.chars().take(MAX_M).collect();
                 let _ = writeln!(

@@ -6024,12 +6024,18 @@ fn value_set(c: &mut Compiler, q: &VisualQuery) -> Result<CFilter> {
         matches!(f.field.field, FieldRef::Column { .. }) && f.field.aggregation.is_none()
     };
     let on_values: Vec<&QueryFilter> = q.filters.iter().filter(|f| !plain(f)).collect();
+    // Groups without any value are left out below, as the visual leaves them out. A blank
+    // that passes a filter is no reason to: then it is the visual's values that count.
+    let blanks = on_values.iter().any(|f| keeps_blanks(&f.filter));
+    let shown = if blanks { &q.values[..] } else { &[] };
     let sub = compile(
         c.model,
         c.catalog,
         &VisualQuery {
             groups: q.value_groups.clone(),
-            values: on_values.iter().map(|f| f.field.clone()).collect(),
+            values: (on_values.iter().map(|f| f.field.clone()))
+                .chain(shown.iter().cloned())
+                .collect(),
             filters: q.filters.iter().filter(plain).cloned().collect(),
             security: q.security.clone(),
             ..Default::default()
@@ -6068,6 +6074,20 @@ fn value_set(c: &mut Compiler, q: &VisualQuery) -> Result<CFilter> {
         read_in: None,
         lookups: None,
     })
+}
+
+/// Whether a condition on a value can hold for a blank one.
+fn keeps_blanks(kind: &FilterKind) -> bool {
+    match kind {
+        FilterKind::Basic { values, exclude } => *exclude || values.contains(&None),
+        FilterKind::Advanced { conditions, .. } => conditions.iter().any(|c| {
+            matches!(
+                c.op,
+                FilterOp::IsBlank | FilterOp::NotEquals | FilterOp::NotContains
+            )
+        }),
+        _ => false,
+    }
 }
 
 /// Whether a value passes a filter, as SQL. None for a filter that keeps everything.
@@ -6188,7 +6208,8 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
                         pred: Pred::Sql(
                             column.clone(),
                             format!(
-                                "CAST(\u{7} AS VARCHAR) IN (SELECT CAST(g0 AS VARCHAR) FROM ({}) AS topn QUALIFY rank() OVER (ORDER BY v0 {way}) <= {count})",
+                                // A blank that wins is one of them: IN doesn't match NULL.
+                                "coalesce(CAST(\u{7} AS VARCHAR), chr(1)) IN (SELECT coalesce(CAST(g0 AS VARCHAR), chr(1)) FROM ({}) AS topn QUALIFY rank() OVER (ORDER BY v0 {way}) <= {count})",
                                 sub.sql
                             ),
                         ),

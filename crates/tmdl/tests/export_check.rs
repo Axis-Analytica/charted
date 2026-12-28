@@ -1651,3 +1651,156 @@ fn padding_of_an_export_does_not_come_back() {
     assert_eq!(back.pages[0].visuals, m.report.pages[0].visuals);
     assert!(skipped.is_empty(), "{skipped:?}");
 }
+
+/// A filter on a sum goes to Power BI as one on the sum. Where Power BI has none on sums (a
+/// page), or none of that kind, the report names it and nothing else is filtered.
+#[test]
+fn a_filter_on_a_sum_is_not_one_on_each_row() {
+    let sum = Projection {
+        aggregation: Some(Aggregation::Sum),
+        ..of("amount")
+    };
+    let over = FilterKind::Advanced {
+        conditions: vec![condition(FilterOp::Greater, Some("100"), None)],
+        or: false,
+    };
+    let basic = FilterKind::Basic {
+        values: vec![Some("100".into())],
+        exclude: false,
+    };
+    let sent = |file: Value| file.pointer("/filterConfig/filters/0").cloned().unwrap();
+    let named = |m: &Model| {
+        what(&check(m, vec![], false))
+            .iter()
+            .any(|(_, items)| items.contains(&"Sales[Amount]"))
+    };
+    let mut m = model(visual(def("table"), json!({})));
+    m.report.pages[0].visuals[0].filters = vec![filter(sum.clone(), over.clone())];
+    let f = sent(visual_of(&files(&m)));
+    let left = f.pointer("/filter/Where/0/Condition/Comparison/Left/Aggregation/Function");
+    assert_eq!(left, Some(&json!(0)), "{f}");
+    assert!(
+        f.pointer("/field/Aggregation").is_some() && !named(&m),
+        "{f}"
+    );
+    let back = read_pbir(&base(), &files(&m), &mut vec![]).unwrap();
+    assert_eq!(
+        back.pages[0].visuals[0].filters[0].field.aggregation,
+        sum.aggregation
+    );
+    assert_eq!(back.pages[0].visuals[0].filters[0].filter, over);
+
+    m.report.pages[0].visuals[0].filters = vec![filter(sum.clone(), basic)];
+    let f = sent(visual_of(&files(&m)));
+    assert!(f.get("filter").is_none() && named(&m), "{f}");
+
+    m.report.pages[0].visuals[0].filters = vec![];
+    m.report.pages[0].settings.filters = vec![filter(sum, over)];
+    let page = files(&m);
+    let page = page
+        .iter()
+        .find(|(p, _)| p.ends_with("page.json") && p.contains(PAGE))
+        .unwrap();
+    let f = sent(serde_json::from_str(page.1).unwrap());
+    assert!(f.get("filter").is_none() && named(&m), "{f}");
+}
+
+/// What was changed in Power BI after charted's export is what comes back.
+#[test]
+fn a_filter_changed_in_power_bi_is_the_one_that_comes_back() {
+    let basic = |v: &str| FilterKind::Basic {
+        values: vec![Some(v.into())],
+        exclude: false,
+    };
+    let mut m = model(visual(def("table"), json!({})));
+    m.report.filters = vec![filter(of("region"), basic("East"))];
+    m.report.pages[0].settings.filters = vec![filter(of("region"), basic("East"))];
+    m.report.pages[0].visuals[0].filters = vec![filter(of("region"), basic("East"))];
+    let edited: Files = report_files(&m)
+        .into_iter()
+        .map(|(p, text)| {
+            let Ok(mut v) = serde_json::from_str::<Value>(&text) else {
+                return (p, text);
+            };
+            if let Some(f) = v.get_mut("filterConfig") {
+                *f = serde_json::from_str(&f.to_string().replace("'East'", "'West'")).unwrap();
+            }
+            (p, v.to_string())
+        })
+        .collect();
+    let back = read_pbir(&base(), &edited, &mut vec![]).unwrap();
+    let page = &back.pages[0];
+    let found = [
+        ("report", &back.filters),
+        ("page", &page.settings.filters),
+        ("visual", &page.visuals[0].filters),
+    ];
+    let wrong: Vec<_> = found
+        .iter()
+        .filter(|(_, f)| f.first().map(|f| &f.filter) != Some(&basic("West")))
+        .map(|(w, f)| format!("{w}: {f:?}"))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The rest of what Power BI can change of a page and a visual, and an export nobody
+/// touched, which comes back exactly.
+#[test]
+fn what_was_changed_in_power_bi_comes_back_and_the_rest_stays() {
+    let mut m = model(visual(def("table"), json!({ "title": { "text": "Mine" } })));
+    let two = vec![of("region"), measure("m1")];
+    (m.report.pages[0].visuals[0].roles).insert("columns".into(), two);
+    let ends = filter(
+        of("region"),
+        FilterKind::Advanced {
+            conditions: vec![condition(FilterOp::EndsWith, Some("h"), None)],
+            or: false,
+        },
+    );
+    m.report.pages[0].visuals[0].filters = vec![ends.clone()];
+    let sent: Files = report_files(&m).into_iter().collect();
+    let read = |f: &Files| read_pbir(&base(), f, &mut vec![]).unwrap();
+    assert_eq!(read(&sent).pages, m.report.pages);
+
+    let edit = |suffix: &str, f: &dyn Fn(&mut Value)| -> Files {
+        let one = |(p, t): (&String, &String)| {
+            let mut v: Value = serde_json::from_str(t).unwrap_or_default();
+            if !(p.ends_with(suffix) && (suffix == "visual.json" || p.contains(PAGE))) {
+                return (p.clone(), t.clone());
+            }
+            f(&mut v);
+            (p.clone(), v.to_string())
+        };
+        sent.iter().map(one).collect()
+    };
+    let moved = read(&edit("visual.json", &|v| {
+        v["position"]["x"] = json!(77.0);
+        v["isHidden"] = json!(true);
+    }));
+    let v = &moved.pages[0].visuals[0];
+    assert!(v.position.x == 77.0 && v.hidden);
+    // What Power BI can't say isn't taken for deleted.
+    assert_eq!(v.filters, vec![ends]);
+    assert_eq!(v.roles, m.report.pages[0].visuals[0].roles);
+    assert_eq!(v.objects["title"]["text"], "Mine");
+
+    let fewer = read(&edit("visual.json", &|v| {
+        let list = v.pointer_mut("/visual/query/queryState/Values/projections");
+        list.unwrap().as_array_mut().unwrap().truncate(1);
+    }));
+    let had = &m.report.pages[0].visuals[0].roles["columns"];
+    let has = &fewer.pages[0].visuals[0].roles["columns"];
+    assert_eq!(has[..], had[..1]);
+
+    let named = read(&edit("page.json", &|p| p["displayName"] = json!("Theirs")));
+    assert_eq!(named.pages[0].settings.name, "Theirs");
+    assert_eq!(named.pages[0].visuals, m.report.pages[0].visuals);
+
+    // A kind of visual charted doesn't have is left out, and the report says so.
+    let mut skipped = vec![];
+    let other = edit("visual.json", &|v| {
+        v["visual"]["visualType"] = json!("decompositionTreeVisual")
+    });
+    let r = read_pbir(&base(), &other, &mut skipped).unwrap();
+    assert!(r.pages[0].visuals.is_empty() && !skipped.is_empty());
+}

@@ -1218,3 +1218,149 @@ mod meanwhile {
         );
     }
 }
+
+/// A report whose index isn't there (a folder half synchronised) isn't an empty report:
+/// the next save must not delete its pages.
+#[test]
+fn a_missing_report_index_never_costs_the_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, _) = edited(tmp.path());
+    let index = old.dir.join("report/report.json");
+    let text = std::fs::read(&index).unwrap();
+    let pages = |f: BTreeMap<PathBuf, Vec<u8>>| {
+        let of = |p: &PathBuf| p.starts_with("report/pages");
+        f.into_iter()
+            .filter(|(p, _)| of(p))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = pages(shared(&old.dir));
+    assert!(!before.is_empty());
+    std::fs::remove_file(&index).unwrap();
+    let opened = Project::open(&old.dir);
+    std::fs::write(&index, &text).unwrap();
+    // Refusing to open it, or to save it, is fine too.
+    if let Ok(mut p) = opened {
+        p.model.description = Some("Edited".into());
+        let _ = p.save();
+    }
+    assert_eq!(pages(shared(&old.dir)), before);
+}
+
+/// Folders of the project that are links lead a recovery nowhere else.
+#[cfg(unix)]
+#[test]
+fn a_recovery_follows_no_link_out_of_the_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = crate::project::create_empty(tmp.path(), "P").unwrap();
+    let outside = tmp.path().join("outside");
+    std::fs::create_dir_all(outside.join("P1")).unwrap();
+    std::fs::write(outside.join("P1/keep.txt"), "mine").unwrap();
+    std::fs::write(outside.join("page.json"), "mine").unwrap();
+    std::fs::create_dir_all(dir.join("report")).unwrap();
+    let _ = std::fs::remove_dir_all(dir.join("report/pages"));
+    std::os::unix::fs::symlink(&outside, dir.join("report/pages")).unwrap();
+    let before = files(&outside);
+    let manifest = std::fs::read_to_string(dir.join("P.charted")).unwrap();
+    let put = |path: &str, new: &str| Put {
+        path: path.into(),
+        old: None,
+        new: new.into(),
+    };
+    let j = Journal {
+        generation: 1,
+        files: vec![
+            put("report/pages/new.json", "{}"),
+            put("P.charted", &manifest),
+        ],
+        remove: vec![("report/pages/page.json".into(), mark(b"mine"))],
+        spare: vec!["report/pages/P1".into()],
+    };
+    std::fs::create_dir_all(dir.join(CACHE_DIR)).unwrap();
+    std::fs::write(dir.join(CACHE_DIR).join(JOURNAL), j.to_bytes()).unwrap();
+    let _ = Project::open(&dir);
+    assert_eq!(files(&outside), before);
+}
+
+/// The same for a file that comes back later: the queries' folder, and a visual's file.
+#[test]
+fn files_that_were_missing_when_the_project_opened_are_not_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, _) = edited(tmp.path());
+    for path in ["queries/orders.json", "report/pages/one/visuals/a.json"] {
+        let file = old.dir.join(path);
+        let text = std::fs::read(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        let mut p = Project::open(&old.dir).unwrap();
+        std::fs::write(&file, &text).unwrap();
+        p.model.description = Some(format!("Without {path}"));
+        p.save().unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), text, "{path}");
+    }
+    let warned = Project::open(&old.dir).unwrap();
+    assert!(warned.queries.iter().any(|q| q.table == "orders"));
+}
+
+/// A visual whose file is missing is named when the project opens.
+#[test]
+fn a_missing_visual_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, _) = edited(tmp.path());
+    std::fs::remove_file(old.dir.join("report/pages/one/visuals/a.json")).unwrap();
+    let p = Project::open(&old.dir).unwrap();
+    assert!(
+        p.warnings.iter().any(|w| w.contains("a.json")),
+        "{:?}",
+        p.warnings
+    );
+}
+
+/// A project with no report yet still opens.
+#[test]
+fn a_project_without_a_report_opens() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = crate::project::create_empty(tmp.path(), "P").unwrap();
+    std::fs::remove_dir_all(dir.join("report")).unwrap();
+    assert!(Project::open(&dir).unwrap().model.report.pages.is_empty());
+}
+
+/// An ordinary save doesn't write through a link that leaves the project either, and a
+/// project that is itself reached through one saves as ever.
+#[cfg(unix)]
+#[test]
+fn a_save_follows_no_link_out_of_the_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, mut new) = edited(tmp.path());
+    let outside = tmp.path().join("outside");
+    std::fs::rename(old.dir.join("report/pages"), &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, old.dir.join("report/pages")).unwrap();
+    let before = files(&outside);
+    let e = new.save().unwrap_err().to_string();
+    assert!(e.contains("outside the project"), "{e}");
+    assert_eq!(files(&outside), before);
+
+    std::fs::remove_file(old.dir.join("report/pages")).unwrap();
+    std::fs::rename(&outside, old.dir.join("report/pages")).unwrap();
+    let link = tmp.path().join("link");
+    std::os::unix::fs::symlink(&old.dir, &link).unwrap();
+    let mut p = Project::open(&link).unwrap();
+    p.model.description = Some("Through a link".into());
+    p.save().unwrap();
+    assert!(same(&Project::open(&old.dir).unwrap(), &p));
+}
+
+/// The files a save puts aside are the only ones cleared, whatever folder is in their place.
+#[cfg(unix)]
+#[test]
+fn clearing_up_follows_no_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (old, new) = edited(tmp.path());
+    let outside = tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("keep.txt"), "mine").unwrap();
+    std::fs::create_dir_all(cache(&old.dir)).unwrap();
+    std::os::unix::fs::symlink(&outside, cache(&old.dir).join(NEW_FILES)).unwrap();
+    let journal = new.plan_save().unwrap().unwrap().journal.to_bytes();
+    std::fs::write(cache(&old.dir).join(JOURNAL), journal).unwrap();
+    assert!(same(&Project::open(&old.dir).unwrap(), &new));
+    assert_eq!(files(&outside).len(), 1);
+}

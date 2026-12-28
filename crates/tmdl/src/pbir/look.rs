@@ -14,10 +14,13 @@ enum Era {
     Fluent,
 }
 
+/// Published by Microsoft: powerbi-visuals-utils-testutils, src/mocks/mockIColorPalette.ts.
 const OLD_COLORS: &[&str] = &[
     "#01B8AA", "#374649", "#FD625E", "#F2C80F", "#5F6B6D", "#8AD4EB", "#FE9666", "#A66999",
     "#3599B8", "#DFBFBF",
 ];
+/// In the base theme of every report saved as a project, such as microsoft/finops-toolkit's
+/// (BaseThemes/CY24SU10.json).
 const COLORS: &[&str] = &[
     "#118DFF", "#12239E", "#E66C37", "#6B007B", "#E044A7", "#744EC2", "#D9B300", "#D64550",
     "#197278", "#1AAB40",

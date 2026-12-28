@@ -287,6 +287,24 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A Power BI report that charted exported and someone changed in Power BI comes back with those
+  changes. Filters, fields, places, names, pages and bookmarks came back as charted had written
+  them.
+- A filter on a total, such as *Sum of Amount is greater than 100*, is exported as one. It went
+  to Power BI as a filter on each row, without a word. Where Power BI has no such filter the
+  export report names it.
+- A project whose folder is only partly there (still synchronising, say) no longer loses report
+  pages or queries with the next save. One without its report's index isn't opened, and says why.
+- When charted ends unexpectedly after *Close & Apply* and before a save, the project opens with
+  the rows of its saved queries, and the new ones are offered with the other unsaved changes.
+- A project from someone else can't make charted write or delete outside its folder through a link.
+- With *Let the agent see data* off, an agent no longer gets a column's values joined into one
+  text (`CONCATENATEX`), or the text of a Power Query that charted keeps, which can have rows
+  written in it.
+- A DAX variable with `RELATED`, used inside other rows, could read the wrong row. It is an error
+  now. So is a variable that needs a row in front of a calculated table.
+- A total under a filter that blank values pass (*is blank*, *is not*) adds up the rows shown, and
+  a blank category among the first of a Top N filter is kept.
 - Saving, exporting to Power BI and importing no longer take many seconds on a slow or busy
   disk (an external one, or one with a virus scanner). They waited for the disk after every
   file, with the window at a standstill. They now wait once, and you can go on working

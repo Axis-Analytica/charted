@@ -14,6 +14,7 @@
 use charted_compiler::steps::Query;
 use charted_model::Model;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::saving;
@@ -98,6 +99,9 @@ pub struct Project {
     pub queries: Vec<Query>,
     /// Problems found while reading the model, shown to the user.
     pub warnings: Vec<String>,
+    /// The query and report files this project was read from or has written, by their path in
+    /// the folder. A save deletes no others: they are somebody else's, or came later.
+    pub(crate) known: BTreeSet<String>,
 }
 
 /// Whether macOS made this file for another one: on a disk that can't hold what it keeps
@@ -186,14 +190,23 @@ impl Project {
         let queries = read_queries(&dir)?;
         let mut model = model;
         model.report = crate::reportfile::read(&dir)?;
-        Ok(Self {
+        let mut warnings: Vec<String> = warnings;
+        for (page, id) in crate::reportfile::missing_visuals(&dir, &model.report) {
+            warnings.push(format!(
+                "{page}: a visual is left out, because its file is missing ({id}.json)"
+            ));
+        }
+        let mut project = Self {
             dir,
             manifest_path,
             manifest,
             model,
-            queries,
+            queries: queries.iter().map(|(_, q)| q.clone()).collect(),
             warnings,
-        })
+            known: queries.into_iter().map(|(file, _)| file).collect(),
+        };
+        project.note_files()?;
+        Ok(project)
     }
 
     pub fn cache_dir(&self) -> PathBuf {
@@ -212,6 +225,7 @@ impl Project {
     /// generation. A file whose contents would not change is left alone, and so is the
     /// whole project when nothing changed. Returns the files it wrote.
     pub fn save(&mut self) -> Result<Vec<PathBuf>, ProjectError> {
+        self.note_files()?;
         let Some(plan) = self.plan_save()? else {
             return Ok(Vec::new());
         };
@@ -222,12 +236,17 @@ impl Project {
         Ok(written)
     }
 
-    /// What a save would do now; None when the folder has all of it.
-    pub(crate) fn plan_save(&self) -> Result<Option<saving::Plan>, ProjectError> {
-        // Each measure also gets SQL that tools without DAX can evaluate.
-        let generated = crate::interop::generated_dialects(&self.model);
-        let model = charted_ossie::write_string(&self.model, &generated);
-        let mut files = vec![(MODEL_FILE.to_string(), model)];
+    /// Notes the files of the queries and the report as this project's own.
+    pub(crate) fn note_files(&mut self) -> Result<(), ProjectError> {
+        let report = crate::reportfile::files(&self.model.report)?;
+        let files = self.query_files().into_iter().chain(report);
+        let paths: Vec<String> = files.map(|(p, _)| p).collect();
+        self.known.extend(paths);
+        Ok(())
+    }
+
+    fn query_files(&self) -> Vec<(String, String)> {
+        let mut files = Vec::new();
         let mut taken = std::collections::HashSet::new();
         for q in &self.queries {
             // The table's name comes from the project's files (or an import), so it
@@ -243,6 +262,16 @@ impl Project {
             json.push('\n');
             files.push((path, json));
         }
+        files
+    }
+
+    /// What a save would do now; None when the folder has all of it.
+    pub(crate) fn plan_save(&self) -> Result<Option<saving::Plan>, ProjectError> {
+        // Each measure also gets SQL that tools without DAX can evaluate.
+        let generated = crate::interop::generated_dialects(&self.model);
+        let model = charted_ossie::write_string(&self.model, &generated);
+        let mut files = vec![(MODEL_FILE.to_string(), model)];
+        files.extend(self.query_files());
         files.extend(crate::reportfile::files(&self.model.report)?);
 
         let name = self.manifest_path.file_name().and_then(|n| n.to_str());
@@ -269,6 +298,7 @@ impl Project {
             manifest: (name.to_string(), json),
             generation: manifest.generation,
             manifest_changed,
+            known: &self.known,
         };
         saving::plan(&self.dir, contents)
     }
@@ -324,7 +354,8 @@ fn query_file_stem(table: &str) -> String {
     if s.is_empty() { "query".into() } else { s }
 }
 
-fn read_queries(dir: &Path) -> Result<Vec<Query>, ProjectError> {
+/// The queries, each with its file.
+fn read_queries(dir: &Path) -> Result<Vec<(String, Query)>, ProjectError> {
     let qdir = dir.join("queries");
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(&qdir) else {
@@ -342,7 +373,8 @@ fn read_queries(dir: &Path) -> Result<Vec<Query>, ProjectError> {
             path: p.clone(),
             message: e.to_string(),
         })?;
-        out.push(q);
+        let file = p.file_name().unwrap_or_default().to_string_lossy();
+        out.push((format!("queries/{file}"), q));
     }
     Ok(out)
 }
@@ -415,6 +447,7 @@ pub fn new_project(dir: &Path, name: &str, model: Model, queries: Vec<Query>) ->
         model,
         queries,
         warnings: Vec::new(),
+        known: BTreeSet::new(),
     }
 }
 

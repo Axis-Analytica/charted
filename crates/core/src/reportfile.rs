@@ -78,7 +78,20 @@ pub fn read(project_dir: &Path) -> Result<Report, ProjectError> {
     let dir = project_dir.join(REPORT_DIR);
     let index = dir.join("report.json");
     if !index.exists() {
-        return Ok(Report::default());
+        // A folder that was copied or synchronised in part. Taken for an empty report, it
+        // would be saved as one.
+        let page = std::fs::read_dir(dir.join("pages")).ok().and_then(|pages| {
+            (pages.flatten().map(|e| e.path())).find(|p| p.join("page.json").exists())
+        });
+        return match page {
+            Some(_) => Err(invalid(
+                &index,
+                "this file is missing, but the report's pages are there. The project's folder \
+                 may not be complete yet: let it finish synchronising, or put the file back, \
+                 and open the project again. Nothing was changed",
+            )),
+            None => Ok(Report::default()),
+        };
     }
     let file: ReportFile = read_json(&index)?;
     let mut report = Report {
@@ -106,6 +119,22 @@ pub fn read(project_dir: &Path) -> Result<Report, ProjectError> {
         });
     }
     Ok(report)
+}
+
+/// The visuals a page names whose files aren't there: they are left out when the report is
+/// read. Each with its page's name.
+pub fn missing_visuals(project_dir: &Path, report: &Report) -> Vec<(String, String)> {
+    let pages = project_dir.join(REPORT_DIR).join("pages");
+    let mut out = Vec::new();
+    for p in &report.pages {
+        let Ok(file) = read_json::<PageFile>(&pages.join(&p.id).join("page.json")) else {
+            continue;
+        };
+        let read = |id: &String| p.visuals.iter().any(|v| v.id == *id);
+        let lost = file.visuals.into_iter().filter(|v| !read(v));
+        out.extend(lost.map(|v| (p.settings.name.clone(), v)));
+    }
+    out
 }
 
 /// The report's files: where in the project's folder, and what is in each.

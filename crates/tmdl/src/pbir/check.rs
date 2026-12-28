@@ -460,7 +460,8 @@ pub fn texts() -> BTreeSet<&'static str> {
     all.flat_map(|(a, b, c)| [a, b, c]).collect()
 }
 
-/// The fonts Power BI Desktop offers.
+/// The fonts in Power BI Desktop's font menu. Others publish nearly the same list, such as
+/// github.com/AnttiRask/ThemeALot (R/mod_theme_creator.R).
 const FONT_LIST: &[&str] = &[
     "Arial",
     "Arial Black",
@@ -685,11 +686,12 @@ fn unsaid(
 }
 
 fn carried(model: &Model, f: &ReportFilter, on: On) -> bool {
-    let plain = Projection {
-        aggregation: None,
-        ..f.field.clone()
-    };
-    !f.is_active() || conditions::definition(model, &plain, &f.filter, on).is_some()
+    let total = f.field.aggregation.is_some();
+    let field = conditions::filtered(f, on);
+    !f.is_active()
+        || conditions::definition(model, &field, &f.filter, on).is_some()
+            // A total's filter as one on each row filters something else.
+            && (!total || field.aggregation.is_some())
 }
 
 fn field_name(model: &Model, p: &Projection) -> String {

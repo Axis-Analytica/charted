@@ -200,6 +200,40 @@ struct RecoveryFile {
     saving: Option<u64>,
     saved_at: u64,
     model: Model,
+    /// The queries, whose rows are loaded again with them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    queries: Option<Vec<Query>>,
+}
+
+/// The tables whose rows come from a query that isn't saved, each with the generation of
+/// the last save that didn't have it. The rows are on the disk as soon as a query is
+/// applied, and the query only with the next save.
+type Ahead = std::collections::BTreeMap<String, u64>;
+
+fn ahead_path(cache: &Path) -> PathBuf {
+    cache.join("ahead.json")
+}
+
+fn read_ahead(cache: &Path) -> Ahead {
+    let text = std::fs::read_to_string(ahead_path(cache)).ok();
+    text.and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn write_ahead(cache: &Path, ahead: &Ahead) -> Result<(), CoreError> {
+    let path = ahead_path(cache);
+    let done = match ahead.is_empty() {
+        true => match std::fs::remove_file(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        },
+        false => crate::atomic::write(&path, &serde_json::to_vec(ahead).unwrap_or_default()),
+    };
+    Ok(done.map_err(|source| ProjectError::Io { path, source })?)
+}
+
+fn same_queries(a: &[Query], b: &[Query]) -> bool {
+    a.len() == b.len() && a.iter().all(|q| b.contains(q))
 }
 
 /// Prevents two charted windows editing the same project.
@@ -568,6 +602,14 @@ impl Session {
         };
         let db = open_cache(&project)?;
         dataview::attach(&db)?;
+        // charted ended with a query applied and not saved: its rows don't go with the
+        // query that is here. They are loaded again below, as for a table that is missing.
+        for (table, saved) in read_ahead(&project.cache_dir()) {
+            if project.manifest.generation <= saved {
+                db.execute(&format!("DROP TABLE IF EXISTS {}", sql::ident(&table)))?;
+            }
+        }
+        write_ahead(&project.cache_dir(), &Ahead::new())?;
         let network = crate::sources::Network::read(consent.state_dir.as_deref(), &project.dir);
         let mut stamps = crate::sources::read_stamps(&project.cache_dir());
         let dir = project.dir_str();
@@ -731,7 +773,8 @@ impl Session {
         let recovery = read_recovery(&project).and_then(|r| {
             let now = project.manifest.generation;
             let follows = r.generation == now || r.saving == Some(now);
-            (follows && r.model != project.model).then_some(RecoveryInfo {
+            let queries = (r.queries.as_ref()).is_some_and(|q| !same_queries(q, &project.queries));
+            (follows && (r.model != project.model || queries)).then_some(RecoveryInfo {
                 saved_at: r.saved_at,
             })
         });
@@ -1630,6 +1673,23 @@ impl Session {
             }
             return Err(e);
         }
+        // Said before the rows change: a query that isn't what the last save has.
+        let made_from = |all: &[Query], table: &str| -> Vec<(Source, Vec<steps::Step>)> {
+            let q = all.iter().find(|q| q.table == table);
+            let read = q.map(|q| q.queries_read(all)).unwrap_or_default();
+            (read
+                .into_iter()
+                .map(|q| (q.source.clone(), q.steps.clone())))
+            .collect()
+        };
+        let mut ahead = read_ahead(&self.project.cache_dir());
+        let saved = self.saving.unwrap_or(self.project.manifest.generation);
+        for (_, table) in &staged {
+            if made_from(queries, table) != made_from(&self.project.queries, table) {
+                ahead.insert(table.clone(), saved);
+            }
+        }
+        write_ahead(&self.project.cache_dir(), &ahead)?;
         for (tmp, table) in &staged {
             self.db.execute(&format!(
                 "DROP TABLE IF EXISTS {t}; ALTER TABLE {} RENAME TO {t}",
@@ -2066,6 +2126,8 @@ impl Session {
         self.end_save();
         self.history.begin_save();
         self.saving = Some(self.project.manifest.generation + 1);
+        // An id that can't be a file's name is told by the save itself.
+        let _ = self.project.note_files();
         SaveJob {
             project: self.project.clone(),
             fonts,
@@ -2090,6 +2152,11 @@ impl Session {
         if let Some(generation) = generation {
             self.saving = None;
             self.project.saved_as(generation);
+            let mut ahead = read_ahead(&self.project.cache_dir());
+            ahead.retain(|_, saved| *saved >= generation);
+            if let Err(e) = write_ahead(&self.project.cache_dir(), &ahead) {
+                tracing::warn!("the tables that are saved now stay noted: {e}");
+            }
             self.recovery = None;
             self.write_recovery();
         }
@@ -2100,6 +2167,11 @@ impl Session {
         self.autosave.settled();
         let r = read_recovery(&self.project)
             .ok_or_else(|| CoreError::Invalid("there is nothing to restore".into()))?;
+        if let Some(queries) = r.queries
+            && !same_queries(&queries, &self.project.queries)
+        {
+            self.apply_queries(queries)?;
+        }
         let changes = whole_model_changes(&self.project.model, &r.model);
         self.history
             .commit(&mut self.project.model, "Restore unsaved changes", changes)?;
@@ -2170,6 +2242,7 @@ impl Session {
         if !stale.is_empty() {
             crate::sources::write_stamps(&self.project.cache_dir(), &self.stamps);
         }
+        let _ = write_ahead(&self.project.cache_dir(), &Ahead::new());
     }
 
     /// Resolves a Data view over a model table. The result runs its queries without
@@ -2226,6 +2299,7 @@ impl Session {
             saving: self.saving,
             saved_at: now(),
             model: self.project.model.clone(),
+            queries: Some(self.project.queries.clone()),
         };
         self.autosave.write(move || serde_json::to_vec(&file).ok());
     }

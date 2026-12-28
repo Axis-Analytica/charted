@@ -716,10 +716,10 @@ fn a_query_charted_understands_has_the_stored_rows_until_its_file_is_found() {
     assert_eq!(rows(&Session::open(&m.dir).unwrap()), new);
 }
 
-/// What was refreshed and not saved is there when the project opens again, like the rows
-/// of any other query.
+/// Rows loaded by a query that was changed and never saved don't go with the query that
+/// is: the stored ones do, until the change is restored.
 #[test]
-fn a_refresh_that_was_not_saved_stays() {
+fn rows_of_a_query_that_was_not_saved_come_back_with_it() {
     let m = bring(
         "Shop",
         &[table(
@@ -736,7 +736,10 @@ fn a_refresh_that_was_not_saved_stays() {
     }
     s.apply_queries(queries).unwrap();
     drop(s);
-    let s = Session::open(&m.dir).unwrap();
+    let mut s = Session::open(&m.dir).unwrap();
+    assert_eq!(ask(&s, "SELECT \"Id\" FROM \"Shops\""), [r#"{"Id":1}"#]);
+    assert_eq!(s.project.manifest.stored.len(), 1);
+    s.restore_recovery().unwrap();
     assert_eq!(ask(&s, "SELECT \"Id\" FROM \"Shops\""), [r#"{"Id":7}"#]);
     assert!(s.project.manifest.stored.is_empty());
 }

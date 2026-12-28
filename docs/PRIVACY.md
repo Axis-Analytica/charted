@@ -91,12 +91,15 @@ As the agent uses charted's tools it can read:
 <!-- crates/agent/src/tools/query.rs: describe, draft. -->
 - your queries: the file paths, web addresses or database names they read, their steps
   (which can hold values you typed, such as filter values), and the columns and errors
-  of a drafted change;
+  of a drafted change. Of a query that charted only keeps from Power BI, it reads that it is
+  there and not its text, which can have rows written in it;
 
 <!-- crates/agent/src/tools/read.rs: query_visual, query_fields, limit; tools/mod.rs: DATA_TOOLS. -->
 - the totals that visuals show, or that it asks for, **with their category labels**, up
   to 50 rows at a time. This is so even with data access off, so labels taken from your
-  data, such as customer names, can be among them;
+  data, such as customer names, can be among them, and so can the one text a measure gives,
+  such as the name of the best customer. A formula that joins values into one text
+  (`CONCATENATEX`, `PATH`), and whatever uses it, is refused: that can be a whole column;
 
 <!-- crates/agent/src/tools/workspace.rs: describe_workspace, list_commands. -->
 - your window layout, and how often you have used each button charted can hide;
@@ -106,7 +109,8 @@ As the agent uses charted's tools it can read:
 Only with **Let the agent see data** on, for that project:
 
 - rows of your tables (up to 50 at a time) and lists of a column's values (up to 100);
-- totals up to 100 rows, and visuals that list rows;
+- totals up to 100 rows, visuals that list rows, and formulas that join values into a text;
+- the Power Query text that charted keeps from Power BI (its first 8,000 characters);
 - pictures of report pages, as you see them.
 
 <!-- crates/core/src/invented.rs: check; crates/agent/src/tools/mod.rs: call, sees_made_up; ui/src/report/plainShot.ts. -->

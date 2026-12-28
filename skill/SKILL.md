@@ -1,6 +1,6 @@
 ---
 name: charted
-description: Inspect and query charted business-intelligence projects (a local Power BI Desktop alternative for Omarchy). Use when asked about a charted project, its semantic model, measures or data, or to validate or query one from the command line.
+description: Inspect and query charted business-intelligence projects (a BI tool that runs on your computer). Use when asked about a charted project, its semantic model, measures or data, or to validate or query one from the command line.
 ---
 
 # charted

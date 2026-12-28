@@ -102,6 +102,16 @@ fn term(model: &Model, p: &Projection, c: &Condition, left: &Value) -> Option<Va
     })
 }
 
+/// The field a filter is on, as Power BI gets it: a total stays one on a visual, where a
+/// condition compares each of its groups' totals. Without a condition it is the column.
+pub(super) fn filtered(f: &ReportFilter, on: On) -> Projection {
+    let total = on == On::Visual && f.is_active();
+    Projection {
+        aggregation: f.field.aggregation.filter(|_| total),
+        ..f.field.clone()
+    }
+}
+
 /// A filter's type and definition. None when it says nothing, or nothing Power BI has.
 pub(super) fn definition(
     model: &Model,

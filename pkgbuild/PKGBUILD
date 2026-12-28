@@ -3,7 +3,7 @@
 pkgname=charted
 pkgver=1.7.0
 pkgrel=1
-pkgdesc="A local-first Power BI Desktop alternative: load data, model it, build interactive reports"
+pkgdesc="AI-native BI tool that runs on your computer: load data, model it, build interactive reports"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Axis-Analytica/charted"
 license=('Apache-2.0')

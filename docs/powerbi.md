@@ -122,9 +122,12 @@ Some files can't be opened, and charted says which kind it is and what to do:
 
 An export writes the same settings the way Power BI does, beside charted's annotation. If
 a setting was changed in Power BI afterwards, the change wins when the report is
-imported again; settings Power BI didn't touch come back from the annotation. Only these
-settings work that way: a visual moved or given other fields in Power BI still comes back
-as charted wrote it.
+imported again; settings Power BI didn't touch come back from the annotation. The same goes
+for filters, a visual's fields, sort, place, kind and choice, a page's name, size and
+drill-through, interactions and bookmarks: where Power BI's part of the file no longer says
+what charted wrote, it is what counts. Two things can't be told apart: a theme chosen in Power
+BI for a report that had none of its own in charted, and changes to an export of version 1.7
+or before.
 
 The mapping follows the files Power BI writes, Microsoft's 59 sample reports and its schemas
 ([how each part is known](pbir-shapes.md)).
@@ -255,7 +258,8 @@ Where the two differ:
 
 What PBIR has no place for is carried in annotations, so importing charted's own export
 brings everything back exactly. Power BI ignores those annotations: what only they hold is
-what the [export report](#the-export-report) names.
+what the [export report](#the-export-report) names. A filter on a visual's total (*Sum of
+Amount is greater than 100*) is one there too; Power BI has none on a page or a report.
 
 Optionally the export copies the data files and sets the folder Power BI reads them from,
 for opening it on another machine.

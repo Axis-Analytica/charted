@@ -157,7 +157,9 @@ pub fn serve(port: u16, token: &str, state_dir: Option<PathBuf>) -> std::io::Res
                                 | std::io::ErrorKind::TimedOut
                                 // Linux: a signal came while it waited. Nothing is wrong.
                                 | std::io::ErrorKind::Interrupted
-                        ) =>
+                        )
+                        // Windows can say this (ERROR_IO_PENDING) of a wait that ran out.
+                        || cfg!(windows) && e.raw_os_error() == Some(997) =>
                     {
                         continue;
                     }
