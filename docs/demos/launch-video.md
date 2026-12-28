@@ -67,10 +67,10 @@ window capture), 1360 by 850 points on a Retina display, so 2720 pixels wide.
 |---|---|---|---|
 | 1 | The *Executive summary* sample, light (Pine), Fields pane open | `site/public/img/summary-light.webp` | Home page |
 | 2 | The same, dark (Evergreen) | `site/public/img/summary-dark.webp` | Home page |
-| 3 | The *Sales overview* sample, light and dark | `docs/screenshots/report-*.png` | README |
+| 3 | The *Sales overview* sample, light and dark | `site/public/img/design-*.webp` | README |
 | 4 | The Agent pane beside a page it has just built. No account name, no cost, no model name. | Nothing yet | AI agents page, if you want one |
 | 5 | The first-start message and *Open Anyway* in System Settings, from the real download | Nothing yet | Install page, and to check its wording against what macOS really says |
 
-Then run `node site/build.mjs`, which reads each picture's size. The older pictures in
-`docs/screenshots/` and the recordings in `docs/media/` show the previous look; no page
-uses them now.
+Then run `node site/build.mjs`, which reads each picture's size. The README
+uses the same pictures, and one of its own: `docs/screenshots/agent.webp`, the window at the end
+of a real run of the [agent trial](../agent-trial.md).
