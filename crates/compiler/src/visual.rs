@@ -6076,7 +6076,6 @@ fn value_set(c: &mut Compiler, q: &VisualQuery) -> Result<CFilter> {
     })
 }
 
-/// Whether a value passes a filter, as SQL. None for a filter that keeps everything.
 /// Whether a condition on a value can hold for a blank one.
 fn keeps_blanks(kind: &FilterKind) -> bool {
     match kind {
@@ -6091,6 +6090,7 @@ fn keeps_blanks(kind: &FilterKind) -> bool {
     }
 }
 
+/// Whether a value passes a filter, as SQL. None for a filter that keeps everything.
 fn value_predicate(sql: &str, ty: ValueType, kind: &FilterKind) -> Option<String> {
     match ty {
         ValueType::Text => predicate(sql, DataType::String, kind),
