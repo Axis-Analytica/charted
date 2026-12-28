@@ -4,10 +4,7 @@
 design interactive reports, on Mac, Windows and Linux. Work by hand, or with the AI agent you
 already have. Free, open source, and no account.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/public/img/summary-dark.webp">
-  <img src="site/public/img/summary-light.webp" alt="An executive summary open in charted: revenue, gross profit and gross margin beside their change on the year before, a line chart of profit by month, bars of what each product line gained or lost, and a table of every product line">
-</picture>
+<img src="site/public/img/summary-light.webp" alt="An executive summary open in charted: revenue, gross profit and gross margin beside their change on the year before, a line chart of profit by month, bars of what each product line gained or lost, and a table of every product line">
 
 <sub>One of the five sample reports that come with charted. The data in every picture here is made up.</sub>
 
@@ -30,12 +27,12 @@ already have. Free, open source, and no account.
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/transform-dark.webp"><img src="site/public/img/transform-light.webp" alt="The query editor: a messy list of stores cleaned in seven applied steps, the profile of each column, and the same query written in Power Query's M"></picture><br><b>Shape:</b> applied steps, column profiles, and the SQL and M behind them</td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/model-dark.webp"><img src="site/public/img/model-light.webp" alt="The model view: six tables of a sales model and the relationships between them"></picture><br><b>Model:</b> tables, relationships and measures</td>
+    <td width="50%"><img src="site/public/img/transform-light.webp" alt="The query editor: a messy list of stores cleaned in seven applied steps, the profile of each column, and the same query written in Power Query's M"><br><b>Shape:</b> applied steps, column profiles, and the SQL and M behind them</td>
+    <td width="50%"><img src="site/public/img/model-light.webp" alt="The model view: six tables of a sales model and the relationships between them"><br><b>Model:</b> tables, relationships and measures</td>
   </tr>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/design-dark.webp"><img src="site/public/img/design-light.webp" alt="A report page with one bar chosen: the other visuals follow it, and the Format pane is open beside the page"></picture><br><b>Design:</b> choose a bar, and the rest of the page follows</td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/own-dark.webp"><img src="site/public/img/own-light.webp" alt="The same report in another theme, with the fields on the left and the model beside the page"></picture><br><b>Arrange:</b> your panes, your theme, the model beside the page</td>
+    <td width="50%"><img src="site/public/img/design-light.webp" alt="A report page with one bar chosen: the other visuals follow it, and the Format pane is open beside the page"><br><b>Design:</b> choose a bar, and the rest of the page follows</td>
+    <td width="50%"><img src="site/public/img/own-light.webp" alt="The same report in another theme, with the fields on the left and the model beside the page"><br><b>Arrange:</b> your panes, your theme, the model beside the page</td>
   </tr>
 </table>
 
@@ -50,13 +47,28 @@ already have. Free, open source, and no account.
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/schema-dark.webp"><img src="site/public/img/schema-light.webp" alt="Start from a schema: pasted table definitions on the left, and the tables, types and relationships charted read from them on the right"></picture><br>Table definitions in, a model with made-up rows out</td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/img/import-dark.webp"><img src="site/public/img/import-light.webp" alt="The report after opening a Power BI project: what came across, the one visual that did not, and what to do about it"></picture><br>What an import tells you</td>
+    <td width="50%"><img src="site/public/img/schema-light.webp" alt="Start from a schema: pasted table definitions on the left, and the tables, types and relationships charted read from them on the right"><br>Table definitions in, a model with made-up rows out</td>
+    <td width="50%"><img src="site/public/img/import-light.webp" alt="The report after opening a Power BI project: what came across, the one visual that did not, and what to do about it"><br>What an import tells you</td>
   </tr>
 </table>
 
 **Make it yours.** Drag panes to any edge, put the model beside the page, hide the buttons you
 don't use, pick one of seven themes, and save it as a layout.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/theme-orchid.webp" alt="The sample sales report in Orchid, a light theme in purple"><br>Orchid</td>
+    <td width="33%"><img src="docs/screenshots/theme-paper.webp" alt="The sample sales report in Paper, a light theme in white and blue"><br>Paper</td>
+    <td width="33%"><img src="docs/screenshots/theme-evergreen.webp" alt="The sample sales report in Evergreen, a dark theme in green"><br>Evergreen</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/theme-harbor.webp" alt="The sample sales report in Harbor, a dark theme in navy and teal"><br>Harbor</td>
+    <td width="33%"><img src="docs/screenshots/theme-graphite.webp" alt="The sample sales report in Graphite, a dark theme in grey and blue"><br>Graphite</td>
+    <td width="33%"><img src="docs/screenshots/theme-ember.webp" alt="The sample sales report in Ember, a dark theme in brown and orange"><br>Ember</td>
+  </tr>
+</table>
+
+<sub>The other pictures are in Pine, or Paper. charted can also follow your system's light and dark.</sub>
 
 **Bring your own agent.** Ask Claude Code or Codex, inside charted, for a page, a measure, a new
 look or another layout. Each change appears as you watch, and one Undo takes a whole request

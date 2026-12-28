@@ -72,5 +72,6 @@ window capture), 1360 by 850 points on a Retina display, so 2720 pixels wide.
 | 5 | The first-start message and *Open Anyway* in System Settings, from the real download | Nothing yet | Install page, and to check its wording against what macOS really says |
 
 Then run `node site/build.mjs`, which reads each picture's size. The README
-uses the same pictures, and one of its own: `docs/screenshots/agent.webp`, the window at the end
-of a real run of the [agent trial](../agent-trial.md).
+uses the light ones, always, and has its own in `docs/screenshots/`: `agent.webp`, the window at
+the end of a real run of the [agent trial](../agent-trial.md), and the app's other themes
+(`ui/demo/readme.shots.ts`).
