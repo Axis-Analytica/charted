@@ -2276,5 +2276,16 @@
   "The file is read-only, or charted may not write there. Change that, then save again: %1": "الملف للقراءة فقط، أو لا يُسمح لـ charted بالكتابة هناك. غيّر ذلك، ثم احفظ مرة أخرى: %1",
   "The project wasn't saved": "لم يُحفظ المشروع",
   "Its files are as they were, and your changes are still here.": "ملفاته كما كانت، وتغييراتك ما زالت هنا.",
-  "The export wasn't finished": "لم يكتمل التصدير"
+  "The export wasn't finished": "لم يكتمل التصدير",
+  "Explain what this query does, step by step.": "اشرح ما يفعله هذا الاستعلام خطوة بخطوة.",
+  "Remove the columns of this query that nothing in the project uses.": "أزل أعمدة هذا الاستعلام التي لا يستخدمها شيء في المشروع.",
+  "Give the columns of this query clear names and the right types.": "أعطِ أعمدة هذا الاستعلام أسماء واضحة وأنواعًا صحيحة.",
+  "Explain what this table holds and how it connects to the others.": "اشرح ما يحتويه هذا الجدول وكيف يرتبط بالجداول الأخرى.",
+  "Add a column to this table with the month of its date.": "أضف إلى هذا الجدول عمودًا يحتوي على شهر تاريخه.",
+  "Give the columns of this table clear names and formats.": "أعطِ أعمدة هذا الجدول أسماء وتنسيقات واضحة.",
+  "Explain this model in plain words.": "اشرح هذا النموذج بكلمات بسيطة.",
+  "Look for relationships that are missing or wrong, and suggest what to change.": "ابحث عن العلاقات الناقصة أو الخاطئة، واقترح ما يجب تغييره.",
+  "Add the measures a sales report would need.": "أضف المقاييس التي يحتاجها تقرير مبيعات.",
+  "Leave out what is open": "استبعاد ما هو مفتوح",
+  "Transform data has changes of yours. Apply or discard those first.": "في تحويل البيانات تغييرات أجريتها أنت. طبّقها أو تجاهلها أولًا."
 }

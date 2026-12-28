@@ -40,6 +40,7 @@ import { VISUALS } from "./registry";
 import { VisualizationsPane } from "./VisualizationsPane";
 import "./report.css";
 import { AgentPane } from "../agent/AgentPane";
+import { focusAgent } from "../agent/focus";
 import { columnTab, frontOf, type PaneId, paneInView, spotsAt, togglePane, setLayout, useColumn, useLayout, withoutPanes } from "../app/layout";
 import { columnAt } from "../app/layoutModel";
 import { PaneDragLayer } from "./paneDrag";
@@ -291,7 +292,7 @@ export function ReportView({ model }: { model: Model }) {
       group: "View",
       run: () => {
         const opening = !paneInView(layout, "agent");
-        void togglePane("agent").then(() => opening && requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".agent-input")?.focus())));
+        void togglePane("agent").then(() => opening && focusAgent());
       },
       enabled: () => onScreen() && !useReport.getState().reading,
     },
@@ -383,7 +384,7 @@ export function ReportView({ model }: { model: Model }) {
     if (k === "sync") return <SyncSlicersPane model={model} page={pg} />;
     if (k === "filters") return <FiltersPane model={model} page={pg} />;
     if (k === "visualizations") return <VisualizationsPane model={model} page={pg} />;
-    if (k === "agent") return <AgentPane model={model} page={pg} />;
+    if (k === "agent") return <AgentPane model={model} page={pg} view={slot === 1 ? view : (layout.split?.view ?? "report")} />;
     return <FieldsPane model={model} page={pg} />;
   };
   const spots = (place: Place) =>

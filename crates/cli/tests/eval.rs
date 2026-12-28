@@ -257,6 +257,7 @@ fn evals() {
             text: case.request.into(),
             page: None,
             visuals: vec![],
+            looking: None,
         })
         .unwrap();
         let started = Instant::now();

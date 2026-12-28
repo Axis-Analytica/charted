@@ -96,7 +96,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `schema/` | *Start from a schema*: the dialog, corrections kept apart from what was read (`edits.ts`), and the reader's messages for translation (`messages.ts`). |
 | `query/` | The query editor: `QueryEditor`, `transforms.ts` (every transform's fields and step), `StepDialog`, `PreviewTable`, Get Data (`NewSource.tsx`), *Enter data*, CSV options, JSON columns (`json.ts`), the source banner. |
 | `dax/` | The Monaco DAX editor and the wasm language service in a worker. Loaded lazily. |
-| `agent/` | The Agent pane, consent, AI setup, and the off-screen page snapshot. |
+| `agent/` | The Agent pane, consent, AI setup, and the off-screen page snapshot. While a report is on screen the pane is one of the report's; otherwise `AgentBeside` shows it beside the Data, Model or Transform data view, and `state/looking.ts` says what is open there. |
 | `design/`, `kit/`, `format/`, `i18n/` | Theme tokens and fonts; shared components (dialogs, menus, markdown); the display format-string engine; translations. |
 
 End-to-end specs are in `ui/e2e/` (Playwright, Chromium against the real core). The demo

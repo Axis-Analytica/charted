@@ -77,7 +77,7 @@ test("data view: filter, multi-sort, copy, statistics, format with undo", async 
 
   // Statistics drawer for UnitPrice.
   await selectColumn(page, "Sales", "UnitPrice");
-  await page.keyboard.press("ControlOrMeta+i");
+  await page.keyboard.press("ControlOrMeta+Shift+I");
   const stats = page.getByRole("region", { name: "Column statistics" });
   await expect(stats.locator(".stats-title")).toHaveText("UnitPrice");
   for (const label of ["Values", "Distinct", "Mean", "Median", "Std. deviation"]) await expect(stats.getByText(label, { exact: true })).toBeVisible();

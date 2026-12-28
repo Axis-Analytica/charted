@@ -169,6 +169,7 @@ fn agents_are_checked_signed_in_to_and_tested() {
         text: "where are you".into(),
         page: None,
         visuals: vec![],
+        looking: None,
     })
     .unwrap();
     let s = until(&host, "the request didn't end", |s| !s.running);

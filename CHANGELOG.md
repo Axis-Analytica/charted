@@ -8,6 +8,10 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- The Agent pane opens in the Data, Model and Transform data views too, from the toolbar or with
+  Ctrl+I, and stays open between views. A request says which table, column, relationship or
+  query you have open, so "this table" is enough.
+  *Column statistics* in the Data view had that key: it is Ctrl+Shift+I now.
 - While charted made up every row in a project, the agent can see its pages, rows and values
   without *Let the agent see data*, and so correct what it built. The Agent pane says so and
   can turn it off. It stops at once when anything else comes in, also during a request
@@ -287,6 +291,9 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Query changes an agent drafted no longer undo changes of yours applied after the draft was made.
+  A query you both changed is named, and neither version is lost. While Transform data has changes
+  of yours that aren't applied, the agent's wait for them.
 - A Power BI report that charted exported and someone changed in Power BI comes back with those
   changes. Filters, fields, places, names, pages and bookmarks came back as charted had written
   them.

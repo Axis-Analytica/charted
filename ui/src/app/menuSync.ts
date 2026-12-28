@@ -9,7 +9,7 @@ import { t, useLanguage } from "../i18n";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { paneInView, useColumn } from "./layout";
-import { activeLayout, PANE_IDS } from "./layoutModel";
+import { activeLayout, PANE_IDS, paneOf } from "./layoutModel";
 import { buildMenuBar, type MenuInput, menuAction } from "./nativeMenu";
 import { openPath } from "./projects";
 import { isTyping, runCommand, runKeys, shortcutFor, useShortcuts } from "./shortcuts";
@@ -34,6 +34,7 @@ export function menuInput(): MenuInput {
   const state = useApp.getState().state;
   const layout = activeLayout(state?.workspace);
   const typing = isTyping(document.activeElement);
+  const report = useReport.getState().view === "report" || layout.split?.view === "report";
   return {
     t,
     shortcuts: useShortcuts.getState().shortcuts,
@@ -43,7 +44,8 @@ export function menuInput(): MenuInput {
     view: useReport.getState().view,
     profiles: state?.workspace?.profiles ?? [],
     activeProfile: state?.workspace?.active ?? null,
-    panes: new Set(PANE_IDS.filter((p) => paneInView(layout, p))),
+    // Without a report on screen the Agent pane stands alone, never behind a tab.
+    panes: new Set(PANE_IDS.filter((p) => (p === "agent" && !report ? paneOf(layout, p).place !== "hidden" : paneInView(layout, p)))),
     typing,
     textRedo: typing ? textRedo() : null,
     fullscreen,

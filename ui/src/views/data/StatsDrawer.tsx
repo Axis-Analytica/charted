@@ -127,7 +127,7 @@ export function StatsDrawer({ column, view, onClose }: { column: Column; view: V
         <span className="stats-sub">{view.filters.length ? t("of the filtered rows") : t("of all rows")}</span>
         {loading && <Spinner size={12} />}
         <span className="status-fill" />
-        <IconButton label={t("Close statistics")} shortcut="Ctrl+I" icon={<X size={14} />} onPress={onClose} />
+        <IconButton label={t("Close statistics")} shortcut="Ctrl+Shift+I" icon={<X size={14} />} onPress={onClose} />
       </div>
       {error ? (
         <div className="stats-error">{error}</div>

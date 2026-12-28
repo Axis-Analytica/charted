@@ -95,11 +95,18 @@ export function reportToolbar(selected: number, interactions: boolean): { groups
   };
 }
 
+// The agent, beside a view that isn't a report
+
+export const AGENT_GROUP: ToolbarGroup = { id: "agent", label: msg("Show panes"), look: "tray", end: true, items: text("toolbar-pane-agent") };
+export const AGENT_STEP: Step = { icons: "agent" };
+
 // The data view
 
 const TABLE: ToolbarGroup = { id: "table", label: msg("Table"), items: ["new-column", "find"].map((id) => ({ id, text: true })) };
 const COLUMN: ToolbarGroup = { id: "column", label: msg("Show panes"), look: "tray", end: true, items: ["load-query", "stats", "props"].map((id) => ({ id, text: true })) };
 export const DATA_GROUPS = [DATA_GROUP, TABLE, COLUMN];
+/** The agent's toggle beside those of the column's panes. */
+export const withAgent = (groups: ToolbarGroup[]) => groups.map((g) => (g.id === "column" ? { ...g, items: [...g.items, ...AGENT_GROUP.items] } : g));
 export const DATA_STEPS: Step[] = [{ icons: "column" }, { more: "refresh" }, { more: "find" }, { icons: "data" }, { icons: "table" }];
 
 // The model view (its zoom is a control of its own, ModelView.tsx)

@@ -75,7 +75,8 @@ If your Codex settings add MCP servers of their own, Codex can use them too.
 With each request charted sends:
 
 <!-- crates/agent/src/host.rs: send, context; crates/agent/src/settings.rs: instructions; crates/agent/src/prompt.md. -->
-- what you typed, the page you are on and the visuals you selected;
+- what you typed, the page you are on and the visuals you selected, or outside a report the
+  names of the table, column, relationship or query you have open;
 - charted's standing instructions to the agent;
 - the project's instructions in `agent.md`, if it has any (the first 8,000 characters).
 
