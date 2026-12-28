@@ -159,12 +159,55 @@ fn at(dir: &Path, path: &str) -> PathBuf {
     out
 }
 
+/// A folder of the project that is a link to somewhere outside it. Paths are plain by their
+/// spelling, but what is written or deleted through such a link isn't the project's.
+fn leads_out<'a>(dir: &Path, paths: impl Iterator<Item = &'a String>) -> Option<PathBuf> {
+    let home = std::fs::canonicalize(dir).ok()?;
+    let mut folders = std::collections::BTreeSet::new();
+    for p in paths {
+        let p = at(dir, p);
+        let within = |d: &&Path| *d != dir && d.starts_with(dir);
+        // Not the last part: a link itself is replaced or deleted, not what it leads to.
+        folders.extend((p.ancestors().skip(1).take_while(within)).map(Path::to_path_buf));
+    }
+    folders.into_iter().find(|d| {
+        let link = std::fs::symlink_metadata(d).is_ok_and(|m| m.file_type().is_symlink());
+        link && !std::fs::canonicalize(d).is_ok_and(|to| to.starts_with(&home))
+    })
+}
+
+fn leads_out_why(path: &Path) -> String {
+    format!(
+        "{} is a link to a place outside the project's folder",
+        path.display()
+    )
+}
+
+/// Deletes the files a save put aside, and nothing else: the folder came with the project,
+/// which may be someone else's.
+fn clear_new_files(dir: &Path, disk: &dyn Disk) {
+    let folder = cache(dir).join(NEW_FILES);
+    let link = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    if link(&folder) {
+        let _ = std::fs::remove_file(&folder).or_else(|_| std::fs::remove_dir(&folder));
+    } else if !link(&cache(dir)) {
+        let _ = disk.remove_dir(&folder);
+    } else {
+        // The user's own arrangement, perhaps: the data on another disk.
+        for (name, is_dir) in listed(&folder) {
+            if !is_dir && name.bytes().all(|b| b.is_ascii_digit()) {
+                let _ = disk.remove(&folder.join(name));
+            }
+        }
+    }
+}
+
 fn cache(dir: &Path) -> PathBuf {
     dir.join(CACHE_DIR)
 }
 
 /// What a project's files are to be.
-pub(crate) struct Contents {
+pub(crate) struct Contents<'a> {
     /// Every file but the manifest.
     pub files: Vec<(String, String)>,
     /// The manifest's name, and its text for the save after `generation`.
@@ -172,6 +215,8 @@ pub(crate) struct Contents {
     pub generation: u64,
     /// Whether the manifest is to be written although no file changes.
     pub manifest_changed: bool,
+    /// The files that are the project's to delete (`Project::known`).
+    pub known: &'a std::collections::BTreeSet<String>,
 }
 
 /// A save, worked out: what changes on the disk.
@@ -207,6 +252,15 @@ fn not_saved(path: &Path, e: &io::Error) -> ProjectError {
 
 /// Compares what the project is to be with what is on the disk. None when they are the same.
 pub(crate) fn plan(dir: &Path, contents: Contents) -> Result<Option<Plan>, ProjectError> {
+    let own = ["queries/x", "report/pages/x"].map(String::from);
+    let paths = own.iter().chain(contents.files.iter().map(|(p, _)| p));
+    if let Some(path) = leads_out(dir, paths) {
+        return Err(ProjectError::NotSaved {
+            why: leads_out_why(&path),
+            code: "project",
+            path,
+        });
+    }
     let kept: std::collections::HashSet<&str> =
         contents.files.iter().map(|(p, _)| p.as_str()).collect();
     // The files of queries that are gone. They would be read, so they have to go.
@@ -221,7 +275,7 @@ pub(crate) fn plan(dir: &Path, contents: Contents) -> Result<Option<Plan>, Proje
     let gone: Vec<String> = (queries.iter())
         .filter(|(n, is_dir)| !is_dir && n.ends_with(".json"))
         .map(|(n, _)| format!("queries/{n}"))
-        .filter(|p| !kept.contains(p.as_str()))
+        .filter(|p| !kept.contains(p.as_str()) && contents.known.contains(p))
         .filter(|p| !std::fs::canonicalize(at(dir, p)).is_ok_and(|p| renamed.contains(&p)))
         .collect();
     // What the report has no more: nothing names it, so it does no harm if it stays.
@@ -231,8 +285,11 @@ pub(crate) fn plan(dir: &Path, contents: Contents) -> Result<Option<Plan>, Proje
         if !is_dir {
             continue;
         }
-        if !kept.contains(format!("{path}/page.json").as_str()) {
-            spare.push(path);
+        let page = format!("{path}/page.json");
+        if !kept.contains(page.as_str()) {
+            if contents.known.contains(&page) {
+                spare.push(path);
+            }
             continue;
         }
         let visuals = format!("{path}/visuals");
@@ -240,7 +297,7 @@ pub(crate) fn plan(dir: &Path, contents: Contents) -> Result<Option<Plan>, Proje
             (listed(&at(dir, &visuals)).into_iter())
                 .filter(|(n, is_dir)| !is_dir && n.ends_with(".json"))
                 .map(|(n, _)| format!("{visuals}/{n}"))
-                .filter(|p| !kept.contains(p.as_str())),
+                .filter(|p| !kept.contains(p.as_str()) && contents.known.contains(p)),
         );
     }
 
@@ -337,7 +394,7 @@ impl Plan {
         // the other save, so there is always a journal from here on, this one's or that.
         let unfinished = journal.exists();
         let give_up = |path: &Path, e: io::Error| {
-            let _ = disk.remove_dir(&new_files);
+            clear_new_files(&self.dir, disk);
             let e = not_saved(path, &e);
             if unfinished { unfinished_save(e) } else { e }
         };
@@ -349,7 +406,7 @@ impl Plan {
                 .flush(disk)
                 .map_err(|e| give_up(&self.dir, e))?;
         }
-        let _ = disk.remove_dir(&new_files);
+        clear_new_files(&self.dir, disk);
         let puts: Vec<(usize, &Put)> = self.journal.files.iter().enumerate().collect();
         let staged = |i: usize| new_files.join(i.to_string());
         atomic::each(&puts, |(i, f)| {
@@ -387,7 +444,7 @@ impl Plan {
             });
         }
         remove_spare(&self.dir, &self.journal, disk);
-        let _ = disk.remove_dir(&new_files);
+        clear_new_files(&self.dir, disk);
         Ok(Pending::of(&self.dir, &self.journal))
     }
 
@@ -395,7 +452,7 @@ impl Plan {
     fn undo(&self, disk: &dyn Disk) -> io::Result<()> {
         // First, for the room they take.
         let new_files = cache(&self.dir).join(NEW_FILES);
-        let _ = disk.remove_dir(&new_files);
+        clear_new_files(&self.dir, disk);
         let paths = (self.journal.files.iter().map(|f| &f.path))
             .chain(self.journal.remove.iter().map(|(p, _)| p));
         let all: Vec<_> = paths.zip(&self.old).enumerate().collect();
@@ -412,7 +469,7 @@ impl Plan {
                 None => disk.remove(&path),
             }
         })?;
-        let _ = disk.remove_dir(&new_files);
+        clear_new_files(&self.dir, disk);
         Pending::of(&self.dir, &self.journal).settle(disk)
     }
 }
@@ -489,7 +546,7 @@ pub(crate) fn is_pending(dir: &Path) -> bool {
 /// when the project's files have changed since, and then leaves them alone.
 pub(crate) fn recover(dir: &Path, disk: &dyn Disk) -> Result<Option<String>, ProjectError> {
     let path = cache(dir).join(JOURNAL);
-    let _ = std::fs::remove_dir_all(cache(dir).join(NEW_FILES));
+    clear_new_files(dir, disk);
     let bytes = match atomic::retry(|| std::fs::read(&path)) {
         Ok(b) => b,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -504,6 +561,14 @@ pub(crate) fn recover(dir: &Path, disk: &dyn Disk) -> Result<Option<String>, Pro
         disk.remove(&path).map_err(|e| failed(&path, e))?;
         return Ok(None);
     };
+    let paths = (journal.files.iter().map(|f| &f.path))
+        .chain(journal.remove.iter().map(|(p, _)| p))
+        .chain(&journal.spare);
+    if let Some(p) = leads_out(dir, paths) {
+        return Err(ProjectError::NotRecovered {
+            why: leads_out_why(&p),
+        });
+    }
     let mut missing: Vec<&Put> = Vec::new();
     let mut changed_since = false;
     for f in &journal.files {
@@ -563,7 +628,7 @@ pub(crate) fn recover(dir: &Path, disk: &dyn Disk) -> Result<Option<String>, Pro
         disk.remove(&p).map_err(|e| failed(&p, e))?;
     }
     remove_spare(dir, &journal, disk);
-    let _ = disk.remove_dir(&new_files);
+    clear_new_files(dir, disk);
     Pending::of(dir, &journal)
         .settle(disk)
         .map_err(|e| failed(dir, e))?;

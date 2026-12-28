@@ -2066,6 +2066,8 @@ impl Session {
         self.end_save();
         self.history.begin_save();
         self.saving = Some(self.project.manifest.generation + 1);
+        // An id that can't be a file's name is told by the save itself.
+        let _ = self.project.note_files();
         SaveJob {
             project: self.project.clone(),
             fonts,
