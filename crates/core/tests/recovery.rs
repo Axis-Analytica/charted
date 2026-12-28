@@ -104,4 +104,35 @@ fn a_query_applied_and_never_saved_leaves_no_rows_of_its_own() {
         &saved
     };
     assert_eq!(&now, goes_with, "{} steps", q.steps.len());
+
+    // The edit is offered again, with its rows, and once saved both stay.
+    assert!(
+        app.session()
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .recovery
+            .is_some()
+    );
+    app.handle(Request::RestoreRecovery).unwrap();
+    assert_eq!(count(&app), applied);
+    app.handle(Request::Save).unwrap();
+    let project = app.session().unwrap().project.dir.display().to_string();
+    drop(app);
+    assert!(
+        !std::path::Path::new(&project)
+            .join(".cache/ahead.json")
+            .exists()
+    );
+    let mut app = App::new(tmp.path().join("state"));
+    app.handle(Request::OpenProject { path: project }).unwrap();
+    assert_eq!(count(&app), applied);
+    assert!(
+        app.session()
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .recovery
+            .is_none()
+    );
 }
