@@ -964,7 +964,17 @@ pub fn bind(model: &Model, expr: &Expr) -> (Option<Bound>, Vec<Diagnostic>) {
 
 /// Binds a table expression (a calculated table).
 pub fn bind_table(model: &Model, expr: &Expr) -> (Option<TableExpr>, Vec<Diagnostic>) {
-    let mut b = Binder {
+    let mut b = outside(model);
+    // Variables in front of the table are written out where they are used.
+    let written = write_out(model, expr);
+    let bound = b.table_expr(written.as_ref().unwrap_or(expr), &[]);
+    let ok = b.diags.is_empty();
+    (bound.filter(|_| ok), b.diags)
+}
+
+/// Outside any row.
+fn outside(model: &Model) -> Binder<'_> {
+    Binder {
         model,
         diags: Vec::new(),
         vars: Vec::new(),
@@ -974,12 +984,7 @@ pub fn bind_table(model: &Model, expr: &Expr) -> (Option<TableExpr>, Vec<Diagnos
         item: false,
         home: None,
         searches: 0,
-    };
-    // Variables in front of the table are written out where they are used.
-    let written = write_out(model, expr);
-    let bound = b.table_expr(written.as_ref().unwrap_or(expr), &[]);
-    let ok = b.diags.is_empty();
-    (bound.filter(|_| ok), b.diags)
+    }
 }
 
 /// `VAR a = … RETURN table`, with each variable's value in the places it is used. That gives
@@ -998,7 +1003,14 @@ fn write_out(model: &Model, expr: &Expr) -> Option<Expr> {
     } = &at.kind
     {
         let value = put_in(value, &vars, false)?;
-        if !stays_the_same(model, &value) {
+        // One that reads a row has none here, whatever rows are around the places it is
+        // used in: as in Power BI, that is an error.
+        let mut b = outside(model);
+        let stands = match b.is_table(&value) {
+            true => b.table_expr(&value, &[]).is_some(),
+            false => b.expr(&value, &[]).is_some(),
+        };
+        if !stands || !b.diags.is_empty() || !stays_the_same(model, &value) {
             return None;
         }
         vars.push((name.clone(), value));
@@ -1019,6 +1031,8 @@ const FILTERING: &[&str] = &[
     "TOTALYTD",
     "TOTALQTD",
     "TOTALMTD",
+    "FIRSTNONBLANK",
+    "LASTNONBLANK",
 ];
 
 /// Whether an expression gives the same in any row, as long as the filters are the same: it
@@ -2169,7 +2183,8 @@ impl<'a> Binder<'a> {
 
     /// A value defined inside a table expression, bound again where it is used: right when
     /// it means the same there. In another context that is so for what doesn't depend on
-    /// filters, and for the columns of rows no later row of the same table hides.
+    /// filters, and for the columns of rows no later row of the same table hides. A related
+    /// column is looked up from the innermost row, so any later row hides that.
     fn value_again(&mut self, name: &str, span: Span, rows: Rows<'a, '_>) -> Option<Bound> {
         let i = (self.vars.iter()).rposition(|v| v.name.eq_ignore_ascii_case(name))?;
         let (value, seen, same) = {
@@ -2183,8 +2198,8 @@ impl<'a> Binder<'a> {
         let mut moves = true;
         walk(&bound, &mut |x| {
             moves &= match x {
-                Bound::Column { table, .. } | Bound::Related { table, .. } => !rows
-                    [seen.rows.min(rows.len())..]
+                Bound::Related { .. } => rows.len() <= seen.rows,
+                Bound::Column { table, .. } => !rows[seen.rows.min(rows.len())..]
                     .iter()
                     .any(|t| t.id == *table),
                 Bound::Ext { name } => {

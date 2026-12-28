@@ -677,3 +677,22 @@ fn a_date_columns_parts_complete_after_its_dot() {
         h.contents
     );
 }
+
+/// A variable in front of a calculated table has no row to read, though the places it is
+/// used in have one.
+#[test]
+fn a_variable_in_front_of_a_table_reads_no_row() {
+    for src in [
+        "VAR c = Product[Category] RETURN FILTER ( Product, Product[Category] = c )",
+        "VAR c = RELATED ( Product[Category] ) RETURN FILTER ( 'Sales Lines', RELATED ( Product[Category] ) = c )",
+        "VAR n = COUNTROWS ( Product ) RETURN FIRSTNONBLANK ( Product[Category], n )",
+    ] {
+        let (bound, ds) = charted_dax::check_table(&model(), src);
+        assert!(bound.is_none() && !ds.is_empty(), "{src}");
+    }
+    let (bound, ds) = charted_dax::check_table(
+        &model(),
+        "VAR n = COUNTROWS ( Product ) RETURN FILTER ( Product, LEN ( Product[Category] ) < n )",
+    );
+    assert!(bound.is_some(), "{ds:?}");
+}
