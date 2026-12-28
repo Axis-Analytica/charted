@@ -725,21 +725,25 @@ fn paid() -> Fixture {
     Fixture { model, db, data }
 }
 
-/// A variable that reads a related column keeps the row it was worked out in, also when
-/// the table inside goes over the same rows again.
+/// A variable that reads a related column belongs to the row it was worked out in. Inside
+/// another row charted can't keep it, and says so: it gave 64 here for 22, and so did the
+/// interpreter, which reads the same formula.
 #[test]
 fn a_variable_keeps_its_row_through_a_relationship() {
     let f = model();
-    // Per sale: how many sales are of a product in the same category. Tents 4 (4 each),
-    // Boots 2, Hats 1, and the sale of an unknown product matches itself.
-    let related = "SUMX ( Sales, COUNTROWS ( VAR c = RELATED ( Product[Category] ) RETURN FILTER ( Sales, RELATED ( Product[Category] ) = c ) ) )";
-    let (want, got, sql) = run(&f, related, by(&[]));
-    println!("related: want {} got {}\n{sql}", told(&want), told(&got));
+    // Per sale, how many sales are of a product in the same category: Tents 4 by 4, Boots
+    // 2 by 2, Hats 1, and the sale of an unknown product.
+    let inside = "SUMX ( Sales, COUNTROWS ( VAR c = RELATED ( Product[Category] ) RETURN FILTER ( Sales, RELATED ( Product[Category] ) = c ) ) )";
+    let (want, got, _) = run(&f, inside, by(&[]));
     assert!(
-        told(&got) == "22" || told(&got).starts_with("error"),
-        "{}",
+        want.is_err() && got.is_err(),
+        "{} {}",
+        told(&want),
         told(&got)
     );
+    assert!(told(&got).contains("before the rows"), "{}", told(&got));
+    let in_front = "SUMX ( Sales, VAR c = RELATED ( Product[Category] ) RETURN COUNTROWS ( FILTER ( Sales, RELATED ( Product[Category] ) = c ) ) )";
+    gives(&f, in_front, by(&[]), "22");
 }
 
 /// The total of a visual with a filter on a value adds up the rows shown.
@@ -778,6 +782,12 @@ fn a_filter_for_blank_values_keeps_the_same_rows_in_the_total() {
             "\"A\" | 100",
             "100",
         ),
+        (
+            "not 1",
+            vec![(FilterOp::NotEquals, Some("1"))],
+            "∅ | 100\n\"A\" | 100\n\"C\" | 40",
+            "240",
+        ),
     ] {
         let detail = VisualQuery {
             filters: vec![filter(conditions.clone())],
@@ -790,7 +800,9 @@ fn a_filter_for_blank_values_keeps_the_same_rows_in_the_total() {
         };
         for (q, expected) in [(detail, rows), (whole, total)] {
             let (want, got, _) = run(&f, "SUM ( Sales[Amount] )", q);
-            if told(&got) != expected || told(&want) != expected {
+            // The interpreter doesn't decide which groups a total has.
+            let agreed = want.is_err() || told(&want) == expected;
+            if told(&got) != expected || !agreed {
                 bad.push(format!(
                     "{what}: expected {expected:?}, SQL {:?}, interpreter {:?}",
                     told(&got),
