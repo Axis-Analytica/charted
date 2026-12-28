@@ -552,6 +552,90 @@ fn rows_text(rows: Vec<String>, limit: u64) -> String {
     out
 }
 
+/// Functions that put any number of values in one text.
+const JOINING: &[&str] = &["CONCATENATEX", "PATH", "TOCSV", "TOJSON"];
+
+/// Whether a formula joins values into one text, itself or through a measure, a calculated
+/// column or a calculated table it uses. `seen` holds the formulas looked at.
+fn joins(m: &Model, src: &str, seen: &mut std::collections::HashSet<String>) -> bool {
+    use charted_dax::{Expr, ExprKind};
+    if !seen.insert(src.to_string()) {
+        return false;
+    }
+    fn look(m: &Model, e: &Expr, seen: &mut std::collections::HashSet<String>) -> bool {
+        let mut each = |list: &[Expr]| list.iter().any(|e| look(m, e, seen));
+        match &e.kind {
+            ExprKind::Call { name, args } => {
+                JOINING.iter().any(|j| j.eq_ignore_ascii_case(name)) || each(args)
+            }
+            ExprKind::List(items) | ExprKind::Tuple(items) => each(items),
+            ExprKind::Unary { expr, .. } => look(m, expr, seen),
+            ExprKind::Binary { left, right, .. } => look(m, left, seen) || look(m, right, seen),
+            ExprKind::Var { value, body, .. } => look(m, value, seen) || look(m, body, seen),
+            // By name alone, whatever its table: one too many is asked for data access,
+            // none too few.
+            ExprKind::Ref { table, name } => {
+                let measures = m.tables.iter().flat_map(|t| &t.measures);
+                let mut uses: Vec<&str> = (measures)
+                    .filter(|x| x.name.eq_ignore_ascii_case(name))
+                    .map(|x| x.expression.as_str())
+                    .collect();
+                for t in &m.tables {
+                    let of = |c: &&charted_model::Column| c.name.eq_ignore_ascii_case(name);
+                    uses.extend(t.columns.iter().filter(of).filter_map(|c| match &c.kind {
+                        ColumnKind::Calculated { expression, .. } => Some(expression.as_str()),
+                        ColumnKind::Data { .. } => None,
+                    }));
+                    let named = table
+                        .as_ref()
+                        .is_none_or(|n| n.eq_ignore_ascii_case(&t.name));
+                    if named && t.columns.iter().any(|c| of(&c)) {
+                        uses.extend(t.calculated.as_ref().map(|c| c.expression.as_str()));
+                    }
+                }
+                uses.into_iter().any(|src| joins(m, src, seen))
+            }
+            ExprKind::Table(name) => (m.table_by_name(name))
+                .and_then(|t| t.calculated.as_ref())
+                .is_some_and(|c| joins(m, &c.expression, seen)),
+            _ => false,
+        }
+    }
+    look(m, &charted_dax::parse(src).expr, seen)
+}
+
+/// Refuses a query without data access when one of its fields can be a list of values: the
+/// limit is on rows, and one text can hold a whole column.
+fn refuse_lists(m: &Model, q: &VisualQuery) -> Res<()> {
+    for p in q.groups.iter().chain(&q.values) {
+        let mut seen = Default::default();
+        let list = match &p.field {
+            FieldRef::Measure { table, measure } => (m.table(table))
+                .and_then(|t| t.measures.iter().find(|x| x.id == *measure))
+                .is_some_and(|x| joins(m, &x.expression, &mut seen)),
+            FieldRef::Column { table, column } => m.table(table).is_some_and(|t| {
+                let formula = t.column(column).and_then(|c| match &c.kind {
+                    ColumnKind::Calculated { expression, .. } => Some(expression.as_str()),
+                    ColumnKind::Data { .. } => None,
+                });
+                let items = t.calculation_group.iter().flat_map(|g| &g.items);
+                (formula.into_iter())
+                    .chain(t.calculated.as_ref().map(|c| c.expression.as_str()))
+                    .chain(items.map(|i| i.expression.as_str()))
+                    .any(|src| joins(m, src, &mut seen))
+            }),
+        };
+        if list {
+            return fail(format!(
+                "{} joins values into one text ({}), which can list a whole column, and data access is off. Use a measure that gives a number or a single value, or ask the user to turn on \"Let the agent see data\".",
+                format_projection(m, p),
+                JOINING[0]
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn aggregates(p: &Projection) -> bool {
     p.aggregation.is_some() || matches!(p.field, FieldRef::Measure { .. })
 }
@@ -567,6 +651,9 @@ fn query_visual(cx: &Cx, args: &Value) -> Res<Done> {
                 v.visual_type,
                 visualq::visual_title(m, v)
             ));
+        }
+        if !data {
+            refuse_lists(m, &visualq::report_visual_query(m, &v.id, false, &[])?.0)?;
         }
         let sql = visualq::report_visual_sql(
             m,
@@ -672,6 +759,9 @@ fn query_fields(cx: &Cx, args: &Value) -> Res<Done> {
             limit: Some(limit as u32),
             ..Default::default()
         };
+        if !data {
+            refuse_lists(m, &q)?;
+        }
         let c = visualq::compile(m, s.schema(), &q)?;
         Ok((s.database().clone(), c.sql, header))
     })?;

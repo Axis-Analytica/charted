@@ -1025,6 +1025,13 @@ fn power_query_kept_from_power_bi_is_shown_and_takes_no_steps() {
     let list = ok(&app, &turn, "describe_queries", json!({})).text;
     assert!(list.contains("charted can't run it"), "{list}");
     assert!(!list.contains("Sql.Database"), "{list}");
+    // Without data access only that it is there: rows can be written in it.
+    let hidden = ok(&app, &turn, "describe_queries", json!({ "query": "Clean" })).text;
+    assert!(
+        !hidden.contains("(a) => a") && hidden.contains("data access is off"),
+        "{hidden}"
+    );
+    let turn = Fake { data: true, ..turn };
     let one = ok(
         &app,
         &turn,
@@ -1366,41 +1373,77 @@ fn rows_inside_a_kept_power_query_need_data_access() {
     assert!(ask(&turn).contains("Ada Example"));
 }
 
-/// A measure that joins a column's values is a list of them, not a total.
+/// A formula that joins a column's values gives a list of them, not a total. One text can
+/// hold them all, so the limit on rows doesn't help.
 #[test]
 fn a_measure_that_lists_values_needs_data_access() {
     let (_d, app) = sample();
     let turn = Fake::new("list");
+    let add = |name: &str, expression: &str| {
+        let args =
+            json!({ "action": "add", "table": "Customer", "name": name, "expression": expression });
+        ok(&app, &turn, "measure", args);
+    };
+    add(
+        "Roster",
+        "CONCATENATEX ( TOPN ( 60, Customer, Customer[CustomerKey], ASC ), Customer[Customer], \"; \" )",
+    );
+    add("Indirect", "\"All: \" & [Roster]");
+    add(
+        "Best",
+        "MAXX ( TOPN ( 1, Customer, Customer[CustomerKey], ASC ), Customer[Customer] )",
+    );
     ok(
         &app,
         &turn,
-        "query_fields",
-        json!({ "values": ["[Total Sales]"] }),
+        "column",
+        json!({ "action": "add_calculated", "table": "Customer", "name": "Everyone",
+        "expression": "CONCATENATEX ( ALL ( Customer[Country] ), Customer[Country], \", \" )" }),
     );
-    let made = tools::call(
+    let ask = |turn: &Fake, args: Value| tools::call(&app, turn, "query_fields", &args);
+    for args in [
+        json!({ "values": ["[Roster]"] }),
+        json!({ "values": ["[Indirect]"] }),
+        json!({ "values": ["[Total Sales]"], "group_by": ["Customer[Everyone]"] }),
+    ] {
+        let o = ask(&turn, args.clone());
+        assert!(
+            o.is_error && o.text.contains("data access is off"),
+            "{args}: {}",
+            o.text
+        );
+        assert!(!o.text.contains("Northworth"), "{}", o.text);
+    }
+    // Totals, labels and a single value are what they were.
+    for args in [
+        json!({ "values": ["[Total Sales]", "[Best]"] }),
+        json!({ "values": ["[Total Sales]"], "group_by": ["Customer[Country]"] }),
+    ] {
+        ok(&app, &turn, "query_fields", args);
+    }
+    // The same through a visual that shows it.
+    ok(
         &app,
         &turn,
-        "measure",
-        &json!({
-            "action": "add", "table": "Customer", "name": "Roster",
-            "expression": "CONCATENATEX ( TOPN ( 60, Customer, Customer[CustomerKey], ASC ), Customer[Customer], \"; \" )",
-        }),
+        "page",
+        json!({ "action": "add", "name": "Lists" }),
     );
-    println!("measure: {} {}", made.is_error, made.text);
-    let got = tools::call(
+    let v = tools::call(
         &app,
         &turn,
-        "query_fields",
-        &json!({ "values": ["[Roster]"] }),
+        "add_visual",
+        &json!({ "page": "Lists", "type": "card", "title": "Names", "fields": { "values": ["[Indirect]"] } }),
     );
-    println!(
-        "got: {} {}",
-        got.is_error,
-        got.text.chars().take(300).collect::<String>()
-    );
+    println!("{}", v.text);
+    let o = tools::call(&app, &turn, "query_visual", &json!({ "visual": "Names" }));
     assert!(
-        got.is_error || got.text.matches("; ").count() < 5,
+        o.is_error && o.text.contains("data access is off"),
         "{}",
-        got.text.chars().take(200).collect::<String>()
+        o.text
     );
+    let turn = Fake {
+        data: true,
+        ..Fake::new("on")
+    };
+    assert!(!ask(&turn, json!({ "values": ["[Roster]"] })).is_error);
 }
