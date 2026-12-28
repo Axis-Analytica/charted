@@ -20,6 +20,10 @@ pub struct UserSettings {
     /// The project folders the user let the agent see data in.
     #[serde(default)]
     pub data_projects: BTreeSet<String>,
+    /// The project folders the user doesn't let the agent see the made-up rows of. It sees
+    /// those of others while every row of a project is made up (`charted_core::invented`).
+    #[serde(default)]
+    pub hidden_made_up: BTreeSet<String>,
 }
 
 fn read<T: for<'a> Deserialize<'a> + Default>(path: &Path) -> T {
@@ -63,6 +67,17 @@ impl UserSettings {
             self.data_projects.insert(project_key(project));
         } else {
             self.data_projects.remove(&project_key(project));
+        }
+    }
+    /// Whether the agent may see the project while all its rows are made up.
+    pub fn sees_made_up(&self, project: &Path) -> bool {
+        !self.hidden_made_up.contains(&project_key(project))
+    }
+    pub fn set_made_up(&mut self, project: &Path, on: bool) {
+        if on {
+            self.hidden_made_up.remove(&project_key(project));
+        } else {
+            self.hidden_made_up.insert(project_key(project));
         }
     }
 }

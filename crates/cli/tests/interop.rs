@@ -31,8 +31,15 @@ fn ossie_round_trip_and_pbip_export() {
     let (ok, out) = charted(&["export", "pbit", &p, &pbit]);
     assert!(!ok && out.contains("--include-real-rows"), "{out}");
     assert!(!dir.path().join("Shop.pbit").exists());
+    // Only a person at a terminal can say yes to that: this is what an agent's shell is.
     let (ok, out) = charted(&["export", "pbit", &p, &pbit, "--include-real-rows"]);
-    assert!(ok && out.contains("REAL ROWS"), "{out}");
+    assert!(!ok && out.contains("needs a terminal"), "{out}");
+    assert!(!dir.path().join("Shop.pbit").exists());
+    for (rows, says) in [("made-up", ", made up"), ("none", "Sales: 0\n")] {
+        let (ok, out) = charted(&["export", "pbit", &p, &pbit, "--rows", rows]);
+        assert!(ok && out.contains(says) && !out.contains("REAL"), "{out}");
+        assert!(dir.path().join("Shop.pbit").exists());
+    }
 
     let ossie = dir.path().join("model.ossie.yaml").display().to_string();
     let (ok, out) = charted(&["export", "ossie", &p, &ossie]);

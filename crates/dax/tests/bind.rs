@@ -315,6 +315,13 @@ fn explains_what_is_wrong() {
     assert!(err("FOO ( 1 )").contains("isn't a DAX function"));
     assert!(err("DIVIDE ( 1 )").contains("takes 2 to 3 argument(s), not 1"));
     assert!(err("COUNTROWS ( [Total] )").contains("this needs a table"));
+    // Said for what it is, not as if there were no table.
+    let (_, ds) =
+        charted_dax::check_table(&model(), "VAR x = [Total] RETURN FILTER ( Product, x > 1 )");
+    assert!(
+        ds[0].message.contains("it was worked out before the rows"),
+        "{ds:?}"
+    );
     assert!(err("SUM ( 'Sales Lines'[Amount] ").contains("expected \")\""));
 }
 
@@ -404,7 +411,10 @@ fn variables_inside_a_table_expression() {
         "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), VAR c = Product[Category] RETURN FILTER ( SELECTCOLUMNS ( ALL ( Product[Category] ), \"x\", Product[Category] ), [x] = c && COUNTROWS ( FILTER ( ALL ( Product[Category] ), Product[Category] = c ) ) > 0 ) ) )",
         "COUNTROWS ( GENERATE ( VALUES ( Product[Category] ), VAR n = COUNTROWS ( Product ) RETURN FILTER ( ALL ( 'Sales Lines'[Qty] ), 'Sales Lines'[Qty] = n ) ) )",
     ] {
-        assert!(err(src).contains("define it before the table"), "{src}");
+        assert!(
+            err(src).contains("it was worked out before the rows"),
+            "{src}"
+        );
     }
 }
 

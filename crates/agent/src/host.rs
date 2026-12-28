@@ -60,7 +60,12 @@ pub enum AgentEvent {
     /// Everything else changed (agent, data access, a new chat).
     Status { status: AgentStatus },
     /// The agent wants to see a page: draw it and answer with `Snapshot`.
-    Snapshot { id: String, page: String },
+    /// `plain`: without the user's own pictures, and nothing remembered from before.
+    Snapshot {
+        id: String,
+        page: String,
+        plain: bool,
+    },
 }
 
 /// One agent charted can work with (a `provider::Provider`), and what the last check of it
@@ -130,6 +135,9 @@ pub struct AgentStatus {
     pub consented: bool,
     /// The agent may see rows and values in this project.
     pub data: bool,
+    /// The user lets the agent see the project while charted made up all its rows. Whether
+    /// that is so now is the project's `allMadeUp`.
+    pub made_up: bool,
     pub running: bool,
     pub turns: Vec<TurnRecord>,
     /// Queries the agent has drafted changes to, waiting for the user to apply them.
@@ -164,6 +172,11 @@ pub enum AgentRequest {
     },
     NewChat,
     SetData {
+        on: bool,
+    },
+    /// Whether the agent may see this project while all its rows are made up. Never more
+    /// than that: real data needs `SetData`.
+    SetMadeUp {
         on: bool,
     },
     SetAgent {
@@ -356,6 +369,8 @@ pub struct TurnCtx {
     label: String,
     /// Turning "Let the agent see data" off ends it for live requests too.
     data: AtomicBool,
+    /// The same for a project of made-up rows.
+    made_up: AtomicBool,
     /// The project the request was made in; its tools work on no other.
     project: Option<PathBuf>,
     /// The one tool this request may use (a *Test*), and whether it has.
@@ -372,6 +387,9 @@ impl Turn for TurnCtx {
     }
     fn data(&self) -> bool {
         self.data.load(Ordering::Relaxed)
+    }
+    fn made_up(&self) -> bool {
+        self.made_up.load(Ordering::Relaxed)
     }
     fn confirm(&self, what: &str) -> bool {
         let Some(host) = self.host.upgrade() else {
@@ -400,7 +418,7 @@ impl Turn for TurnCtx {
         });
         allow
     }
-    fn snapshot(&self, page: &str) -> Result<String, String> {
+    fn snapshot(&self, page: &str, plain: bool) -> Result<String, String> {
         let host = self.host.upgrade().ok_or("charted is closing")?;
         let id = uuid::Uuid::new_v4().to_string();
         let (tx, rx) = channel();
@@ -408,6 +426,7 @@ impl Turn for TurnCtx {
         (host.emit)(Push::Agent(AgentEvent::Snapshot {
             id: id.clone(),
             page: page.into(),
+            plain,
         }));
         let got = rx.recv_timeout(std::time::Duration::from_secs(30));
         host.lock().snapshots.remove(&id);
@@ -675,6 +694,7 @@ impl Host {
             .or_else(|| agents.iter().find(|a| a.ready).map(|a| a.name.clone()))
             .or_else(|| agents.iter().find(|a| a.installed).map(|a| a.name.clone()));
         let data = self.project_dir().is_some_and(|d| user.sees_data(&d));
+        let made_up = self.project_dir().is_some_and(|d| user.sees_made_up(&d));
         let draft = self.drafted();
         let instructions = self
             .project_dir()
@@ -691,6 +711,7 @@ impl Host {
             agents,
             checking,
             data,
+            made_up,
             running,
             turns,
             draft,
@@ -754,6 +775,18 @@ impl Host {
                 if !on {
                     for c in self.lock().tokens.values() {
                         c.data.store(false, Ordering::Relaxed);
+                    }
+                }
+            }
+            AgentRequest::SetMadeUp { on } => {
+                let dir = self.project_dir().ok_or("no project is open")?;
+                let sd = self.state_dir();
+                let mut u = UserSettings::load(&sd);
+                u.set_made_up(&dir, on);
+                u.save(&sd);
+                if !on {
+                    for c in self.lock().tokens.values() {
+                        c.made_up.store(false, Ordering::Relaxed);
                     }
                 }
             }
@@ -826,12 +859,15 @@ impl Host {
     ) -> (String, Arc<TurnCtx>) {
         let t = token();
         let project = self.project_dir();
+        let made_up = (project.as_ref())
+            .is_some_and(|d| UserSettings::load(&self.state_dir()).sees_made_up(d));
         let ctx = Arc::new(TurnCtx {
             host: self.me.clone(),
             turn: turn.into(),
             group: turn.into(),
             label: label.into(),
             data: AtomicBool::new(data),
+            made_up: AtomicBool::new(made_up),
             project,
             only,
             called: AtomicBool::new(false),
@@ -1483,7 +1519,7 @@ impl Host {
                 Some("tools/list") => {
                     let list: Vec<Value> = tools::list()
                         .into_iter()
-                        .filter(|t| ctx.data() || !tools::DATA_TOOLS.contains(&t.name))
+                        .filter(|t| tools::offered(&*ctx, t.name))
                         .filter(|t| ctx.only.is_none_or(|only| only == t.name))
                         .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                         .collect();

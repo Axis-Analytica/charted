@@ -8,6 +8,14 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- While charted made up every row in a project, the agent can see its pages, rows and values
+  without *Let the agent see data*, and so correct what it built. The Agent pane says so and
+  can turn it off. It stops at once when anything else comes in, also during a request
+  ([PRIVACY.md](docs/PRIVACY.md)).
+- Calculated tables can start with `VAR … RETURN`, unless a variable uses a measure or
+  `CALCULATE`.
+- An agent is told of variable names Power BI refuses when it saves a measure, not only at the
+  export.
 - charted looks for a newer version of itself, at most once a day, and says so in a corner of
   the window. Nothing is downloaded or installed until you choose to, a download is refused
   unless charted's makers signed it, and unsaved changes are asked about before the restart.
@@ -30,10 +38,14 @@ afterwards from the Git history and the docs.
 - *Use as a template* puts a sample's page and measures on other tables: *Start from a
   schema* opens with the sample's tables to change, says which visuals find their fields
   before anything is created, and keeps the place of those that don't.
-- `charted export pbit`, an experiment on the command line: a report as one template file,
-  with a sample of its rows and a choice between those and the real source. It refuses to
-  put rows of real data in the file unless `--include-real-rows` says so. Power BI
-  Desktop opens them with their sample rows; the real source hasn't been tried there.
+- *Export Power BI template (.pbit)…*, in the File and Export menus and the command palette, and
+  `charted export pbit`: a report as one file to hand over, with a sample of its rows and a
+  choice between those and the real source. The dialog says first what looks different in Power
+  BI, what Power BI will ask, and whose rows the file would hold. Rows of your own data stay
+  out: made-up rows take their place, or none, unless you choose them, tick that everyone who
+  gets the file may read them, and press a button that says so. On the command line that is
+  `--rows made-up`, `--rows none` or `--include-real-rows`. Power BI Desktop opens such files with
+  their sample rows; the real source hasn't been tried there.
 - The DAX editor warns of a variable whose name Power BI doesn't accept, such as `top`, `key` or
   one with a letter outside a to z, and suggests another (`_top`). The formula still works in
   charted. The export report names them too: in Power BI the measure would show an error.
@@ -296,6 +308,10 @@ afterwards from the Git history and the docs.
   between dates; DIVIDE by a number written as text. Functions charted doesn't have are told
   from misspelt ones.
 - A card with the first or last date of a column showed a number of milliseconds.
+- After a Refresh, visuals could go on showing the rows from before it.
+- A slicer's title uses the width it has, and two lines where there is room.
+- An agent asking about a page no longer gets the pictures on it as text.
+- The tails of letters in a card's text are no longer cut.
 - Made-up rows fit more schemas: they use the values a column's comment lists, spread over every
   month, and have bookings before visits, customers who leave and say why, rent that is late,
   and little scrap.

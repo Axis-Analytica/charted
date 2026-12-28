@@ -507,3 +507,66 @@ fn added_columns_without_lineage_get_their_names_and_types() {
     );
     assert_eq!(got, want);
 }
+
+/// `VAR … RETURN table` gives what the same formula gives with the values written in place,
+/// and is refused where that could differ.
+#[test]
+fn variables_in_front_of_a_calculated_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::new(dir.path().join("state"));
+    app.handle(Request::OpenSample {
+        dir: Some(dir.path().join("p").display().to_string()),
+    })
+    .unwrap();
+    let mut rows_of = |id: &str, dax: &str| -> Result<Vec<Vec<String>>, String> {
+        commit(
+            &mut app,
+            vec![Change::AddTable {
+                table: calc_table(id, id, dax),
+                index: None,
+            }],
+        )?;
+        if let Some(e) = app
+            .session()
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .calc_errors
+            .get(id)
+        {
+            return Err(e.clone());
+        }
+        let mut r = sql(&app, &format!("SELECT * FROM __calc_table_{id}"));
+        r.sort();
+        Ok(r)
+    };
+    for (i, (with, without)) in [
+        (
+            "VAR LastDay = MAX ( 'Date'[Date] ) VAR First = LastDay - 40 RETURN ADDCOLUMNS ( CALENDAR ( First, LastDay ), \"Before\", LastDay - [Date] )",
+            "ADDCOLUMNS ( CALENDAR ( MAX ( 'Date'[Date] ) - 40, MAX ( 'Date'[Date] ) ), \"Before\", MAX ( 'Date'[Date] ) - [Date] )",
+        ),
+        (
+            "VAR Few = TOPN ( 3, VALUES ( Product[Product] ), Product[Product], ASC ) RETURN FILTER ( Few, LEN ( Product[Product] ) > 2 )",
+            "FILTER ( TOPN ( 3, VALUES ( Product[Product] ), Product[Product], ASC ), LEN ( Product[Product] ) > 2 )",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let a = rows_of(&format!("a{i}"), with).unwrap();
+        assert!(!a.is_empty());
+        assert_eq!(a, rows_of(&format!("b{i}"), without).unwrap());
+    }
+    // A measure in a row is filtered by it; in front of the table it isn't.
+    for (i, dax) in [
+        "VAR All1 = [Total Sales] RETURN ADDCOLUMNS ( VALUES ( Product[Product] ), \"All\", All1 )",
+        "VAR All1 = Sales[Total Sales] RETURN ADDCOLUMNS ( VALUES ( Product[Product] ), \"All\", All1 )",
+        "VAR Most = MAX ( 'Date'[Date] ) RETURN ADDCOLUMNS ( VALUES ( Product[Product] ), \"Last\", CALCULATE ( Most ) )",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let e = rows_of(&format!("c{i}"), dax).unwrap_err();
+        assert!(e.contains("it was worked out before the rows"), "{dax}: {e}");
+    }
+}

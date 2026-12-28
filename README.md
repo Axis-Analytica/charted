@@ -62,7 +62,8 @@ It looks for a new version of itself once a day at most, sends nothing to do so,
 you turn that off.
 
 When you ask an agent for something, its maker receives your request, the names in your model,
-and the totals that visuals show. It gets rows only if you allow that. If even names or totals
+and the totals that visuals show. It gets rows and pictures
+of pages only if you allow that, or while charted made up all of a project's data. If even names or totals
 may not leave your company, don't use an agent on that project.
 [docs/PRIVACY.md](docs/PRIVACY.md) has the full list.
 

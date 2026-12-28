@@ -126,9 +126,13 @@ pub enum Command {
         socket: Option<String>,
         #[arg(long)]
         project: Option<PathBuf>,
-        /// Let the agent see rows and values (--project).
+        /// Let the agent see rows and values (--project). Without it, it sees them only
+        /// while charted made up every row in the project on this computer.
         #[arg(long, requires = "project")]
         data: bool,
+        /// Don't show the agent made-up rows and values either (--project).
+        #[arg(long, requires = "project", conflicts_with = "data")]
+        hide_made_up: bool,
         /// Let the agent delete pages, tables and things in use without asking (--project).
         #[arg(long, requires = "project")]
         allow_deletes: bool,
@@ -152,6 +156,13 @@ pub enum SampleAction {
     },
 }
 
+/// What stands for real rows in a template.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum Instead {
+    MadeUp,
+    None,
+}
+
 #[derive(Debug, Subcommand)]
 pub enum ExportFormat {
     /// A folder Power BI Desktop opens: <dir>/<Name>.pbip and its TMDL model.
@@ -168,14 +179,19 @@ pub enum ExportFormat {
         #[arg(long)]
         check: bool,
     },
-    /// EXPERIMENTAL: a Power BI template (.pbit) with rows to draw the report from, and a
-    /// choice between those and the real source. Power BI Desktop opens it with the sample rows; the real source hasn't been tried there.
-    /// Refuses when the file would hold rows that aren't made up, unless told otherwise.
+    /// A Power BI template (.pbit): one file with rows to draw the report from, and a choice
+    /// between those and the real source. Power BI Desktop opens it with its sample rows;
+    /// the real source hasn't been tried there. Refuses when the file would hold rows that
+    /// aren't made up, unless told what to do with them.
     Pbit {
         project: PathBuf,
         file: PathBuf,
-        /// Put rows of your real data in the file, for anyone who gets it to read.
-        #[arg(long)]
+        /// What goes in for tables with real rows: made-up ones, or none.
+        #[arg(long, value_enum)]
+        rows: Option<Instead>,
+        /// Put rows of your real data in the file, for anyone who gets it to read. Asks for
+        /// the project's name first, so it needs a person at a terminal.
+        #[arg(long, conflicts_with = "rows")]
         include_real_rows: bool,
     },
     /// One Apache Ossie YAML document.
@@ -231,7 +247,12 @@ fn start_from_schema(file: &Path, name: Option<String>, into: Option<PathBuf>, j
         Some(_) if found.schema.tables.is_empty() => None,
         Some(name) => {
             let parent = into.unwrap_or_else(projects_dir);
-            match charted_core::madeup::create(&parent, name, &found.schema) {
+            match charted_core::madeup::create(
+                &parent,
+                name,
+                &found.schema,
+                &charted_core::os::state_dir(),
+            ) {
                 Ok(dir) => Some(dir),
                 Err(e) => return fail(e),
             }
@@ -308,9 +329,10 @@ pub fn run(command: Command) -> i32 {
             socket,
             project,
             data,
+            hide_made_up,
             allow_deletes,
         } => match (socket, project) {
-            (_, Some(project)) => mcp::serve_project(&project, data, allow_deletes),
+            (_, Some(project)) => mcp::serve_project(&project, data, !hide_made_up, allow_deletes),
             (Some(socket), None) => match std::env::var("CHARTED_AGENT_TOKEN") {
                 Ok(token) => mcp::serve(&socket, &token),
                 Err(_) => fail(
@@ -616,8 +638,35 @@ fn export_notes(notes: &[charted_core::interop::ExportNote]) -> String {
     out
 }
 
+/// Asks for the project's name before real rows go into a file, on a terminal. A script or
+/// an agent, which has none, can't say yes to that for a person.
+fn sure(
+    name: &str,
+    tables: &[&charted_core::pbit::TableRows],
+    terminal: bool,
+    answer: &mut impl std::io::BufRead,
+) -> Result<(), String> {
+    if !terminal {
+        return Err(
+            "--include-real-rows asks a person first, so it needs a terminal. Nothing was written. Use --rows made-up or --rows none here, or export it in the app".into(),
+        );
+    }
+    eprintln!("These rows of your data would be in the file, for anyone who gets it to read:");
+    for t in tables {
+        eprintln!("  - {}: {} of {}", t.table, t.kept, t.all);
+    }
+    eprint!("Type the project's name ({name}) to put them in: ");
+    let mut line = String::new();
+    let read = answer.read_line(&mut line);
+    match read.is_ok() && line.trim() == name.trim() && !name.trim().is_empty() {
+        true => Ok(()),
+        false => Err("that isn't the project's name. Nothing was written".into()),
+    }
+}
+
 /// A `.pbit`, whose real source nobody has tried in Power BI Desktop: it says so every time.
-fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
+fn export_template(project: &Path, file: &Path, instead: Option<Instead>, real_rows: bool) -> i32 {
+    use charted_core::pbit::{PbitOptions, TemplateRows, Work, check, export};
     if !(file.extension()).is_some_and(|e| e.eq_ignore_ascii_case("pbit")) {
         return fail("a template's name ends in .pbit");
     }
@@ -635,8 +684,30 @@ fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
         .filter(|n| n.level != charted_core::interop::ExportLevel::Data)
         .collect();
     print!("{}", export_notes(&notes));
-    let options = charted_core::pbit::PbitOptions { real_rows };
-    match charted_core::pbit::export(&session, file, &options) {
+    let rows = match (instead, real_rows) {
+        (Some(Instead::MadeUp), _) => TemplateRows::MadeUp,
+        (Some(Instead::None), _) => TemplateRows::Empty,
+        (None, false) => TemplateRows::Ask,
+        (None, true) => {
+            let look = Work::of(&session).and_then(|w| check(&w, &|| false));
+            let look = match look {
+                Ok(l) => l,
+                Err(e) => return fail(e),
+            };
+            let real: Vec<_> = look.tables.iter().filter(|t| !t.made_up).collect();
+            let terminal = std::io::IsTerminal::is_terminal(&std::io::stdin());
+            let name = &session.project.manifest.name;
+            if !real.is_empty()
+                && let Err(e) = sure(name, &real, terminal, &mut std::io::stdin().lock())
+            {
+                return fail(e);
+            }
+            TemplateRows::Real {
+                agreed: real.iter().map(|t| t.id.clone()).collect(),
+            }
+        }
+    };
+    match export(&session, file, &PbitOptions { rows, theme: None }) {
         Ok(tables) => {
             println!("Rows in the template");
             for t in &tables {
@@ -646,6 +717,8 @@ fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
                 };
                 let made = if t.made_up {
                     ", made up"
+                } else if t.kept == 0 {
+                    ""
                 } else {
                     ", REAL ROWS that anyone who gets the file can read"
                 };
@@ -653,12 +726,12 @@ fn export_template(project: &Path, file: &Path, real_rows: bool) -> i32 {
             }
             println!("Wrote {}", file.display());
             println!(
-                "This is an experiment: Power BI Desktop opens such a file with its sample rows, and *Real source* hasn't been tried there. To hand over a project instead, use `charted export pbip`."
+                "Power BI Desktop opens such a file with its sample rows, and *Real source* hasn't been tried there. To hand over a project instead, use `charted export pbip`."
             );
             0
         }
         Err(e @ charted_core::session::CoreError::RealRows(_)) => fail(format!(
-            "{e}. To put them in all the same, add --include-real-rows"
+            "{e}. Use --rows made-up for made-up ones in their place, --rows none for none, or --include-real-rows to put them in all the same"
         )),
         Err(e) => fail(e),
     }
@@ -674,10 +747,11 @@ fn export(format: ExportFormat) -> i32 {
     if let ExportFormat::Pbit {
         project,
         file,
+        rows,
         include_real_rows,
     } = &format
     {
-        return export_template(project, file, *include_real_rows);
+        return export_template(project, file, *rows, *include_real_rows);
     }
     let p = match charted_core::project::Project::open(project) {
         Ok(p) => p,
@@ -765,5 +839,22 @@ fn import(project: &Path, file: &Path, dry_run: bool, json: bool) -> i32 {
             0
         }
         Err(e) => fail(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sure;
+
+    #[test]
+    fn real_rows_need_a_person_who_types_the_projects_name() {
+        let ask = |terminal, typed: &str| sure("Shop", &[], terminal, &mut typed.as_bytes());
+        assert!(ask(true, "Shop\n").is_ok());
+        for typed in ["\n", "", "y\n", "yes\n", "shop\n"] {
+            assert!(ask(true, typed).is_err(), "{typed:?}");
+        }
+        assert!(ask(false, "Shop\n").unwrap_err().contains("--rows made-up"));
+        // A project without a name can't be agreed to with Enter.
+        assert!(sure("", &[], true, &mut "\n".as_bytes()).is_err());
     }
 }

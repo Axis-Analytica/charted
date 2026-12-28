@@ -16,6 +16,7 @@ import { useSlicerSearch } from "../state/slicersearch";
 import { useApp } from "../state/app";
 import { useViewAs, viewedRoles } from "../state/viewas";
 import { createInflight } from "./inflight";
+import { ShotContext } from "./plainShot";
 
 export interface VisualData {
   rows: number;
@@ -78,6 +79,9 @@ export function useVisualData(visual: Visual, page: Page, model: Model, signatur
   const selection = useSelection((s) => s.selection);
   const drilled = useDrillThrough((s) => drillFilters(s.current, page.id));
   const extra = useContext(ExtraFilters);
+  const shot = useContext(ShotContext)?.id ?? null;
+  // The same query on newly loaded rows is another one.
+  const loaded = useApp((s) => s.state?.project?.loaded ?? 0);
   const own = selectionEffect(selection, page, visual);
   const effect = drilled.length || extra.length ? { ...own, filters: [...drilled, ...extra, ...own.filters] } : own;
   const search = useSlicerSearch((s) => (visual.visualType === "slicer" ? (s.byVisual[visual.id] ?? "") : ""));
@@ -85,7 +89,7 @@ export function useVisualData(visual: Visual, page: Page, model: Model, signatur
   // The viewed roles' filters change what every query returns.
   const security = roles.length ? model.roles?.filter((r) => roles.includes(r.id)).map((r) => [r.id, r.filters]) : null;
   const key = hasFields
-    ? JSON.stringify([visual.id, visual.visualType, visual.roles, visual.filters, visual.sort, visual.drill ?? [], visual.objects?.categoryAxis?.type ?? null, visual.visualType === "slicer" ? visual.objects?.slicer?.style : null, formattingFields(visual), pageSignature(page), model.report.filters, signature, withTotals, effect, search, security])
+    ? JSON.stringify([visual.id, visual.visualType, visual.roles, visual.filters, visual.sort, visual.drill ?? [], visual.objects?.categoryAxis?.type ?? null, visual.visualType === "slicer" ? visual.objects?.slicer?.style : null, formattingFields(visual), pageSignature(page), model.report.filters, signature, withTotals, effect, search, security, shot, loaded])
     : "";
   const [state, setState] = useState<{ key: string; data: VisualData | null; error: string | null; loading: boolean }>({ key: "", data: null, error: null, loading: false });
 

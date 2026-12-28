@@ -192,7 +192,7 @@ has had a run by hand on Windows** (stage 28).
 | 25 Export that survives | The export report and its test are built: 1526 of 1574 settings carried, the rest named | Compare the pages in Power BI (agents, then the owner) |
 | 26 Draggable panes | Built, tested in Chrome only | Dragging tried by hand in the Mac app and on Windows; the owner's eye on the new default |
 | 27 Sample gallery | Built: five reports, each openable and usable as a template | The owner's eye on the pages; the exports opened in Power BI |
-| 28 Deep testing | The agents' part is done: Codex 5 of 5, Claude Code 3 of 5, its two failures from faults in charted fixed since ([agent-trial.md](agent-trial.md)) | The owner's eye on the ten reports, and whether Claude Code needs a second trial; Windows by hand; the ten `.pbix` files |
+| 28 Deep testing | The agents' part is done: Codex 5 of 5, and Claude Code 3 of 5, then 4 of the 4 that finished once charted's faults were fixed ([agent-trial.md](agent-trial.md)) | The owner's eye on the reports; Windows by hand; the ten `.pbix` files |
 
 Twenty-two stages in seven phases, two added since (18a and 19a), and six from
 2026-12-25 (23 to 28, phase H). Each stage ends
@@ -593,11 +593,15 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - The trial decides: if Power BI Desktop refuses such a file, the handover is the PBIP
   export, and the choice of sample or real is looked at again.
 - PBIP stays, for teams using git.
-- **Built as an experiment** (command line only): the package, the model as TMSL made from
+- **Built:** the package, the model as TMSL made from
   the same TMDL as the PBIP, up to about 10,000 rows with matching keys, *Sample data* or
-  *Real source*, and a card that says which. Rows that aren't made up need
-  `--include-real-rows`. charted opens its own files with the rows.
-  The trial files of `pbit-spike` and its list of checks are still what the owner tries first.
+  *Real source*, and a card that says which. charted opens its own files with the rows.
+  Power BI Desktop opened six of them with their sample rows (2026-12-27).
+- **In the app** since 2026-12-28: File menu, Export menu and command palette, with a dialog
+  that says whose rows go along and what Power BI will ask. Real rows are replaced by made-up
+  ones unless a person chooses otherwise, twice. The agent has no tool for it.
+- **Left:** *Real source* in Power BI Desktop, from a SQL Server and from a folder, and a
+  template without rows.
 
 **Stage 24. Start from a schema.** *Launch. M. Standard.*
 - Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add

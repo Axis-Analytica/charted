@@ -24,6 +24,9 @@ pub struct PickOptions {
     /// Choose where to save a new file, suggesting this name.
     #[serde(default)]
     pub save_as: Option<String>,
+    /// The folder the dialog opens in, when it is still there.
+    #[serde(default)]
+    pub folder: Option<std::path::PathBuf>,
 }
 
 #[cfg(target_os = "linux")]
@@ -39,6 +42,9 @@ pub async fn pick(_app: tauri::AppHandle, options: PickOptions) -> Result<Option
                 filter = filter.glob(&format!("*.{ext}"));
             }
             request = request.filter(filter);
+        }
+        if let Some(folder) = options.folder.filter(|f| f.is_dir()) {
+            request = request.current_folder(folder).map_err(|e| e.to_string())?;
         }
         let response = request
             .send()
@@ -95,6 +101,9 @@ pub async fn pick(app: tauri::AppHandle, options: PickOptions) -> Result<Option<
         for f in &options.filters {
             let extensions: Vec<&str> = f.extensions.iter().map(String::as_str).collect();
             dialog = dialog.add_filter(&f.name, &extensions);
+        }
+        if let Some(folder) = options.folder.filter(|f| f.is_dir()) {
+            dialog = dialog.set_directory(folder);
         }
         let picked = if let Some(name) = &options.save_as {
             dialog.set_file_name(name).blocking_save_file()
