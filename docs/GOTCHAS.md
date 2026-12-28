@@ -13,7 +13,7 @@ section for the area you are about to change. The layout of the code is in
   own memory-capped scope, queued behind a machine-wide lock (limits:
   `CHARTED_HEAVY_HIGH`, `CHARTED_HEAVY_MAX`, `CHARTED_HEAVY_SWAP`). Without systemd
   (macOS, CI, containers) it just runs the command. `bin/test`, `bin/build`,
-  `bin/checkpoint`, `bin/screenshots` and `bin/wasm` wrap themselves.
+  `bin/checkpoint` and `bin/wasm` wrap themselves.
 - **Never `pkill -f` or `pgrep -f` with a pattern that appears in your own command
   line.** It kills the running shell. Use pid files, `pgrep -x <name>` or
   `fuser -k <port>/tcp` (Linux; on macOS `lsof -ti tcp:<port>` finds the pid).
@@ -55,7 +55,7 @@ section for the area you are about to change. The layout of the code is in
   errors. A long run can be resumed: `service.py --no-publish` continues from
   `expected.json.progress`.
 - **`bin/heavy` must set `CHARTED_HEAVY` on every path.** `bin/wasm`, `bin/build`,
-  `bin/test`, `bin/checkpoint` and `bin/screenshots` re-run themselves through it until
+  `bin/test` and `bin/checkpoint` re-run themselves through it until
   they see the variable. Without systemd (macOS, containers) it used to run the command
   without setting it, so the two scripts ran each other forever and `bin/dev` hung.
 - **macOS drops `DYLD_*` variables when `/bin/bash` starts**, so one can't be passed
@@ -722,7 +722,7 @@ section for the area you are about to change. The layout of the code is in
 - **Linux keyring links libdbus:** CI installs `libdbus-1-dev`.
 - **Hyprland 0.56 has a Lua config:** `hyprctl dispatch` takes Lua, so old-style
   dispatch strings fail. README screenshots are taken in Chromium at 1600×1000
-  (`bin/screenshots`), not by resizing the real window.
+  (`ui/demo/site.shots.ts`), not by resizing the real window.
 - **WebKitGTK screenshots:** the first load can race Vite's dependency optimisation.
   Warm Vite first and allow a delay of 5 to 7 s.
 - **`makepkg` can't set permissions on some shared folders.** `bin/install` builds in a

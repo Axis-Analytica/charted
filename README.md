@@ -4,12 +4,9 @@
 design interactive reports, on Mac, Windows and Linux. Work by hand, or with the AI agent you
 already have. Free, open source, and no account.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/report-dark.png">
-  <img src="docs/screenshots/report-light.png" alt="A sales report open in charted: four headline numbers beside their change on the year before, a line chart of sales by month, bars by category, a donut by region, and a table of the best-selling products">
-</picture>
+<img src="site/public/img/summary-light.webp" alt="An executive summary open in charted: revenue, gross profit and gross margin beside their change on the year before, a line chart of profit by month, bars of what each product line gained or lost, and a table of every product line">
 
-<sub>One of the sample reports that come with charted. Its data is made up.</sub>
+<sub>One of the five sample reports that come with charted. The data in every picture here is made up.</sub>
 
 > **Where it stands.** Work is under way towards the first release for Mac and Windows. The
 > latest release, 1.7.0, is for Linux only and is well behind this page: to try what you see
@@ -28,6 +25,17 @@ already have. Free, open source, and no account.
   themes, and every row behind a visual out to CSV, Excel or Parquet. Five sample reports to
   learn from, or to use as templates.
 
+<table>
+  <tr>
+    <td width="50%"><img src="site/public/img/transform-light.webp" alt="The query editor: a messy list of stores cleaned in seven applied steps, the profile of each column, and the same query written in Power Query's M"><br><b>Shape:</b> applied steps, column profiles, and the SQL and M behind them</td>
+    <td width="50%"><img src="site/public/img/model-light.webp" alt="The model view: six tables of a sales model and the relationships between them"><br><b>Model:</b> tables, relationships and measures</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="site/public/img/design-light.webp" alt="A report page with one bar chosen: the other visuals follow it, and the Format pane is open beside the page"><br><b>Design:</b> choose a bar, and the rest of the page follows</td>
+    <td width="50%"><img src="site/public/img/own-light.webp" alt="The same report in another theme, with the fields on the left and the model beside the page"><br><b>Arrange:</b> your panes, your theme, the model beside the page</td>
+  </tr>
+</table>
+
 **Three ways to start.**
 
 - **Your data:** drop a file on the window, look at its first rows, and load it.
@@ -37,34 +45,60 @@ already have. Free, open source, and no account.
 - **A schema:** no data yet, or none you may show to an AI? Paste the table definitions, and
   design on made-up rows, which charted marks as made up in every view.
 
+<table>
+  <tr>
+    <td width="50%"><img src="site/public/img/schema-light.webp" alt="Start from a schema: pasted table definitions on the left, and the tables, types and relationships charted read from them on the right"><br>Table definitions in, a model with made-up rows out</td>
+    <td width="50%"><img src="site/public/img/import-light.webp" alt="The report after opening a Power BI project: what came across, the one visual that did not, and what to do about it"><br>What an import tells you</td>
+  </tr>
+</table>
+
 **Make it yours.** Drag panes to any edge, put the model beside the page, hide the buttons you
 don't use, pick one of seven themes, and save it as a layout.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/theme-orchid.webp" alt="The sample sales report in Orchid, a light theme in purple"><br>Orchid</td>
+    <td width="33%"><img src="docs/screenshots/theme-paper.webp" alt="The sample sales report in Paper, a light theme in white and blue"><br>Paper</td>
+    <td width="33%"><img src="docs/screenshots/theme-evergreen.webp" alt="The sample sales report in Evergreen, a dark theme in green"><br>Evergreen</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/theme-harbor.webp" alt="The sample sales report in Harbor, a dark theme in navy and teal"><br>Harbor</td>
+    <td width="33%"><img src="docs/screenshots/theme-graphite.webp" alt="The sample sales report in Graphite, a dark theme in grey and blue"><br>Graphite</td>
+    <td width="33%"><img src="docs/screenshots/theme-ember.webp" alt="The sample sales report in Ember, a dark theme in brown and orange"><br>Ember</td>
+  </tr>
+</table>
+
+<sub>The other pictures are in Pine, or Paper. charted can also follow your system's light and dark.</sub>
 
 **Bring your own agent.** Ask Claude Code or Codex, inside charted, for a page, a measure, a new
 look or another layout. Each change appears as you watch, and one Undo takes a whole request
 back. You install the agent and sign in with its own program; charted never sees a password,
 key or token.
 
+![A report on rented flats with the Agent pane open below it: the end of Claude Code's answer, what the request cost, and a button that undoes all of it](docs/screenshots/agent.webp)
+
+<sub>What Claude Code made of one request: a few sentences and a pasted schema, in about three and
+a half minutes. Nothing was edited afterwards. [All the trial's results](docs/agent-trial.md), the failures too.</sub>
+
 **Your work is in files you can read.** A project is a folder of text that diffs in git, with the
 data beside it. New projects go in `charted` in your home folder, which OneDrive and iCloud leave
-alone, or in a folder you choose. It goes back to Power BI as a Power BI project, after a list of what Power BI will
-show differently.
+alone, or in a folder you choose. If a save is cut short, by a power cut say, charted finishes it
+when you next open the project.
 
-| | |
-|---|---|
-| ![The model view: the sample's tables and the relationships between them](docs/screenshots/model.png) | ![The import report over a Power BI project that was just opened, listing a visual that didn't come across](docs/screenshots/import.png) |
-| The model | What an import tells you |
+**And back to Power BI.** Export a Power BI project (`.pbip`), or a template (`.pbit`) to hand over
+as one file. Either way charted first lists what Power BI will show differently. Your own rows stay
+out of a template unless you choose to put them in.
 
 ## What your AI sees
 
 charted has no server and no telemetry. Without an agent, your data stays where you keep it.
-It looks for a new version of itself once a day at most, sends nothing to do so, and stops if
-you turn that off.
+From the next release on, it looks for a new version of itself once a day at most, sends nothing
+about you to do so, and stops if you turn that off.
 
 When you ask an agent for something, its maker receives your request, the names in your model,
-and the totals that visuals show. It gets rows and pictures
-of pages only if you allow that, or while charted made up all of a project's data. If even names or totals
-may not leave your company, don't use an agent on that project.
+and the totals that visuals show. It gets rows and pictures of pages only
+if you allow that, or while charted made up all of a project's data. If even names or totals may
+not leave your company, don't use an agent on that project.
 [docs/PRIVACY.md](docs/PRIVACY.md) has the full list.
 
 ## Install
@@ -97,14 +131,20 @@ Tarballs for other systems are on the
 - **DAX:** 4,198 of 4,200 test queries give the same answer in charted as in Power BI
   ([how](conformance/README.md)). The other two are a quirk of Power BI's that charted doesn't
   copy. Another 170 newer queries wait for Power BI's answers. charted evaluates [226 DAX functions](docs/dax-support.md).
-- **Importing:** three Microsoft samples and one real report were compared with the Power BI
+- **Reading `.pbix` files:** 18 public files, made between 2018 and 2026, all open. A second,
+  independent decoder counts the same rows in every stored table, and agrees on all 2,175 columns
+  compared. The answers of their measures haven't been compared with Power BI Desktop yet: 178
+  questions are ready for it.
+- **Importing reports:** three Microsoft samples and one real report were compared with the Power BI
   service in December 2026. Nearly all the numbers compared agreed, and the ones that didn't
   were traced and fixed. The look comes close, with known differences.
 - **Exporting:** in December 2026 the sample project was opened in Power BI Desktop and refreshed
   from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates
   opened with their sample rows and look close to charted's pages. Reading a template's real source
   hasn't been tried.
-- **Windows:** it passes the automated tests, and nobody has tried it by hand yet.
+- **Mac, Windows and Linux:** every change is tested on all three. By hand, charted has been used
+  most on a Mac, and once on Windows 11: setting it up, designing, saving and removing it worked.
+  A full working session on Windows is still to come.
 
 Compare a few totals before you rely on them, and keep your original file.
 

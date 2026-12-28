@@ -96,8 +96,8 @@ bin/heavy cargo test -p charted-cli --test agent -- --ignored --nocapture
 ```
 
 `bin/dev`, `bin/setup` and `bin/build` were changed to run on macOS as well as Linux on
-2026-12-21. Those changes have not been run on a Mac yet. `bin/release`, `bin/install`,
-`bin/checkpoint` and `bin/screenshots` are Linux only.
+2026-12-21. Those changes have not been run on a Mac yet. `bin/release`, `bin/install`
+and `bin/checkpoint` are Linux only.
 
 ## Map of the docs
 
