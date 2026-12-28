@@ -477,15 +477,16 @@ fn compile_variables(
             let (b, problems) = charted_dax::check_measure(model, f, Some(table));
             (b.is_some() && problems.is_empty(), problems)
         };
-        let (formula, problems) = match binds(&alone) {
-            (true, _) => (alone, Vec::new()),
-            (false, problems) => match binds(&rows) {
-                (true, _) => {
-                    x.kind = VariableKind::Table;
-                    (rows, Vec::new())
-                }
-                (false, _) => (alone, problems),
-            },
+        // A table is told by its rows, one that could stand for a value too.
+        let (formula, problems) = match binds(&rows) {
+            (true, _) => {
+                x.kind = VariableKind::Table;
+                (rows, Vec::new())
+            }
+            (false, _) => {
+                let (_, problems) = binds(&alone);
+                (alone, problems)
+            }
         };
         let id = format!("charted-variable-{at}");
         let fail = |x: &mut ExplainedVariable, message: String| {

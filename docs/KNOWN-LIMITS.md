@@ -154,12 +154,15 @@ file is the full list.
   ISERROR around this expression"): a value with an IN over a table expression.
 - FORMAT's third argument takes eleven locales (dax-support.md); another is an error.
   Without it FORMAT uses en-US, where Power BI uses the model's culture.
-- CROSSFILTER is recognised but not evaluated. UNION,
-  CONVERT, HASONEFILTER and CALENDARAUTO are not recognised.
+- CROSSFILTER, UNION, EXCEPT, INTERSECT, GROUPBY, OFFSET, WINDOW, CONVERT, HASONEFILTER,
+  CALENDARAUTO, USERNAME and USERPRINCIPALNAME are not evaluated; the message says so.
+  USERCULTURE is always en-US.
   NETWORKDAYS takes no holidays table.
 - Calculation items apply to the measures a visual shows, not to measures those
   measures use (Power BI applies them to every measure reference). An item's format
-  string applies only when it is the one item picked for the visual.
+  string applies only when it is the one item picked for the visual. An item can use another
+  as `CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] = "PY" )`; other ways of picking one
+  inside an item are an error in the visual.
 - A measure that is never blank: dax-support.md says it shows a row only where the
   visual's tables have data, while the M11.2 notes say result rows now follow Power BI
   (every combination of the grouped values). **(unverified which is current)**
@@ -362,8 +365,8 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
   reads the folder alone.
 - charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
 - Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two
-  conditions with and/or are read. Top N, relative dates and conditions on totals come in
-  as filters that don't filter yet, and the import report lists each.
+  conditions with and/or, Top N, *is in the last* … with today, and conditions on a measure or
+  a total are read. Others come in without filtering, and the import report names them.
 - Bookmarks bring the page, filters, slicer choices and sorting. Showing and hiding
   visuals, spotlight and "stay on this page" are not part of charted's bookmarks.
 - Visual groups are taken apart: members keep their places, layers and visibility.

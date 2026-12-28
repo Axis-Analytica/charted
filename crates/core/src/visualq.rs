@@ -88,6 +88,7 @@ pub fn field_values_sql(
             }],
             values: vec![],
             filters: filters.to_vec(),
+            value_groups: vec![],
             order: vec![OrderBy {
                 target: OrderTarget::Group(0),
                 descending: false,
@@ -269,6 +270,7 @@ pub fn report_visual_query(
                 continue;
             }
             if is_group {
+                q.value_groups.push(p.clone());
                 if totals {
                     continue;
                 }
@@ -900,6 +902,7 @@ fn slicer_sql(
                 agg(charted_model::Aggregation::Max),
             ],
             filters: q.filters,
+            value_groups: q.value_groups,
             security: q.security,
             ..Default::default()
         };
@@ -913,6 +916,7 @@ fn slicer_sql(
         groups: vec![field],
         values: vec![],
         filters: q.filters,
+        value_groups: q.value_groups,
         order: vec![],
         limit: Some(5_000),
         keys: true,

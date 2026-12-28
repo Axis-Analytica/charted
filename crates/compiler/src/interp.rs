@@ -40,6 +40,14 @@ pub enum Value {
     Text(String),
 }
 
+/// An argument of DIVIDE: text is the number it says.
+fn divided(v: &Value) -> Option<f64> {
+    v.numeric().or_else(|| match v {
+        Value::Text(t) => t.trim().parse().ok(),
+        _ => None,
+    })
+}
+
 impl Value {
     pub fn is_blank(&self) -> bool {
         matches!(self, Value::Blank)
@@ -1631,11 +1639,11 @@ impl<'a> Interp<'a> {
                 if nonblank.is_empty() {
                     Value::Blank
                 } else {
-                    Value::Num(nonblank.iter().filter_map(|v| v.num()).sum())
+                    Value::Num(nonblank.iter().filter_map(|v| v.numeric()).sum())
                 }
             }
             AggFunc::Average => {
-                let ns: Vec<f64> = nonblank.iter().filter_map(|v| v.num()).collect();
+                let ns: Vec<f64> = nonblank.iter().filter_map(|v| v.numeric()).collect();
                 if ns.is_empty() {
                     Value::Blank
                 } else {
@@ -2089,7 +2097,7 @@ impl<'a> Interp<'a> {
                 match func {
                     ScalarFunc::If => unreachable!("IF is evaluated as one branch"),
                     ScalarFunc::Lib(f) => lib_fn(*f, &a)?,
-                    ScalarFunc::Divide => match (a[0].numeric(), a[1].numeric()) {
+                    ScalarFunc::Divide => match (divided(&a[0]), divided(&a[1])) {
                         (_, None) | (_, Some(0.0)) => a.get(2).cloned().unwrap_or(Value::Blank),
                         (None, _) => Value::Blank,
                         (Some(x), Some(y)) => Value::Num(x / y),
@@ -3411,6 +3419,9 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
         };
         return run_ranked(model, &secured, full, &open);
     }
+    if !q.value_groups.is_empty() {
+        return Err("the reference doesn't decide value filters elsewhere".into());
+    }
     let mut it = Interp {
         model,
         data,
@@ -3500,11 +3511,19 @@ fn run_ranked(model: &Model, data: &Data, full: &Data, q: &VisualQuery) -> Resul
                     target: OrderTarget::Value(0),
                     descending: !bottom,
                 }],
-                limit: Some(*count),
-                keys: false,
-                security: Vec::new(),
+                ..Default::default()
             },
         )?;
+        // Those that tie for the last place stay.
+        let last = (sub.get((*count as usize).saturating_sub(1))).map(|r| r[1].key());
+        let mut kept = 0;
+        let sub: Vec<_> = sub
+            .into_iter()
+            .take_while(|r| {
+                kept += 1;
+                kept <= *count as usize || Some(r[1].key()) == last
+            })
+            .collect();
         let FieldRef::Column { table, column } = &f.field.field else {
             continue;
         };

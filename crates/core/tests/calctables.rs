@@ -567,6 +567,6 @@ fn variables_in_front_of_a_calculated_table() {
     .enumerate()
     {
         let e = rows_of(&format!("c{i}"), dax).unwrap_err();
-        assert!(e.contains("can't read these variables here"), "{dax}: {e}");
+        assert!(e.contains("it was worked out before the rows"), "{dax}: {e}");
     }
 }

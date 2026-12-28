@@ -1639,6 +1639,73 @@ pub const MEASURES: &[(&str, &str)] = &[
         "Untaken Shift In Rows",
         "IF ( [Quantity] > 1000000, SUMX ( VALUES ( Store[Region] ), CALCULATE ( [Quantity], SAMEPERIODLASTYEAR ( Date[Date] ) ) ), [Quantity] )",
     ),
+    // A table of one cell as a value, CONTAINS, ISONORAFTER, SELECTCOLUMNS without names,
+    // and VAR inside a table expression.
+    (
+        "One Value",
+        "IF ( HASONEVALUE ( Product[Category] ), VALUES ( Product[Category] ), \"all\" )",
+    ),
+    (
+        "One Value Or Error",
+        "IFERROR ( \"only \" & VALUES ( Product[Category] ), \"several\" )",
+    ),
+    (
+        "One Value Of Variable",
+        "VAR best = SELECTCOLUMNS ( TOPN ( 1, VALUES ( Product[Product] ), [Quantity], DESC, Product[Product] ), \"p\", Product[Product] ) RETURN \"best: \" & best",
+    ),
+    (
+        "No Value",
+        "VAR none = FILTER ( VALUES ( Product[Category] ), FALSE () ) RETURN IF ( ISBLANK ( none ), [Quantity] )",
+    ),
+    (
+        "Contains",
+        "IF ( CONTAINS ( VALUES ( Product[Color] ), Product[Color], \"Red\" ), 1, 0 )",
+    ),
+    (
+        "Contains Two",
+        "COUNTROWS ( FILTER ( ALL ( Date[MonthNumber] ), CONTAINS ( SUMMARIZE ( Sales, Date[Year], Date[MonthNumber] ), Date[MonthNumber], Date[MonthNumber], Date[Year], 2025 ) ) )",
+    ),
+    (
+        "Running On Or After",
+        "CALCULATE ( [Quantity], FILTER ( ALLSELECTED ( Date[Date] ), ISONORAFTER ( Date[Date], MAX ( Date[Date] ), DESC ) ) )",
+    ),
+    (
+        "On Or After Two Keys",
+        "VAR m = MAX ( Date[MonthNumber] ) VAR y = MAX ( Date[Year] ) RETURN CALCULATE ( [Quantity], FILTER ( ALL ( Date[Year], Date[MonthNumber] ), ISONORAFTER ( Date[Year], y, DESC, Date[MonthNumber], m, DESC ) ) )",
+    ),
+    (
+        "After",
+        "CALCULATE ( [Quantity], FILTER ( ALL ( Date[Year], Date[MonthNumber] ), ISAFTER ( Date[Year], 2024, ASC, Date[MonthNumber], 6, ASC ) ) )",
+    ),
+    (
+        "Select Without Names",
+        "SUMX ( SELECTCOLUMNS ( VALUES ( Product[Category] ), Product[Category] ), [Quantity] ^ 2 )",
+    ),
+    (
+        "Var In Generate",
+        "SUMX ( GENERATE ( VALUES ( Product[Category] ), VAR n = LEN ( Product[Category] ) - 6 RETURN FILTER ( ALL ( Date[MonthNumber] ), Date[MonthNumber] <= n ) ), [Quantity] )",
+    ),
+    (
+        "Var In Filter Argument",
+        "CALCULATE ( [Quantity], VAR big = FILTER ( ALL ( Product[Category] ), [Quantity] > 80 ) RETURN big )",
+    ),
+    ("Divide Text", "DIVIDE ( [Quantity], \"4\" )"),
+    (
+        "Day Before Last",
+        "CALCULATE ( [Quantity], DATEADD ( LASTDATE ( Date[Date] ), -1, DAY ) )",
+    ),
+    (
+        "Last Day A Year Ago",
+        "VAR n = 1 VAR d = DATEADD ( LASTDATE ( Date[Date] ), - n, YEAR ) RETURN CALCULATE ( [Quantity], DATESBETWEEN ( Date[Date], DATEADD ( d, -2, MONTH ), d ) )",
+    ),
+    (
+        "Days Average",
+        "AVERAGEX ( VALUES ( Date[Date] ), DATE ( 2026, 1, 1 ) - Date[Date] )",
+    ),
+    (
+        "Days Average Negative",
+        "- AVERAGEX ( VALUES ( Date[Date] ), Date[Date] - DATE ( 2026, 1, 1 ) )",
+    ),
 ];
 
 /// The visual shapes every measure is evaluated in.

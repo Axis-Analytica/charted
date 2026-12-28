@@ -1068,3 +1068,44 @@ fn a_table_with_only_measures_imports_opens_and_refreshes() {
     let t = s.project.model.table_by_name("Numbers").unwrap();
     assert_eq!(t.columns.len(), 1);
 }
+
+/// Tables without rows: Power BI counts one distinct value in their columns, which isn't
+/// damage. The report says which are read from their database each time (DirectQuery), and
+/// that the others have none.
+#[test]
+fn tables_without_rows_are_told_apart_from_damaged_ones() {
+    let empty = |name: &str| {
+        table(
+            name,
+            UNREAD,
+            vec![col("Item", 2, text(&[])), col("Amount", 6, long(&[]))],
+        )
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let sql = "UPDATE [Partition] SET [Mode] = 1 WHERE [Name] = 'Live';";
+    let bytes = file_with(&[sales(), empty("Live"), empty("Nothing yet")], sql);
+    let file = write(tmp.path(), "D.pbix", &bytes);
+    let (dir, report) = import(&file, &tmp.path().join("out")).unwrap();
+    let of =
+        |code: SkipCode| -> Vec<_> { report.skipped.iter().filter(|s| s.code == code).collect() };
+    assert!(
+        of(SkipCode::ValuesNotRead).is_empty(),
+        "{:?}",
+        report.skipped
+    );
+    let direct = of(SkipCode::EmbeddedData);
+    assert_eq!(direct.len(), 1, "{direct:?}");
+    assert_eq!(direct[0].name, "Live");
+    assert!(direct[0].reason.contains("DirectQuery"), "{direct:?}");
+    let kept = |name: &str| {
+        let all = of(SkipCode::QueryKept);
+        all.iter().find(|s| s.name == name).unwrap().reason.clone()
+    };
+    assert!(kept("Nothing yet").contains("the file has no rows of the table"));
+    assert!(kept("Sales").contains("keeps the rows the file holds"));
+    let s = Session::open(&dir).unwrap();
+    assert_eq!(
+        ask(&s, "SELECT count(*) AS n FROM \"Live\""),
+        [r#"{"n":0}"#]
+    );
+}

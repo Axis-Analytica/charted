@@ -287,6 +287,27 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Power BI files bring more across:
+  - Top N filters, *is in the last* … filters with today included, dates written as the second
+    they are in, and conditions on a measure or a total now filter. They came in without
+    filtering, so totals were too high.
+  - Tables without rows (homes for measures, empty tables, DirectQuery tables) no longer have
+    each column listed as damaged. The import report says which tables are DirectQuery and
+    therefore empty, and no longer counts calculation groups as tables without data.
+  - The report names the fields a visual lost, and why: no place for them (tooltips), not in the
+    model, or worked out by the visual itself (*Show value as*). It also names bookmarks with
+    a slicer choice that isn't read, and calculation items with a format of their own.
+- A calculation item that uses another one of its group, such as *YoY* built on *PY*, gave the
+  measure itself in place of the other item: a change of 0 and a share of 100%.
+- A filter on a value in a table or a matrix: totals and subtotals add up the rows it keeps.
+  They added up all rows, or disappeared when the total itself didn't pass the filter.
+- A Top N filter keeps all that tie for the last place, as TOPN does.
+- DAX: `VALUES` and other tables of one cell can stand where a value is needed; CONTAINS,
+  ISONORAFTER, ISAFTER and USERCULTURE; SELECTCOLUMNS with columns that keep their names;
+  DATEADD of LASTDATE or FIRSTDATE; VAR inside a table expression; the sum and average of days
+  between dates; DIVIDE by a number written as text. Functions charted doesn't have are told
+  from misspelt ones.
+- A card with the first or last date of a column showed a number of milliseconds.
 - After a Refresh, visuals could go on showing the rows from before it.
 - A slicer's title uses the width it has, and two lines where there is room.
 - An agent asking about a page no longer gets the pictures on it as text.

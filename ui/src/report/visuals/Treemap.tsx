@@ -135,7 +135,8 @@ export function Treemap({ visual, model, data, interact }: { visual: Visual; mod
               fontSize: labelLook.fontSize,
               fontFamily: labelLook.fontFamily,
               overflow: "truncate",
-              formatter: (p: { data: { name: string; value: number } }) => (showValues ? `${p.data.name}\n${axisLabel(p.data.value, vf, locale)}` : p.data.name),
+              // Without a value above zero there is only the root, which has no name.
+              formatter: (p: { data: { name?: string; value: number } }) => (p.data.name === undefined ? "" : showValues ? `${p.data.name}\n${axisLabel(p.data.value, vf, locale)}` : p.data.name),
             },
             upperLabel: detail ? { show: showLabels, height: Math.round(labelLook.fontSize * 1.6), color: labelLook.color ?? th.strong, fontSize: labelLook.fontSize, fontFamily: labelLook.fontFamily } : undefined,
             levels: detail ? [{ itemStyle: { gapWidth: 2, borderColor: th.bg } }, { itemStyle: { gapWidth: 1 } }] : undefined,

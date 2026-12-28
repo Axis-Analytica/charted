@@ -48,7 +48,7 @@ The notice on the last still, word for word:
 
 > charted works with Power BI project files. It is not affiliated with or endorsed by Microsoft. Power BI is a trademark of Microsoft.
 
-**Check the number in shot 4 on the day.** It is 4,198 of 4,200, from
+**Check the number in shot 4 on the day.** It is 4,198 of 4,200 (170 newer queries wait for Power BI's answers), from
 `conformance/expected.json`, with Power BI's answers as of 3 November 2026 (the Service) and
 27 December 2026 (Power BI Desktop). If more answers have been
 recorded since, `node site/build.mjs` prints the new count.
