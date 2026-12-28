@@ -180,6 +180,14 @@ the save from the journal (`saving::recover`). A file that can't be replaced in 
 again for two seconds, and then the others are put back. When files have changed since the
 interruption (another commit checked out), they are left alone and the project says so.
 
+A save deletes only files the project was read from or wrote (`Project::known`), and neither it
+nor a recovery follows a link out of the folder. A project whose `report.json` is missing while
+its pages are there isn't opened: it would be saved as an empty report.
+
+The rows of an applied query are in `.cache` at once, and the query only with the next save.
+`.cache/ahead.json` names those tables; when charted ends in between, they are loaded again from
+the saved queries, and the recovery file has the new ones.
+
 Edits made during a save count as unsaved after it (`History::begin_save` and `end_save`). The
 recovery file they write names both generations, so it holds before and after the save.
 
