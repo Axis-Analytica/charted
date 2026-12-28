@@ -31,6 +31,7 @@ const BASE_THEME: &str = "CY24SU10";
 /// What reports with that base theme say in this format, a text until schema 3.
 const THEME_VERSION: &str = "5.61";
 
+mod changed;
 mod check;
 mod conditions;
 mod drawn;
@@ -352,16 +353,15 @@ fn literal_for(model: &Model, p: &Projection, v: &Option<String>) -> Value {
 /// A filter as Power BI's filter container. One it can't say keeps its field only, and
 /// filters nothing there; the annotations have it.
 fn filter_container(model: &Model, f: &ReportFilter, how: Option<&str>, on: On) -> Option<Value> {
-    let plain = Projection {
-        aggregation: None,
-        ..f.field.clone()
-    };
+    let plain = conditions::filtered(f, on);
     let (field, _, _) = field_expr(model, &plain)?;
     let mut out = json!({ "name": short(&f.id), "field": field, "type": conditions::untold(&f.filter, &plain) });
     if let Some(h) = how {
         out["howCreated"] = json!(h);
     }
-    if let Some((ty, def)) = conditions::definition(model, &plain, &f.filter, on) {
+    // Nothing rather than a filter on each row, where Power BI has none on totals.
+    let said = plain.aggregation == f.field.aggregation;
+    if said && let Some((ty, def)) = conditions::definition(model, &plain, &f.filter, on) {
         out["type"] = json!(ty);
         out["filter"] = def;
     }
@@ -1515,11 +1515,23 @@ fn interactions(page: &Value, visuals: &[Visual]) -> Vec<Interaction> {
 
 /// Reads a PBIR report (files relative to the `<Name>.Report` folder; pictures among them
 /// as data URLs, `images::data_url`).
+///
+/// One charted exported comes back as it was, with what was changed in Power BI since.
 pub fn read_pbir(
     model: &Model,
     files: &BTreeMap<String, String>,
     skipped: &mut Vec<Skipped>,
 ) -> Result<Report, String> {
+    let (mut out, ids) = read_files(model, files, skipped)?;
+    changed::put_in(model, files, &mut out, &ids, skipped);
+    Ok(out)
+}
+
+fn read_files(
+    model: &Model,
+    files: &BTreeMap<String, String>,
+    skipped: &mut Vec<Skipped>,
+) -> Result<(Report, parts::Ids), String> {
     let json = |p: &str| -> Option<Value> {
         serde_json::from_str(files.get(p)?.trim_start_matches('\u{feff}')).ok()
     };
@@ -1645,7 +1657,7 @@ pub fn read_pbir(
         parts::bookmarks(model, &list, &ids, &mut out, skipped);
     }
     reading.report(skipped);
-    Ok(out)
+    Ok((out, ids))
 }
 
 /// Reads an older report (`report.json`, or a `.pbix` file's `Layout`: sections and

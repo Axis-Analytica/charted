@@ -477,7 +477,13 @@ impl Ids {
         own
     }
 
-    fn of(&self, page: &str, name: &str) -> Option<&String> {
+    /// The visuals of a page, by name and id.
+    pub(super) fn on(&self, page: &str) -> Vec<(String, String)> {
+        let of = self.by_page.iter().filter(|((p, _), _)| p == page);
+        of.map(|((_, n), id)| (n.clone(), id.clone())).collect()
+    }
+
+    pub(super) fn of(&self, page: &str, name: &str) -> Option<&String> {
         self.by_page.get(&(page.to_string(), name.to_string()))
     }
 }
