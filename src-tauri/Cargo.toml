@@ -1,6 +1,6 @@
 [package]
 name = "charted"
-description = "A lightweight, local-first Power BI Desktop alternative"
+description = "The AI-native BI tool that runs on your computer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
