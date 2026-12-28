@@ -8,9 +8,8 @@
 
 use charted_model::{Page, PageSettings, Report, ReportFilter, Visual};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::atomic;
 use crate::project::ProjectError;
 
 pub const REPORT_DIR: &str = "report";
@@ -69,15 +68,10 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, ProjectErro
     serde_json::from_str(&text).map_err(|e| invalid(path, e))
 }
 
-/// Writes `value` unless the file already holds it (which keeps timestamps, and saves
-/// a flush to disk for every page and visual a save didn't touch). True when it wrote.
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<bool, ProjectError> {
+fn json<T: Serialize>(value: &T) -> String {
     let mut json = serde_json::to_string_pretty(value).expect("report serialises");
     json.push('\n');
-    atomic::write_changed(path, json.as_bytes()).map_err(|source| ProjectError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
+    json
 }
 
 pub fn read(project_dir: &Path) -> Result<Report, ProjectError> {
@@ -114,84 +108,40 @@ pub fn read(project_dir: &Path) -> Result<Report, ProjectError> {
     Ok(report)
 }
 
-/// Writes the report's files and removes those of pages and visuals that are gone.
-/// Returns the files it wrote: the ones whose contents changed.
-pub fn write(project_dir: &Path, report: &Report) -> Result<Vec<PathBuf>, ProjectError> {
-    let mut written = Vec::new();
-    let dir = project_dir.join(REPORT_DIR);
-    let pages_dir = dir.join("pages");
-    let mut keep_pages: Vec<PathBuf> = Vec::new();
+/// The report's files: where in the project's folder, and what is in each.
+pub fn files(report: &Report) -> Result<Vec<(String, String)>, ProjectError> {
+    let mut out = Vec::new();
+    let checked = |what: &str, id: &str, dir: &str| match safe(id) {
+        true => Ok(()),
+        false => Err(invalid(
+            Path::new(dir),
+            format!("{what} id \"{id}\" is not a plain identifier"),
+        )),
+    };
     for p in &report.pages {
-        if !safe(&p.id) {
-            return Err(invalid(
-                &pages_dir,
-                format!("page id \"{}\" is not a plain identifier", p.id),
-            ));
-        }
-        let pdir = pages_dir.join(&p.id);
-        let vdir = pdir.join("visuals");
-        let mut keep_visuals = Vec::new();
+        let pages = format!("{REPORT_DIR}/pages");
+        checked("page", &p.id, &pages)?;
+        let dir = format!("{pages}/{}", p.id);
         for v in &p.visuals {
-            if !safe(&v.id) {
-                return Err(invalid(
-                    &vdir,
-                    format!("visual id \"{}\" is not a plain identifier", v.id),
-                ));
-            }
-            let path = vdir.join(format!("{}.json", v.id));
-            if write_json(&path, v)? {
-                written.push(path.clone());
-            }
-            keep_visuals.push(path);
+            checked("visual", &v.id, &format!("{dir}/visuals"))?;
+            out.push((format!("{dir}/visuals/{}.json", v.id), json(v)));
         }
-        remove_others(&vdir, &keep_visuals);
-        let page_file = pdir.join("page.json");
-        if write_json(
-            &page_file,
-            &PageFile {
-                id: p.id.clone(),
-                settings: p.settings.clone(),
-                visuals: p.visuals.iter().map(|v| v.id.clone()).collect(),
-            },
-        )? {
-            written.push(page_file);
-        }
-        keep_pages.push(pdir);
+        let page = PageFile {
+            id: p.id.clone(),
+            settings: p.settings.clone(),
+            visuals: p.visuals.iter().map(|v| v.id.clone()).collect(),
+        };
+        out.push((format!("{dir}/page.json"), json(&page)));
     }
-    // Pages that were deleted.
-    if let Ok(entries) = std::fs::read_dir(&pages_dir) {
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() && !keep_pages.contains(&p) {
-                let _ = std::fs::remove_dir_all(&p);
-            }
-        }
-    }
-    let report_file = dir.join("report.json");
-    if write_json(
-        &report_file,
-        &ReportFile {
-            format: REPORT_FORMAT,
-            pages: report.pages.iter().map(|p| p.id.clone()).collect(),
-            filters: report.filters.clone(),
-            diagram: report.diagram.clone(),
-            theme: report.theme.clone(),
-            base_theme: report.base_theme.clone(),
-            bookmarks: report.bookmarks.clone(),
-        },
-    )? {
-        written.push(report_file);
-    }
-    Ok(written)
-}
-
-fn remove_others(dir: &Path, keep: &[PathBuf]) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.extension().is_some_and(|x| x == "json") && !keep.contains(&p) {
-                let _ = std::fs::remove_file(&p);
-            }
-        }
-    }
+    let index = ReportFile {
+        format: REPORT_FORMAT,
+        pages: report.pages.iter().map(|p| p.id.clone()).collect(),
+        filters: report.filters.clone(),
+        diagram: report.diagram.clone(),
+        theme: report.theme.clone(),
+        base_theme: report.base_theme.clone(),
+        bookmarks: report.bookmarks.clone(),
+    };
+    out.push((format!("{REPORT_DIR}/report.json"), json(&index)));
+    Ok(out)
 }

@@ -24,6 +24,7 @@ import { cmd } from "./catalog";
 import { ExportReport } from "./ExportReport";
 import { useShortcut } from "./shortcuts";
 import { groupNotes } from "./exportNotes";
+import { cantWrite } from "./fileTrouble";
 import { folderOf, realTables, type RowChoice, rowsOf, withEnding } from "./templateRows";
 
 /** The folder the last template went to. Only that: what was chosen about rows is asked
@@ -318,18 +319,6 @@ async function write(path: string, rows: TemplateRows, options: TemplateOptions)
 /** What went wrong, and what to do about it. */
 function trouble(e: unknown, path: string): string {
   const t = translate;
-  switch (isApiError(e) ? e.code : "") {
-    case "diskFull":
-      return t("The disk is full. Free some space, or save on another disk: %1", path);
-    case "fileInUse":
-      return t("Another program has the file open. Close it there, or save under another name: %1", path);
-    case "notAllowed":
-      return t("charted may not write there. Choose another folder: %1", path);
-    case "cantWrite":
-      return t("charted couldn't write there. Choose another folder: %1", path);
-    case "realRows":
-      return t("The project changed after you were asked, and more of its tables have real rows now. Nothing was written. Export it again to see them.");
-    default:
-      return errorMessage(e);
-  }
+  if (isApiError(e) && e.code === "realRows") return t("The project changed after you were asked, and more of its tables have real rows now. Nothing was written. Export it again to see them.");
+  return cantWrite(e, path) ?? errorMessage(e);
 }

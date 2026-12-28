@@ -1159,10 +1159,13 @@ pub fn read_stamps(cache: &Path) -> Stamps {
 }
 
 pub fn write_stamps(cache: &Path, stamps: &Stamps) {
-    let _ = crate::atomic::write(
-        &cache.join("sources.json"),
-        serde_json::to_string(stamps).unwrap_or_default().as_bytes(),
-    );
+    let (file, text) = (cache.join("sources.json"), serde_json::to_string(stamps));
+    let text = text.unwrap_or_default();
+    // Every open comes here, mostly with nothing new.
+    if std::fs::read_to_string(&file).is_ok_and(|there| there == text) {
+        return;
+    }
+    let _ = crate::atomic::write(&file, text.as_bytes());
 }
 
 type HashCache = std::collections::HashMap<(String, u64), Option<u64>>;

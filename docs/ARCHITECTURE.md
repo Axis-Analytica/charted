@@ -13,7 +13,11 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 1. The UI sends a `Request` through `transport.rpc` (`ui/src/bridge/transport.ts`). The
    transport is Tauri's IPC in the desktop app, or a WebSocket to
    `charted-headless serve` in a browser (development and end-to-end tests).
-2. `App::handle` (`crates/core/src/api.rs`) applies it and returns the whole `AppState`.
+2. `api::handle` (`crates/core/src/api.rs`) applies it and returns the whole `AppState`.
+   It holds the `App`'s lock for that, except while a save, an export, an import or a new
+   project works on the disk: edits and queries go on then, and requests that need the
+   project whole (`Request::waits`: another save, closing, opening) wait for it
+   (`turn.rs`). `App::handle` is the same for a caller that has the app to itself.
    Rust is the source of truth; the UI replaces its mirror. `AppState.revision` lets
    the UI keep the newer of a reply and a pushed state.
 3. Data travels separately: `transport.data(DataRequest)` returns Arrow IPC bytes (rows)
@@ -68,6 +72,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `fonts.rs` | The user's font library, copied into a project when the report uses a font. |
 | `os.rs` | Per-system helpers: home and state folders, canonical paths, program lookup with PATHEXT, npm shim to `node script` on Windows, process checks. |
 | `projectsdir.rs`, `synced.rs` | Where new projects go (`charted` in the home folder, or the user's choice in `settings.json`), and which cloud service uploads a folder. |
+| `saving.rs`, `atomic.rs`, `turn.rs` | How a save reaches the disk whole (see *A save*), files written safely and flushed together, and whose turn it is on the disk. |
 | `autosave.rs` | Writes the recovery file behind the edits, the newest only; a save, a discard and closing wait for it. |
 | `statemove.rs` | Windows: brings the settings out of the folder the program is installed in, once (see *GOTCHAS*, Platform). |
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
@@ -156,6 +161,31 @@ A project is a plain folder:
   `<state dir>/agent.json`, and which rows charted made up in `<state dir>/made-up.json`.
 - `.cache/`: the DuckDB database, the lock, recovery, source stamps and the agent's
   chat. Never shared; a `.chartedz` bundle leaves it out.
+
+### A save
+
+All of a save reaches the disk or none of it, and the disk is waited for once
+(`saving.rs`). In order:
+
+1. `Project::plan_save` compares the files with what they are to hold. Nothing new: nothing
+   is written, the manifest included.
+2. The new files go to `.cache/saving`. A full disk shows here, before the project is touched.
+3. The journal, `.cache/save.journal`, gets every new text and a mark of every old one, and is
+   flushed. **This is the moment of the save.**
+4. The new files are renamed over the old, the manifest last. The user's request is answered.
+5. In the background, the files are flushed together and the journal is deleted.
+
+Whatever stops charted before step 3 leaves the old project; after it, the next open finishes
+the save from the journal (`saving::recover`). A file that can't be replaced in step 4 is tried
+again for two seconds, and then the others are put back. When files have changed since the
+interruption (another commit checked out), they are left alone and the project says so.
+
+Edits made during a save count as unsaved after it (`History::begin_save` and `end_save`). The
+recovery file they write names both generations, so it holds before and after the save.
+
+An export to Power BI writes the files Power BI opens (`.pbip`, `definition.pbir`,
+`definition.pbism`) last, after a flush of the rest, and takes an earlier export's away first.
+A bundle gets its name once it is flushed, and is unpacked under another name.
 
 ## Keys, menus and leaving
 
@@ -246,11 +276,12 @@ One guard decides (`charted_core::shell::QuitGuard`, wired in
 
 - **Quit** (⌘Q or Ctrl+Q from any focus, the Quit menu item): the UI asks first when it
   knows of changes; otherwise it calls the `quit` command. The shell reads the core
-  under its lock and exits only when nothing is unsaved. If something is, it emits
+  under its lock, once no save, export or import is under way, and exits only when nothing
+  is unsaved. If something is, it emits
   `close-requested`, the UI reads the state again and asks, saves or discards, and
   calls `quit` again.
 - **The window's close button, Alt+F4, the window manager:** `CloseRequested` goes to
-  the guard. Unsaved changes, or a core too busy to say, stop the close and emit
+  the guard. Unsaved changes, or a core too busy to say (work on the disk counts), stop the close and emit
   `close-requested`.
 - **Any other exit** (`RunEvent::ExitRequested` with a code): stopped unless the guard
   confirmed it or nothing is unsaved. An exit with no window left is always let through,

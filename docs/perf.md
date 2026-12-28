@@ -117,3 +117,33 @@ the process's peak; it was 68 MB before the export.
 The peak is the same for each format because it is the query's own grouping, not the
 writing. The files were read back: row counts and distinct keys equal the source's, and
 the sums agree to within floating-point addition in a different order (7 parts in 10^11).
+
+## Saving, exporting and importing (2026-12-28)
+
+Release build, an Apple silicon Mac. The sample with a report of 412 visuals on 12 pages, on
+the internal disk and on a disk image that lies on an external exFAT disk, which also stands
+for a slow Windows disk with a virus scanner. `cargo run --release -p charted-core --example
+savebench -- DIR 3`, the middle of 3 runs. Other work wrote to the external disk all the while,
+before and after alike, so read its times as sizes: one flush there took from 0.1 s to 6 s.
+
+| Step | Files written | Flushes before | After | Internal before | After | Image before | After |
+|---|---|---|---|---|---|---|---|
+| First save of 400 new visuals | 412 (0.5 MB) | 825 | 2 | 3.33 s | 0.08 s | 79 s | 1.0 to 16 s |
+| Save, one visual moved | 2 | 4 | 2 | 0.04 s | 0.03 s | 1.1 s | 0.1 to 0.5 s |
+| Save, 24 visuals moved | 23 | 46 | 2 | 0.20 s | 0.03 s | 4.4 s | 0.2 to 1.1 s |
+| Save, every visual moved | 413 (0.5 MB) | 826 | 2 | 3.61 s | 0.09 s | 101 s | 1.5 to 1.8 s |
+| Export to Power BI, new folder | 444 (2.5 MB) | 888 | 2 | 7.82 s | 0.82 s | 61 s | 3.4 to 3.8 s |
+| The same with data | 444 | 888 | 2 | 7.86 s | 0.89 s | 45 s | 2.1 to 3.0 s |
+| Export again, nothing new | 444, now 0 | 888 | 0 | 7.65 s | 0.92 s | 175 s | 0.8 to 0.9 s |
+| Bundle | 1 (3.3 MB) | 2 | 2 | 0.10 s | 0.11 s | 0.3 s | 0.3 to 0.4 s |
+| Import that export | 434 (0.5 MB) | 874 | 4 | 3.88 s | 0.37 s | 53 s | 2.0 to 2.4 s |
+
+The flushes counted are waits for the disk's own write-out (`atomic::flushes`). A save has two:
+the journal's, which the user waits for, and one for all the files, which nobody waits for.
+(The one can still be counted with the save after it.) Before, the app was locked for the whole
+time. Now an edit made during a save, an export or a bundle waited 67 ms at most.
+
+What the time is now: a save is the journal's flush, and on the image also creating the new
+files (0.6 s for 413). An export is 0.8 s of questions to the data about how the report is drawn
+(`shown.rs`). They ran one after the other, 5 s in all on a busy machine, and now several at a
+time.

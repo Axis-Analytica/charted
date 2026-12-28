@@ -40,6 +40,10 @@ fn known(state_dir: &Path) -> Known {
 
 /// Keeps the fingerprints of tables just made up. When that fails, they count as real.
 pub fn remember(state_dir: &Path, prints: &[String]) {
+    // A project can be made up without the app's lock, beside an agent that adds tables: one
+    // mustn't undo what the other keeps.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
     let mut k = known(state_dir);
     k.tables.retain(|p| !prints.contains(p));
     k.tables.extend(prints.iter().cloned());

@@ -6,6 +6,7 @@ use charted_engine::Database;
 use charted_model::{Model, Visual};
 use charted_tmdl::pbir::{Seen, Shown};
 use serde_json::Value;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::session::Session;
@@ -29,25 +30,42 @@ pub(crate) fn seen_in(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Seen {
     let start = Instant::now();
-    let mut out = Seen::new();
-    for v in model.report.pages.iter().flat_map(|p| &p.visuals) {
+    let out = Mutex::new(Seen::new());
+    // Whether the answer came in time; a query that fails has none to wait for.
+    let look = |(v, sql): &(&Visual, String)| {
         let left = ALL.saturating_sub(start.elapsed());
         if left.is_zero() || cancelled() {
-            break;
+            return false;
         }
-        let Some(sql) = sql(model, schema, v) else {
-            continue;
+        let rows = match db.json_rows_within(sql, ONE.min(left), cancelled) {
+            Ok(Some(rows)) => rows,
+            Ok(None) => return false,
+            Err(_) => return true,
         };
-        let rows = db.json_rows_within(&sql, ONE.min(left), cancelled);
-        let row = rows.ok().flatten().and_then(|r| {
-            let first = r.into_iter().next()?;
-            serde_json::from_str::<Value>(&first).ok()
-        });
+        let row = (rows.first()).and_then(|r| serde_json::from_str::<Value>(r).ok());
         if let Some(row) = row {
+            let mut out = out.lock().unwrap_or_else(|p| p.into_inner());
             out.insert(v.id.clone(), read(v, &row));
         }
+        true
+    };
+    let visuals: Vec<(&Visual, String)> = (model.report.pages.iter())
+        .flat_map(|p| &p.visuals)
+        .filter_map(|v| Some((v, sql(model, schema, v)?)))
+        .collect();
+    // Several at a time; most of the work is planning, which DuckDB does on one thread.
+    let late = Mutex::new(Vec::new());
+    let _ = crate::atomic::each(&visuals, |v| {
+        if !look(v) {
+            late.lock().unwrap_or_else(|p| p.into_inner()).push(v);
+        }
+        Ok::<(), ()>(())
+    });
+    // One that was slowed down by the others gets its time alone.
+    for v in late.into_inner().unwrap_or_else(|p| p.into_inner()) {
+        look(v);
     }
-    out
+    out.into_inner().unwrap_or_else(|p| p.into_inner())
 }
 
 /// The roles whose numbers are drawn with units.

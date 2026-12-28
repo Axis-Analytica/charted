@@ -6,7 +6,8 @@
 
 pub mod api;
 pub mod apptheme;
-mod atomic;
+#[doc(hidden)]
+pub mod atomic;
 mod autosave;
 pub mod bundle;
 pub mod calcgraph;
@@ -37,6 +38,7 @@ pub mod reportfile;
 pub mod reporttheme;
 pub mod roles;
 pub mod sample;
+mod saving;
 pub mod session;
 mod settings;
 pub mod shell;
@@ -45,6 +47,7 @@ pub mod sources;
 mod statemove;
 pub mod stored;
 pub mod synced;
+pub mod turn;
 mod types;
 pub mod updates;
 pub mod visualq;

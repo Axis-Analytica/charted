@@ -40,6 +40,8 @@ pub struct History {
     cursor: usize,
     /// Cursor value at the last save, or `None` if that state is no longer reachable.
     saved: Option<usize>,
+    /// The same for a save that is under way: what it writes, not what came after.
+    saving: Option<usize>,
     limit: Option<usize>,
 }
 
@@ -103,9 +105,8 @@ impl History {
         }
         let inverse = apply_all(model, &changes)?;
         self.entries.truncate(self.cursor);
-        if self.saved.is_some_and(|s| s > self.cursor) {
-            self.saved = None;
-        }
+        let cursor = self.cursor;
+        self.marks(|m| m.filter(|s| *s <= cursor));
         if let Some(g) = group
             && let Some(top) = self.cursor.checked_sub(1).map(|i| &mut self.entries[i])
             && top.group.as_deref() == Some(g)
@@ -113,9 +114,7 @@ impl History {
             top.changes.extend(changes);
             let old = std::mem::replace(&mut top.inverse, inverse);
             top.inverse.extend(old);
-            if self.saved == Some(self.cursor) {
-                self.saved = None;
-            }
+            self.marks(|m| m.filter(|s| *s != cursor));
             return Ok(());
         }
         self.entries.push(HistoryEntry {
@@ -129,7 +128,7 @@ impl History {
             while self.entries.len() > limit {
                 self.entries.remove(0);
                 self.cursor -= 1;
-                self.saved = self.saved.and_then(|s| s.checked_sub(1));
+                self.marks(|m| m.and_then(|s| s.checked_sub(1)));
             }
         }
         Ok(())
@@ -209,11 +208,31 @@ impl History {
     pub fn forget(&mut self) {
         self.entries.clear();
         self.cursor = 0;
-        self.saved = None;
+        self.marks(|_| None);
+    }
+
+    /// Changes the saved marks along with the entries they count.
+    fn marks(&mut self, f: impl Fn(Option<usize>) -> Option<usize>) {
+        self.saved = f(self.saved);
+        self.saving = f(self.saving);
     }
 
     pub fn mark_saved(&mut self) {
         self.saved = Some(self.cursor);
+    }
+
+    /// The model as it is now is being saved. Edits may go on meanwhile.
+    pub fn begin_save(&mut self) {
+        self.saving = Some(self.cursor);
+    }
+
+    /// The save begun last is done (or, not `ok`, failed): the model as it was then is the
+    /// saved one. When that state can't be reached any more, the model counts as unsaved.
+    pub fn end_save(&mut self, ok: bool) {
+        let saving = self.saving.take();
+        if ok {
+            self.saved = saving;
+        }
     }
 
     pub fn is_dirty(&self) -> bool {

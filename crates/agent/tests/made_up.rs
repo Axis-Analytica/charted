@@ -582,3 +582,70 @@ fn no_answer_has_a_real_row_however_the_timing_falls() {
     println!("{seen} answers, {refused} refused");
     assert!(seen > 0 && refused > 0, "{seen} answers, {refused} refused");
 }
+
+/// The same with saves, exports and imports under way, which work without the app's lock, and
+/// with a project of real rows that an import opens in the middle of it.
+#[test]
+fn no_answer_has_a_real_row_while_the_disk_works() {
+    use charted_core::api::handle;
+    let f = Fixture::new();
+    let made = f.queries();
+    let mut real = made.clone();
+    real[0].source = f.csv();
+    let app = f.app;
+    let ask = |r| handle(app, r).unwrap_or_else(|e| panic!("{}", e.message));
+    let at = |name: &str| f.tmp.path().join(name).display().to_string();
+    let export = |name: &str| Request::ExportPbip {
+        dir: at(name),
+        options: None,
+    };
+    let home = f.state().project.unwrap().path;
+    // A Power BI project whose rows are real, to import.
+    ask(Request::ApplyQueries {
+        queries: real.clone(),
+    });
+    ask(export("real"));
+    ask(Request::ApplyQueries {
+        queries: made.clone(),
+    });
+    let done = AtomicBool::new(false);
+    let (mut seen, mut refused) = (0, 0);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for i in 0..6 {
+                std::thread::scope(|s| {
+                    s.spawn(|| ask(Request::Save));
+                    s.spawn(|| ask(export("made")));
+                    for queries in [real.clone(), made.clone()] {
+                        ask(Request::ApplyQueries { queries });
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                    }
+                });
+                ask(Request::ImportPowerBi {
+                    path: at("real/P.pbip"),
+                    dir: Some(at(&format!("in{i}"))),
+                });
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                ask(Request::OpenProject { path: home.clone() });
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+            done.store(true, Ordering::SeqCst);
+        });
+        while !done.load(Ordering::SeqCst) {
+            for (tool, args) in [
+                ("sample_rows", json!({ "table": "Customers" })),
+                ("distinct_values", json!({ "field": "'Customers'[Name]" })),
+                ("query_fields", json!({ "group_by": ["'Customers'[Name]"] })),
+            ] {
+                let o = f.call(tool, args);
+                assert!(!o.text.contains(SECRET), "{tool}: {}", o.text);
+                match o.is_error {
+                    true => refused += 1,
+                    false => seen += 1,
+                }
+            }
+        }
+    });
+    println!("{seen} answers, {refused} refused");
+    assert!(seen > 0 && refused > 0, "{seen} answers, {refused} refused");
+}

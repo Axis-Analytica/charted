@@ -56,9 +56,13 @@ fn invalid(m: impl Into<String>) -> CoreError {
 /// Writes the project in `dir` to `out` (a .chartedz file).
 pub fn write(dir: &Path, out: &Path) -> Result<(), CoreError> {
     let tmp = out.with_extension("chartedz.tmp");
-    let done = write_to(dir, &tmp).and_then(|()| {
-        std::fs::rename(&tmp, out)
-            .map_err(|e| invalid(format!("couldn't write {}: {e}", out.display())))
+    let done = write_to(dir, &tmp, out).and_then(|()| {
+        // The disk has all of it before it gets its name, so a bundle is never a part of one.
+        let folders = crate::atomic::folders([&tmp]);
+        crate::atomic::flush(std::slice::from_ref(&tmp), &[])
+            .and_then(|()| crate::atomic::rename(&tmp, out))
+            .and_then(|()| crate::atomic::flush(&[], &folders))
+            .map_err(|e| CoreError::CantWrite(out.to_path_buf(), e))
     });
     if done.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -66,13 +70,17 @@ pub fn write(dir: &Path, out: &Path) -> Result<(), CoreError> {
     done
 }
 
-fn write_to(dir: &Path, tmp: &Path) -> Result<(), CoreError> {
+fn write_to(dir: &Path, tmp: &Path, out: &Path) -> Result<(), CoreError> {
+    let cant = |e| CoreError::CantWrite(out.to_path_buf(), e);
+    let zipped = |e| match e {
+        zip::result::ZipError::Io(e) => cant(e),
+        e => invalid(e.to_string()),
+    };
     let real = |p: &Path| {
         std::fs::canonicalize(p).map_err(|e| invalid(format!("couldn't read {}: {e}", p.display())))
     };
     let root = real(dir)?;
-    let file = std::fs::File::create(tmp)
-        .map_err(|e| invalid(format!("couldn't create {}: {e}", tmp.display())))?;
+    let file = std::fs::File::create(tmp).map_err(cant)?;
     let mut zip = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
@@ -117,17 +125,16 @@ fn write_to(dir: &Path, tmp: &Path) -> Result<(), CoreError> {
                     stack.push(p);
                 }
             } else if p.is_file() {
-                zip.start_file(&name, opts)
-                    .map_err(|e| invalid(e.to_string()))?;
+                zip.start_file(&name, opts).map_err(zipped)?;
                 buf.clear();
                 std::fs::File::open(&p)
                     .and_then(|mut f| f.read_to_end(&mut buf))
                     .map_err(|e| invalid(format!("couldn't read {}: {e}", p.display())))?;
-                zip.write_all(&buf).map_err(|e| invalid(e.to_string()))?;
+                zip.write_all(&buf).map_err(cant)?;
             }
         }
     }
-    zip.finish().map_err(|e| invalid(e.to_string()))?;
+    zip.finish().map_err(zipped)?;
     Ok(())
 }
 
@@ -180,27 +187,39 @@ fn unpack_within(
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "Project".into());
+    // Made under another name, so that a bundle which was stopped halfway isn't taken for a
+    // project. One of these that is here was.
+    let making = parent.join(format!(".{stem}.unpacking"));
+    let _ = std::fs::remove_dir_all(&making);
+    std::fs::create_dir_all(&making)
+        .map_err(|e| invalid(format!("couldn't create {}: {e}", making.display())))?;
+    let extracted = extract(&mut zip, &making, max_bytes).and_then(|files| {
+        crate::atomic::flush(&files, &crate::atomic::folders(&files))
+            .map_err(|e| invalid(crate::atomic::explain(&making, &e)))
+    });
+    if let Err(e) = extracted {
+        // Half a project is no use, and may be large. The folder is one we just made.
+        let _ = std::fs::remove_dir_all(&making);
+        return Err(e);
+    }
     let mut dir = parent.join(&stem);
     let mut k = 2;
     while dir.exists() {
         dir = parent.join(format!("{stem} {k}"));
         k += 1;
     }
-    std::fs::create_dir_all(&dir)
+    crate::atomic::rename(&making, &dir)
         .map_err(|e| invalid(format!("couldn't create {}: {e}", dir.display())))?;
-    let extracted = extract(&mut zip, &dir, max_bytes);
-    if extracted.is_err() {
-        // Half a project is no use, and may be large. The folder is one we just made.
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    extracted.map(|()| dir)
+    Ok(dir)
 }
 
+/// Unpacks into `dir`, and gives the files.
 fn extract(
     zip: &mut zip::ZipArchive<std::fs::File>,
     dir: &Path,
     max_bytes: u64,
-) -> Result<(), CoreError> {
+) -> Result<Vec<PathBuf>, CoreError> {
+    let mut files = Vec::new();
     let mut left = max_bytes;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(|e| invalid(e.to_string()))?;
@@ -235,8 +254,9 @@ fn extract(
             });
         }
         left -= written;
+        files.push(path);
     }
-    Ok(())
+    Ok(files)
 }
 
 #[cfg(test)]

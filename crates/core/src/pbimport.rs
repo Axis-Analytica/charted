@@ -767,6 +767,7 @@ fn make_project(
         }
     }
     project.manifest.stored = written.tables;
+    crate::project::flush_data(&dir)?;
     project.save()?;
     let m = &project.model;
     let report = ImportReport {

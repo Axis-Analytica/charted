@@ -33,9 +33,10 @@ fn save(app: &mut App) -> Vec<std::path::PathBuf> {
 #[test]
 fn a_save_writes_only_what_changed() {
     let (_dir, mut app) = sample();
-    // Nothing changed since the sample was made: only the manifest (its generation).
+    // Nothing changed since the sample was made: nothing is written, not even the
+    // manifest, so git has nothing to show either.
     let written = save(&mut app);
-    assert_eq!(names(&written), ["Harbor & Pine.charted"]);
+    assert!(written.is_empty(), "{written:?}");
 
     // Renaming the blank page touches that page's file, not the overview's thirteen,
     // nor the model, nor the queries.

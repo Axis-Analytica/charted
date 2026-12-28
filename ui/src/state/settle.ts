@@ -3,9 +3,10 @@
 // right after a save must wait for the save, not ask about changes that are being saved.
 import type { Request } from "../bridge/generated/Request";
 
-/** A save, and what changes the project: the edits that may still be under way with it. A
- * refresh or an import can take minutes, and leaving doesn't wait for those. */
-const DECIDES: ReadonlySet<Request["type"]> = new Set<Request["type"]>(["save", "commit", "undo", "redo", "undoGroup"]);
+/** A save (a bundle starts with one), and what changes the project: the edits that may still
+ * be under way with it. A refresh or an import can take minutes, and leaving doesn't wait
+ * for those. */
+const DECIDES: ReadonlySet<Request["type"]> = new Set<Request["type"]>(["save", "saveBundle", "commit", "undo", "redo", "undoGroup"]);
 export const decides = (request: Pick<Request, "type">) => DECIDES.has(request.type);
 
 const under = new Set<Promise<unknown>>();

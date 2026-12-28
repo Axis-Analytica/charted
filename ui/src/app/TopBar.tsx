@@ -12,6 +12,7 @@ import { Mark } from "../kit/Mark";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { useRoving } from "../kit/roving";
 import { useFit } from "../kit/useFit";
+import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { commandDef } from "./catalog";
 import { CommandButton, commandEntry, useCommands } from "./commandViews";
@@ -32,9 +33,10 @@ export function TopBar({ project }: { project: ProjectSnapshot }) {
   const commands = useCommands();
   const hidden = useLayout().hidden;
   const view = useReport((s) => s.view);
+  const saving = useApp((s) => s.saving);
   const row = useRef<HTMLDivElement>(null);
   const layoutName = useLayoutName();
-  const level = useFit(row, LEVELS, [project.name, project.dirty, layoutName, t("Command palette"), t("Export"), t("File"), t("Layout")].join("\n"));
+  const level = useFit(row, LEVELS, [project.name, project.dirty, saving, layoutName, t("Command palette"), t("Export"), t("File"), t("Layout")].join("\n"));
   const roving = useRoving(row);
   const entries = (ids: (string | null)[]): (MenuEntry | null)[] =>
     ids.flatMap((id) =>
@@ -79,7 +81,7 @@ export function TopBar({ project }: { project: ProjectSnapshot }) {
               <CommandButton id="redo" label={project.redoLabel ? t("Redo %1", t(project.redoLabel)) : t("Redo")} disabled={!project.redoLabel} />
             </>
           )}
-          <CommandButton id="save" text disabled={!project.dirty} />
+          <CommandButton id="save" text disabled={!project.dirty} busy={saving ? t("Saving…") : undefined} />
         </div>
         <span className="toolbar-space" data-spacer />
         {level === 0 ? (

@@ -2270,5 +2270,11 @@
   "charted makes them from the names and types of your tables; your own rows aren't used. A visual that asks for one date or value can be empty.": "ينشئها charted من أسماء جداولك وأنواعها، ولا تُستخدم صفوفك. وقد يبقى مرئي يطلب تاريخًا أو قيمة بعينها فارغًا.",
   "charted may not write there. Choose another folder: %1": "لا يُسمح لـ charted بالكتابة هناك. اختر مجلدًا آخر: %1",
   "rows inside its Power Query": "صفوف داخل Power Query الخاص بها",
-  "charted couldn't write there. Choose another folder: %1": "تعذّرت على charted الكتابة هناك. اختر مجلدًا آخر: %1"
+  "charted couldn't write there. Choose another folder: %1": "تعذّرت على charted الكتابة هناك. اختر مجلدًا آخر: %1",
+  "The disk is full. Free some space, then save again: %1": "القرص ممتلئ. أفرغ بعض المساحة، ثم احفظ مرة أخرى: %1",
+  "Another program has the file open, such as OneDrive, Dropbox or a virus scanner. Close it there or wait a moment, then save again: %1": "الملف مفتوح في برنامج آخر، مثل OneDrive أو Dropbox أو برنامج مكافحة فيروسات. أغلقه هناك أو انتظر لحظة، ثم احفظ مرة أخرى: %1",
+  "The file is read-only, or charted may not write there. Change that, then save again: %1": "الملف للقراءة فقط، أو لا يُسمح لـ charted بالكتابة هناك. غيّر ذلك، ثم احفظ مرة أخرى: %1",
+  "The project wasn't saved": "لم يُحفظ المشروع",
+  "Its files are as they were, and your changes are still here.": "ملفاته كما كانت، وتغييراتك ما زالت هنا.",
+  "The export wasn't finished": "لم يكتمل التصدير"
 }

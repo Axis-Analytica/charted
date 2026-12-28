@@ -5,6 +5,7 @@ import { Button as AriaButton, Tooltip, TooltipTrigger } from "react-aria-compon
 import { useT } from "../i18n";
 import { Kbd } from "../kit/Kbd";
 import type { MenuEntry } from "../kit/Menu";
+import { Spinner } from "../kit/misc";
 import { commandDef, plain } from "./catalog";
 import { type Shortcut, useShortcuts } from "./shortcuts";
 
@@ -36,11 +37,13 @@ export function commandEntry(id: string, commands: Registered, t: T, o: { label?
 
 /** A command's button. With `text` its short name is drawn; the tooltip has the full
  * name and the key when they say more than the button does. */
-export function CommandButton({ id, text, label, disabled, hide }: { id: string; text?: boolean; label?: string; disabled?: boolean; hide?: string }) {
+export function CommandButton({ id, text, label, disabled, hide, busy }: { id: string; text?: boolean; label?: string; disabled?: boolean; hide?: string; busy?: string }) {
   const { t } = useT();
   const s = useShortcuts((r) => r.shortcuts.get(id));
   const def = commandDef(id)!;
   const Icon = def.icon;
+  // The same button, so that the focus stays where it is.
+  if (busy) return <ToolButton name={busy} text={busy} icon={<Spinner size={13} />} command={hide ?? def.hide} onPress={() => {}} />;
   const full = label ?? plain(t(s?.label ?? def.label));
   const short = def.short ? t(def.short) : full;
   // What is drawn must be in the name, so that saying it to voice control works.

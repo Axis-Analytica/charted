@@ -2190,5 +2190,11 @@
   "charted makes them from the names and types of your tables; your own rows aren't used. A visual that asks for one date or value can be empty.": "charted laver dem ud fra tabellernes navne og typer; dine egne rækker bruges ikke. En visualisering, der spørger efter én dato eller værdi, kan være tom.",
   "charted may not write there. Choose another folder: %1": "charted må ikke skrive der. Vælg en anden mappe: %1",
   "rows inside its Power Query": "rækker i dens Power Query",
-  "charted couldn't write there. Choose another folder: %1": "charted kunne ikke skrive der. Vælg en anden mappe: %1"
+  "charted couldn't write there. Choose another folder: %1": "charted kunne ikke skrive der. Vælg en anden mappe: %1",
+  "The disk is full. Free some space, then save again: %1": "Disken er fuld. Frigør plads, og gem igen: %1",
+  "Another program has the file open, such as OneDrive, Dropbox or a virus scanner. Close it there or wait a moment, then save again: %1": "Et andet program har filen åben, for eksempel OneDrive, Dropbox eller et antivirusprogram. Luk den der, eller vent et øjeblik, og gem igen: %1",
+  "The file is read-only, or charted may not write there. Change that, then save again: %1": "Filen er skrivebeskyttet, eller charted må ikke skrive der. Ret det, og gem igen: %1",
+  "The project wasn't saved": "Projektet blev ikke gemt",
+  "Its files are as they were, and your changes are still here.": "Projektets filer er, som de var, og dine ændringer er her stadig.",
+  "The export wasn't finished": "Eksporten blev ikke færdig"
 }

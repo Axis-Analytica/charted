@@ -11,6 +11,7 @@ const later = () => {
 describe("waiting for what is under way", () => {
   it("counts saves and edits, not a refresh", () => {
     expect(decides({ type: "save" })).toBe(true);
+    expect(decides({ type: "saveBundle" })).toBe(true);
     expect(decides({ type: "commit" })).toBe(true);
     expect(decides({ type: "refresh" } as never)).toBe(false);
     expect(decides({ type: "state" })).toBe(false);

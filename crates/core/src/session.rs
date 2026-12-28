@@ -5,13 +5,15 @@ use charted_engine::{Database, DbError, DbOptions, sql};
 use charted_model::{Change, ChangeError, ColumnKind, ColumnProperty, History, Model};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use ts_rs::TS;
 
-use crate::atomic;
+use crate::api::InFlight;
 use crate::dataview::{self, SharedIndexes, View, ViewSpec};
 use crate::postgres::Connection;
 use crate::project::{Project, ProjectError};
+use crate::saving::{Disk, Pending};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
@@ -56,6 +58,9 @@ impl CoreError {
         match self {
             CoreError::Project(ProjectError::NotAProject { .. }) => "notAProject",
             CoreError::Project(ProjectError::TooNew { .. }) => "tooNew",
+            CoreError::Project(
+                ProjectError::NotSaved { code, .. } | ProjectError::NotExported { code, .. },
+            ) => code,
             CoreError::Project(_) => "project",
             CoreError::Change(_) => "invalidChange",
             CoreError::Db(_) => "database",
@@ -97,7 +102,10 @@ impl CoreError {
             }
             CoreError::Postgres(p) => serde_json::to_string(p).ok(),
             CoreError::PowerBiDesktopFile(kind) => Some(kind.name().into()),
-            CoreError::CantWrite(path, _) => Some(path.display().to_string()),
+            CoreError::CantWrite(path, _)
+            | CoreError::Project(
+                ProjectError::NotSaved { path, .. } | ProjectError::NotExported { path, .. },
+            ) => Some(path.display().to_string()),
             _ => None,
         }
     }
@@ -186,32 +194,113 @@ pub struct ProjectSnapshot {
 #[serde(rename_all = "camelCase")]
 struct RecoveryFile {
     generation: u64,
+    /// The generation of the save that was under way when this was written. These edits came
+    /// after what it saves, so they go on from that one just as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saving: Option<u64>,
     saved_at: u64,
     model: Model,
 }
 
 /// Prevents two charted windows editing the same project.
-struct Lock {
+pub(crate) struct Lock {
     path: PathBuf,
 }
 
+/// The running program that has the project with this cache open. It may be this one.
+pub(crate) fn holder(cache: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(cache.join("lock")).ok()?;
+    let pid = text.trim().parse::<u32>().ok()?;
+    (pid == std::process::id() || crate::os::pid_alive(pid)).then_some(pid)
+}
+
 impl Lock {
-    fn acquire(cache: &Path) -> Result<Self, CoreError> {
-        let path = cache.join("lock");
-        if let Ok(text) = std::fs::read_to_string(&path)
-            && let Ok(pid) = text.trim().parse::<u32>()
-            && pid != std::process::id()
-            && crate::os::pid_alive(pid)
-        {
+    pub(crate) fn acquire(cache: &Path) -> Result<Self, CoreError> {
+        if let Some(pid) = holder(cache).filter(|pid| *pid != std::process::id()) {
             return Err(CoreError::Locked { pid });
         }
-        atomic::write(&path, std::process::id().to_string().as_bytes()).map_err(|source| {
-            ProjectError::Io {
+        let path = cache.join("lock");
+        // Nothing waits for the disk: after a power cut nobody has the project open.
+        std::fs::create_dir_all(cache)
+            .and_then(|()| std::fs::write(&path, std::process::id().to_string()))
+            .map_err(|source| ProjectError::Io {
                 path: path.clone(),
                 source,
-            }
-        })?;
+            })?;
         Ok(Self { path })
+    }
+}
+
+/// A save, ready to run without the session: see [`Session::begin_save`].
+pub(crate) struct SaveJob {
+    project: Project,
+    /// The library of fonts to copy the report's from.
+    fonts: Option<PathBuf>,
+    done: Arc<Mutex<Option<Saved>>>,
+    held: crate::turn::Held,
+    /// The project stays locked until its save is over.
+    lock: Arc<Lock>,
+    in_flight: InFlight,
+    disk: Arc<dyn Disk>,
+}
+
+/// How a save ended: the generation it wrote, or none when it failed.
+struct Saved(Option<u64>);
+
+impl SaveJob {
+    /// Writes the project. The session takes the outcome in at `end_save`.
+    pub fn run(self) -> Result<(), CoreError> {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.write()));
+        let (pending, result) = match result {
+            Ok(Ok((generation, pending))) => {
+                self.done(Some(generation));
+                (pending, Ok(()))
+            }
+            failed => {
+                self.done(None);
+                let why = || CoreError::Invalid("couldn't save: something went wrong".into());
+                (None, failed.unwrap_or_else(|_| Err(why())).map(|_| ()))
+            }
+        };
+        let Some(pending) = pending else {
+            return result;
+        };
+        // The save has happened, whatever comes: nobody waits for the rest of it but the
+        // next save and closing.
+        let Self {
+            held,
+            lock,
+            in_flight,
+            disk,
+            ..
+        } = self;
+        let settle = move || {
+            crate::project::settle(&pending, &*disk);
+            drop((lock, in_flight));
+            drop(held);
+        };
+        let thread = std::thread::Builder::new().name("charted-save".into());
+        // With no thread to spare the journal stays, and the next save or open settles it.
+        if let Err(e) = thread.spawn(settle) {
+            tracing::warn!("the save is left to settle later: {e}");
+        }
+        result
+    }
+
+    fn write(&self) -> Result<(u64, Option<Pending>), CoreError> {
+        if let Some(library) = &self.fonts {
+            let report = serde_json::to_value(&self.project.model.report).unwrap_or_default();
+            crate::fonts::bundle(library, &self.project.dir, &report)?;
+        }
+        let Some(plan) = self.project.plan_save()? else {
+            return Ok((self.project.manifest.generation, None));
+        };
+        let generation = plan.generation();
+        Ok((generation, Some(plan.carry_out(&*self.disk)?)))
+    }
+
+    fn done(&self, generation: Option<u64>) {
+        *self.done.lock().unwrap_or_else(|p| p.into_inner()) = Some(Saved(generation));
     }
 }
 
@@ -440,7 +529,21 @@ pub struct Session {
     /// Cached CSV copies of the Excel sheets the queries read, and how the columns of
     /// PostgreSQL tables are read.
     sheets: std::collections::BTreeMap<String, String>,
-    _lock: Lock,
+    /// Taken by a save until the disk has it.
+    turn: crate::turn::Turn,
+    /// The generation of the save under way.
+    saving: Option<u64>,
+    /// How it ended, until `end_save` takes that in.
+    saved: Arc<Mutex<Option<Saved>>>,
+    disk: Arc<dyn Disk>,
+    lock: Arc<Lock>,
+}
+
+/// Closing waits for the disk to have the last save.
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.turn.wait();
+    }
 }
 
 impl Session {
@@ -450,8 +553,19 @@ impl Session {
 
     /// Opens a project, loading any table whose data isn't cached yet.
     pub fn open_with(path: &Path, consent: crate::sources::Consent) -> Result<Self, CoreError> {
-        let mut project = Project::open(path)?;
-        let lock = Lock::acquire(&project.cache_dir())?;
+        let dir = crate::project::folder(path);
+        let mut lock = None;
+        let mut warning = None;
+        if crate::saving::is_pending(dir) {
+            lock = Some(Lock::acquire(&dir.join(crate::project::CACHE_DIR))?);
+            warning = crate::saving::recover(dir, &crate::saving::Real)?;
+        }
+        let mut project = Project::read(path)?;
+        project.warnings.extend(warning);
+        let lock = match lock {
+            Some(l) => l,
+            None => Lock::acquire(&project.cache_dir())?,
+        };
         let db = open_cache(&project)?;
         dataview::attach(&db)?;
         let network = crate::sources::Network::read(consent.state_dir.as_deref(), &project.dir);
@@ -615,11 +729,11 @@ impl Session {
         };
         crate::sources::write_stamps(&project.cache_dir(), &stamps);
         let recovery = read_recovery(&project).and_then(|r| {
-            (r.generation == project.manifest.generation && r.model != project.model).then_some(
-                RecoveryInfo {
-                    saved_at: r.saved_at,
-                },
-            )
+            let now = project.manifest.generation;
+            let follows = r.generation == now || r.saving == Some(now);
+            (follows && r.model != project.model).then_some(RecoveryInfo {
+                saved_at: r.saved_at,
+            })
         });
         let schema = crate::visualq::Schema::read(&db, &project.model);
         let mut session = Self {
@@ -640,7 +754,11 @@ impl Session {
             network,
             unloaded,
             sheets,
-            _lock: lock,
+            turn: Default::default(),
+            saving: None,
+            saved: Default::default(),
+            disk: Arc::new(crate::saving::Real),
+            lock: Arc::new(lock),
         };
         session.refresh_calculated();
         Ok(session)
@@ -1924,11 +2042,57 @@ impl Session {
     }
 
     pub fn save(&mut self) -> Result<(), CoreError> {
-        self.project.save()?;
-        self.history.mark_saved();
-        self.autosave.remove();
-        self.recovery = None;
-        Ok(())
+        let done = self.begin_save(None).run();
+        self.end_save();
+        self.autosave.settled();
+        done
+    }
+
+    #[cfg(test)]
+    pub(crate) fn save_to(&mut self, disk: Arc<dyn Disk>) {
+        self.disk = disk;
+    }
+
+    /// The turn a save has until the disk has all of it.
+    pub(crate) fn turn(&self) -> &crate::turn::Turn {
+        &self.turn
+    }
+
+    /// Takes the project as it is now to be saved. The job runs without the session, which
+    /// can be edited meanwhile, and `end_save` takes in how it went. Waits for an earlier
+    /// save to be over.
+    pub(crate) fn begin_save(&mut self, fonts: Option<PathBuf>) -> SaveJob {
+        let held = self.turn.take();
+        self.end_save();
+        self.history.begin_save();
+        self.saving = Some(self.project.manifest.generation + 1);
+        SaveJob {
+            project: self.project.clone(),
+            fonts,
+            done: self.saved.clone(),
+            held,
+            lock: self.lock.clone(),
+            in_flight: InFlight::new(),
+            disk: self.disk.clone(),
+        }
+    }
+
+    /// Takes in how the last save went, if that isn't done yet: what it wrote counts as
+    /// saved, and edits made since are kept for recovery on top of it.
+    pub(crate) fn end_save(&mut self) {
+        let ended = self.saved.lock().unwrap_or_else(|p| p.into_inner()).take();
+        let Some(Saved(generation)) = ended else {
+            return;
+        };
+        self.history.end_save(generation.is_some());
+        // One that failed can still be finished by the next open (`SaveUnfinished`), so
+        // edits go on being kept on top of either.
+        if let Some(generation) = generation {
+            self.saving = None;
+            self.project.saved_as(generation);
+            self.recovery = None;
+            self.write_recovery();
+        }
     }
 
     /// Replaces the model with the autosaved one. The restore itself is undoable.
@@ -2059,6 +2223,7 @@ impl Session {
         }
         let file = RecoveryFile {
             generation: self.project.manifest.generation,
+            saving: self.saving,
             saved_at: now(),
             model: self.project.model.clone(),
         };
