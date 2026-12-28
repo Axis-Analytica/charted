@@ -37,6 +37,9 @@ async function command(page: Page, name: string) {
 }
 async function open(page: Page) {
   await command(page, "Check for updates");
+  // The command is there once the app knows that this copy has updates, which can be after
+  // the window is. Enter before that runs nothing, and the palette stays open.
+  await expect(page.getByRole("option", { name: "Check for updates" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeVisible();
 }

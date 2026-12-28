@@ -43,6 +43,18 @@ rules agents most often break.
 - **End-to-end specs share one sample project.** Undo what a spec changes. Don't assume
   page names: earlier specs rename and add pages.
 
+## Where knowledge of Power BI comes from
+
+- **Use public sources, and name them:** Microsoft's documentation and open specifications,
+  its published schemas and samples, open-source projects under their licences, the files
+  Power BI writes, and what charted's own tests of Power BI show.
+- **Never use decompiled or disassembled Microsoft code, or notes made from it.** Don't open
+  such material, and don't decompile anything to find out how Power BI does it.
+- **Write words of your own.** Don't copy the text of Microsoft's documentation or products,
+  beyond the names a user has to see.
+- When no public source says how something works, try it in Power BI and record what you did
+  (`conformance/`, `docs/pbir-shapes.md`), or leave it out and say so in KNOWN-LIMITS.md.
+
 ## Asking first
 
 Pushing, tagging a release, and publishing to the AUR or omarchy-pkgs need the
