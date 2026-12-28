@@ -18,7 +18,7 @@ file is the full list.
 <!-- site:limits -->
 ### Files
 
-- A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`).
+- A `.pbix` is read, never written. charted saves a project of its own, and exports Power BI projects (`.pbip`) and templates (`.pbit`).
 - An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
 - One exported project, Harbor & Pine, was refreshed in Power BI Desktop from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates opened there with their sample rows and look close to charted's ([what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)). A template's real source hasn't been tried, and other numbers weren't compared. The model part of an export has been published to the Power BI Service and queried there.
 - A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.
@@ -345,10 +345,21 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
   and on a Mac for any service in *Locations* of the Finder. Nextcloud, backups and company
   tools that copy a folder are not. macOS doesn't say plainly whether iCloud has Documents
   and Desktop, so for those charted can only say that it may.
-- `charted export pbit` is an experiment. Power BI Desktop opens such a file, asks for the
+- **A template (`.pbit`).** Power BI Desktop opens such a file, asks for the
   parameters and loads the sample rows (seen on 2026-12-27). *Real source* hasn't been
   tried there. Tables with several partitions keep them,
-  and have no sample rows. **(unverified)**
+  and have no sample rows. **(unverified)** A template without rows wasn't tried there either.
+- **Made-up rows in the place of real ones** leave visuals empty that filter on what charted
+  can't foresee: a relative month, a value of a calculated column, a date in a range of its own.
+  Of 95 visuals in seven of Microsoft's samples, 11 were empty.
+- **An agent with a shell of its own** isn't held back by the question that
+  `--include-real-rows` asks if it runs charted in a terminal it types into. It can read the
+  project's files without charted too. The agent in charted has no shell.
+- **Real rows written into Power Query by hand** are noticed when they are given straight to the
+  function that makes a table of them (`#table`, `Table.FromRows`, …) or packed as Power BI
+  does. A list that M first gives a name to isn't, and goes into any export.
+- A template's Power Query reads the subfolders of a folder source too (`Folder.Files`); charted
+  reads the folder alone.
 - charted never writes a `.pbix`: it saves its own project and exports Power BI projects.
 - Of a report's filters, lists of values, comparisons, *contains*, *starts with* and two
   conditions with and/or are read. Top N, relative dates and conditions on totals come in

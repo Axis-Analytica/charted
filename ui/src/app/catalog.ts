@@ -36,6 +36,7 @@ import {
   FileDown,
   FileInput,
   FilePlus2,
+  FileStack,
   FileText,
   FileUp,
   Filter,
@@ -139,6 +140,7 @@ export const COMMANDS = defs({
   "import-pbip": { label: "Import Power BI project…", icon: FileInput, group: "File", hide: "file-import-pbip" },
   "import-ossie": { label: "Import Apache Ossie model…", icon: FileUp, group: "File", hide: "file-import-ossie" },
   "export-pbip": { label: "Export Power BI project…", icon: FolderOutput, group: "File", hide: "file-export-pbip" },
+  "export-pbit": { label: "Export Power BI template (.pbit)…", icon: FileStack, group: "File", hide: "file-export-pbit" },
   "export-ossie": { label: "Export Apache Ossie model…", icon: FileDown, group: "File", hide: "file-export-ossie" },
   "export-pdf": { label: "Export to PDF…", icon: FileText, group: "File", hide: "file-export-pdf" },
   // Views

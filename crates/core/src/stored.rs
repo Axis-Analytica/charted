@@ -405,7 +405,9 @@ pub fn settle(db: &Database, model: &Model, stored: &mut StoredTables, skipped: 
         let left = COMPARE_ALL.saturating_sub(start.elapsed()).min(COMPARE_ONE);
         let result = match compare {
             Ok(_) if left.is_zero() => Ok(None),
-            Ok(sql) => db.json_rows_within(&sql, left).map_err(|e| e.to_string()),
+            Ok(sql) => db
+                .json_rows_within(&sql, left, &|| false)
+                .map_err(|e| e.to_string()),
             Err(e) => Err(e),
         };
         match result {

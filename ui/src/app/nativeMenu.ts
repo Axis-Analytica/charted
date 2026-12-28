@@ -178,6 +178,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         command("import-ossie", { hide: "file-import-ossie" }),
         SEPARATOR,
         command("export-pbip", { hide: "file-export-pbip" }),
+        command("export-pbit", { hide: "file-export-pbit" }),
         command("export-ossie", { hide: "file-export-ossie" }),
         command("export-pdf", { hide: "file-export-pdf" }),
         command("visual-export"),

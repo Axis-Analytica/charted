@@ -1308,3 +1308,15 @@ fn a_filter_value_of_the_wrong_kind_says_what_the_column_holds() {
     );
     assert!(text.contains("holds whole numbers"), "{text}");
 }
+
+/// Rows of someone's data leave the computer in a template only when a person says so in
+/// the app or at a terminal: no tool makes one, or any other file.
+#[test]
+fn no_tool_exports() {
+    for t in charted_agent::tools::list() {
+        let all = format!("{} {}", t.name, t.input_schema).to_lowercase();
+        for word in ["export", "pbit", "real_rows", "realrows"] {
+            assert!(!all.contains(word), "{} takes {word}", t.name);
+        }
+    }
+}

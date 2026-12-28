@@ -330,6 +330,13 @@ section for the area you are about to change. The layout of the code is in
   drift. A line the TMDL writer learns to write that TMSL has another shape for fails there
   with "a line that isn't known", or in the tests, which read both back
   (`crates/tmdl/tests/both`).
+- **A query that says its rows are made up doesn't prove it.** The cache database keeps a table
+  as it was last loaded, also when the change of its query was never saved. The template export
+  compares the table with the query's files (`is_so` in `crates/core/src/pbit.rs`), and counts
+  it as real when they differ.
+- **Rows can be in a query's text**, in M, or in charted's own note on a query (`chartedQuery`),
+  and not only in its table. `rows_left` looks through the finished model for all three; a new
+  place for rows has to be added there and to `nothing_with_rows_gets_past_the_last_look`.
 - **Words for formatting come from Microsoft's theme schema**, never from Power BI's menus:
   the two differ (`Fit` is "Stretch" in the menu, `Normal` is "Fit", `Data` is "Data
   value"), and case matters (`Left` in tables, `left` in titles). A wrong one imports

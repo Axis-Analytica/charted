@@ -593,11 +593,15 @@ made-up data, and it opens in Power BI Desktop. The decisions behind each stage 
 - The trial decides: if Power BI Desktop refuses such a file, the handover is the PBIP
   export, and the choice of sample or real is looked at again.
 - PBIP stays, for teams using git.
-- **Built as an experiment** (command line only): the package, the model as TMSL made from
+- **Built:** the package, the model as TMSL made from
   the same TMDL as the PBIP, up to about 10,000 rows with matching keys, *Sample data* or
-  *Real source*, and a card that says which. Rows that aren't made up need
-  `--include-real-rows`. charted opens its own files with the rows.
-  The trial files of `pbit-spike` and its list of checks are still what the owner tries first.
+  *Real source*, and a card that says which. charted opens its own files with the rows.
+  Power BI Desktop opened six of them with their sample rows (2026-12-27).
+- **In the app** since 2026-12-28: File menu, Export menu and command palette, with a dialog
+  that says whose rows go along and what Power BI will ask. Real rows are replaced by made-up
+  ones unless a person chooses otherwise, twice. The agent has no tool for it.
+- **Left:** *Real source* in Power BI Desktop, from a SQL Server and from a folder, and a
+  template without rows.
 
 **Stage 24. Start from a schema.** *Launch. M. Standard.*
 - Paste `CREATE TABLE` statements or a list of tables and columns, check the result, add

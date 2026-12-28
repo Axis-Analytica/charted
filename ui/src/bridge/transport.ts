@@ -20,6 +20,8 @@ export interface PickOptions {
   filters?: { name: string; extensions: string[] }[];
   /** Choose where to save a new file, suggesting this name. */
   saveAs?: string;
+  /** The folder the dialog opens in, when it is still there. */
+  folder?: string;
 }
 
 export interface Transport {

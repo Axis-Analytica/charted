@@ -260,16 +260,38 @@ what the [export report](#the-export-report) names.
 Optionally the export copies the data files and sets the folder Power BI reads them from,
 for opening it on another machine.
 
-### A template (`.pbit`), as an experiment
+### A template (`.pbit`)
 
-`charted export pbit <project> <file>.pbit` writes the report and its model as one file.
-Power BI Desktop opens these with their sample rows: the six samples were tried in December
-2026. *Real source* hasn't been tried there, so it is on the command line only.
+*File → Export Power BI template (.pbit)…* (also in the *Export* menu and the command palette),
+or `charted export pbit <project> <file>.pbit`, writes the report and its model as one file, to
+hand to someone with Power BI Desktop. It opens such files with their sample rows: the six
+samples were tried in December 2026. *Real source* hasn't been tried there.
 
-- **Your data stays out unless you say so.** A template is made to be handed to others. When
-  any of its rows would be real, the command writes nothing and names the tables. That
-  covers typed-in tables, and made-up tables with real rows merged or appended to them.
-  `--include-real-rows` puts them in.
+Before anything is written, the dialog says what looks different in Power BI, whose rows the
+file holds, what Power BI asks whoever opens it, and what else goes along.
+
+- **Your rows stay out unless you say so.** A template is made to be handed to others, and
+  everyone who gets the file can read every row in it. Rows that were made up to begin with
+  (*Start from a schema*) go in as they are. For tables with real rows, typed-in ones too, and
+  made-up ones with real rows merged or appended to them, the dialog names each with how many
+  rows would fit, and offers:
+  - **Made-up rows instead** (the default). charted makes them from the tables' names, types and
+    relationships, and none of your rows are read for it. Values that a filter or a formula
+    names, such as `"Bikes"`, are among them, and dates end in the year the report asks about, so
+    most visuals draw. In seven of Microsoft's sample reports 84 of 95 did; those that ask
+    for something charted can't foresee (a relative month, a value of a calculated column) are
+    empty.
+  - **No rows for these tables.** Their visuals are empty until the real source is read.
+  - **The real rows.** This needs the choice, a tick that everyone who gets the file may read
+    them, and its own button. It is asked again for every export and never remembered.
+- **On the command line** the same choices are `--rows made-up` and `--rows none`. Without
+  either, a project with real rows gives no file. `--include-real-rows` asks for the project's
+  name at a terminal, so that a script or an agent can't say yes for you.
+- **The agent can't make one.** It has no tool that writes a file for others, and tells you
+  where the menu is.
+- **What else is in the file**, whatever you choose: values picked in filters, slicers,
+  bookmarks and colors; the folders outside the project, web addresses and servers that
+  queries name; the text of measures and of Power Query. The dialog lists the first two.
 - **Rows to draw from.** The file holds about 10,000 rows at most. Small tables and the date
   table are whole; larger ones are thinned, and a table that others look up keeps the rows
   they need.
@@ -277,10 +299,12 @@ Power BI Desktop opens these with their sample rows: the six samples were tried 
   source*, which reads what the project's queries read. Tables from a schema, with made-up
   rows, read the table they stand for, under the schema and name it was pasted with, from a
   SQL Server whose *Server* and *Database* are asked for too. The steps of their queries
-  follow. Tables typed in have only their rows.
-- **A card** under the first page says when the data is a sample or made up.
+  follow. Files are read from a folder that is asked for (*SourceFolder*, which has to end in a
+  `\`). Typed-in tables have only their rows: without those they are empty on the real source.
+- **A card** under the first page says when the data is a sample, made up or left out.
 - charted opens its own templates with their rows. Where the real ones are read isn't kept
-  then: the project the template came from has that.
+  then: the project the template came from has that. Their rows count as real there, since
+  nothing in a file proves that they are made up.
 
 ### How far the export has been checked
 
