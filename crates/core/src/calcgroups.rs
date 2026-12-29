@@ -58,6 +58,10 @@ fn picked<'a>(
     filtered.then_some(keep)
 }
 
+/// The longest expression an item is written out to. Items that each use the one before twice
+/// double it every time: thirty of them would fill the memory.
+const LONGEST: usize = 100_000;
+
 /// An item's expression applied to `selected`, with what it says of the group's other items
 /// (`CALCULATE ( SELECTEDMEASURE (), 'Time'[Name] = "PY" )`) worked out. None when it uses
 /// the group's column in a way charted doesn't follow, or items go round in a circle.
@@ -75,7 +79,8 @@ fn written_out(
         written_out(table, column, all, it, selected, depth + 1)
     };
     let src = calcitem::sideways(&item.expression, table, column, &mut other)?;
-    Some(calcitem::apply(&src, selected))
+    let out = calcitem::apply(&src, selected);
+    (out.len() <= LONGEST).then_some(out)
 }
 
 /// What is worth saying of a model's calculation groups when it is imported: the items
@@ -205,7 +210,7 @@ pub fn apply(model: &Model, q: &mut VisualQuery) -> Option<Model> {
                     let own = written_out(g.table, g.name, g.all, it, &selected, 0);
                     let own = own.unwrap_or_else(|| {
                         let why = format!(
-                            "charted can't work out the calculation item {}: it uses the other items in a way charted doesn't follow",
+                            "charted can't work out the calculation item {}: it uses the other items in a way charted doesn't follow, or too often",
                             it.name
                         );
                         format!("ERROR ( {} )", calcitem::text(&why))
@@ -245,4 +250,40 @@ pub fn apply(model: &Model, q: &mut VisualQuery) -> Option<Model> {
         changed = true;
     }
     changed.then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each item uses the one before twice, so written out they double: the twentieth would
+    /// be a million times the first.
+    #[test]
+    fn items_that_double_each_other_are_refused_not_written_out() {
+        let selected = Selected {
+            reference: "[Total]",
+            name: "",
+            format_string: None,
+        };
+        let items: Vec<CalculationItem> = (0..40)
+            .map(|i| CalculationItem {
+                name: format!("I{i}"),
+                expression: match i {
+                    0 => "SELECTEDMEASURE()".into(),
+                    _ => {
+                        let one = format!(
+                            "CALCULATE(SELECTEDMEASURE(), 'Time'[Name] = \"I{}\")",
+                            i - 1
+                        );
+                        format!("{one} + {one}")
+                    }
+                },
+                format_string: None,
+                description: None,
+            })
+            .collect();
+        let out = |i: usize| written_out("Time", "Name", &items, &items[i], &selected, 0);
+        assert_eq!(out(5).unwrap().matches("[Total]").count(), 32);
+        assert_eq!(out(39), None);
+    }
 }

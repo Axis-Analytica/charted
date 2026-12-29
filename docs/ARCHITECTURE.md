@@ -193,6 +193,9 @@ recovery file they write names both generations, so it holds before and after th
 
 An export to Power BI writes the files Power BI opens (`.pbip`, `definition.pbir`,
 `definition.pbism`) last, after a flush of the rest, and takes an earlier export's away first.
+It keeps a record of what it wrote (`.charted-export.json`). The next export to that folder takes
+away what it no longer has, only where the record knows the file and nobody changed it. Anything
+else that would be read with the export, or data that was to be left out, makes it refuse.
 A bundle gets its name once it is flushed, and is unpacked under another name.
 
 ## Keys, menus and leaving

@@ -294,3 +294,128 @@ fn rows_that_cant_be_loaded_again_are_never_replaced() {
         assert_eq!((count(&s, "orders"), count(&s, "targets")), (2, 0));
     }
 }
+
+/// A bundle saved in the project's own folder, again after a file was removed: the new one
+/// has neither itself nor the one before.
+#[test]
+fn a_bundle_never_has_a_bundle_in_it() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = charted_core::project::create_empty(d.path(), "Tiny").unwrap();
+    let out = dir.join("Tiny.chartedz");
+    std::fs::write(dir.join("private.txt"), "gone later").unwrap();
+    charted_core::bundle::write(&dir, &out).unwrap();
+    std::fs::remove_file(dir.join("private.txt")).unwrap();
+    std::fs::rename(&out, dir.join("Earlier.CHARTEDZ")).unwrap();
+    charted_core::bundle::write(&dir, &out).unwrap();
+    let back = charted_core::bundle::unpack(&out, d.path()).unwrap();
+    let names: Vec<String> = (std::fs::read_dir(&back).unwrap().flatten())
+        .map(|e| e.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    assert!(names.iter().any(|n| n == "tiny.charted"), "{names:?}");
+    assert!(!names.iter().any(|n| n.contains("chartedz")), "{names:?}");
+}
+
+/// The sample exported with its data, then changed and exported to the same folder without.
+#[test]
+fn an_export_over_another_leaves_nothing_of_it() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    let mut app = charted_core::App::new(dir.join("state"));
+    let src = Some(dir.join("src").display().to_string());
+    app.handle(charted_core::Request::OpenSample { dir: src })
+        .unwrap();
+    let mut p = app.session().unwrap().project.clone();
+    let out = dir.join("out");
+    let export = |p: &Project, with_data: bool| {
+        let options = PbipOptions {
+            with_data,
+            ..Default::default()
+        };
+        export_pbip(p, &out, &options, &Default::default())
+    };
+    let data = |p: &Project| {
+        let there = |q: &&Query| !q.source.path().is_empty() && out.join(q.source.path()).is_file();
+        p.queries.iter().filter(there).count()
+    };
+    let first = export(&p, true).unwrap();
+    assert!(data(&p) > 0);
+    let at = (p.model.report.pages.iter())
+        .position(|p| !p.visuals.is_empty())
+        .unwrap();
+    let id = p.model.report.pages[at].id.clone();
+    p.model.report.pages[at].visuals.clear();
+    // Someone's own files beside it are left alone.
+    std::fs::write(out.join("README.md"), "mine").unwrap();
+    export(&p, false).unwrap();
+    assert_eq!(data(&p), 0);
+    assert!(out.join("README.md").exists());
+    let (back, _) = charted_core::pbimport::import(&first, &dir.join("back")).unwrap();
+    let back = Project::open(&back).unwrap();
+    let page = back.model.report.pages.iter().find(|p| p.id == id).unwrap();
+    assert_eq!(page.visuals.len(), 0);
+
+    // A page somebody added to the export in Power BI: neither taken away nor taken along.
+    let pages = (std::fs::read_dir(&out).unwrap().flatten())
+        .map(|e| e.path().join("definition/pages"))
+        .find(|p| p.is_dir())
+        .unwrap();
+    std::fs::create_dir(pages.join("theirs")).unwrap();
+    let theirs = pages.join("theirs/page.json");
+    std::fs::write(&theirs, "{}").unwrap();
+    let e = export(&p, false).unwrap_err().to_string();
+    assert!(
+        e.contains("theirs/page.json") && e.contains("new folder"),
+        "{e}"
+    );
+    assert!(theirs.exists() && first.exists());
+    std::fs::remove_file(&theirs).unwrap();
+    export(&p, false).unwrap();
+    // An export from before charted kept a record, with data in it.
+    export(&p, true).unwrap();
+    std::fs::remove_file(out.join(".charted-export.json")).unwrap();
+    export(&p, true).unwrap();
+    std::fs::remove_file(out.join(".charted-export.json")).unwrap();
+    let e = export(&p, false).unwrap_err().to_string();
+    assert!(e.contains(".csv") && e.contains("new folder"), "{e}");
+}
+
+/// An export takes away copies it made, never the originals: not in the project's own
+/// folder, and not in a folder where the data was before.
+#[test]
+fn an_export_never_takes_away_the_data_itself() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    let mut app = charted_core::App::new(dir.join("state"));
+    let src = Some(dir.join("src").display().to_string());
+    app.handle(charted_core::Request::OpenSample { dir: src })
+        .unwrap();
+    let p = app.session().unwrap().project.clone();
+    let export = |to: &Path, with_data: bool| {
+        let options = PbipOptions {
+            with_data,
+            ..Default::default()
+        };
+        export_pbip(&p, to, &options, &Default::default())
+    };
+    let data = |of: &Path| -> Vec<Vec<u8>> {
+        let paths = p.queries.iter().map(|q| of.join(q.source.path()));
+        paths.map(|f| std::fs::read(f).unwrap()).collect()
+    };
+    let own = p.dir.clone();
+    let before = data(&own);
+    for with_data in [true, true, false, false] {
+        export(&own, with_data).unwrap();
+        assert!(data(&own) == before);
+    }
+    // Where the data was already: no copies are made, and leaving it out is refused.
+    let there = dir.join("there");
+    for q in &p.queries {
+        let to = there.join(q.source.path());
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(own.join(q.source.path()), to).unwrap();
+    }
+    export(&there, true).unwrap();
+    export(&there, true).unwrap();
+    assert!(export(&there, false).is_err());
+    assert!(data(&there) == before);
+}

@@ -710,17 +710,12 @@ mod exports {
         new: Project,
         old_files: BTreeMap<PathBuf, Vec<u8>>,
         new_files: BTreeMap<PathBuf, Vec<u8>>,
-        /// What the newer leaves over the older: data of a query that is gone stays.
-        over_files: BTreeMap<PathBuf, Vec<u8>>,
     }
 
     impl Fx {
-        fn whole(&self, over: bool) -> &BTreeMap<PathBuf, Vec<u8>> {
-            if over {
-                &self.over_files
-            } else {
-                &self.new_files
-            }
+        /// The newer is the same over the older as in a new folder.
+        fn whole(&self) -> &BTreeMap<PathBuf, Vec<u8>> {
+            &self.new_files
         }
     }
 
@@ -730,11 +725,6 @@ mod exports {
         for f in ["o.json", "p.json", "other.json", "s.json"] {
             std::fs::write(old.dir.join(f), format!("[{{\"of\": \"{f}\"}}]")).unwrap();
         }
-        // An export leaves what only an earlier one had, so the newer has all of the old.
-        new.model
-            .report
-            .pages
-            .insert(2, old.model.report.pages[2].clone());
         new.model.report.pages[0].visuals.push(visual("b", 2.0));
         let to = tmp.path().join("export");
         let whole = |p: &Project| {
@@ -744,8 +734,6 @@ mod exports {
         };
         let old_files = whole(&old);
         let new_files = whole(&new);
-        let mut over_files = old_files.clone();
-        over_files.extend(new_files.clone());
         let _ = std::fs::remove_dir_all(&to);
         Fx {
             _tmp: tmp,
@@ -754,7 +742,6 @@ mod exports {
             new,
             old_files,
             new_files,
-            over_files,
         }
     }
 
@@ -797,11 +784,11 @@ mod exports {
                 // Taken away a file at a time, before anything else.
                 let untouched = now.iter().all(|(p, b)| fx.old_files.get(p) == Some(b));
                 assert!(
-                    !opens(&now) || untouched || whole_but_for_openers(&now, fx.whole(over)),
+                    !opens(&now) || untouched || whole_but_for_openers(&now, fx.whole()),
                     "step {at}, over an earlier one: {over}"
                 );
                 if done.is_ok() {
-                    assert!(now == *fx.whole(over) && at > 10);
+                    assert!(now == *fx.whole() && at > 10);
                     break;
                 }
             }
@@ -829,7 +816,7 @@ mod exports {
                     // Until the earlier one has been taken away nothing else has begun.
                     let ok = !opens(&now)
                         || now.iter().all(|(p, b)| fx.old_files.get(p) == Some(b))
-                        || whole_but_for_openers(&now, fx.whole(over));
+                        || whole_but_for_openers(&now, fx.whole());
                     assert!(ok, "cut after {n} of {} steps, over: {over}", steps.len());
                 };
                 check(&|_| false);
@@ -874,7 +861,7 @@ mod exports {
             // Again, once there is room.
             export(&fx.new, &fx.to, &Watched::new(None)).unwrap();
             std::fs::remove_file(fx.to.join("notes.txt")).unwrap();
-            assert!(files(&fx.to) == fx.over_files, "step {at}");
+            assert!(files(&fx.to) == fx.new_files, "step {at}");
         }
     }
 
@@ -894,8 +881,8 @@ mod exports {
             .iter()
             .filter(|s| matches!(s, Step::Write(..)))
             .count();
-        // The visual, and the three files that are opened.
-        assert_eq!(writes, 4);
+        // The visual, the export's record, and the three files that are opened.
+        assert_eq!(writes, 5);
         // Into the project's own folder: its data is there already, and stays.
         let data = std::fs::read(fx.old.dir.join("o.json")).unwrap();
         export(&fx.old, &fx.old.dir, &Watched::new(None)).unwrap();

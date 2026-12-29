@@ -1447,3 +1447,43 @@ fn a_measure_that_lists_values_needs_data_access() {
     };
     assert!(!ask(&turn, json!({ "values": ["[Roster]"] })).is_error);
 }
+
+/// "Let the agent see data" turned off while a tool that shows values looks: no answer.
+#[test]
+fn an_answer_is_not_given_once_data_access_is_off() {
+    struct Revoked(AtomicUsize);
+    impl Turn for Revoked {
+        fn group(&self) -> &str {
+            "g"
+        }
+        fn label(&self) -> &str {
+            "l"
+        }
+        /// On when the call begins and when the tool asks, off after that.
+        fn data(&self) -> bool {
+            self.0.fetch_add(1, Ordering::SeqCst) < 2
+        }
+        fn confirm(&self, _: &str) -> bool {
+            false
+        }
+        fn changed(&self, _: &AppState) {}
+        fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
+            None
+        }
+        fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) {}
+    }
+    let (_d, app) = sample();
+    let args = json!({ "group_by": ["'Product'[Category]"] });
+    let on = Fake {
+        data: true,
+        ..Fake::new("on")
+    };
+    let given = tools::call(&app, &on, "query_fields", &args);
+    assert!(!given.is_error, "{}", given.text);
+    let o = tools::call(&app, &Revoked(AtomicUsize::new(0)), "query_fields", &args);
+    assert!(
+        o.is_error && o.text.contains("turned data access off"),
+        "{}",
+        o.text
+    );
+}
