@@ -419,3 +419,34 @@ fn an_export_never_takes_away_the_data_itself() {
     assert!(export(&there, false).is_err());
     assert!(data(&there) == before);
 }
+
+/// The cached data is a copy: a project whose copy is broken opens, and loads it again.
+#[test]
+fn a_damaged_cache_is_loaded_again() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = charted_core::project::create_empty(d.path(), "Cache").unwrap();
+    std::fs::write(dir.join("orders.csv"), "Amount\n10\n90\n").unwrap();
+    let mut s = Session::open(&dir).unwrap();
+    let orders: Query = serde_json::from_value(serde_json::json!({
+        "id": "orders", "name": "Orders", "table": "orders",
+        "source": { "kind": "csv", "path": "orders.csv", "header": true },
+    }))
+    .unwrap();
+    s.apply_queries(vec![orders]).unwrap();
+    s.save().unwrap();
+    let cache = s.project.database_path();
+    drop(s);
+    let whole = std::fs::read(&cache).unwrap();
+    // No database at all; its beginning, with the rest overwritten; and cut short.
+    let mut overwritten = whole.clone();
+    overwritten[12_288..].fill(0xab);
+    let cut = whole[..whole.len() / 2].to_vec();
+    for broken in [vec![7; 9000], overwritten, cut] {
+        std::fs::write(&cache, &broken).unwrap();
+        let s = Session::open(&dir).unwrap();
+        assert_eq!(count(&s, "orders"), 2);
+        drop(s);
+        assert!(cache.with_extension("damaged").exists());
+        std::fs::remove_file(cache.with_extension("damaged")).unwrap();
+    }
+}

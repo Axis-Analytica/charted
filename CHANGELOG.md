@@ -291,6 +291,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A project whose cached data is damaged opens, and loads the data again from its sources. It
+  couldn't be opened at all.
 - A Power BI export to a folder with an earlier one no longer keeps what only that had: visuals
   deleted since came back, and data files stayed when the new export was to leave them out. Files
   charted didn't write, or that somebody changed, are never deleted: the export names them and asks
