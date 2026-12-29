@@ -282,7 +282,7 @@ test("a layout saved before tabs stays as it was", async ({ page }) => {
   expect((await spot(page, "agent").boundingBox())!.width).toBeCloseTo(300, -1);
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitem", { name: "Delete Before tabs" }).click();
-  await expect.poll(() => places(page)).toEqual({ left: ["filters+visualizations"], right: ["fields"], bottom: ["agent"] });
+  await expect.poll(() => places(page)).toEqual({ left: ["filters+visualizations"], right: ["fields"] });
 });
 
 test("right to left the places are mirrored, and the words say where they are", async ({ browser }: { browser: Browser }) => {

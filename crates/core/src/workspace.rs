@@ -500,15 +500,14 @@ impl Workspace {
             for p in &mut w.profiles {
                 // A built-in nobody arranged gets the new default; what someone saved under
                 // a name stays as it looked.
-                let (untouched, carry): (fn(&Layout) -> bool, fn(Layout) -> Layout) =
-                    match w.version {
-                        2 => (untouched_2, carry_2),
-                        _ => (untouched, carry),
-                    };
-                if p.builtin.is_some() && untouched(&p.layout) {
+                let (untouched, carried) = match w.version {
+                    2 => (untouched_2(&p.layout), carry_2 as fn(Layout) -> Layout),
+                    _ => (untouched(&p.layout), carry as fn(Layout) -> Layout),
+                };
+                if p.builtin.is_some() && untouched {
                     p.layout.panes.clear();
                 } else {
-                    p.layout = carry(std::mem::take(&mut p.layout));
+                    p.layout = carried(std::mem::take(&mut p.layout));
                 }
             }
             w.version = VERSION;
