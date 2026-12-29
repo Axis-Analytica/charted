@@ -14,7 +14,7 @@ import { useT } from "../i18n";
 import { IconButton } from "../kit/Button";
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from "../kit/ContextMenu";
 import { useRoving } from "../kit/roving";
-import { BOTTOM_HEIGHT, DEFAULT_FLOAT, onScreenSide, PANE_LABELS, sayMoved, startPaneDrag, usePaneDrag } from "./paneDrag";
+import { DEFAULT_FLOAT, onScreenSide, PANE_LABELS, sayMoved, startPaneDrag, usePaneDrag } from "./paneDrag";
 
 const PLACES: Place[] = ["left", "right", "bottom", "float"];
 /** What the page keeps, whatever the panes around it want. */
@@ -281,7 +281,7 @@ export function PaneBottom({ height, children }: { height?: number; children: Re
     );
   };
   return (
-    <div className="pane-bottom" ref={ref} style={{ height: height ?? BOTTOM_HEIGHT }}>
+    <div className="pane-bottom" ref={ref} style={{ height: height ?? "min(260px, 30vh)" }}>
       <div className="pane-resize is-top" aria-hidden onPointerDown={start} />
       {children}
     </div>

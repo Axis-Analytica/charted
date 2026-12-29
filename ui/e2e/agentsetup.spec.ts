@@ -3,6 +3,7 @@
 // The test steers them through agent-state.json: not installed, signed out, signed in.
 // No real agent is found or started, and nothing is installed or signed in to.
 import { expect, type Page, test } from "@playwright/test";
+import { showPane } from "./sample";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -159,7 +160,7 @@ test("the Agent pane says what is in the way, and works once it is gone", async 
   await welcome(page);
   await page.getByRole("button", { name: "Explore the sample" }).click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press("ControlOrMeta+i");
+  await showPane(page, "Agent pane");
   await expect(pane(page)).toBeVisible();
 
   // Nothing installed: the pane says so, with the way to setup.
@@ -207,7 +208,7 @@ test("the Agent pane says when the selected agent is signed out though another i
   await welcome(page);
   await page.getByRole("button", { name: "Explore the sample" }).click();
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press("ControlOrMeta+i");
+  await showPane(page, "Agent pane");
   await expect(pane(page)).toBeVisible();
   await expect(pane(page).locator(".agent-picker")).toContainText("Claude Code");
   const notice = pane(page).getByRole("status").filter({ hasText: "isn't signed in" });

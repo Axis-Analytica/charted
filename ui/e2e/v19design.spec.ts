@@ -123,7 +123,7 @@ test.afterEach(async ({ page }) => {
 test("zoom by key, menu and button: it is not part of the report", async ({ page }) => {
   await fresh(page);
   const before = JSON.stringify((await state(page)).project.model);
-  const undo = page.getByRole("button", { name: /^Undo/ });
+  const undo = page.locator(".topbar").getByRole("button", { name: /^Undo/ });
   const last = await undo.getAttribute("aria-label");
   await page.keyboard.press("Control+0");
   await expect(percent(page)).toHaveText("100%");
@@ -627,7 +627,7 @@ test("the colour picker: theme shades, hex, recent ones, the default, and a cont
 
   // By eye, with the arrow keys: one change for a run of presses.
   await field.click();
-  const undo = page.getByRole("button", { name: /^Undo/ });
+  const undo = page.locator(".topbar").getByRole("button", { name: /^Undo/ });
   await picker.getByRole("slider", { name: "Hue" }).focus();
   for (let i = 0; i < 30; i++) await page.keyboard.press("ArrowRight");
   await expect.poll(color).not.toBe("#7A1FA2");

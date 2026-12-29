@@ -4,7 +4,7 @@ import { activeLayout, columnAt, frontOf, paneOf, spotsAt, withHidden, withoutPa
 
 const ws: Workspace = {
   active: "b",
-  version: 2,
+  version: 3,
   profiles: [
     { id: "a", name: "A", layout: { panes: {}, hidden: [] } },
     { id: "b", name: "B", layout: { panes: { agent: { place: "float" } }, hidden: ["x"] } },
@@ -19,15 +19,17 @@ describe("layouts", () => {
     expect(paneOf(l, "bookmarks").place).toBe("hidden");
     expect(activeLayout(null).hidden).toEqual([]);
   });
-  it("start with Filters and Visualizations as tabs, and Fields beside them", () => {
+  it("start with Visualizations on the left, Fields on the right and the agent below", () => {
     const l = activeLayout(null);
-    expect(spotsAt(l, "right")).toEqual([["filters", "visualizations"], ["fields"]]);
+    expect(spotsAt(l, "left")).toEqual([["filters", "visualizations"]]);
+    expect(spotsAt(l, "right")).toEqual([["fields"]]);
+    expect(spotsAt(l, "bottom")).toEqual([["agent"]]);
     expect(frontOf(l, ["filters", "visualizations"])).toBe("visualizations");
-    expect(paneOf(l, "agent").home).toBe("bottom");
+    expect(paneOf(l, "bookmarks").home).toBe("right");
   });
   it("change size together, hide commands and go back to the start", () => {
     let l = withPanes(activeLayout(ws), ["filters", "visualizations"], { width: 300 });
-    expect(paneOf(l, "filters")).toEqual({ place: "right", slot: 0, width: 300 });
+    expect(paneOf(l, "filters")).toEqual({ place: "left", slot: 0, width: 300 });
     expect(paneOf(l, "visualizations").width).toBe(300);
     l = withHidden(l, ["y", "x"], true);
     expect(l.hidden).toEqual(["x", "y"]);

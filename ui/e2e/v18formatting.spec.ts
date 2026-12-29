@@ -108,7 +108,7 @@ test("area charts, and the title, background and border of a visual", async ({ p
   await expect.poll(() => css(visual, "--visual-border")).toBe("#FF0000");
 
   // Each was one change: undo takes them back one at a time.
-  const undo = page.getByRole("button", { name: /^Undo/ });
+  const undo = page.locator(".topbar").getByRole("button", { name: /^Undo/ });
   await undo.click();
   await expect.poll(() => css(visual, "--visual-border")).toBe("");
   await expect.poll(() => css(visual, "border-top-left-radius")).toBe("18px");
@@ -187,7 +187,7 @@ test("the look of tables, axes, legends, slicers, buttons and pages", async ({ p
   await expect.poll(() => css(table.locator("th").nth(1), "width")).toBe("180px");
   await columns.getByLabel("Display units").selectOption("K");
   await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText(/K$/);
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect(table.locator("tbody tr").first().locator("td").nth(1)).not.toHaveText(/K$/);
 
   // A width too small for a number: the column is as wide as its widest number, the

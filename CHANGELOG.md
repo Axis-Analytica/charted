@@ -225,6 +225,10 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- Panes begin in new places: Visualizations and Filters on the left, Fields on the right and the
+  agent along the bottom, where a page leaves room. Bookmarks, Selection and Sync slicers open as
+  tabs with Fields. Whoever moved, resized or closed a pane keeps their layout, and so does every
+  profile saved under a name; *Reset pane layout* gives the new one.
 - New projects, samples and imports go in `charted` in your home folder on every system, not in
   Documents, which OneDrive (and on a Mac, iCloud) often uploads. *Change…* in New project, or
   *Folder for new projects…* in the File menu (on a Mac, the charted menu), chooses another

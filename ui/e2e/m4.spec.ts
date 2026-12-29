@@ -180,7 +180,7 @@ test("cross-filter, highlight, Ctrl-click, slicers and edit interactions", async
     await page.mouse.up();
     await expect.poll(() => seriesCount(column)).toBe(series);
   }
-  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveAccessibleName("Undo Change fields");
+  await expect(page.locator(".topbar").getByRole("button", { name: /^Undo/ })).toHaveAccessibleName("Undo Change fields");
 
   // The slicer filters everything else on the page.
   await slicer.locator(".slicer-item", { hasText: "North America" }).click();

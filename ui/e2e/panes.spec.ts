@@ -3,7 +3,7 @@
 // is kept, and one saved before tabs and the bottom edge stays as it was.
 import { writeFileSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { coreRpc, showPane } from "./sample";
+import { closeAgent, coreRpc, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 const tmp = process.env.CHARTED_E2E_TMP ?? "/tmp/charted-e2e";
@@ -50,31 +50,47 @@ const places = (page: Page) =>
     return out;
   });
 
+/** Everything on the right and the agent closed: two places at one side, for the specs that
+ * are about moving panes and not about where they are to begin with. */
+async function onTheRight(page: Page) {
+  const right = (slot: number) => ({ place: "right", slot });
+  const panes = { filters: right(0), visualizations: { ...right(0), front: true }, fields: right(1), agent: { place: "hidden", home: "bottom", slot: 0 } };
+  await coreRpc(page, { type: "setLayout", layout: { panes, hidden: [] } });
+  await page.reload();
+  await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
+}
+
 test.beforeEach(async ({ page }) => open(page));
 test.afterEach(async ({ page }) => {
   if (page.isClosed()) return;
   await coreRpc(page, { type: "switchProfile", profile: "standard" });
   await coreRpc(page, { type: "resetProfile", profile: "standard" });
+  await closeAgent(page);
 });
 
 test("to begin with the page has well over half of a 1440 window", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(() => places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
+  await coreRpc(page, { type: "resetProfile", profile: "standard" });
+  await page.reload();
+  await expect.poll(() => places(page), { timeout: 30_000 }).toEqual({ left: ["filters+visualizations"], right: ["fields"], bottom: ["agent"] });
   expect((await box(page, ".report-center")).width / 1440).toBeGreaterThan(0.58);
+  // The agent is under the page, where a 16:9 page leaves room: it is as wide without it.
+  const withAgent = (await page.getByTestId("report-page").boundingBox())!.width;
   await shot(page, "default-1440");
-  // The agent opens along the bottom, where the page leaves room.
+  await showPane(page, "Agent pane", false);
+  await expect(spot(page, "agent")).toHaveCount(0);
+  expect((await page.getByTestId("report-page").boundingBox())!.width).toBeCloseTo(withAgent, 0);
   await showPane(page, "Agent pane");
-  await expect(spot(page, "agent")).toHaveClass(/is-bottom/);
-  expect((await box(page, ".report-center")).width / 1440).toBeGreaterThan(0.58);
-  await shot(page, "default-1440-agent");
-  // Bookmarks and Selection open on the left, as tabs.
+  // Bookmarks and Selection open as tabs with Fields.
   await showPane(page, "Bookmarks pane");
   await showPane(page, "Selection pane");
-  await expect.poll(async () => (await places(page)).left).toEqual(["bookmarks+selection"]);
+  await expect.poll(async () => (await places(page)).right).toEqual(["bookmarks+fields+selection"]);
   await shot(page, "default-1440-everything");
 });
 
 test("a pane is dragged to each edge, with a preview of where it lands", async ({ page }) => {
+  await onTheRight(page);
   const middle = await box(page, ".report-middle");
   const preview = page.locator(".pane-drop");
   await hold(page, "fields", middle.x + 10, middle.y + 300);
@@ -114,6 +130,7 @@ test("a pane is dragged to each edge, with a preview of where it lands", async (
 });
 
 test("panes go before and after each other, and share a place as tabs", async ({ page }) => {
+  await onTheRight(page);
   let b = (await spot(page, "visualizations").boundingBox())!;
   await drop(page, "fields", b.x + 15, b.y + 300);
   await expect.poll(() => places(page)).toEqual({ right: ["fields", "filters+visualizations"] });
@@ -142,6 +159,7 @@ test("panes go before and after each other, and share a place as tabs", async ({
 });
 
 test("a side is made wider, and a field dragged over a tab brings its pane forward", async ({ page }) => {
+  await onTheRight(page);
   const b = (await spot(page, "visualizations").boundingBox())!;
   await page.mouse.move(b.x, b.y + 400);
   await page.mouse.down();
@@ -163,6 +181,7 @@ test("a side is made wider, and a field dragged over a tab brings its pane forwa
 });
 
 test("a pane floats where it is dropped, and Escape leaves it where it was", async ({ page }) => {
+  await onTheRight(page);
   const m = await box(page, ".report-middle");
   await hold(page, "fields", m.x + 300, m.y + 200);
   await expect(page.locator(".pane-drop")).toHaveClass(/is-float/);
@@ -183,6 +202,7 @@ test("a pane floats where it is dropped, and Escape leaves it where it was", asy
 });
 
 test("the layout is kept, and is easy to put back", async ({ page }) => {
+  await onTheRight(page);
   const m = await box(page, ".report-middle");
   await drop(page, "filters", m.x + 10, m.y + 200);
   await showPane(page, "Agent pane");
@@ -196,10 +216,11 @@ test("the layout is kept, and is easy to put back", async ({ page }) => {
   await shot(page, "around-the-page");
   await page.getByRole("button", { name: "Panes", exact: true }).click();
   await page.getByRole("menuitem", { name: "Reset pane layout" }).click();
-  await expect.poll(() => places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
+  await expect.poll(() => places(page)).toEqual({ left: ["filters+visualizations"], right: ["fields"], bottom: ["agent"] });
 });
 
 test("the same moves from the keyboard, said aloud", async ({ page }) => {
+  await onTheRight(page);
   const said = page.locator(".report-body > [role=status]");
   const choose = async (pane: string, item: string) => {
     await page.getByRole("button", { name: `Move ${pane}`, exact: true }).focus();
@@ -261,7 +282,7 @@ test("a layout saved before tabs stays as it was", async ({ page }) => {
   expect((await spot(page, "agent").boundingBox())!.width).toBeCloseTo(300, -1);
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitem", { name: "Delete Before tabs" }).click();
-  await expect.poll(() => places(page)).toEqual({ right: ["filters+visualizations", "fields"] });
+  await expect.poll(() => places(page)).toEqual({ left: ["filters+visualizations"], right: ["fields"], bottom: ["agent"] });
 });
 
 test("right to left the places are mirrored, and the words say where they are", async ({ browser }: { browser: Browser }) => {

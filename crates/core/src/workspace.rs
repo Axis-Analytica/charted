@@ -130,8 +130,10 @@ pub struct Workspace {
 }
 
 /// The layouts' version. 2: the bottom edge, tabs and an order, and a default with fewer
-/// panes beside each other. A layout from before that stays as its user had it ([`carry`]).
-const VERSION: u32 = 2;
+/// panes beside each other. 3: a default with Visualizations on the left, Fields on the right
+/// and the agent along the bottom. A layout from before that stays as its user had it
+/// ([`carry`], [`carry_2`]).
+const VERSION: u32 = 3;
 
 /// A command the user can hide, as the UI lists it (for the agent's `list_commands`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -157,16 +159,21 @@ pub const PANES: &[&str] = &[
     "agent",
 ];
 
-/// A pane when the layout doesn't say: Filters and Visualizations share a spot on the
-/// right, as tabs, with Fields beside them. The rest are closed, and open on the left (as
-/// tabs) or, for the agent, along the bottom, where a 16:9 page leaves room.
+/// A pane when the layout doesn't say: Filters and Visualizations share a spot on the left,
+/// as tabs, Fields is on the right, and the agent along the bottom, where a 16:9 page leaves
+/// room. The rest are closed, and open as tabs with Fields: they are used beside the format
+/// settings of a visual, not in place of them.
 pub fn default_pane(pane: &str) -> PaneLayout {
-    let (place, home, slot) = match pane {
-        "filters" | "visualizations" => (Place::Right, None, 0),
-        "fields" => (Place::Right, None, 1),
-        "agent" => (Place::Hidden, Some(Place::Bottom), 0),
-        _ => (Place::Hidden, Some(Place::Left), 0),
+    let (place, home) = match pane {
+        "filters" | "visualizations" => (Place::Left, None),
+        "fields" => (Place::Right, None),
+        "agent" => (Place::Bottom, None),
+        _ => (Place::Hidden, Some(Place::Right)),
     };
+    pane_at(pane, place, home, 0)
+}
+
+fn pane_at(pane: &str, place: Place, home: Option<Place>, slot: u32) -> PaneLayout {
     PaneLayout {
         place,
         home,
@@ -175,6 +182,16 @@ pub fn default_pane(pane: &str) -> PaneLayout {
         width: None,
         share: None,
         float: None,
+    }
+}
+
+/// What [`default_pane`] was in version 2: everything on the right, the agent closed.
+fn default_pane_2(pane: &str) -> PaneLayout {
+    match pane {
+        "filters" | "visualizations" => pane_at(pane, Place::Right, None, 0),
+        "fields" => pane_at(pane, Place::Right, None, 1),
+        "agent" => pane_at(pane, Place::Hidden, Some(Place::Bottom), 0),
+        _ => pane_at(pane, Place::Hidden, Some(Place::Left), 0),
     }
 }
 
@@ -399,6 +416,33 @@ fn untouched(l: &Layout) -> bool {
     })
 }
 
+/// A layout of version 2, saying what it meant then where it didn't say.
+fn carry_2(mut l: Layout) -> Layout {
+    for pane in PANES {
+        let was = default_pane_2(pane);
+        let p = l.panes.entry((*pane).into()).or_insert(was.clone());
+        p.slot = p.slot.or(was.slot);
+    }
+    l
+}
+
+/// Whether nobody arranged the panes of a layout of version 2. Opening and closing the panes
+/// that were closed to begin with isn't arranging; moving or resizing one is, and closing one
+/// that was open.
+fn untouched_2(l: &Layout) -> bool {
+    l.panes.iter().all(|(pane, p)| {
+        let was = default_pane_2(pane);
+        let same = match was.home {
+            None => p.place == was.place,
+            Some(home) => match p.place {
+                Place::Hidden => p.home.is_none_or(|h| h == home),
+                place => place == home,
+            },
+        };
+        same && p.width.is_none() && p.slot.is_none_or(|s| Some(s) == was.slot)
+    })
+}
+
 /// The built-in profiles: (id, name, layout).
 pub fn builtins() -> Vec<(&'static str, &'static str, Layout)> {
     let split = |view| Some(Split { view, ratio: 0.5 });
@@ -456,6 +500,11 @@ impl Workspace {
             for p in &mut w.profiles {
                 // A built-in nobody arranged gets the new default; what someone saved under
                 // a name stays as it looked.
+                let (untouched, carry): (fn(&Layout) -> bool, fn(Layout) -> Layout) =
+                    match w.version {
+                        2 => (untouched_2, carry_2),
+                        _ => (untouched, carry),
+                    };
                 if p.builtin.is_some() && untouched(&p.layout) {
                     p.layout.panes.clear();
                 } else {
@@ -804,10 +853,10 @@ impl Layouts {
             id: id.clone(),
             name,
             builtin: None,
-            layout: clean(if file.version < VERSION {
-                carry(file.layout)
-            } else {
-                file.layout
+            layout: clean(match file.version {
+                VERSION.. => file.layout,
+                2 => carry_2(file.layout),
+                _ => carry(file.layout),
             }),
         });
         self.workspace.active = id.clone();
@@ -914,6 +963,11 @@ mod tests {
     #[test]
     fn panes_move_to_a_place_beside_each_other_and_into_tabs() {
         let l = Layout::default();
+        assert_eq!(shown(&l, Place::Left), [["visualizations", "filters"]]);
+        assert_eq!(shown(&l, Place::Right), [["fields"]]);
+        assert_eq!(shown(&l, Place::Bottom), [["agent"]]);
+        // From a side with two spots.
+        let l = carry_2(l);
         assert_eq!(
             shown(&l, Place::Right),
             [vec!["visualizations", "filters"], vec!["fields"]]
@@ -977,15 +1031,15 @@ mod tests {
         let to = |l: &Layouts, pane| show_pane(&l.workspace.active().layout, pane).unwrap();
         l.set(to(&l, "filters"), None);
         assert_eq!(
-            shown(&l.workspace.active().layout, Place::Right)[0],
+            shown(&l.workspace.active().layout, Place::Left)[0],
             ["filters", "visualizations"]
         );
         assert!(!l.can_undo());
         l.set(to(&l, "bookmarks"), None);
         l.set(to(&l, "selection"), None);
         assert_eq!(
-            shown(&l.workspace.active().layout, Place::Left),
-            [["selection", "bookmarks"]]
+            shown(&l.workspace.active().layout, Place::Right),
+            [["selection", "bookmarks", "fields"]]
         );
         assert!(l.can_undo());
     }
@@ -1035,6 +1089,63 @@ mod tests {
             shown(&l.workspace.active().layout, Place::Right),
             [["filters"], ["visualizations"], ["fields"]]
         );
+    }
+
+    /// Version 2 had everything on the right and the agent closed. Who never arranged the
+    /// panes gets the new default; everyone else keeps what they see.
+    #[test]
+    fn only_a_layout_nobody_arranged_gets_the_new_default() {
+        let read = |builtin: bool, panes: &str| {
+            let d = tempfile::tempdir().unwrap();
+            let builtin = if builtin {
+                r#""builtin":"standard","#
+            } else {
+                ""
+            };
+            let file = format!(
+                r#"{{"active":"standard","version":2,"profiles":[{{"id":"standard","name":"Standard",{builtin}"layout":{{"panes":{panes},"hidden":["align-left"]}}}}]}}"#
+            );
+            std::fs::write(d.path().join(FILE), file).unwrap();
+            let w = Workspace::read(d.path());
+            w.write(d.path());
+            assert_eq!(Workspace::read(d.path()), w, "read once, it stays");
+            assert_eq!(w.profiles[0].layout.hidden, ["align-left"]);
+            w.profiles[0].layout.clone()
+        };
+        let new = |l: &Layout| l.panes.is_empty();
+        assert!(new(&read(true, "{}")));
+        // Opened, closed, and another tab in front.
+        for panes in [
+            r#"{"agent":{"place":"bottom","slot":0,"front":true}}"#,
+            r#"{"agent":{"place":"hidden","home":"bottom","slot":0}}"#,
+            r#"{"filters":{"place":"right","slot":0,"front":true},"visualizations":{"place":"right","slot":0}}"#,
+        ] {
+            assert!(new(&read(true, panes)), "{panes}");
+        }
+        let right = [vec!["visualizations", "filters"], vec!["fields"]];
+        // Moved, made wider, or closed: all the panes stay, those it says nothing of too.
+        let l = read(true, r#"{"agent":{"place":"left","slot":0}}"#);
+        assert_eq!(shown(&l, Place::Right), right);
+        assert_eq!(shown(&l, Place::Left), [["agent"]]);
+        let l = read(true, r#"{"fields":{"place":"right","slot":1,"width":320}}"#);
+        assert_eq!(shown(&l, Place::Right), right);
+        assert!(shown(&l, Place::Bottom).is_empty());
+        let l = read(
+            true,
+            r#"{"filters":{"place":"hidden","home":"right","slot":0}}"#,
+        );
+        assert_eq!(shown(&l, Place::Right), [["visualizations"], ["fields"]]);
+        // And what somebody saved under a name.
+        let l = read(false, "{}");
+        assert_eq!(shown(&l, Place::Right), right);
+        assert!(shown(&l, Place::Bottom).is_empty());
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("old.charted-workspace");
+        let file = r#"{"format":"charted-workspace","version":2,"name":"Old","layout":{}}"#;
+        std::fs::write(&path, file).unwrap();
+        let mut all = Layouts::default();
+        all.import(&path).unwrap();
+        assert_eq!(shown(&all.workspace.active().layout, Place::Right), right);
     }
 
     #[test]

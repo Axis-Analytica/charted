@@ -98,9 +98,9 @@ test("Backspace deletes like Delete, Ctrl+Y redoes, and a plain q does nothing",
   // Back on that page, take the card and the page away again.
   await tabs(page).nth(pages).click();
   await expect(visuals(page)).toHaveCount(1);
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect(visuals(page)).toHaveCount(0);
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect(tabs(page)).toHaveCount(pages);
 
   // A relationship in the model view.
