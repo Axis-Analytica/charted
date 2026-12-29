@@ -49,6 +49,14 @@ fn left_out(path: &Path) -> bool {
     })
 }
 
+/// A bundle saved inside the project, the one being written included. Taken along, it would
+/// carry an earlier state of the project, with what has been removed from it since.
+fn is_bundle(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name = name.to_lowercase();
+    name.ends_with(".chartedz") || name.ends_with(".chartedz.tmp")
+}
+
 fn invalid(m: impl Into<String>) -> CoreError {
     CoreError::Invalid(m.into())
 }
@@ -117,7 +125,7 @@ fn write_to(dir: &Path, tmp: &Path, out: &Path) -> Result<(), CoreError> {
                     at.display()
                 )));
             };
-            if left_out(inside) {
+            if left_out(inside) || is_bundle(&p) {
                 continue;
             }
             if p.is_dir() {

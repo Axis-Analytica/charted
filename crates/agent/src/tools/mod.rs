@@ -230,9 +230,12 @@ fn sees_made_up(app: &Mutex<App>, turn: &dyn Turn) -> Result<u64, String> {
 
 /// Runs a tool.
 pub fn call(app: &Mutex<App>, turn: &dyn Turn, name: &str, args: &Value) -> Outcome {
-    if turn.data() || !SEEING.contains(&name) {
+    let data = turn.data();
+    if data || !SEEING.contains(&name) {
         let o = run(&Cx { app, turn }, name, args);
-        if !DATA_TOOLS.contains(&name) || turn.data() {
+        // What only reads is asked for again without the access; a change was made, and the
+        // agent has to know.
+        if !data || turn.data() || !(SEEING.contains(&name) || name == "describe_queries") {
             return o;
         }
         // Turned off while it looked: this answer isn't given, nor asked for again.

@@ -492,21 +492,61 @@ pub(crate) fn table_select(
 /// only hold tables, which is all charted makes: a view or a macro in it could read any
 /// file, or contact any server, when a table's name is queried. A cache with one is
 /// thrown away and loaded again.
+///
+/// One that is damaged is loaded again too: it must not keep a project from opening. The
+/// file is kept beside it, for whoever looks into it.
 fn open_cache(project: &Project) -> Result<Database, CoreError> {
     let path = project.database_path();
-    let db = Database::open(Some(&path), &db_options(project))?;
-    let strange = db.query_u64(
-        "SELECT (SELECT count(*) FROM duckdb_views() WHERE NOT internal AND database_name = current_database()) \
-         + (SELECT count(*) FROM duckdb_functions() WHERE NOT internal AND database_name = current_database())",
-    )?;
-    if strange == 0 {
+    let db = match Database::open(Some(&path), &db_options(project)) {
+        Err(e) if path.exists() && is_damage(&e.to_string()) => {
+            tracing::warn!("the project's cached data can't be read ({e}); loading it again");
+            crate::atomic::rename(&path, &path.with_extension("damaged"))
+                .map_err(|e| CoreError::Invalid(e.to_string()))?;
+            let _ = std::fs::remove_file(path.with_extension("duckdb.wal"));
+            Database::open(Some(&path), &db_options(project))?
+        }
+        db => db?,
+    };
+    if only_tables(&db)? {
         return Ok(db);
     }
     tracing::warn!("the project's cached data holds more than tables; loading it again");
     drop(db);
     std::fs::remove_file(&path).map_err(|e| CoreError::Invalid(e.to_string()))?;
     let _ = std::fs::remove_file(path.with_extension("duckdb.wal"));
-    Ok(Database::open(Some(&path), &db_options(project))?)
+    let db = Database::open(Some(&path), &db_options(project))?;
+    match only_tables(&db)? {
+        true => Ok(db),
+        // A query of the project as it was open before still has the old one.
+        false => Err(CoreError::Invalid(
+            "the project's cached data is still in use; open the project again".into(),
+        )),
+    }
+}
+
+fn only_tables(db: &Database) -> Result<bool, CoreError> {
+    let strange = db.query_u64(
+        "SELECT (SELECT count(*) FROM duckdb_views() WHERE NOT internal AND database_name = current_database()) \
+         + (SELECT count(*) FROM duckdb_functions() WHERE NOT internal AND database_name = current_database())",
+    )?;
+    Ok(strange == 0)
+}
+
+/// Whether DuckDB says that a database file is broken, or of a version it can't read; not that
+/// it is in use, or that the disk or its permissions are in the way.
+fn is_damage(error: &str) -> bool {
+    [
+        "Serialization Error",
+        "not a valid DuckDB database file",
+        "checksum",
+        "orrupt",
+        "INTERNAL Error",
+        "Could not read enough bytes",
+        "replaying WAL",
+        "database file with version number",
+    ]
+    .iter()
+    .any(|said| error.contains(said))
 }
 
 /// DuckDB has no tables without columns; Power BI does, for measures. This column stands

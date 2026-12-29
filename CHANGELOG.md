@@ -295,6 +295,23 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Closing a project while one of its queries ran, and opening it again at once, could damage its
+  cached data.
+- A project whose cached data is damaged opens, and loads the data again from its sources. It
+  couldn't be opened at all.
+- A Power BI export to a folder with an earlier one no longer keeps what only that had: visuals
+  deleted since came back, and data files stayed when the new export was to leave them out. Files
+  charted didn't write, or that somebody changed, are never deleted: the export names them and asks
+  for a new folder.
+- A bundle saved inside the project's folder no longer has the bundle before it in it, with files
+  removed since.
+- Changes in Transform data that weren't applied no longer show up in the next project opened.
+- `LOOKUPVALUE` works out its alternate result under the filters of the place it stands in, not of
+  the whole table.
+- An answer with values isn't given to an agent once *Let the agent see data* is turned off, also
+  when it was on as the agent asked.
+- The command palette runs the command that is highlighted when the list changes under it.
+- Calculation items that each use the one before several times are refused once they grow too long.
 - Query changes an agent drafted no longer undo changes of yours applied after the draft was made.
   A query you both changed is named, and neither version is lost. While Transform data has changes
   of yours that aren't applied, the agent's wait for them.
