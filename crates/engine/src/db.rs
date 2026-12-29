@@ -4,8 +4,9 @@ use duckdb::arrow::array::{Array, BooleanArray, Float64Array, Int64Array, ListAr
 use duckdb::arrow::datatypes::{DataType, Field};
 use duckdb::arrow::record_batch::RecordBatch;
 use duckdb::vscalar::{ArrowFunctionSignature, VArrowScalar};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 pub use duckdb::InterruptHandle;
 
@@ -309,24 +310,98 @@ impl VArrowScalar for ConcatSorted {
 /// The project's analytical database. Cheap to clone; each clone shares the database.
 #[derive(Clone)]
 pub struct Database {
-    conn: Arc<std::sync::Mutex<Connection>>,
+    open: Arc<Open>,
+}
+
+/// A database that is open. It closes with the last [`Database`] or [`Conn`] on it.
+struct Open {
+    /// None only while it closes.
+    conn: Option<std::sync::Mutex<Connection>>,
+    /// Its file, as [`FILES`] knows it.
+    file: Option<PathBuf>,
+}
+
+/// The database files open in this process. DuckDB must not have one open twice: each would
+/// write its own state over the other's, and leave a file that can't be read, or that gives
+/// wrong rows. A query still running when its project is closed keeps the file open, so the
+/// project opened again joins it.
+static FILES: std::sync::Mutex<BTreeMap<PathBuf, Weak<Open>>> =
+    std::sync::Mutex::new(BTreeMap::new());
+/// Told whenever a file has closed.
+static CLOSED: std::sync::Condvar = std::sync::Condvar::new();
+
+fn files() -> std::sync::MutexGuard<'static, BTreeMap<PathBuf, Weak<Open>>> {
+    FILES.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        // Closing writes what is left to write. Only then can the file be opened again.
+        self.conn = None;
+        if let Some(file) = &self.file {
+            files().remove(file);
+            CLOSED.notify_all();
+        }
+    }
+}
+
+/// A connection of its own to an open database, which stays open for as long as this lives.
+pub struct Conn {
+    /// First, so that it ends before the database can close.
+    conn: Connection,
+    _open: Arc<Open>,
+}
+
+impl std::ops::Deref for Conn {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        &self.conn
+    }
 }
 
 impl Database {
-    /// Opens (or creates) a database file, or an in-memory database for `None`.
+    /// Opens (or creates) a database file, or an in-memory database for `None`. A file this
+    /// process has open already is the same database again, as it was set up then.
     pub fn open(path: Option<&Path>, options: &DbOptions) -> Result<Self, DbError> {
-        let conn = match path {
-            Some(p) => {
-                if let Some(dir) = p.parent() {
-                    std::fs::create_dir_all(dir).map_err(|source| DbError::Io {
-                        path: dir.to_path_buf(),
-                        source,
-                    })?;
-                }
-                Connection::open(p)?
-            }
-            None => Connection::open_in_memory()?,
+        let Some(path) = path else {
+            let conn = Connection::open_in_memory()?;
+            return Self::set_up(conn, None, options);
         };
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let failed = |source| DbError::Io {
+            path: dir.to_path_buf(),
+            source,
+        };
+        std::fs::create_dir_all(dir).map_err(failed)?;
+        // One name for the file, whichever way the path to it goes.
+        let file = std::fs::canonicalize(dir)
+            .map_err(failed)?
+            .join(path.file_name().unwrap_or_default());
+        let mut open = files();
+        while let Some(there) = open.get(&file) {
+            if let Some(there) = there.upgrade() {
+                return Ok(Self { open: there });
+            }
+            // Its last user is gone and it is still closing.
+            open = CLOSED.wait(open).unwrap_or_else(|p| p.into_inner());
+        }
+        // Nobody else can open it until this is done.
+        let conn = Connection::open(path)?;
+        let db = Self::set_up(conn, Some(file.clone()), options);
+        match db {
+            Ok(db) => {
+                open.insert(file, Arc::downgrade(&db.open));
+                Ok(db)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn set_up(
+        conn: Connection,
+        file: Option<PathBuf>,
+        options: &DbOptions,
+    ) -> Result<Self, DbError> {
         let mut setup = String::from(
             "SET autoinstall_known_extensions = false; SET autoload_known_extensions = false;",
         );
@@ -357,18 +432,24 @@ impl Database {
         conn.register_scalar_function::<FormatBlank>("dax_format_blank")?;
         conn.register_scalar_function::<ConcatSorted>("dax_concat_sorted")?;
         Ok(Self {
-            conn: Arc::new(std::sync::Mutex::new(conn)),
+            open: Arc::new(Open {
+                conn: Some(std::sync::Mutex::new(conn)),
+                file,
+            }),
         })
     }
 
     /// A fresh connection to the same database, for running queries in parallel.
-    pub fn connection(&self) -> Result<Connection, DbError> {
-        Ok(self.lock().try_clone()?)
+    pub fn connection(&self) -> Result<Conn, DbError> {
+        Ok(Conn {
+            conn: self.lock().try_clone()?,
+            _open: self.open.clone(),
+        })
     }
 
     /// A connection that goes on seeing the tables as they are now, however long it is
     /// used: what is loaded or changed afterwards isn't there for it.
-    pub fn pinned(&self) -> Result<Connection, DbError> {
+    pub fn pinned(&self) -> Result<Conn, DbError> {
         let conn = self.connection()?;
         // The transaction begins with the first look, not with BEGIN.
         conn.execute_batch("BEGIN TRANSACTION; SELECT count(*) FROM duckdb_tables();")?;
@@ -376,7 +457,8 @@ impl Database {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
-        self.conn.lock().unwrap_or_else(|p| p.into_inner())
+        let conn = self.open.conn.as_ref().expect("open until it is dropped");
+        conn.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     pub fn execute(&self, sql: &str) -> Result<(), DbError> {
@@ -391,7 +473,7 @@ impl Database {
     /// Runs `sql` and returns each row as a JSON object (via DuckDB's `to_json`).
     pub fn json_rows(&self, sql: &str, limit: Option<u64>) -> Result<Vec<String>, DbError> {
         let limit = limit.map(|n| format!(" LIMIT {n}")).unwrap_or_default();
-        json_rows(&self.connection()?, &format!("({sql}) AS q{limit}"))
+        json_rows(&*self.connection()?, &format!("({sql}) AS q{limit}"))
     }
 
     /// Like `json_rows`, or None if it takes longer than `limit` or is cancelled.
@@ -662,7 +744,7 @@ mod tests {
     fn concat_sorted_reads_many_lists_of_any_length() {
         let db = Database::open(None, &DbOptions::default()).unwrap();
         let one = |sql: &str| -> Option<String> {
-            let conn = db.conn.lock().unwrap();
+            let conn = db.lock();
             conn.query_row(sql, [], |r| r.get(0)).unwrap()
         };
         assert_eq!(

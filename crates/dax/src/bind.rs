@@ -1019,6 +1019,26 @@ fn write_out(model: &Model, expr: &Expr) -> Option<Expr> {
     put_in(at, &vars, false)
 }
 
+/// Whether a value is the same whatever the filters are: constants, variables, columns of the
+/// row, and what is worked out from those alone.
+fn unfiltered(b: &Bound) -> bool {
+    match b {
+        Bound::Number(_)
+        | Bound::Whole(_)
+        | Bound::Text(_)
+        | Bound::Bool(_)
+        | Bound::Blank
+        | Bound::Var(_)
+        | Bound::Column { .. }
+        | Bound::Related { .. }
+        | Bound::Ext { .. }
+        | Bound::Earlier { .. } => true,
+        Bound::Binary { left, right, .. } => unfiltered(left) && unfiltered(right),
+        Bound::Call { args, .. } => args.iter().all(unfiltered),
+        _ => false,
+    }
+}
+
 /// Functions that change what is filtered: a value inside one is worked out anew.
 const FILTERING: &[&str] = &[
     "CALCULATE",
@@ -3482,13 +3502,23 @@ impl<'a> Binder<'a> {
                 }
                 let (rt, rc) = self.column_arg(&args[0])?;
                 let pairs = (args.len() - 1) / 2;
-                let alternate = if args.len().is_multiple_of(2) { Some(Box::new(self.expr(&args[args.len() - 1], rows)?)) } else { None };
+                let mut alternate = if args.len().is_multiple_of(2) { Some(Box::new(self.expr(&args[args.len() - 1], rows)?)) } else { None };
                 // Each value is a variable, evaluated in the calling context; the search
                 // columns are FILTER ( ALL ( column ), column = value ) arguments. Power BI
                 // ignores the filter context for the search itself (checked in the Service:
                 // filters on the result table, on its own columns and on related tables
                 // all leave the answer unchanged), so every filter is removed first.
                 let mut lets = Vec::new();
+                // So is the alternate, which the search's filters would change. One that no
+                // filter changes stays where it is, so that an ERROR there is only raised
+                // when nothing is found.
+                if let Some(a) = &mut alternate
+                    && !unfiltered(a)
+                {
+                    let name = format!("__lookup{}_alternate", self.vars.len());
+                    let value = std::mem::replace(&mut **a, Bound::Var(name.clone()));
+                    lets.push((name, value));
+                }
                 let mut filters = vec![FilterArg::RemoveAll];
                 for i in 0..pairs {
                     let (st, sc) = self.column_arg(&args[1 + 2 * i])?;

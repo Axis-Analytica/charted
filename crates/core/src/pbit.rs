@@ -11,7 +11,7 @@
 //! is looked through once more before it is ([`rows_left`]).
 
 use charted_compiler::steps::{PowerBiParts, Query, Source, is_absolute_path, m_ident, m_string};
-use charted_engine::{Connection, Database, sql::ident};
+use charted_engine::{Conn, Connection, Database, sql::ident};
 use charted_model::*;
 use charted_tmdl::mquery::{REAL_SOURCE, SAMPLE_DATA, template_m};
 use serde::{Deserialize, Serialize};
@@ -152,7 +152,7 @@ pub struct Work {
     queries: Vec<Query>,
     schema: crate::visualq::Schema,
     db: Database,
-    pub(crate) conn: Connection,
+    pub(crate) conn: Conn,
 }
 
 impl Work {
@@ -539,7 +539,7 @@ struct Built {
 /// What stands for real rows while a template is made.
 enum Stand {
     Real,
-    MadeUp(Connection),
+    MadeUp(Conn),
     Empty,
 }
 

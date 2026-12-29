@@ -24,6 +24,7 @@ import { Toasts } from "../kit/Toasts";
 import { ExportDialog } from "../report/ExportDialog";
 import { SqlDialog } from "../report/SqlDialog";
 import { AgentSetup } from "../agent/AgentSetup";
+import { followProject } from "../query/follow";
 import { useGetData } from "../query/getDataState";
 import { useSchemaStart } from "../schema/state";
 import { initAgent, useAgent } from "../state/agent";
@@ -91,6 +92,7 @@ function useEnvironment() {
       useLanguage.getState().set(locale.split("-")[0]!, locale, ["ar", "he", "fa", "ur"].includes(locale.split("-")[0]!));
     } else useLanguage.getState().set(raw.language.code, raw.language.formatLocale, raw.language.rtl);
   }, [raw, stored, preview, light, setEnv]);
+  useEffect(() => followProject(), []);
   useEffect(() => transport.onState(applyState), []);
   useEffect(() => initAgent(), []);
   useEffect(() => initUpdates(), []);

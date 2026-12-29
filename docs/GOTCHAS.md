@@ -66,6 +66,11 @@ section for the area you are about to change. The layout of the code is in
 
 ## DuckDB
 
+- **One file, one database.** DuckDB lets one process open a file twice, and the two then write over
+  each other: the file can't be read later (`field id mismatch, expected: 100`), or gives wrong rows.
+  `Database::open` joins a file that is open and waits for one that is closing. Open files only
+  through it, and hold a `Conn`, never a bare `Connection` cloned from one: a query that outlives its
+  project keeps the file open.
 - **DuckDB is linked as the official prebuilt library** (`charted-engine` feature
   `duckdb-download`, the default). The bundled C++ build takes hours on a small
   machine, and its plain `bundled` feature omits Parquet and JSON. Binaries find the

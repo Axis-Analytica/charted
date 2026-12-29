@@ -40,7 +40,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose(): vo
   const { t } = useT();
   const shortcuts = useShortcuts((s) => s.shortcuts);
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
+  // The command chosen, not its place: commands come, go and change places while the
+  // palette is open, and Enter must run the one that was highlighted, or none.
+  const [chosen, setChosen] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -48,12 +50,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose(): vo
       .filter((s) => s.id !== "palette" && s.label && (!s.enabled || s.enabled()))
       .filter((s) => !q || t(s.label).toLowerCase().includes(q) || s.label.toLowerCase().includes(q));
   }, [shortcuts, query, t]);
+  const index = items.findIndex((s) => s.id === chosen);
   useEffect(() => {
     if (open) {
       setQuery("");
-      setIndex(0);
+      setChosen(null);
     }
   }, [open]);
+  const first = items[0]?.id ?? null;
+  useEffect(() => {
+    if (chosen === null) setChosen(first);
+  }, [chosen, first]);
   const run = (s: Shortcut | undefined) => {
     if (!s) return;
     onClose();
@@ -74,25 +81,26 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose(): vo
             aria-label={t("Type a command")}
             onChange={(e) => {
               setQuery(e.target.value);
-              setIndex(0);
+              setChosen(null);
             }}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setIndex((i) => Math.min(items.length - 1, i + 1));
+                setChosen(items[Math.min(items.length - 1, index + 1)]?.id ?? null);
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setIndex((i) => Math.max(0, i - 1));
+                setChosen(items[Math.max(0, index - 1)]?.id ?? null);
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                run(items[index]);
+                // Typed and entered at once: the first of the new list, before it is highlighted.
+                run(chosen === null ? items[0] : items[index]);
               }
             }}
           />
         </div>
         <ul className="palette-list" role="listbox" aria-label={t("Commands")}>
           {items.map((s, i) => (
-            <li key={s.id} role="option" aria-selected={i === index} className="palette-item" onMouseMove={() => setIndex(i)} onClick={() => run(s)}>
+            <li key={s.id} role="option" aria-selected={i === index} className="palette-item" onMouseMove={() => setChosen(s.id)} onClick={() => run(s)}>
               <span>{t(s.label)}</span>
               {s.keys && <Kbd keys={s.keys} />}
             </li>

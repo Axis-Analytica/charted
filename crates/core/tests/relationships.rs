@@ -841,3 +841,37 @@ fn a_top_n_filter_keeps_a_blank_that_wins() {
     );
     gives(&f, "SUM ( Sales[Amount] )", q(&[]), "200");
 }
+
+/// LOOKUPVALUE's search removes the filters; its alternate is worked out before that, where
+/// the function stands.
+#[test]
+fn lookupvalues_alternate_is_worked_out_where_the_function_stands() {
+    let int = DataType::Int64;
+    let (model, db, data) = load(&[(
+        "Sales".into(),
+        vec![("ID".into(), int), ("Amount".into(), int)],
+        vec![vec![n(1.), n(10.)], vec![n(2.), n(20.)]],
+    )]);
+    let f = Fixture { model, db, data };
+    let look =
+        |id: u32, alt: &str| format!("LOOKUPVALUE ( Sales[Amount], Sales[ID], {id}, {alt} )");
+    let all = |e: &str, want: &str| gives(&f, e, Default::default(), want);
+    all(&look(99, "SUM ( Sales[Amount] )"), "30");
+    all(&look(1, "SUM ( Sales[Amount] )"), "10");
+    all(&look(99, "1 + 2"), "3");
+    // Under the filters of the place it stands in, not of the whole table.
+    let one = format!(
+        "CALCULATE ( {}, Sales[ID] = 2 )",
+        look(99, "SUM ( Sales[Amount] )")
+    );
+    all(&one, "20");
+    // An error for "not found" is raised only when nothing is found.
+    all(&look(1, "ERROR ( \"none\" )"), "10");
+    let schema = |_: &str, _: &str| Some(DataType::Int64);
+    let table = format!(
+        "VAR other = SUM ( Sales[Amount] ) RETURN ROW ( \"V\", {} )",
+        look(99, "other")
+    );
+    let (sql, _) = visual::calculated_table(&f.model, &schema, &table).unwrap();
+    assert_eq!(arrow_values(f.db.arrow(&sql).unwrap()), vec![vec![n(30.)]]);
+}

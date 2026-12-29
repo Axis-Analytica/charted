@@ -38,6 +38,8 @@ pub fn generated_dialects(model: &Model) -> charted_ossie::GeneratedDialects {
 ///
 /// The files Power BI opens come last, once the disk has the others: an export that was
 /// stopped, by a full disk or a power cut, has none and can't be taken for a whole one.
+///
+/// Over an earlier export, what only that one had goes ([`leftovers`]).
 pub fn export_pbip(
     project: &Project,
     dir: &Path,
@@ -64,7 +66,7 @@ pub(crate) fn export_to(
         true => data_files(project, dir)?,
         false => Vec::new(),
     };
-    let files = charted_tmdl::pbip_in(
+    let mut files = charted_tmdl::pbip_in(
         name,
         &project.model,
         &project.queries,
@@ -72,10 +74,13 @@ pub(crate) fn export_to(
         options.theme.as_ref(),
         seen,
     );
+    let earlier = earlier_record(dir);
+    let stale = leftovers(project, dir, &files, &data, &earlier)?;
+    files.push(record(dir, &files, &data, &earlier)?);
     let there = dir.exists();
     let entries = || std::fs::read_dir(dir).into_iter().flatten().flatten();
     let fresh = entries().next().is_none();
-    let written = write_export(dir, &files, &data, fresh, disk);
+    let written = write_export(dir, &files, &data, &stale, fresh, disk);
     if let Err((path, e)) = written {
         let left = if fresh {
             // All of it is ours.
@@ -115,6 +120,176 @@ pub(crate) fn export_to(
     Ok(dir.join(format!("{}.pbip", charted_tmdl::project_file_name(name))))
 }
 
+/// What an export writes down of itself in its folder, so that the next one there can tell
+/// its files from anybody else's: where each is, and a mark of what was in it.
+const RECORD: &str = ".charted-export.json";
+
+#[derive(Default, Serialize, Deserialize)]
+struct Record {
+    files: std::collections::BTreeMap<String, String>,
+}
+
+/// A mark that changes with the contents (FNV-1a, and how long they are).
+fn mark(from: &mut dyn std::io::Read) -> std::io::Result<String> {
+    let (mut hash, mut len) = (0xcbf2_9ce4_8422_2325_u64, 0);
+    let mut buf = vec![0; 1 << 16];
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            return Ok(format!("{hash:016x}-{len}"));
+        }
+        len += n as u64;
+        for b in &buf[..n] {
+            hash = (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
+fn mark_of(path: &Path) -> std::io::Result<String> {
+    mark(&mut std::fs::File::open(path)?)
+}
+
+/// A file's place in the export as the record has it, on every system.
+fn place_in(dir: &Path, path: &Path) -> String {
+    let rel = path.strip_prefix(dir).unwrap_or(path);
+    let parts: Vec<_> = (rel.components())
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
+}
+
+fn earlier_record(dir: &Path) -> Record {
+    std::fs::read(dir.join(RECORD))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// The record of this export. Data that was there before, with the same in it, isn't a copy
+/// charted made: it can be the original (the project's own folder, or the one its data came
+/// from), and a later export must not take it away.
+fn record(
+    dir: &Path,
+    files: &[charted_tmdl::File],
+    data: &[(PathBuf, PathBuf)],
+    earlier: &Record,
+) -> Result<charted_tmdl::File, ProjectError> {
+    let mut r = Record::default();
+    for f in files {
+        let mark = mark(&mut &*charted_tmdl::file_bytes(f)).map_err(io(Path::new(&f.0)))?;
+        r.files.insert(f.0.clone(), mark);
+    }
+    for (from, to) in data {
+        let place = place_in(dir, to);
+        if earlier.files.contains_key(&place) || !same_contents(from, to) {
+            r.files.insert(place, mark_of(from).map_err(io(from))?);
+        }
+    }
+    let text = serde_json::to_string_pretty(&r).expect("a record serialises");
+    Ok((RECORD.into(), text))
+}
+
+/// What an earlier export left in `dir` that this one doesn't have. Left there, a visual that
+/// was deleted would come back, since Power BI and charted read every file of a report, and
+/// data would go along that was to be left out. Only what an export wrote, as it wrote it, is
+/// taken away. Where anything else would be read or shared with this export, it is refused.
+fn leftovers(
+    project: &Project,
+    dir: &Path,
+    files: &[charted_tmdl::File],
+    data: &[(PathBuf, PathBuf)],
+    earlier: &Record,
+) -> Result<Vec<PathBuf>, ProjectError> {
+    // As file systems that ignore case see it: a file renamed in its capitals is the same.
+    let key = |place: &str| place.to_lowercase();
+    let ours: std::collections::HashSet<String> = (files.iter().map(|f| key(&f.0)))
+        .chain(data.iter().map(|(_, to)| key(&place_in(dir, to))))
+        .collect();
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    let own = real(dir).is_some() && real(dir) == real(&project.dir);
+    let mut stale = Vec::new();
+    let mut others = Vec::new();
+    for (place, was) in &earlier.files {
+        let inside =
+            (Path::new(place).components()).all(|c| matches!(c, std::path::Component::Normal(_)));
+        let path = dir.join(place);
+        if !inside || ours.contains(&key(place)) || !path.is_file() || linked(dir, &path) {
+            continue;
+        }
+        // The folder the project is in: nothing in it but the export's own folders goes.
+        let first = place.split('/').next().unwrap_or_default();
+        if own && !(first.ends_with(".Report") || first.ends_with(".SemanticModel")) {
+            continue;
+        }
+        match mark_of(&path) {
+            Ok(now) if now == *was => stale.push(path),
+            _ => others.push(place.clone()),
+        }
+    }
+    // What Power BI would read with this export: all of the report's and the model's files.
+    let name = charted_tmdl::project_file_name(&project.manifest.name);
+    let mut folders: Vec<PathBuf> = ["Report", "SemanticModel"]
+        .map(|kind| dir.join(format!("{name}.{kind}")).join("definition"))
+        .into();
+    while let Some(d) = folders.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let (path, kind) = (e.path(), e.file_type());
+            let place = place_in(dir, &path);
+            if kind.as_ref().is_ok_and(|k| k.is_dir()) {
+                folders.push(path);
+            } else if !ours.contains(&key(&place)) && !stale.contains(&path) && !hidden(&path) {
+                others.push(place);
+            }
+        }
+    }
+    // Data the project reads that no record has as a copy: of an export from before there
+    // were records, or somebody's own.
+    let copies = if own {
+        vec![]
+    } else {
+        data_files(project, dir)?
+    };
+    for (_, to) in copies {
+        let place = place_in(dir, &to);
+        if !ours.contains(&key(&place)) && !stale.contains(&to) && to.is_file() {
+            others.push(place);
+        }
+    }
+    others.sort();
+    others.dedup();
+    let Some(first) = others.first() else {
+        return Ok(stale);
+    };
+    Err(ProjectError::NotExported {
+        why: format!(
+            "{} has files of another export that this one doesn't have, and charted can't tell \
+             that nobody changed them: {first}{}",
+            dir.display(),
+            match others.len() {
+                1 => String::new(),
+                n => format!(" and {} more", n - 1),
+            }
+        ),
+        left: "Export to a new folder, or delete the earlier export first. Nothing was changed."
+            .into(),
+        code: "project",
+        path: dir.to_path_buf(),
+    })
+}
+
+/// Files the system puts in folders (`.DS_Store`), which nothing reads.
+fn hidden(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.starts_with('.') || name.eq_ignore_ascii_case("desktop.ini")
+}
+
+/// Whether the way to a file in the export goes over a link, to somewhere else.
+fn linked(dir: &Path, path: &Path) -> bool {
+    (path.ancestors())
+        .take_while(|p| *p != dir)
+        .any(Path::is_symlink)
+}
+
 /// What Power BI opens: the project, or its report or model alone.
 fn is_opened(path: &str) -> bool {
     path.ends_with(".pbip")
@@ -150,10 +325,11 @@ fn write_export(
     dir: &Path,
     files: &[charted_tmdl::File],
     data: &[(PathBuf, PathBuf)],
+    stale: &[PathBuf],
     fresh: bool,
     disk: &dyn Disk,
 ) -> Result<(), Failed> {
-    // What changes. An export over an earlier one leaves the rest alone.
+    // What changes. An export over an earlier one leaves the rest as it is.
     let changes = std::sync::Mutex::new((Vec::new(), Vec::new()));
     if !fresh {
         let lock = || changes.lock().unwrap_or_else(|p| p.into_inner());
@@ -175,7 +351,7 @@ fn write_export(
         true => (files.iter().collect(), data.iter().collect()),
         false => changes.into_inner().unwrap_or_else(|p| p.into_inner()),
     };
-    if texts.is_empty() && copies.is_empty() {
+    if texts.is_empty() && copies.is_empty() && stale.is_empty() {
         return Ok(());
     }
     let failed = |p: &Path| {
@@ -195,6 +371,21 @@ fn write_export(
         }
         disk.flush(&[], &atomic::folders(&earlier))
             .map_err(failed(dir))?;
+    }
+    if !stale.is_empty() {
+        for p in stale {
+            disk.remove(p).map_err(failed(p))?;
+        }
+        disk.flush(&[], &atomic::folders(stale))
+            .map_err(failed(dir))?;
+        // Power BI takes a visual's folder for a visual. Only an empty one can go.
+        for p in stale {
+            for d in (p.ancestors().skip(1)).take_while(|d| *d != dir && d.starts_with(dir)) {
+                if std::fs::remove_dir(d).is_err() {
+                    break;
+                }
+            }
+        }
     }
     let later = |p: &Path| {
         let name = p.file_name().unwrap_or_default().to_string_lossy();
