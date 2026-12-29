@@ -208,7 +208,7 @@ export const COMMANDS = defs({
   // The data view
   "new-column": { label: "New column", icon: SquareFunction, group: "Edit", hide: "data-new-column" },
   find: { label: "Find in table", icon: Search, keys: "Ctrl+F", group: "Edit", global: true, hide: "data-find" },
-  stats: { label: "Column statistics", icon: ChartNoAxesColumn, keys: "Ctrl+I", group: "View", hide: "data-stats" },
+  stats: { label: "Column statistics", icon: ChartNoAxesColumn, keys: "Ctrl+Shift+I", group: "View", hide: "data-stats" },
   props: { label: "Column properties", icon: PanelRight, keys: "Ctrl+Alt+Enter", group: "View", hide: "data-props" },
   "load-query": { label: "Load query", icon: Code2, group: "View", hide: "data-load-query" },
   // The model view

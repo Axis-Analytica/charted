@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronRight, Database, Eye, EyeOff, FileCog, Messa
 import { useEffect, useRef, useState } from "react";
 import type { AgentInfo } from "../bridge/generated/AgentInfo";
 import type { Item } from "../bridge/generated/Item";
+import type { Looking } from "../bridge/generated/Looking";
 import type { Model } from "../bridge/generated/Model";
 import type { Page } from "../bridge/generated/Page";
 import type { AgentStep as Step } from "../bridge/generated/AgentStep";
@@ -18,19 +19,41 @@ import { Menu } from "../kit/Menu";
 import { Banner, EmptyState, Spinner } from "../kit/misc";
 import { useAgent } from "../state/agent";
 import { useApp, useProject } from "../state/app";
-import { showPage, useReport, visualTitle } from "../state/report";
+import { useDataView } from "../state/dataview";
+import { lookingAtData, lookingAtQuery, lookingLabel, useOpenItems } from "../state/looking";
+import { isDirty, useQueryDraft } from "../query/state";
+import { showPage, useReport, type View, visualTitle } from "../state/report";
 import { Markdown } from "../kit/Markdown";
 import { AgentConsent } from "./AgentConsent";
 import { blocker, modelLabel, signedOutAgent } from "./setup";
 import "./agent.css";
 
-const EXAMPLES = [
-  msg("Build a page with sales by month as a line, sales by category as a donut and a region slicer."),
-  msg("Add a measure for year-on-year growth in sales and show it as a card on this page."),
-  msg("Tidy up this page: consistent titles, and arrange the visuals."),
-];
+const EXAMPLES: Record<View, string[]> = {
+  report: [
+    msg("Build a page with sales by month as a line, sales by category as a donut and a region slicer."),
+    msg("Add a measure for year-on-year growth in sales and show it as a card on this page."),
+    msg("Tidy up this page: consistent titles, and arrange the visuals."),
+  ],
+  data: [
+    msg("Explain what this table holds and how it connects to the others."),
+    msg("Add a column to this table with the month of its date."),
+    msg("Give the columns of this table clear names and formats."),
+  ],
+  model: [
+    msg("Explain this model in plain words."),
+    msg("Look for relationships that are missing or wrong, and suggest what to change."),
+    msg("Add the measures a sales report would need."),
+  ],
+  query: [
+    msg("Explain what this query does, step by step."),
+    msg("Remove the columns of this query that nothing in the project uses."),
+    msg("Give the columns of this query clear names and the right types."),
+  ],
+};
 
-export function AgentPane({ model, page }: { model: Model; page: Page }) {
+/** `page`: the report page in view, or null without a report. `view`: the view open instead
+ * of it or beside it ("report" for none). */
+export function AgentPane({ model, page, view }: { model: Model; page: Page | null; view: View }) {
   const { t } = useT();
   const status = useAgent((s) => s.status);
   const consent = useAgent((s) => s.consent);
@@ -138,11 +161,11 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
                 </Button>
               </Banner>
             )}
-            {turns.length === 0 ? <Examples /> : turns.map((turn) => <TurnView key={turn.id} turn={turn} model={model} />)}
+            {turns.length === 0 ? <Examples view={page ? "report" : view} /> : turns.map((turn) => <TurnView key={turn.id} turn={turn} model={model} />)}
             <div ref={end} />
           </div>
           {!!status?.draft.length && <DraftCard queries={status.draft} running={status.running} />}
-          <Composer model={model} page={page} agent={agent} running={!!status?.running} />
+          <Composer model={model} page={page} view={view} agent={agent} running={!!status?.running} />
         </>
       )}
       {editing && <InstructionsDialog text={status?.instructions ?? ""} onClose={() => setEditing(false)} />}
@@ -155,7 +178,7 @@ export function AgentPane({ model, page }: { model: Model; page: Page }) {
           onCancel={() => useAgent.getState().set({ consent: null })}
           onAgree={async () => {
             useAgent.getState().set({ consent: null });
-            if ((await request({ type: "consent" })) && (await useAgent.getState().send(consent.text, consent.page, consent.visuals))) useAgent.getState().set({ draft: "" });
+            if ((await request({ type: "consent" })) && (await useAgent.getState().send(consent.text, consent.page, consent.visuals, consent.looking))) useAgent.getState().set({ draft: "" });
           }}
         />
       )}
@@ -239,12 +262,12 @@ function AgentPicker({ agents, agent, model, disabled, onSetup }: { agents: Agen
   );
 }
 
-function Examples() {
+function Examples({ view }: { view: View }) {
   const { t } = useT();
   return (
     <div className="agent-examples">
       <p className="pane-hint">{t("Ask for a page, a measure or a change. The agent works in this window: you see each change as it lands, and Undo takes back a whole request.")}</p>
-      {EXAMPLES.map((e) => (
+      {EXAMPLES[view].map((e) => (
         <button key={e} type="button" className="agent-example" onClick={() => useAgent.getState().set({ draft: t(e) })}>
           {t(e)}
         </button>
@@ -263,7 +286,7 @@ function TurnView({ turn, model }: { turn: TurnRecord; model: Model }) {
     <article className="agent-turn" aria-label={t("Request")}>
       <div className="agent-request">
         <p>{turn.request}</p>
-        {turn.context && <span className="agent-chip">{turn.context}</span>}
+        {turn.context && <span className="agent-chip">{t(turn.context)}</span>}
       </div>
       <ol className="agent-items">
         {turn.items.map((item, i) => (
@@ -379,14 +402,23 @@ function DraftCard({ queries, running }: { queries: string[]; running: boolean }
   const { t, tn } = useT();
   const [ask, setAsk] = useState(false);
   const request = useAgent((s) => s.request);
+  // Loading the agent's queries under changes the user has in the editor would leave the
+  // editor on the old ones, and its Close & Apply would bring those back.
+  const project = useProject();
+  const editing = useReport((s) => s.view === "query");
+  const { base, queries: mine } = useQueryDraft();
+  const own = isDirty(base, mine) && (editing || JSON.stringify(base) === JSON.stringify(project?.queries.map((q) => q.definition)));
   return (
     <div className="agent-draft" role="region" aria-label={t("Query changes")}>
       <FileCog size={15} />
-      <span className="agent-draft-text">{tn("Changes to %n queries (%1) are ready to apply.", queries.length, "Changes to the query %1 are ready to apply.", queries.join(", "))}</span>
+      <span className="agent-draft-text">
+        {tn("Changes to %n queries (%1) are ready to apply.", queries.length, "Changes to the query %1 are ready to apply.", queries.join(", "))}
+        {own && <span className="agent-draft-note">{t("Transform data has changes of yours. Apply or discard those first.")}</span>}
+      </span>
       <Button size="sm" variant="ghost" onPress={() => void request({ type: "discardDraft" })}>
         {t("Discard")}
       </Button>
-      <Button size="sm" variant="primary" isDisabled={running} onPress={() => setAsk(true)}>
+      <Button size="sm" variant="primary" isDisabled={running || own} onPress={() => setAsk(true)}>
         {t("Apply")}
       </Button>
       <ConfirmDialog
@@ -407,15 +439,31 @@ function DraftCard({ queries, running }: { queries: string[]; running: boolean }
   );
 }
 
+const VIEW_NAMES = { data: msg("Data view"), model: msg("Model view"), query: msg("Transform data") };
+
+/** What is open in `view`, for the agent (null in a report, whose page and visuals say it). */
+function useLooking(view: View): Looking | null {
+  const { table, relationship } = useOpenItems();
+  const columns = useDataView((s) => s.selected);
+  const draft = useQueryDraft();
+  if (view === "data") return lookingAtData(table, columns);
+  if (view === "model") return { view, relationship };
+  return view === "query" ? lookingAtQuery(draft) : null;
+}
+
 /** The request box, with what the user is looking at as context they can drop. */
-function Composer({ model, page, agent, running }: { model: Model; page: Page; agent: AgentInfo | null; running: boolean }) {
+function Composer({ model, page, view, agent, running }: { model: Model; page: Page | null; view: View; agent: AgentInfo | null; running: boolean }) {
   const { t } = useT();
   const draft = useAgent((s) => s.draft);
   const selected = useReport((s) => s.selected);
   const [context, setContext] = useState(true);
   const [busy, setBusy] = useState(false);
-  const visuals = page.visuals.filter((v) => selected.includes(v.id));
-  const chip = visuals.length === 1 ? `${page.name} · ${visualTitle(model, visuals[0]!, t)}` : visuals.length ? t("%1 · %2 visuals", page.name, visuals.length) : page.name;
+  const looking = useLooking(view);
+  const queries = useQueryDraft((s) => s.queries);
+  const visuals = page?.visuals.filter((v) => selected.includes(v.id)) ?? [];
+  const open = looking && (lookingLabel(looking, model, queries) ?? t(VIEW_NAMES[looking.view]));
+  const shown = !page ? null : visuals.length === 1 ? `${page.name} · ${visualTitle(model, visuals[0]!, t)}` : visuals.length ? t("%1 · %2 visuals", page.name, visuals.length) : page.name;
+  const chip = [shown, open].filter(Boolean).join(" · ");
   const terminal = agent && !agent.headless;
 
   const send = async () => {
@@ -424,7 +472,7 @@ function Composer({ model, page, agent, running }: { model: Model; page: Page; a
     setBusy(true);
     const ok = terminal
       ? await useAgent.getState().request({ type: "openTerminal", text })
-      : text && (await useAgent.getState().send(text, context ? page.id : null, context ? visuals.map((v) => v.id) : []));
+      : text && (await useAgent.getState().send(text, context && page ? page.id : null, context ? visuals.map((v) => v.id) : [], context ? looking : null));
     setBusy(false);
     if (ok) {
       useAgent.getState().set({ draft: "" });
@@ -434,10 +482,10 @@ function Composer({ model, page, agent, running }: { model: Model; page: Page; a
 
   return (
     <div className="agent-composer">
-      {context && !terminal && (
+      {context && !terminal && chip && (
         <span className="agent-chip">
           {chip}
-          <button type="button" aria-label={t("Leave out the page and selection")} onClick={() => setContext(false)}>
+          <button type="button" aria-label={page ? t("Leave out the page and selection") : t("Leave out what is open")} onClick={() => setContext(false)}>
             <X size={11} />
           </button>
         </span>

@@ -60,6 +60,7 @@ fn a_stand_in_agent_builds_a_page_through_the_socket() {
         text: "build me a page".into(),
         page: None,
         visuals: vec![],
+        looking: None,
     };
     host.handle(AgentRequest::SetAgent {
         agent: "claude".into(),
@@ -168,6 +169,7 @@ fn claude_code_builds_the_roadmap_page() {
             text: text.into(),
             page: None,
             visuals: vec![],
+            looking: None,
         })
         .unwrap();
         let started = Instant::now();

@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { errorMessage, isApiError, transport } from "../bridge";
 import type { AgentEvent } from "../bridge/generated/AgentEvent";
 import type { AgentRequest } from "../bridge/generated/AgentRequest";
+import type { Looking } from "../bridge/generated/Looking";
 import type { AgentStatus } from "../bridge/generated/AgentStatus";
 import type { TurnRecord } from "../bridge/generated/TurnRecord";
 import { commandUses } from "../app/layout";
@@ -15,7 +16,7 @@ import { toast } from "./toasts";
 interface AgentStore {
   status: AgentStatus | null;
   /** The consent dialog is open, with the request to send once agreed. */
-  consent: { text: string; page: string | null; visuals: string[] } | null;
+  consent: { text: string; page: string | null; visuals: string[]; looking: Looking | null } | null;
   /** Visuals the agent just touched, by id, until when (ms) they're outlined. */
   touched: Record<string, number>;
   /** The composer's text, kept while the pane is closed. */
@@ -29,7 +30,7 @@ interface AgentStore {
   /** Asks the core to check which agents are installed and signed in; the answer comes
    * as a status. `fresh` is Check again: a new check, whatever the last one found. */
   check(fresh: boolean): Promise<void>;
-  send(text: string, page: string | null, visuals: string[]): Promise<boolean>;
+  send(text: string, page: string | null, visuals: string[], looking: Looking | null): Promise<boolean>;
 }
 
 export const useAgent = create<AgentStore>()((set) => ({
@@ -56,18 +57,18 @@ export const useAgent = create<AgentStore>()((set) => ({
       return false;
     }
   },
-  async send(text, page, visuals) {
+  async send(text, page, visuals, looking) {
     try {
       follow = { moved: false, seen: new Map() };
       // The buttons the agent may hide, and how often each is used here.
       const uses = commandUses();
       const commands = HIDEABLE.map((c) => ({ ...c, place: c.place.toLowerCase(), uses: uses[c.id] ?? 0 }));
       await transport.rpc({ type: "setCommands", commands });
-      set({ status: await transport.agent({ type: "send", text, page, visuals }) });
+      set({ status: await transport.agent({ type: "send", text, page, visuals, looking }) });
       return true;
     } catch (e) {
       if (isApiError(e) && e.code === "consent") {
-        set({ consent: { text, page, visuals } });
+        set({ consent: { text, page, visuals, looking } });
         return false;
       }
       toast({ kind: "error", title: errorMessage(e) });

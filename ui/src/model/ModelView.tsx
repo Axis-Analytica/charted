@@ -9,11 +9,13 @@ import { CommandButton } from "../app/commandViews";
 import { useLayout } from "../app/layout";
 import { useShortcut } from "../app/shortcuts";
 import { Toolbar } from "../app/Toolbar";
-import { DATA_GROUP, MODEL_GROUP, MODEL_STEPS } from "../app/toolbars";
+import { AGENT_GROUP, AGENT_STEP, DATA_GROUP, MODEL_GROUP, MODEL_STEPS } from "../app/toolbars";
 import { useT } from "../i18n";
 import { Menu } from "../kit/Menu";
 import { ColumnIcon, MeasureIcon, TableIcon } from "../views/icons";
 import { useApp } from "../state/app";
+import { useOpenItems } from "../state/looking";
+import { inAgentPane } from "../agent/focus";
 import { withoutAutoDates } from "../report/fieldTree";
 import { newId } from "../state/report";
 import { arrow, CARD_W, cardHeight, edge, type Point } from "./geometry";
@@ -60,8 +62,9 @@ export function relationshipLabel(model: Model, r: Relationship): string {
   return `${name(r.fromTable, r.fromColumn)} → ${name(r.toTable, r.toColumn)}`;
 }
 
-/** `primary`: the first view, whose toolbar has Get data and Refresh. */
-export function ModelView({ model: whole, primary = true }: { model: Model; primary?: boolean }) {
+/** `primary`: the first view, whose toolbar has Get data and Refresh. `agent`: its toolbar
+ * opens the Agent pane (no report is shown whose toolbar does). */
+export function ModelView({ model: whole, primary = true, agent = false }: { model: Model; primary?: boolean; agent?: boolean }) {
   const model = useMemo(() => withoutAutoDates(whole), [whole]);
   const { t, tn } = useT();
   const hidden = useLayout().hidden;
@@ -75,6 +78,11 @@ export function ModelView({ model: whole, primary = true }: { model: Model; prim
   const [dateTable, setDateTable] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  // For the agent: "this relationship" is the selected one.
+  useEffect(() => {
+    useOpenItems.setState({ relationship: selected });
+    return () => useOpenItems.setState({ relationship: null });
+  }, [selected]);
   const fitted = useRef(false);
 
   const stored = model.report.diagram;
@@ -170,8 +178,8 @@ export function ModelView({ model: whole, primary = true }: { model: Model; prim
   const selectedRel = model.relationships.find((r) => r.id === selected);
   useShortcut(
     cmd("model-new-relationship", { run: () => newRelationship() }),
-    { id: "model-edit-relationship", keys: "Enter", label: "Edit relationship", group: "Edit", run: () => selectedRel && setDialog({ r: selectedRel, isNew: false }), enabled: () => !!selectedRel },
-    { id: "model-delete-relationship", keys: "Delete", also: "Backspace", label: "Delete relationship", group: "Edit", run: () => selectedRel && edit("Delete relationship", () => [{ op: "removeRelationship", relationship: selectedRel.id }]), enabled: () => !!selectedRel && !dialog },
+    { id: "model-edit-relationship", keys: "Enter", label: "Edit relationship", group: "Edit", run: () => selectedRel && setDialog({ r: selectedRel, isNew: false }), enabled: () => !!selectedRel && !inAgentPane() },
+    { id: "model-delete-relationship", keys: "Delete", also: "Backspace", label: "Delete relationship", group: "Edit", run: () => selectedRel && edit("Delete relationship", () => [{ op: "removeRelationship", relationship: selectedRel.id }]), enabled: () => !!selectedRel && !dialog && !inAgentPane() },
     cmd("model-fit", { run: fit }),
     cmd("model-date-table", { run: () => setDateTable(true) }),
     cmd("model-arrange", { run: () => resetLayout() }),
@@ -239,8 +247,8 @@ export function ModelView({ model: whole, primary = true }: { model: Model; prim
     <div className="model-view">
       <Toolbar
         label={t("Model view toolbar")}
-        groups={primary ? [DATA_GROUP, MODEL_GROUP] : [MODEL_GROUP]}
-        steps={MODEL_STEPS}
+        groups={[...(primary ? [DATA_GROUP] : []), MODEL_GROUP, ...(agent ? [AGENT_GROUP] : [])]}
+        steps={agent ? [AGENT_STEP, ...MODEL_STEPS] : MODEL_STEPS}
         end={
           <div className="toolbar-group" role="group" aria-label={t("Zoom")}>
             {!hidden.includes("model-zoom") && (

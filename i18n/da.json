@@ -2196,5 +2196,16 @@
   "The file is read-only, or charted may not write there. Change that, then save again: %1": "Filen er skrivebeskyttet, eller charted må ikke skrive der. Ret det, og gem igen: %1",
   "The project wasn't saved": "Projektet blev ikke gemt",
   "Its files are as they were, and your changes are still here.": "Projektets filer er, som de var, og dine ændringer er her stadig.",
-  "The export wasn't finished": "Eksporten blev ikke færdig"
+  "The export wasn't finished": "Eksporten blev ikke færdig",
+  "Explain what this query does, step by step.": "Forklar trin for trin, hvad denne forespørgsel gør.",
+  "Remove the columns of this query that nothing in the project uses.": "Fjern de kolonner i denne forespørgsel, som intet i projektet bruger.",
+  "Give the columns of this query clear names and the right types.": "Giv kolonnerne i denne forespørgsel tydelige navne og de rigtige typer.",
+  "Explain what this table holds and how it connects to the others.": "Forklar, hvad denne tabel indeholder, og hvordan den hænger sammen med de andre.",
+  "Add a column to this table with the month of its date.": "Tilføj en kolonne til denne tabel med måneden for dens dato.",
+  "Give the columns of this table clear names and formats.": "Giv kolonnerne i denne tabel tydelige navne og formater.",
+  "Explain this model in plain words.": "Forklar denne model med almindelige ord.",
+  "Look for relationships that are missing or wrong, and suggest what to change.": "Find relationer, der mangler eller er forkerte, og foreslå, hvad der skal ændres.",
+  "Add the measures a sales report would need.": "Tilføj de målinger, en salgsrapport har brug for.",
+  "Leave out what is open": "Udelad det, der er åbent",
+  "Transform data has changes of yours. Apply or discard those first.": "Transformér data har ændringer, du har lavet. Anvend eller kassér dem først."
 }

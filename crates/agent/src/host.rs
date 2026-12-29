@@ -4,7 +4,9 @@
 //! desktop's agent for each request, and keeps the conversation. The desktop shell and the
 //! development server each make one and pass on what it pushes to the window.
 
+use charted_compiler::steps::Query;
 use charted_core::api::{App, AppState};
+use charted_model::Model;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -147,6 +149,27 @@ pub struct AgentStatus {
 }
 
 /// What the window asks of the agent.
+/// What the user has open in a view other than the report, by id.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(tag = "view", rename_all = "camelCase")]
+#[ts(export)]
+pub enum Looking {
+    Data {
+        table: Option<String>,
+        column: Option<String>,
+    },
+    Model {
+        relationship: Option<String>,
+    },
+    Query {
+        query: Option<String>,
+        /// How many of its steps are applied in the preview, when that isn't all of them.
+        step: Option<usize>,
+        /// The editor holds changes that aren't applied, so the tools don't see them.
+        unapplied: bool,
+    },
+}
+
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(
     tag = "type",
@@ -156,13 +179,16 @@ pub struct AgentStatus {
 #[ts(export)]
 pub enum AgentRequest {
     Status,
-    /// A request, with the page and visuals the user is looking at.
+    /// A request, with the page and visuals the user is looking at, and what they have
+    /// open in another view.
     Send {
         text: String,
         #[serde(default)]
         page: Option<String>,
         #[serde(default)]
         visuals: Vec<String>,
+        #[serde(default)]
+        looking: Option<Looking>,
     },
     Stop,
     /// An answer to a question (a delete).
@@ -343,7 +369,7 @@ struct Inner {
     /// Pages the agent asked to see, waiting for the window to draw them.
     snapshots: HashMap<String, Sender<Result<String, String>>>,
     /// The agent's drafted queries, for the project they're for.
-    draft: Option<(PathBuf, Vec<charted_compiler::steps::Query>)>,
+    draft: Option<Draft>,
     /// What the last check of the agents found, by provider, and when it ended.
     probes: HashMap<&'static str, Probe>,
     checked_at: Option<Instant>,
@@ -351,6 +377,34 @@ struct Inner {
     /// The last test of each agent, and the one running.
     tests: HashMap<String, AgentTest>,
     testing: Option<Arc<Mutex<Child>>>,
+}
+
+/// Query changes the agent drafted, waiting for the user to apply them.
+#[derive(Clone)]
+struct Draft {
+    dir: PathBuf,
+    /// The project's queries as they were when it was made.
+    base: Vec<Query>,
+    queries: Vec<Query>,
+}
+
+/// The project's queries `now` with what the draft changed in them. The user can have
+/// changed queries since the draft was made: theirs stay, and a query both changed is an
+/// error (its name), never one of the two.
+fn rebased(base: &[Query], drafted: &[Query], now: &[Query]) -> Result<Vec<Query>, String> {
+    let find = |all: &[Query], id: &str| all.iter().position(|q| q.id == id);
+    let mut out = now.to_vec();
+    for d in drafted {
+        let was = find(base, &d.id).map(|i| &base[i]);
+        if was == Some(d) {
+            continue;
+        }
+        match find(now, &d.id) {
+            Some(i) if was == Some(&now[i]) || now[i] == *d => out[i] = d.clone(),
+            _ => return Err(d.name.clone()),
+        }
+    }
+    Ok(out)
 }
 
 pub struct Host {
@@ -376,6 +430,8 @@ pub struct TurnCtx {
     /// The one tool this request may use (a *Test*), and whether it has.
     only: Option<&'static str>,
     called: AtomicBool,
+    /// The project's queries as a tool last read them, to draft changes to.
+    read: Mutex<Option<Vec<Query>>>,
 }
 
 impl Turn for TurnCtx {
@@ -443,22 +499,145 @@ impl Turn for TurnCtx {
             (host.emit)(Push::State(Box::new(state.clone())));
         }
     }
-    fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
+    fn draft(&self) -> Option<Vec<Query>> {
         let host = self.host.upgrade()?;
-        let dir = host.project_dir()?;
-        host.lock()
-            .draft
-            .as_ref()
-            .filter(|(d, _)| *d == dir)
-            .map(|(_, q)| q.clone())
+        let (dir, now) = host.queries()?;
+        let draft = host.lock().draft.clone().filter(|d| d.dir == dir);
+        let mut read = self.read.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(d) = draft else {
+            *read = Some(now);
+            return None;
+        };
+        // On top of what the user applied meanwhile. Where that can't be, the draft is
+        // shown as it is, and applying it says why it can't be applied.
+        match rebased(&d.base, &d.queries, &now) {
+            Ok(q) => {
+                *read = Some(now);
+                Some(q)
+            }
+            Err(_) => {
+                *read = Some(d.base);
+                Some(d.queries)
+            }
+        }
     }
-    fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>) {
+    fn set_draft(&self, queries: Option<Vec<Query>>) {
         let Some(host) = self.host.upgrade() else {
             return;
         };
-        let dir = host.project_dir();
-        host.lock().draft = dir.zip(queries);
+        let read = (self.read.lock().unwrap_or_else(|p| p.into_inner())).take();
+        let draft = host
+            .queries()
+            .zip(queries)
+            .map(|((dir, now), queries)| Draft {
+                dir,
+                base: read.unwrap_or(now),
+                queries,
+            });
+        host.lock().draft = draft;
         host.push_status();
+    }
+}
+
+/// The page the user is on and the visuals they selected.
+fn on_page(m: &Model, page: &str, visuals: &[String]) -> Option<(String, String)> {
+    let p = m.report.page(page)?;
+    let shown: Vec<String> = visuals
+        .iter()
+        .filter_map(|id| p.visual(id))
+        .map(|v| {
+            format!(
+                "\"{}\" ({}, id {})",
+                charted_core::visualq::visual_title(m, v),
+                v.visual_type,
+                v.id
+            )
+        })
+        .collect();
+    let mut agent = format!(
+        "The user is on the page \"{}\" (id {}).",
+        p.settings.name, p.id
+    );
+    if !shown.is_empty() {
+        agent.push_str(&format!(" Selected: {}.", shown.join(", ")));
+    }
+    let user = if shown.is_empty() {
+        p.settings.name.clone()
+    } else {
+        format!("{} · {}", p.settings.name, shown.len())
+    };
+    Some((agent, user))
+}
+
+/// What the user has open in the Data, Model or Transform data view. Names only: this goes
+/// to the agent whether or not it may see data.
+fn in_view(m: &Model, queries: &[Query], looking: &Looking) -> (String, String) {
+    let table = |id: &str| m.tables.iter().find(|t| t.id == id);
+    match looking {
+        Looking::Data { table: t, column } => {
+            let Some(t) = t.as_deref().and_then(table) else {
+                return ("The user is in the Data view.".into(), "Data view".into());
+            };
+            let c = (column.as_deref()).and_then(|id| t.columns.iter().find(|c| c.id == id));
+            let mut agent = format!("The user is in the Data view, on the table '{}'.", t.name);
+            let mut user = t.name.clone();
+            if let Some(c) = c {
+                agent.push_str(&format!(" Selected: the column '{}'[{}].", t.name, c.name));
+                user.push_str(&format!(" · {}", c.name));
+            }
+            (agent, user)
+        }
+        Looking::Model { relationship } => {
+            let mut agent =
+                "The user is in the Model view (the diagram of tables and relationships)."
+                    .to_string();
+            let end = |t: &str, c: &str| {
+                let t = table(t)?;
+                let c = t.columns.iter().find(|x| x.id == c)?;
+                Some(format!("'{}'[{}]", t.name, c.name))
+            };
+            let name = (relationship.as_deref())
+                .and_then(|id| m.relationships.iter().find(|r| r.id == id))
+                .and_then(|r| {
+                    let from = end(&r.from_table, &r.from_column)?;
+                    Some(format!("{from} → {}", end(&r.to_table, &r.to_column)?))
+                });
+            let Some(name) = name else {
+                return (agent, "Model view".into());
+            };
+            agent.push_str(&format!(" Selected: the relationship {name}."));
+            (agent, name.replace('\'', ""))
+        }
+        Looking::Query {
+            query,
+            step,
+            unapplied,
+        } => {
+            let mut agent = "The user is in Transform data".to_string();
+            let mut user = "Transform data".to_string();
+            match (query.as_deref()).map(|id| queries.iter().find(|q| q.id == id)) {
+                Some(Some(q)) => {
+                    agent.push_str(&format!(", on the query \"{}\".", q.name));
+                    user = q.name.clone();
+                    match step {
+                        Some(0) => agent.push_str(" Its source is selected, before any step."),
+                        Some(n) if *n <= q.steps.len() => agent.push_str(&format!(
+                            " Selected: step {n} of {} (index {}).",
+                            q.steps.len(),
+                            n - 1
+                        )),
+                        _ => {}
+                    }
+                }
+                Some(None) => agent
+                    .push_str(", on a new query that isn't applied, so your tools can't see it."),
+                None => agent.push('.'),
+            }
+            if *unapplied {
+                agent.push_str(" The editor has changes of theirs that aren't applied: your tools show the queries without them, and a draft of yours can be applied only after they apply (Close & Apply) or discard those.");
+            }
+            (agent, user)
+        }
     }
 }
 
@@ -721,24 +900,25 @@ impl Host {
 
     /// The names of the queries the draft changes.
     fn drafted(&self) -> Vec<String> {
-        let Some(dir) = self.project_dir() else {
+        let Some((dir, now)) = self.queries() else {
             return vec![];
         };
-        let draft = match &self.lock().draft {
-            Some((d, q)) if *d == dir => q.clone(),
-            _ => return vec![],
-        };
-        let app = self.app();
-        let Some(s) = app.session() else {
+        let Some(d) = self.lock().draft.clone().filter(|d| d.dir == dir) else {
             return vec![];
         };
-        draft
+        d.queries
             .iter()
-            .filter(|q| s.project.queries.iter().find(|o| o.id == q.id) != Some(*q))
+            .filter(|q| !d.base.contains(q) && !now.contains(q))
             .map(|q| q.name.clone())
             .collect()
     }
 
+    /// The open project's folder and queries.
+    fn queries(&self) -> Option<(PathBuf, Vec<Query>)> {
+        let dir = self.project_dir()?;
+        let app = self.app();
+        Some((dir, app.session()?.project.queries.clone()))
+    }
     fn push_status(&self) -> AgentStatus {
         let s = self.status();
         (self.emit)(Push::Agent(AgentEvent::Status { status: s.clone() }));
@@ -753,7 +933,8 @@ impl Host {
                 text,
                 page,
                 visuals,
-            } => self.send(&text, page.as_deref(), &visuals)?,
+                looking,
+            } => self.send(&text, page.as_deref(), &visuals, looking.as_ref())?,
             AgentRequest::Stop => self.stop(),
             AgentRequest::Answer { id, allow } => {
                 if let Some(tx) = self.lock().pending.remove(&id) {
@@ -816,15 +997,18 @@ impl Host {
                 if self.lock().running.is_some() {
                     return Err("wait for the agent to finish".into());
                 }
-                let dir = self.project_dir().ok_or("no project is open")?;
-                let queries = match self.lock().draft.take() {
-                    Some((d, q)) if d == dir => q,
-                    _ => return Err("there's no draft to apply".into()),
-                };
+                let (dir, now) = self.queries().ok_or("no project is open")?;
+                let d = (self.lock().draft.clone())
+                    .filter(|d| d.dir == dir)
+                    .ok_or("there's no draft to apply")?;
+                let queries = rebased(&d.base, &d.queries, &now).map_err(|name| {
+                    format!("\"{name}\" has changed since the agent drafted its changes. Discard them and ask again.")
+                })?;
                 let state = self
                     .app()
                     .handle(charted_core::Request::ApplyQueries { queries })
                     .map_err(|e| e.message)?;
+                self.lock().draft = None;
                 (self.emit)(Push::State(Box::new(state)));
             }
             AgentRequest::DiscardDraft => self.lock().draft = None,
@@ -871,44 +1055,39 @@ impl Host {
             project,
             only,
             called: AtomicBool::new(false),
+            read: Mutex::new(None),
         });
         self.lock().tokens.insert(t.clone(), ctx.clone());
         (t, ctx)
     }
 
-    /// The page and visuals the user is looking at, in words for the agent.
-    fn context(&self, page: Option<&str>, visuals: &[String]) -> Option<(String, String)> {
+    /// What the user is looking at, in words for the agent and in short for the pane.
+    fn context(
+        &self,
+        page: Option<&str>,
+        visuals: &[String],
+        looking: Option<&Looking>,
+    ) -> Option<(String, String)> {
         let app = self.app();
-        let m = &app.session()?.project.model;
-        let p = m.report.page(page?)?;
-        let shown: Vec<String> = visuals
-            .iter()
-            .filter_map(|id| p.visual(id))
-            .map(|v| {
-                format!(
-                    "\"{}\" ({}, id {})",
-                    charted_core::visualq::visual_title(m, v),
-                    v.visual_type,
-                    v.id
-                )
-            })
-            .collect();
-        let mut agent = format!(
-            "The user is on the page \"{}\" (id {}).",
-            p.settings.name, p.id
-        );
-        if !shown.is_empty() {
-            agent.push_str(&format!(" Selected: {}.", shown.join(", ")));
+        let project = &app.session()?.project;
+        let page = page.and_then(|p| on_page(&project.model, p, visuals));
+        let open = looking.map(|l| in_view(&project.model, &project.queries, l));
+        match (page, open) {
+            (Some(p), Some(o)) => Some((
+                format!("{} Beside the report: {}", p.0, o.0),
+                format!("{} · {}", p.1, o.1),
+            )),
+            (p, o) => p.or(o),
         }
-        let user = if shown.is_empty() {
-            p.settings.name.clone()
-        } else {
-            format!("{} · {}", p.settings.name, shown.len())
-        };
-        Some((agent, user))
     }
 
-    fn send(&self, text: &str, page: Option<&str>, visuals: &[String]) -> Result<(), String> {
+    fn send(
+        &self,
+        text: &str,
+        page: Option<&str>,
+        visuals: &[String],
+        looking: Option<&Looking>,
+    ) -> Result<(), String> {
         let text = text.trim();
         if text.is_empty() {
             return Err("type a request".into());
@@ -948,7 +1127,7 @@ impl Host {
             }
         );
         let turn_id = uuid::Uuid::new_v4().to_string();
-        let ctx = self.context(page, visuals);
+        let ctx = self.context(page, visuals, looking);
         let record = TurnRecord {
             id: turn_id.clone(),
             group: turn_id.clone(),
@@ -1588,6 +1767,79 @@ mod tests {
         let odd = "--dangerously".to_string();
         assert_eq!(conversation(Some(&odd), tmp.path()), None);
         assert_eq!(conversation(None, tmp.path()), None);
+    }
+
+    fn query(id: &str, steps: usize) -> Query {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "table": id,
+            "source": { "kind": "reference", "query": "x" },
+            "steps": vec![serde_json::json!({ "op": "removeColumns", "columns": ["a"] }); steps],
+        }))
+        .unwrap()
+    }
+
+    /// The draft holds every query as it was when the agent made it: applying it must not
+    /// bring back a query the user has changed since.
+    #[test]
+    fn a_draft_keeps_what_the_user_changed_since() {
+        let base = [query("a", 0), query("b", 0)];
+        let drafted = [query("a", 1), query("b", 0)];
+        // The user changed b and added c.
+        let now = [query("a", 0), query("b", 2), query("c", 0)];
+        assert_eq!(
+            rebased(&base, &drafted, &now).unwrap(),
+            [query("a", 1), query("b", 2), query("c", 0)]
+        );
+        // They changed the query the draft is about, or deleted it: neither wins.
+        let both = [query("a", 3), query("b", 0)];
+        assert_eq!(rebased(&base, &drafted, &both), Err("a".to_string()));
+        assert_eq!(rebased(&base, &drafted, &[query("b", 0)]), Err("a".into()));
+        // They made the same change themselves.
+        assert_eq!(rebased(&base, &drafted, &drafted).unwrap(), drafted);
+    }
+
+    #[test]
+    fn the_agent_is_told_which_view_the_user_is_in() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut app = App::new(tmp.path().join("state"));
+        app.handle(charted_core::Request::OpenSample {
+            dir: Some(tmp.path().join("p").display().to_string()),
+        })
+        .unwrap();
+        let p = &app.session().unwrap().project;
+        let say = |l: Looking| in_view(&p.model, &p.queries, &l);
+        let store = p.model.tables.iter().find(|t| t.name == "Store").unwrap();
+        let region = store.columns.iter().find(|c| c.name == "Region").unwrap();
+        let (agent, user) = say(Looking::Data {
+            table: Some(store.id.clone()),
+            column: Some(region.id.clone()),
+        });
+        assert_eq!(
+            agent,
+            "The user is in the Data view, on the table 'Store'. Selected: the column 'Store'[Region]."
+        );
+        assert_eq!(user, "Store · Region");
+        let r = &p.model.relationships[0];
+        let (agent, _) = say(Looking::Model {
+            relationship: Some(r.id.clone()),
+        });
+        assert!(agent.contains("Selected: the relationship '") && agent.contains("] → '"));
+        assert_eq!(say(Looking::Model { relationship: None }).1, "Model view");
+        let q = &p.queries[0];
+        let (agent, user) = say(Looking::Query {
+            query: Some(q.id.clone()),
+            step: Some(0),
+            unapplied: false,
+        });
+        assert!(agent.contains(&format!("on the query \"{}\"", q.name)));
+        assert!(agent.contains("source is selected") && !agent.contains("aren't applied"));
+        assert_eq!(user, q.name);
+        let (agent, _) = say(Looking::Query {
+            query: Some("new".into()),
+            step: None,
+            unapplied: true,
+        });
+        assert!(agent.contains("a new query") && agent.contains("Close & Apply"));
     }
 
     #[test]

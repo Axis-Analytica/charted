@@ -12,10 +12,12 @@ import { TopBar } from "../app/TopBar";
 import { cycleRegion } from "../app/regions";
 import { preloadDaxEditor } from "../dax/LazyDaxEditor";
 import { StatusBar } from "./StatusBar";
+import { AgentBeside } from "../agent/AgentBeside";
 import { PageSnapshot } from "../agent/PageSnapshot";
 // The data, model and query views load on first use, keeping the initial download small.
 const DataView = lazy(() => import("./data/DataView").then((m) => ({ default: m.DataView })));
 import { useDataView } from "../state/dataview";
+import { useOpenItems } from "../state/looking";
 import { canvasPointer, type View, useReport } from "../state/report";
 import { ReportToolbar } from "../report/ReportToolbar";
 import { ReportView } from "../report/ReportView";
@@ -74,6 +76,8 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   );
 
   const table = project.model.tables.find((x) => x.id === selected) ?? null;
+  // For the agent: "this table" is the one shown.
+  useEffect(() => useOpenItems.setState({ table: table?.id ?? null }), [table?.id]);
   const slot = useReport((s) => s.slot);
   const split = useLayout().split;
   // A second view of the same kind only makes sense for reports (two pages).
@@ -84,6 +88,8 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     const only = second === "report" && view !== "report" ? 1 : second === "report" ? null : 0;
     if (only !== null && useReport.getState().slot !== only) useReport.getState().set({ slot: only });
   }, [view, second]);
+  // A report on screen has the Agent pane among its own.
+  const noReport = view !== "report" && second !== "report" ? view : null;
   const views = useRef<HTMLDivElement>(null);
   const dragDivider = (e: React.PointerEvent) => {
     const box = views.current?.getBoundingClientRect();
@@ -135,9 +141,11 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
             <CommandButton key={id} id={id} text />
           ))}
         </nav>
+        <AgentBeside model={project.model} view={noReport}>
         {(() => {
+          const agent = (slot: 0 | 1) => !!noReport && slot === 0;
           const primary = (slot: 0 | 1) => slot === 0;
-          const toolbar = (kind: View, slot: 0 | 1) => (kind === "report" ? <ReportToolbar model={project.model} slot={slot} primary={primary(slot)} /> : kind === "data" ? <DataToolbar primary={primary(slot)} /> : null);
+          const toolbar = (kind: View, slot: 0 | 1) => (kind === "report" ? <ReportToolbar model={project.model} slot={slot} primary={primary(slot)} /> : kind === "data" ? <DataToolbar primary={primary(slot)} agent={agent(slot)} /> : null);
           const render = (kind: View, slot: 0 | 1) =>
             kind === "report" ? (
               <main className="main">
@@ -148,13 +156,13 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
             ) : kind === "model" ? (
               <main className="main">
                 <Suspense fallback={<ViewLoading />}>
-                  <ModelView model={project.model} primary={primary(slot)} />
+                  <ModelView model={project.model} primary={primary(slot)} agent={agent(slot)} />
                 </Suspense>
               </main>
             ) : kind === "query" ? (
               <main className="main">
                 <Suspense fallback={<ViewLoading />}>
-                  <QueryEditor project={project} />
+                  <QueryEditor project={project} agent={agent(slot)} />
                 </Suspense>
               </main>
             ) : (
@@ -202,6 +210,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
             </div>
           );
         })()}
+        </AgentBeside>
       </div>
       <StatusBar project={project} table={view === "data" ? table : null} />
       <PageSnapshot model={project.model} />

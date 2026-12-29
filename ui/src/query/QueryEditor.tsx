@@ -12,6 +12,7 @@ import { cmd } from "../app/catalog";
 import { useShortcut } from "../app/shortcuts";
 import { Toolbar } from "../app/Toolbar";
 import type { Step as FitStep, ToolbarGroup } from "../app/toolbarModel";
+import { AGENT_GROUP, AGENT_STEP } from "../app/toolbars";
 import { msg, useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { ConfirmDialog } from "../kit/Dialog";
@@ -69,7 +70,8 @@ function ReferenceLink({ id, queries, onOpen }: { id: string; queries: Query[]; 
   );
 }
 
-export function QueryEditor({ project }: { project: ProjectSnapshot }) {
+/** `agent`: its toolbar opens the Agent pane (no report is shown whose toolbar does). */
+export function QueryEditor({ project, agent = false }: { project: ProjectSnapshot; agent?: boolean }) {
   const { t } = useT();
   const draft = useQueryDraft();
   const { queries, selected, upto: uptoMap } = draft;
@@ -247,8 +249,8 @@ export function QueryEditor({ project }: { project: ProjectSnapshot }) {
     <div className="qe">
       <Toolbar
         label={t("Transform data")}
-        groups={toolbar}
-        steps={QUERY_STEPS}
+        groups={agent ? [...toolbar, AGENT_GROUP] : toolbar}
+        steps={agent ? [AGENT_STEP, ...QUERY_STEPS] : QUERY_STEPS}
         end={
           <div className="toolbar-group" role="group" aria-label={t("Close & Apply")}>
             <Button variant="ghost" size="sm" isDisabled={!dirty} onPress={() => setDiscard(true)}>

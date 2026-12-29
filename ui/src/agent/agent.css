@@ -37,6 +37,7 @@
 .agent-draft { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
 .agent-draft > svg { flex: none; color: var(--accent-text); }
 .agent-draft-text { flex: 1; min-width: 0; line-height: 1.35; }
+.agent-draft-note { display: block; color: var(--fg-muted); font-size: var(--text-sm); }
 .agent-madeup { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--fg-muted); line-height: 1.35; }
 .agent-madeup > svg { flex: none; }
 .agent-madeup > span { flex: 1; min-width: 0; }
@@ -87,3 +88,8 @@
 .agent-card-actions:not(:has(> :not(.status-fill))) { display: none; }
 .agent-card-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--success, var(--accent-text)); font-size: var(--text-sm); }
 .agent-card-model.select { height: 24px; font-size: var(--text-sm); }
+
+/* The pane beside a view that isn't a report (AgentBeside.tsx). */
+.agent-beside { min-width: 0; min-height: 0; }
+.agent-beside.is-off, .agent-beside.is-off > .agent-off { display: contents; }
+.agent-beside > .report-middle > .view-area { flex: 1; min-height: 0; }

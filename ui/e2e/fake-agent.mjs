@@ -14,6 +14,7 @@
 //   CREATE TABLE — starts from the pasted schema, with one measure and a page of three visuals
 //           on its first table with a number (the agent trial's rehearsal, demo/trial)
 //   fail   — exits with an error
+//   what is open — says what charted told it the user has open
 //   where  — says which folder it was started in
 // AI setup's Test (its request says "connection test") reads the visual catalog and says OK.
 import { spawn } from "node:child_process";
@@ -83,6 +84,8 @@ if (/connection test/i.test(prompt)) {
   await tool("arrange_page", { page: "Rehearsal" });
   const look = await tool("screenshot_page", { page: "Rehearsal" });
   said = `Built the page **Rehearsal** on made-up rows, and ${look.error ? "couldn't look at it" : "looked at it"}.`;
+} else if (/^what is open/i.test(prompt)) {
+  said = /\n\n\((The user is[^\n]*)\)/.exec(prompt)?.[1] ?? "I was told nothing.";
 } else if (/\bwhere\b/i.test(prompt)) {
   // The folder charted started it in, and the settings it was told to read.
   said = `cwd=${process.cwd()} sources=${flag("--setting-sources")}`;

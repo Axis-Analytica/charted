@@ -50,12 +50,14 @@ export interface PaneSpotProps {
   layout: Layout;
   /** A narrow window's one column of panes. */
   column?: boolean;
+  /** The one pane beside a view that isn't a report: there is nothing to share a place with. */
+  alone?: boolean;
   /** Whether it is the first spot of its place. */
   first: boolean;
   render(pane: PaneId): ReactNode;
 }
 
-export function PaneSpot({ panes, front, place, layout, column, first, render }: PaneSpotProps) {
+export function PaneSpot({ panes, front, place, layout, column, alone, first, render }: PaneSpotProps) {
   const { t } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
@@ -106,13 +108,17 @@ export function PaneSpot({ panes, front, place, layout, column, first, render }:
       label: t("Move %1", label(pane)),
       items: [
         ...places,
+        ...(alone
+          ? []
+          : [
+              null,
+              { id: "move-left", label: t("Move left"), disabled: !toLeft, run: () => void move(pane, where, toLeft!, t("%1 moved left", label(pane))) },
+              { id: "move-right", label: t("Move right"), disabled: !toRight, run: () => void move(pane, where, toRight!, t("%1 moved right", label(pane))) },
+            ]),
         null,
-        { id: "move-left", label: t("Move left"), disabled: !toLeft, run: () => void move(pane, where, toLeft!, t("%1 moved left", label(pane))) },
-        { id: "move-right", label: t("Move right"), disabled: !toRight, run: () => void move(pane, where, toRight!, t("%1 moved right", label(pane))) },
-        null,
-        ...(all.length ? [{ label: t("Share a place, as tabs"), items: all.map((s) => frontOf(layout, s)).map((p) => ({ id: `tabs-${p}`, label: t("With %1", label(p)), run: () => void move(pane, "right", { pane: p, how: "tabs" }) })) }, null] : []),
+        ...(all.length && !alone ? [{ label: t("Share a place, as tabs"), items: all.map((s) => frontOf(layout, s)).map((p) => ({ id: `tabs-${p}`, label: t("With %1", label(p)), run: () => void move(pane, "right", { pane: p, how: "tabs" }) })) }, null] : []),
         { id: "hide", label: t("Hide pane"), run: () => void movePane(pane, "hidden").then(() => sayMoved(t, pane, "hidden")) },
-        { id: "reset", label: t("Reset pane layout"), run: () => void setLayout(withoutPanes) },
+        ...(alone ? [] : [{ id: "reset", label: t("Reset pane layout"), run: () => void setLayout(withoutPanes) }]),
       ],
     });
   };
@@ -175,7 +181,7 @@ export function PaneSpot({ panes, front, place, layout, column, first, render }:
     ? // Within the window, however small it is now.
       { left: `min(${f.x}px, 100% - 80px)`, top: `min(${f.y}px, 100% - 34px)`, width: f.width, height: f.height }
     : place === "bottom"
-      ? { flexGrow: at.share ?? 1 }
+      ? { flexGrow: alone ? 1 : (at.share ?? 1) }
       : ({ "--pane-w": `${column ? COLUMN_WIDTH : spotWidth(layout, panes)}px` } as CSSProperties);
   const shared = panes.length > 1;
   return (
