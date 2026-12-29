@@ -136,9 +136,9 @@ test("a report that pins a theme keeps it when the app theme changes", async ({ 
   await openThemes(page);
   await expect(themeCard(page, "This report", "Follow the app")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(() => reportPage(page)).toBe(PINE.page);
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(() => reportPage(page)).toBe(EMBER.page);
   await expect(page.locator(".dirty-dot")).toHaveCount(0);
   await expect.poll(() => bg(page, ".topbar")).toBe(EMBER.panel);
@@ -213,7 +213,7 @@ test("going from one theme to the next, and choosing one, doesn't flash the them
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => [...(window as unknown as { pages: Set<string> }).pages])).toEqual([EMBER.page]);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(() => reportPage(page)).toBe(HARBOR.page);
 });
 

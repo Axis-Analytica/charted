@@ -2,7 +2,7 @@
 // pages each keep their own page), toolbar buttons hide, and the agent does the same
 // through its tools. Every change is a layout change, undone from the Layout menu.
 import { expect, type Page, test } from "@playwright/test";
-import { overviewPage, workPage, showPane } from "./sample";
+import { closeAgent, overviewPage, workPage, showPane } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 
@@ -35,6 +35,7 @@ test.afterEach(async ({ page }) => {
   await layoutMenu(page, "Standard");
   await layoutMenu(page, "Reset Standard");
   await expect(fields(page)).toHaveClass(/is-right/);
+  await closeAgent(page);
 });
 
 test("panes float and dock, and a layout change undoes", async ({ page }) => {
@@ -48,7 +49,8 @@ test("panes float and dock, and a layout change undoes", async ({ page }) => {
   const box = (await head.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + 10);
   await page.mouse.down();
-  await page.mouse.move(box.x + 120, box.y + 70, { steps: 5 });
+  // Over the page: over a pane it would join it.
+  await page.mouse.move(box.x + 420, box.y + 170, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => (await fields(page).boundingBox())!.x).toBeGreaterThan(box.x + 60);
   if (shots) await page.screenshot({ path: `${shots}/m8-float.png` });
@@ -190,7 +192,7 @@ test("the agent reshapes the layout, and one undo takes it back", async ({ page 
   await visuals.nth(4).click({ position: { x: 5, y: 5 } });
   await visuals.nth(5).click({ position: { x: 5, y: 5 }, modifiers: ["Shift"] });
   expect(await alignTools(page)).toContain("Align left");
-  await page.keyboard.press("ControlOrMeta+i");
+  await showPane(page, "Agent pane");
   const pane = page.locator(".agent-pane");
   await expect(pane.locator(".agent-picker")).toContainText("Claude Code");
   await pane.getByRole("textbox", { name: "Ask the agent" }).fill("change my layout");
@@ -210,5 +212,4 @@ test("the agent reshapes the layout, and one undo takes it back", async ({ page 
   await expect(fields(page)).toHaveClass(/is-right/);
   await expect(page.locator(".views")).toHaveCount(0);
   expect(await alignTools(page)).toContain("Align left");
-  await page.getByRole("button", { name: "Agent pane", exact: true }).click();
 });

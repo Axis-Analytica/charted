@@ -183,7 +183,7 @@ test("the restart asks about unsaved changes first", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Later" }).click();
   await expect(card(page)).toContainText("charted 9.9.9 is ready");
   // Undone and saved: nothing to ask.
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect(tabs).toHaveCount(pages);
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.locator(".dirty-dot")).toHaveCount(0, { timeout: 30_000 });

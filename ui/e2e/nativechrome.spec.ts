@@ -146,7 +146,7 @@ test("a new project asks about unsaved changes first, and backing out loses noth
   await page.keyboard.press("Enter");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator(".topbar")).toContainText(`${NAME} b`);
-  await page.getByRole("button", { name: /^Undo/ }).click();
+  await page.locator(".topbar").getByRole("button", { name: /^Undo/ }).click();
   await expect(tabs(page)).toHaveCount(1);
 
   // Back in the first project the page is gone, and no recovery is offered: it was discarded.

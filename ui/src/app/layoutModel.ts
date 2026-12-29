@@ -11,10 +11,11 @@ const EMPTY: Layout = { panes: {}, hidden: [] };
 
 /** A pane when the layout doesn't say (as the core's `default_pane`, which moves panes). */
 export function defaultPane(pane: string): PaneLayout {
-  if (pane === "filters") return { place: "right", slot: 0 };
-  if (pane === "visualizations") return { place: "right", slot: 0, front: true };
-  if (pane === "fields") return { place: "right", slot: 1 };
-  return { place: "hidden", home: pane === "agent" ? "bottom" : "left", slot: 0 };
+  if (pane === "filters") return { place: "left", slot: 0 };
+  if (pane === "visualizations") return { place: "left", slot: 0, front: true };
+  if (pane === "fields") return { place: "right", slot: 0 };
+  if (pane === "agent") return { place: "bottom", slot: 0 };
+  return { place: "hidden", home: "right", slot: 0 };
 }
 
 export function activeLayout(w: Workspace | null | undefined): Layout {

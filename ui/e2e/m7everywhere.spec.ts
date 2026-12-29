@@ -54,6 +54,7 @@ async function ask(page: Page, text: string) {
 
 test("the agent opens in every view and is told what is open there", async ({ page }) => {
   await openSample(page);
+  await closeExtraPanes(page);
   await views(page).getByRole("button", { name: "Data view" }).click();
   await expect(page.locator(".data-view")).toBeVisible();
   await expect(pane(page)).toHaveCount(0);
@@ -112,6 +113,7 @@ test("the agent opens in every view and is told what is open there", async ({ pa
 
 test("the agent's query changes don't undo the user's", async ({ page }) => {
   await openSample(page);
+  await closeExtraPanes(page);
   await page.keyboard.press("ControlOrMeta+4");
   await expect(page.locator(".qe-query")).not.toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+i");

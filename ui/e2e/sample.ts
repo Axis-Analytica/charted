@@ -71,6 +71,10 @@ export async function closeExtraPanes(page: Page) {
   }
 }
 
+/** Closes the agent, which is open to begin with: the conversation of an earlier spec in it
+ * has words that other specs look for ("Floated the fields pane"). Seen from the next load. */
+export const closeAgent = (page: Page) => coreRpc(page, { type: "movePane", pane: "agent", place: "hidden" });
+
 /** Brings a pane forward from the tabs it shares its place with. */
 export async function paneTab(page: Page, name: string) {
   const tab = page.locator(".pane-switch").getByRole("tab", { name, exact: true });

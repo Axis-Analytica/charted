@@ -10,7 +10,9 @@ import { msg, useT } from "../i18n";
 import { type Box, type Drop, dropAt, type Floor, type Spot } from "./paneDrop";
 
 export const DEFAULT_FLOAT = { x: 24, y: 24, width: 300, height: 460 };
-export const BOTTOM_HEIGHT = 260;
+/** How high the bottom edge is: as the user made it, or enough for a conversation, and less in
+ * a low window, where the page needs the height. */
+export const bottomHeight = (l: Pick<Layout, "bottomHeight">) => l.bottomHeight ?? Math.round(Math.min(260, window.innerHeight * 0.3));
 
 export const PANE_LABELS: Record<PaneId, string> = {
   bookmarks: msg("Bookmarks"),
@@ -64,7 +66,7 @@ function floorFor(body: HTMLElement, l: Layout, pane: PaneId, e: { clientX: numb
     narrow: spots.some((s) => s.column),
     pane,
     width: spotWidth(l, [pane]),
-    height: l.bottomHeight ?? BOTTOM_HEIGHT,
+    height: bottomHeight(l),
     float,
     grip: { x: Math.min(e.clientX - own.left, float.width - 40), y: Math.min(e.clientY - own.top, 20) },
   };
