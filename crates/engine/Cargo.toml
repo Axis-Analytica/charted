@@ -16,7 +16,7 @@ tracing.workspace = true
 rust_xlsxwriter = { version = "0.101", default-features = false, features = ["constant_memory"] }
 
 [dev-dependencies]
-calamine = "0.40"
+calamine = "0.41"
 tempfile = "3"
 
 [features]
