@@ -30,8 +30,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/open-sans':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       '@fontsource-variable/oswald':
         specifier: ^5.3.1
         version: 5.3.1
@@ -262,8 +262,8 @@ packages:
   '@fontsource-variable/nunito@5.3.1':
     resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
 
-  '@fontsource-variable/open-sans@5.3.1':
-    resolution: {integrity: sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w==}
+  '@fontsource-variable/open-sans@6.0.0':
+    resolution: {integrity: sha512-0EHlV6DGz5YH74JWTpaFPrXMsr2VsV2P/FKagDM/RJkwRzDbXEEbWLciOI/vWSuG6OcW7nHW3eUi4aG/AA0GoA==}
 
   '@fontsource-variable/oswald@5.3.1':
     resolution: {integrity: sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA==}
@@ -1512,7 +1512,7 @@ snapshots:
 
   '@fontsource-variable/nunito@5.3.1': {}
 
-  '@fontsource-variable/open-sans@5.3.1': {}
+  '@fontsource-variable/open-sans@6.0.0': {}
 
   '@fontsource-variable/oswald@5.3.1': {}
 
