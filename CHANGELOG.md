@@ -291,6 +291,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- Closing a project while one of its queries ran, and opening it again at once, could damage its
+  cached data.
 - A project whose cached data is damaged opens, and loads the data again from its sources. It
   couldn't be opened at all.
 - A Power BI export to a folder with an earlier one no longer keeps what only that had: visuals

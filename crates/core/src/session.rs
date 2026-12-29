@@ -507,18 +507,29 @@ fn open_cache(project: &Project) -> Result<Database, CoreError> {
         }
         db => db?,
     };
-    let strange = db.query_u64(
-        "SELECT (SELECT count(*) FROM duckdb_views() WHERE NOT internal AND database_name = current_database()) \
-         + (SELECT count(*) FROM duckdb_functions() WHERE NOT internal AND database_name = current_database())",
-    )?;
-    if strange == 0 {
+    if only_tables(&db)? {
         return Ok(db);
     }
     tracing::warn!("the project's cached data holds more than tables; loading it again");
     drop(db);
     std::fs::remove_file(&path).map_err(|e| CoreError::Invalid(e.to_string()))?;
     let _ = std::fs::remove_file(path.with_extension("duckdb.wal"));
-    Ok(Database::open(Some(&path), &db_options(project))?)
+    let db = Database::open(Some(&path), &db_options(project))?;
+    match only_tables(&db)? {
+        true => Ok(db),
+        // A query of the project as it was open before still has the old one.
+        false => Err(CoreError::Invalid(
+            "the project's cached data is still in use; open the project again".into(),
+        )),
+    }
+}
+
+fn only_tables(db: &Database) -> Result<bool, CoreError> {
+    let strange = db.query_u64(
+        "SELECT (SELECT count(*) FROM duckdb_views() WHERE NOT internal AND database_name = current_database()) \
+         + (SELECT count(*) FROM duckdb_functions() WHERE NOT internal AND database_name = current_database())",
+    )?;
+    Ok(strange == 0)
 }
 
 /// Whether DuckDB says that a database file is broken, or of a version it can't read; not that
