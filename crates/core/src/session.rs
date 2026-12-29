@@ -542,6 +542,8 @@ fn is_damage(error: &str) -> bool {
         "orrupt",
         "INTERNAL Error",
         "Could not read enough bytes",
+        // The same on Windows.
+        "Could not read all bytes",
         "replaying WAL",
         "database file with version number",
     ]
