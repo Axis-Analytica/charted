@@ -1,0 +1,36 @@
+// When to use each visual: one short line for the gallery (VisualizationsPane.tsx), in words
+// of charted's own. It says what question the visual answers, not what it looks like.
+import { msg } from "../i18n";
+
+export const GOOD_FOR: Record<string, string> = {
+  card: msg("One number that matters by itself"),
+  multiRowCard: msg("A few key numbers for each of a few things"),
+  columnChart: msg("Comparing a few groups, or periods in order"),
+  barChart: msg("Ranking, or groups with long names"),
+  lineChart: msg("How something changes over time"),
+  areaChart: msg("How much there is over time, for one series"),
+  stackedAreaChart: msg("How parts add up to a total over time"),
+  hundredPercentStackedAreaChart: msg("How the mix shifts over time"),
+  lineClusteredColumnComboChart: msg("Amounts beside a rate or a target"),
+  lineStackedColumnComboChart: msg("A total in its parts, beside a rate"),
+  stackedColumnChart: msg("Totals over time, and what they are made of"),
+  stackedBarChart: msg("Totals of groups, and what they are made of"),
+  hundredPercentStackedColumnChart: msg("Shares from period to period"),
+  hundredPercentStackedBarChart: msg("Shares from group to group"),
+  pieChart: msg("Shares of a whole, with two to five parts"),
+  donutChart: msg("Shares of a whole where space is short"),
+  scatterChart: msg("Whether two numbers move together, and what stands out"),
+  waterfallChart: msg("What took a number from start to end"),
+  funnel: msg("How many are left after each step"),
+  treemap: msg("Shares of a whole with many parts"),
+  gauge: msg("How close one number is to its target"),
+  kpi: msg("A number, its target and where it is heading"),
+  table: msg("Looking up exact values, row by row"),
+  matrix: msg("Totals by two things at once, to open up"),
+  slicer: msg("Letting readers choose what the page shows"),
+  textbox: msg("A headline, an explanation or a note"),
+  image: msg("A logo or a picture"),
+  shape: msg("Setting parts of a page apart"),
+  actionButton: msg("Taking readers to a page, a bookmark or a site"),
+  pageNavigator: msg("Moving between the report's pages"),
+};

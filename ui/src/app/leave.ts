@@ -1,22 +1,29 @@
 // Leaving a project with unsaved changes: closing it, quitting charted, or replacing it
 // with another (new, open, import), or restarting into an update. All ask the same question,
-// in one dialog (App.tsx draws it): Save, Don't save, Cancel. A save (or an edit) that is
+// in one dialog (App.tsx draws it): Save, Don't save, Cancel. Changes in Transform data that
+// weren't applied are asked about before that (apply them, leave without them, cancel), as
+// saving doesn't include them. A save (or an edit) that is
 // still under way is waited for first: the answer decides whether there is anything to ask.
 import { create } from "zustand";
 import { transport } from "../bridge";
 import type { Request } from "../bridge/generated/Request";
 import { useApp } from "../state/app";
 import { settle, settled } from "../state/settle";
-import { type Answer, type Intent, leavePlan } from "./leavePlan";
+import { applyDraft, unapplied } from "../query/apply";
+import { useQueryDraft } from "../query/state";
+import { type Answer, type Intent, leavePlan, nextQuestion } from "./leavePlan";
 
 export type { Answer, Intent };
 
 interface Leave {
-  /** The question on screen, and what follows a "switch" or "update" once it is answered. */
-  asking: { intent: Intent; then?: () => unknown } | null;
+  /** The question on screen, and what follows a "switch" or "update" once it is answered.
+   * "apply" is about Transform data, "save" about the project. */
+  asking: { question: "apply" | "save"; intent: Intent; then?: () => unknown } | null;
+  /** "Apply them" was the answer, and they are loading: the question waits out of sight. */
+  applying: boolean;
 }
 
-export const useLeave = create<Leave>(() => ({ asking: null }));
+export const useLeave = create<Leave>(() => ({ asking: null, applying: false }));
 
 /** "Don't save" was the answer for the project about to be replaced. */
 let discardOnSwitch = false;
@@ -32,26 +39,75 @@ function judge(then: () => void) {
   else void settle().then(() => mine === leaving && then());
 }
 
+/** "Leave without them" was the answer: the changes in Transform data stay where they are
+ * until charted or the project really goes, so that backing out later loses nothing. */
+let behind = false;
+/** What the shell was last told, or is being told, in order. */
+let told: Promise<unknown> = Promise.resolve();
+/** Tells the shell whether Transform data has changes to ask about: its close button and
+ * the system's Quit don't come by here first. */
+function tellShell(): Promise<unknown> {
+  told = told.then(() => transport.unapplied?.(unapplied() && !behind)).catch(() => {});
+  return told;
+}
+
+/** Keeps the shell told from now on (once, from App). */
+export function followDraft(): () => void {
+  void tellShell();
+  let was = unapplied();
+  return useQueryDraft.subscribe((s, prev) => {
+    if (s.base === prev.base && s.queries === prev.queries) return;
+    const is = unapplied();
+    // What was changed after the answer is not what the answer was about.
+    const again = behind;
+    behind = false;
+    if (is === was && !again) return;
+    was = is;
+    void tellShell();
+  });
+}
+
+/** They were to be left behind, but charted is still here. */
+function keepUnapplied() {
+  if (!behind) return;
+  behind = false;
+  void tellShell();
+}
+
+/** Asks what there is to ask, and then leaves. */
+async function goOn(intent: Intent, then?: () => unknown) {
+  const question = nextQuestion({ unapplied: unapplied(), behind, dirty: dirty() });
+  if (question) return useLeave.setState({ asking: { question, intent, then } });
+  useLeave.setState({ asking: null });
+  await go(intent, then);
+}
+
+async function go(intent: Intent, then?: () => unknown) {
+  if (intent === "close") return void useApp.getState().rpc({ type: "closeProject" });
+  // The shell has the last word on these two, and must know the answer first.
+  if (intent === "quit" || intent === "update") await tellShell();
+  if (intent === "quit") return void transport.quit();
+  await then?.();
+}
+
+function leave(intent: Intent, then?: () => unknown) {
+  judge(() => {
+    discardOnSwitch = false;
+    keepUnapplied();
+    void goOn(intent, then);
+  });
+}
+
 /** Closes the project (back to the Welcome screen), asking first when it has changes. */
-export function closeProject() {
-  judge(() => {
-    if (dirty()) useLeave.setState({ asking: { intent: "close" } });
-    else void useApp.getState().rpc({ type: "closeProject" });
-  });
-}
+export const closeProject = () => leave("close");
 
-/** Quits charted, asking first when the project has changes. The shell has the last
- * word: it quits only when nothing is unsaved, and otherwise sends `closeRequested`. */
-export function quit() {
-  judge(() => {
-    if (dirty()) useLeave.setState({ asking: { intent: "quit" } });
-    else void transport.quit();
-  });
-}
+/** Quits charted, asking first when there are changes. The shell has the last word: it
+ * quits only when nothing would be lost, and otherwise sends `closeRequested`. */
+export const quit = () => leave("quit");
 
-/** The shell stopped the window from closing, or the app from exiting, because the core
- * has unsaved changes (or was busy and couldn't say). The core's state is read anew, so
- * that a state this window hasn't seen yet can't send the two back and forth. */
+/** The shell stopped the window from closing, or the app from exiting, because there are
+ * unsaved or unapplied changes (or the core was busy and couldn't say). The core's state is
+ * read anew, so that a state this window hasn't seen yet can't send the two back and forth. */
 export async function closeRequested() {
   // First of all, so the shell knows somebody is here to ask: a quit that macOS asked
   // for goes ahead by itself after a few seconds without this (the core may be busy
@@ -63,20 +119,18 @@ export async function closeRequested() {
 
 /** Runs `then` (which replaces the project: new, open, import), asking first when the
  * open project has changes. */
-export function beforeSwitch(then: () => unknown) {
-  judge(() => {
-    discardOnSwitch = false;
-    if (dirty()) useLeave.setState({ asking: { intent: "switch", then } });
-    else void then();
-  });
-}
+export const beforeSwitch = (then: () => unknown) => leave("switch", then);
 
-/** Runs `then` (which restarts charted in its new version), asking first when the project
- * has changes. The shell has the last word here too, and refuses while it has any. */
-export function beforeUpdate(then: () => unknown) {
-  judge(() => {
-    if (dirty()) useLeave.setState({ asking: { intent: "update", then } });
-    else void then();
+/** Restarts charted in its new version with `install`, asking first when there are changes.
+ * The shell has the last word here too: it refuses (false) while the core has any, also
+ * those this window hasn't heard of yet, and then it is asked about once more. */
+export function beforeUpdate(install: () => Promise<boolean>) {
+  leave("update", async () => {
+    // Still here after an install that failed: nothing is left behind.
+    if (await install()) return keepUnapplied();
+    await useApp.getState().rpc({ type: "state" });
+    // What was said about Transform data still holds.
+    judge(() => void goOn("update", async () => (await install(), keepUnapplied())));
   });
 }
 
@@ -96,13 +150,33 @@ export async function answer(a: Answer) {
   } finally {
     answering = false;
   }
-  if (asking.intent === "quit") return void transport.quit();
-  await asking.then?.();
+  // Closing is among the plan's requests.
+  if (asking.intent !== "close") await go(asking.intent, asking.then);
+}
+
+/** The answer about Transform data: apply the changes, or leave without them. Then comes
+ * the question about saving, if there is anything to save. It stays open if they can't be
+ * applied. */
+export async function answerUnapplied(apply: boolean) {
+  const asking = useLeave.getState().asking;
+  if (!asking || answering) return;
+  answering = true;
+  try {
+    if (apply) {
+      useLeave.setState({ applying: true });
+      if (!(await applyDraft())) return;
+    } else behind = true;
+  } finally {
+    answering = false;
+    useLeave.setState({ applying: false });
+  }
+  await goOn(asking.intent, asking.then);
 }
 
 export const cancelLeave = () => {
   // The app stays: the next quit from the Dock menu asks again.
   if (useLeave.getState().asking?.intent === "quit") void transport.quitQuestion?.(false).catch(() => {});
+  keepUnapplied();
   useLeave.setState({ asking: null });
 };
 
@@ -116,5 +190,9 @@ export async function dropUnsaved(): Promise<boolean> {
 
 /** Sends a request that replaces the open project. */
 export async function replaceProject(request: Request, busy?: string): Promise<boolean> {
-  return (await dropUnsaved()) && useApp.getState().rpc(request, busy);
+  if (!(await dropUnsaved()) || !(await useApp.getState().rpc(request, busy))) return false;
+  // Another project starts its own draft (followProject). The same one opened again doesn't,
+  // and what was left behind must not be there.
+  if (behind) useQueryDraft.getState().open(useApp.getState().state?.project?.queries.map((q) => q.definition) ?? []);
+  return true;
 }

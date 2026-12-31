@@ -3,7 +3,9 @@
 //! (`request`), the window's close button, Alt+F4 and the window manager (`on_close`),
 //! and any other exit asked for in code (`on_exit`). When the guard says to ask, the UI
 //! gets `close-requested` and shows Save / Don't save / Cancel; it then saves or discards
-//! and asks to quit again, and that request goes through.
+//! and asks to quit again, and that request goes through. Changes in Transform data that
+//! were not applied are the UI's alone, so it tells the guard when it has any
+//! (`unapplied`), and asks about those first.
 //!
 //! macOS can also end the app without any of those: Quit in the Dock menu, logging out,
 //! restarting and shutting down call `terminate:`, which reaches neither `on_close` nor
@@ -58,7 +60,7 @@ pub fn request(handle: &AppHandle) {
 }
 
 /// Replaces the app and restarts it: runs `replace` and, when that worked, starts the new
-/// version. `None` when the project has unsaved changes, and then nothing was done: the
+/// version. `None` when there are unsaved or unapplied changes, and then nothing was done: the
 /// UI asks about them first, as it does before quitting. The core is held for all of it,
 /// so no change can arrive between the look at the project and the restart. On Windows
 /// `replace` doesn't come back when it works: the setup program takes over.
@@ -68,7 +70,7 @@ pub fn restart<E>(
 ) -> Option<Result<(), E>> {
     let shared = handle.state::<Shared>();
     let core = lock_idle(&shared);
-    if core.is_dirty() {
+    if shared.quit.would_lose(core.is_dirty()) {
         return None;
     }
     if let Err(e) = replace() {

@@ -1,7 +1,7 @@
 // Dragging a report pane by its header or tab: a preview shows where it lands
-// (paneDrop.ts), letting go moves it, Escape leaves it where it was. Pointer events, since
-// HTML drag and drop misbehaves in the Mac web view (docs/GOTCHAS.md, "Platform").
+// (paneDrop.ts), letting go moves it, Escape leaves it where it was.
 import { create } from "zustand";
+import { followPointer } from "../app/followPointer";
 import { movePane, type PaneId, paneOf } from "../app/layout";
 import { spotWidth } from "../app/layoutModel";
 import type { Layout } from "../bridge/generated/Layout";
@@ -77,55 +77,17 @@ export function startPaneDrag(e: React.PointerEvent, pane: PaneId, l: Layout, t:
   const body = (e.target as HTMLElement).closest<HTMLElement>(".report-body");
   const held = (e.target as HTMLElement).closest<HTMLElement>(".pane-host");
   if (!body || !held || e.button !== 0) return;
-  const [sx, sy] = [e.clientX, e.clientY];
-  const id = e.pointerId;
-  let floor: Floor | null = null;
-  const move = (m: PointerEvent) => {
-    if (m.pointerId !== id) return;
-    if (!floor) {
-      if (Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
-      floor = floorFor(body, l, pane, { clientX: sx, clientY: sy }, held);
-      document.documentElement.classList.add("is-moving-pane");
-      window.getSelection()?.removeAllRanges();
-    }
-    usePaneDrag.setState({ drag: { pane, x: m.clientX, y: m.clientY, drop: dropAt(m.clientX, m.clientY, floor) } });
-  };
-  const end = () => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", end);
-    window.removeEventListener("blur", end);
-    window.removeEventListener("keydown", key, true);
-    document.documentElement.classList.remove("is-moving-pane");
-    usePaneDrag.setState({ drag: null });
-  };
-  const up = (m: PointerEvent) => {
-    if (m.pointerId !== id) return;
-    const drop = floor && dropAt(m.clientX, m.clientY, floor);
-    if (floor) {
-      // The press was a drag, not a click on the tab or button it started on.
-      const swallow = (c: MouseEvent) => {
-        c.preventDefault();
-        c.stopPropagation();
-      };
-      window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-    }
-    end();
-    if (!drop) return;
-    void movePane(pane, drop.place, { near: drop.near, float: drop.float }).then((ok) => ok && sayMoved(t, pane, drop.place, drop.near?.how === "tabs" ? (drop.near.pane as PaneId) : undefined));
-  };
-  const key = (k: KeyboardEvent) => {
-    if (k.key !== "Escape" || !floor) return;
-    k.preventDefault();
-    k.stopPropagation();
-    end();
-  };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", end);
-  window.addEventListener("blur", end);
-  window.addEventListener("keydown", key, true);
+  const press = { clientX: e.clientX, clientY: e.clientY };
+  let floor: Floor;
+  followPointer(e, {
+    start: () => void (floor = floorFor(body, l, pane, press, held)),
+    move: (m) => usePaneDrag.setState({ drag: { pane, x: m.clientX, y: m.clientY, drop: dropAt(m.clientX, m.clientY, floor) } }),
+    end: () => usePaneDrag.setState({ drag: null }),
+    drop(m) {
+      const drop = dropAt(m.clientX, m.clientY, floor);
+      if (drop) void movePane(pane, drop.place, { near: drop.near, float: drop.float }).then((ok) => ok && sayMoved(t, pane, drop.place, drop.near?.how === "tabs" ? (drop.near.pane as PaneId) : undefined));
+    },
+  });
 }
 
 const at = (b: Box) => ({ left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top });

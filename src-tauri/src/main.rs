@@ -181,6 +181,13 @@ fn quit_question(state: tauri::State<'_, Shared>, heard: bool) {
     }
 }
 
+/// The UI has changes in Transform data that were not applied (or no longer has): the
+/// core knows nothing of them, and closing or quitting would lose them.
+#[tauri::command]
+fn unapplied(state: tauri::State<'_, Shared>, on: bool) {
+    state.quit.set_unapplied(on);
+}
+
 /// Whether the window is in full screen. Changes arrive as `fullscreen-changed`.
 #[tauri::command]
 fn is_fullscreen(window: tauri::Window) -> bool {
@@ -318,6 +325,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             pick,
             quit,
             quit_question,
+            unapplied,
             is_fullscreen,
             set_menu,
             open_issue,

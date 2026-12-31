@@ -8,6 +8,18 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- Drag Report, Data, Model or Transform from the left bar onto the page to open it there, on the
+  left or the right, beside what is shown. *Layout* → *One view* goes back to one, and has the
+  same choices without dragging.
+- *Settings* and *About* at the bottom of the left bar. Settings (Ctrl+, too) shows the theme, the
+  agent, the folder for new projects and updates as they are set now, and opens each to change it.
+  They are still where they were.
+- Changes in Transform data that weren't applied are asked about before the project is closed or
+  replaced, and before charted quits or updates: apply them, leave without them, or cancel. They
+  used to go without a word, as saving doesn't include them.
+- The Visualizations pane can list the visuals by name, or by name with what each is good for
+  ("Ranking, or groups with long names"), as well as by icon. The buttons beside its search
+  switch, and this computer remembers which.
 - The Agent pane opens in the Data, Model and Transform data views too, from the toolbar or with
   Ctrl+I, and stays open between views. A request says which table, column, relationship or
   query you have open, so "this table" is enough.
@@ -225,6 +237,8 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- What an agent's request cost reads "about $1.19 at API prices", and says when pressed that your
+  own plan can cover it. It was a bare amount.
 - Panes begin in new places: Visualizations and Filters on the left, Fields on the right and the
   agent along the bottom, where a page leaves room. Bookmarks, Selection and Sync slicers open as
   tabs with Fields. Whoever moved, resized or closed a pane keeps their layout, and so does every
@@ -295,6 +309,9 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A loss too small for its decimals is shown as nothing, without a minus: "0.0%", not "-0.0%". It
+  had one wherever a visual sets its own decimal places or display units, in a KPI's distance from
+  its target, and for nothing divided by a negative number.
 - Closing a project while one of its queries ran, and opening it again at once, could damage its
   cached data.
 - A project whose cached data is damaged opens, and loads the data again from its sources. It

@@ -17,13 +17,20 @@ import { askFor, needOf } from "./sourceNeeds";
 import { toast } from "./toasts";
 import { whileSlow } from "./whileSlow";
 
+export interface Look {
+  theme: AppTheme | null;
+  choice: string;
+  onOmarchy: boolean;
+  desktop: EnvSnapshot["theme"] | null;
+}
+
 interface Store {
   state: AppState | null;
   env: EnvSnapshot | null;
   /** The app theme drawn now (a previewed one while the gallery shows it), or null
    * while charted follows the Omarchy desktop. `choice` is what is in effect: "system",
    * "omarchy" or a theme's id. */
-  look: { theme: AppTheme | null; choice: string; onOmarchy: boolean; desktop: EnvSnapshot["theme"] | null };
+  look: Look;
   /** Label of a long-running action, shown as a progress overlay. */
   busy: string | null;
   /** A save has been under way for a moment: a slow disk. Editing goes on meanwhile. */

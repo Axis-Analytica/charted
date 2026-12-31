@@ -153,6 +153,9 @@ fn custom_numeric_formats() {
         (5.0, "0\\;0;0", "0;5"),
         // A value that rounds to zero is shown as zero, without a sign.
         (-0.001, "0.00", "0.00"),
+        // As ui/src/format has it. What Power BI shows for these isn't recorded.
+        (-0.0004, "+0.0%;-0.0%", "+0.0%"),
+        (-0.0, "+0.0%;-0.0%", "+0.0%"),
         (-0.001, "0.00;(0.00)", "0.00"),
         (0.001, "0.0;-0.0;\"zero\"", "zero"),
         // The decimal separator is there even when no decimal is shown.

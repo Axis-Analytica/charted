@@ -4,7 +4,7 @@
 import { FontPicker } from "./FontPicker";
 import { type ColorCheck, checkFor } from "./colorChoice";
 import { ColorField, pageColors, strictest } from "./ColorPicker";
-import { ChevronDown, GripVertical, Search, X } from "lucide-react";
+import { ChevronDown, GripVertical, LayoutGrid, LayoutList, List, Search, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Aggregation } from "../bridge/generated/Aggregation";
 import type { Backdrop } from "../bridge/generated/Backdrop";
@@ -14,12 +14,13 @@ import type { Projection } from "../bridge/generated/Projection";
 import type { Visual } from "../bridge/generated/Visual";
 import { errorMessage } from "../bridge";
 import { msg, useT } from "../i18n";
-import { Button } from "../kit/Button";
+import { Button, IconButton } from "../kit/Button";
 import { keyLabel } from "../kit/Kbd";
 import { useApp } from "../state/app";
 import { canvasPointer, aggregationLabel, columnOf, dropFields, editVisual, newVisual, pageSettings, projectionName, updateVisual, useReport, withField, withFields, withoutField } from "../state/report";
 import { FIELD_MIME, VISUAL_MIME } from "./Canvas";
 import { FormatEditor } from "./formatEditors";
+import { GOOD_FOR } from "./goodFor";
 import { TooltipPageSettings } from "./tooltipPages";
 import { commonObjects, MIXED, shownValue, withProp } from "./formatting";
 import { withSync } from "./sync";
@@ -30,6 +31,24 @@ import { SearchInput } from "../kit/misc";
 
 const CHIP_MIME = "application/x-charted-chip";
 const AGGREGATIONS: Aggregation[] = ["sum", "average", "min", "max", "count", "distinctCount"];
+
+/** How the gallery lists the visual types; the choice stays on this computer. */
+const LOOKS = [
+  { id: "icons", label: msg("Icons"), icon: LayoutGrid },
+  { id: "names", label: msg("Names"), icon: List },
+  { id: "notes", label: msg("Names, and what each is good for"), icon: LayoutList },
+] as const;
+type Look = (typeof LOOKS)[number]["id"];
+const LOOK_KEY = "charted.visualGallery";
+
+function savedLook(): Look {
+  try {
+    const v = localStorage.getItem(LOOK_KEY);
+    return LOOKS.find((l) => l.id === v)?.id ?? "icons";
+  } catch {
+    return "icons";
+  }
+}
 
 /** The same fields in a visual of another type. */
 function convert(model: Model, v: Visual, type: string): Visual {
@@ -57,6 +76,16 @@ export function VisualizationsPane({ model, page }: { model: Model; page: Page }
   const formatted = page.visuals.filter((v) => selected.includes(v.id));
   const [search, setSearch] = useState("");
   const gallery = useRef<HTMLDivElement>(null);
+  const find = useRef<HTMLInputElement>(null);
+  const [look, setLook] = useState(savedLook);
+  const choose = (l: Look) => {
+    setLook(l);
+    try {
+      localStorage.setItem(LOOK_KEY, l);
+    } catch {
+      // Storage can be unavailable: the choice then lasts as long as the pane.
+    }
+  };
   const q = search.trim().toLowerCase();
   const shown = q ? VISUALS.filter((d) => [t(d.label), d.label, d.type, ...(VISUAL_KEYWORDS[d.type] ?? [])].some((w) => w.toLowerCase().includes(q))) : VISUALS;
 
@@ -74,36 +103,44 @@ export function VisualizationsPane({ model, page }: { model: Model; page: Page }
       <div className="pane-head">
         <span>{t("Visualizations")}</span>
       </div>
-      <label className="pane-search">
-        <Search size={13} />
-        <SearchInput
-          value={search}
-          placeholder={t("Search visuals")}
-          aria-label={t("Search visuals")}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && shown[0]) {
-              e.preventDefault();
-              pick(shown[0].type);
-              setSearch("");
-            } else if (e.key === "ArrowDown") {
-              e.preventDefault();
-              gallery.current?.querySelector<HTMLButtonElement>(".viz-type")?.focus();
-            } else if (e.key === "Escape" && search) {
-              e.stopPropagation();
-              setSearch("");
-            }
-          }}
-        />
-      </label>
+      <div className="viz-find">
+        <label className="pane-search">
+          <Search size={13} />
+          <SearchInput
+            ref={find}
+            value={search}
+            placeholder={t("Search visuals")}
+            aria-label={t("Search visuals")}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && shown[0]) {
+                e.preventDefault();
+                pick(shown[0].type);
+                setSearch("");
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                gallery.current?.querySelector<HTMLButtonElement>(".viz-type")?.focus();
+              } else if (e.key === "Escape" && search) {
+                e.stopPropagation();
+                setSearch("");
+              }
+            }}
+          />
+        </label>
+        <div className="viz-looks" role="group" aria-label={t("Show visual types as")}>
+          {LOOKS.map((l) => (
+            <IconButton key={l.id} label={t(l.label)} icon={<l.icon size={14} />} pressed={look === l.id} onPress={() => choose(l.id)} />
+          ))}
+        </div>
+      </div>
       <div
         ref={gallery}
-        className="viz-gallery"
+        className={`viz-gallery is-${look}`}
         role="toolbar"
         aria-label={t("Visual types")}
         onKeyDown={(e) => {
           // Typing in the gallery searches it.
-          if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) e.currentTarget.previousElementSibling?.querySelector("input")?.focus();
+          if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) find.current?.focus();
         }}
       >
         {shown.length === 0 && <p className="pane-hint viz-none">{t("No visual matches “%1”.", search)}</p>}
@@ -114,12 +151,19 @@ export function VisualizationsPane({ model, page }: { model: Model; page: Page }
             className={`viz-type ${visual?.visualType === d.type ? "is-on" : ""}`}
             aria-label={t(d.label)}
             aria-pressed={visual?.visualType === d.type}
+            aria-description={look === "notes" ? t(GOOD_FOR[d.type]!) : undefined}
             title={t(d.label)}
             draggable
             onDragStart={(e) => e.dataTransfer.setData(VISUAL_MIME, d.type)}
             onClick={() => pick(d.type)}
           >
             <d.icon size={18} />
+            {look !== "icons" && (
+              <span className="viz-words">
+                <span className="viz-name">{t(d.label)}</span>
+                {look === "notes" && <span className="viz-note">{t(GOOD_FOR[d.type]!)}</span>}
+              </span>
+            )}
           </button>
         ))}
       </div>

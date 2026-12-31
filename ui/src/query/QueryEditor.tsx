@@ -18,13 +18,13 @@ import { Button } from "../kit/Button";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { Banner, Spinner } from "../kit/misc";
-import { useApp } from "../state/app";
 import { newId, useReport } from "../state/report";
 import { toast } from "../state/toasts";
 import { analyze, useProfile, usePreview, useQueryInfo } from "./data";
 import { needsPassword, sourceMessage } from "./postgresGuide";
 import { ConsentDialog, newQuery, PasswordDialog, pickSource, projectPath, SourceDialog, type SourceDialogState, type SourceKind } from "./NewSource";
 import { PreviewTable } from "./PreviewTable";
+import { applyDraft } from "./apply";
 import { insertStep, isDirty, keptQuery, moveStep, removeStep, uniqueQueryName, uptoOf, useQueryDraft } from "./state";
 import { CsvOptions } from "./CsvOptions";
 import { EnterDataDialog } from "./EnterData";
@@ -202,13 +202,7 @@ export function QueryEditor({ project, agent = false }: { project: ProjectSnapsh
   };
 
   const apply = async () => {
-    const names = queries.filter((q) => !q.noLoad).map((q) => q.name);
-    const ok = await useApp.getState().rpc({ type: "applyQueries", queries }, t("Loading %1…", names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "")));
-    if (ok) {
-      const latest = useApp.getState().state?.project?.queries.map((q) => q.definition) ?? queries;
-      useQueryDraft.getState().open(latest);
-      useReport.getState().set({ view: "report" });
-    }
+    if (await applyDraft()) useReport.getState().set({ view: "report" });
   };
 
   useShortcut(

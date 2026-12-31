@@ -387,10 +387,14 @@ struct Held {
 
 /// The one place that decides whether charted may go away. The UI never exits the app
 /// itself: it asks (`request`), and the shell lets the exit through only when the
-/// project has nothing unsaved or an exit was confirmed for a headless run.
+/// project has nothing unsaved or an exit was confirmed for a headless run. Changes in
+/// Transform data that were not applied count too: only the UI has those, so it says
+/// when there are any (`set_unapplied`).
 #[derive(Debug, Default)]
 pub struct QuitGuard {
     confirmed: AtomicBool,
+    /// The UI has changes in Transform data that the core knows nothing of.
+    unapplied: AtomicBool,
     /// The terminate request the UI is asking about, if any.
     held: Mutex<Option<Held>>,
     tickets: AtomicU64,
@@ -407,11 +411,28 @@ impl QuitGuard {
         self.confirmed.load(Ordering::SeqCst)
     }
 
+    /// The UI says whether it has changes in Transform data that were not applied and
+    /// that the user has not said to leave behind.
+    pub fn set_unapplied(&self, unapplied: bool) {
+        self.unapplied.store(unapplied, Ordering::SeqCst);
+    }
+
+    /// Whether anything would be lost: `dirty` is what the core says of the project.
+    pub fn would_lose(&self, dirty: bool) -> bool {
+        dirty || self.unapplied.load(Ordering::SeqCst)
+    }
+
+    /// Whether the app may go without a question: an exit was confirmed, or the core is
+    /// known to have nothing unsaved and the UI nothing unapplied.
+    fn may_go(&self, dirty: Option<bool>) -> bool {
+        self.is_confirmed() || dirty.is_some_and(|dirty| !self.would_lose(dirty))
+    }
+
     /// The UI (or the Quit menu item) asks to quit. `dirty` is read from the core under
     /// its lock, after any request still running has finished. When it may go, the exit
     /// that follows is confirmed.
     pub fn request(&self, dirty: bool) -> Leave {
-        if dirty && !self.is_confirmed() {
+        if !self.may_go(Some(dirty)) {
             return Leave::Ask;
         }
         self.confirm();
@@ -422,7 +443,7 @@ impl QuitGuard {
     /// the core is busy with a request and can't say without blocking the event loop:
     /// then the UI is asked, and its own quit request waits for the answer.
     pub fn on_close(&self, dirty: Option<bool>) -> Leave {
-        if self.is_confirmed() || dirty == Some(false) {
+        if self.may_go(dirty) {
             Leave::Go
         } else {
             Leave::Ask
@@ -435,7 +456,7 @@ impl QuitGuard {
     /// always goes ahead; an exit from code is stopped unless it was confirmed or
     /// nothing is unsaved.
     pub fn on_exit(&self, requested: bool, dirty: Option<bool>) -> Leave {
-        if !requested || self.is_confirmed() || dirty == Some(false) {
+        if !requested || self.may_go(dirty) {
             Leave::Go
         } else {
             Leave::Ask
@@ -454,7 +475,7 @@ impl QuitGuard {
     /// (`kept`). The shell also lets the app go when the UI never hears the request
     /// (`unanswered`). Changes that go unsaved this way stay in the recovery file.
     pub fn on_terminate(&self, dirty: Option<bool>) -> Terminate {
-        if self.is_confirmed() || dirty == Some(false) {
+        if self.may_go(dirty) {
             return Terminate::Go;
         }
         let mut held = self.held();
@@ -807,6 +828,27 @@ mod tests {
         assert_eq!(guard.request(false), Leave::Go);
         assert!(guard.is_confirmed());
         assert_eq!(guard.on_exit(true, Some(true)), Leave::Go);
+    }
+
+    #[test]
+    fn unapplied_changes_in_transform_data_stop_every_way_out() {
+        let guard = QuitGuard::default();
+        guard.set_unapplied(true);
+        // The core has nothing unsaved, and knows nothing of these.
+        assert_eq!(guard.on_close(Some(false)), Leave::Ask);
+        assert_eq!(guard.request(false), Leave::Ask);
+        assert_eq!(guard.on_exit(true, Some(false)), Leave::Ask);
+        assert!(matches!(guard.on_terminate(Some(false)), Terminate::Ask(_)));
+        assert!(guard.would_lose(false));
+        assert!(!guard.is_confirmed());
+        // With no window left there is still nobody to ask.
+        assert_eq!(guard.on_exit(false, Some(false)), Leave::Go);
+        // Applied, or left behind on purpose: only the project's own changes count.
+        guard.set_unapplied(false);
+        assert!(!guard.would_lose(false));
+        assert_eq!(guard.on_close(Some(true)), Leave::Ask);
+        assert_eq!(guard.on_close(Some(false)), Leave::Go);
+        assert_eq!(guard.request(false), Leave::Go);
     }
 
     #[test]

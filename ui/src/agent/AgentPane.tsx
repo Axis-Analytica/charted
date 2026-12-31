@@ -4,6 +4,7 @@
 // here too (Let the agent see data), and asked once per agent (AgentConsent).
 import { Check, ChevronDown, ChevronRight, Database, Eye, EyeOff, FileCog, MessageSquarePlus, NotebookPen, RotateCcw, Send, Settings2, Sparkles, Square, SquareTerminal, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button as AriaButton, Dialog as AriaDialog, DialogTrigger, Popover } from "react-aria-components";
 import type { AgentInfo } from "../bridge/generated/AgentInfo";
 import type { Item } from "../bridge/generated/Item";
 import type { Looking } from "../bridge/generated/Looking";
@@ -304,7 +305,7 @@ function TurnView({ turn, model }: { turn: TurnRecord; model: Model }) {
         ) : turn.status === "failed" ? (
           <span className="agent-failed">{t("Didn't finish")}</span>
         ) : null}
-        {turn.costUsd != null && <span className="agent-cost">{formatNumber(turn.costUsd, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 })}</span>}
+        {turn.costUsd != null && <Cost usd={turn.costUsd} />}
         <span className="status-fill" />
         {changed && !running && (
           <Button
@@ -321,6 +322,24 @@ function TurnView({ turn, model }: { turn: TurnRecord; model: Model }) {
       </div>
       {changed && !running && !latest && <p className="agent-note">{t("Things have changed since; undo step by step instead (%1).", keyLabel("Ctrl+Z"))}</p>}
     </article>
+  );
+}
+
+/** What a request would cost at API prices, and, when pressed, why the user may not pay it.
+ * Only Claude Code says what a request cost. */
+function Cost({ usd }: { usd: number }) {
+  const { t } = useT();
+  const amount = formatNumber(usd, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: usd < 0.01 ? 3 : 2 });
+  return (
+    <DialogTrigger>
+      <AriaButton className="agent-cost">{t("about %1 at API prices", amount)}</AriaButton>
+      <Popover className="menu-popover agent-cost-why" placement="top start">
+        <AriaDialog aria-label={t("About this cost")}>
+          <p>{t("Claude Code worked this out from the prices of Anthropic's API.")}</p>
+          <p>{t("If you use Claude Code with a Claude plan, such as Pro or Max, your plan can cover the request: it then counts towards the plan's limits, and this amount isn't charged. With an API key, it is about what you pay.")}</p>
+        </AriaDialog>
+      </Popover>
+    </DialogTrigger>
   );
 }
 

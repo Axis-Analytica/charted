@@ -2,7 +2,7 @@
 import type { DataType } from "../../bridge/generated/DataType";
 import type { Model } from "../../bridge/generated/Model";
 import type { Projection } from "../../bridge/generated/Projection";
-import { formatValue, isDateFormat } from "../../format";
+import { formatValue, isDateFormat, unsignedZero } from "../../format";
 import { columnOf } from "../../state/report";
 
 export interface FieldFormat {
@@ -52,9 +52,10 @@ export function withUnits(v: number, units: string, f: FieldFormat, locale: stri
   if (div === 1) return places === undefined ? fmt(v, f, locale) : withPlaces(v, f, locale, places);
   // Keep the format's currency prefix and percent sign, but show one or two decimals.
   const scaled = v / div;
-  const body = new Intl.NumberFormat(locale, places === undefined ? { maximumFractionDigits: Math.abs(scaled) < 10 ? 2 : 1 } : fixed(places)).format(scaled);
+  const nf = new Intl.NumberFormat(locale, places === undefined ? { maximumFractionDigits: Math.abs(scaled) < 10 ? 2 : 1 } : fixed(places));
   const { prefix, plus } = signs(f.format);
-  return `${scaled < 0 && prefix ? "-" : scaled > 0 ? plus : ""}${prefix}${prefix ? body.replace("-", "") : body}${unit}`;
+  if (prefix) return `${signOf(scaled, nf, plus)}${prefix}${nf.format(Math.abs(scaled))}${unit}`;
+  return `${scaled > 0 ? plus : ""}${unsignedZero(nf, scaled)}${unit}`;
 }
 
 /** What a format puts before a number: a dollar sign, and a plus for more than nothing
@@ -63,6 +64,14 @@ function signs(format: string | null): { prefix: string; plus: string } {
   const m = /^(\+)?(\\?\$|"\$")?/.exec(format ?? "");
   return { prefix: m?.[2] ? "$" : "", plus: m?.[1] ?? "" };
 }
+
+/** The sign before a number's prefix: none for a loss that `nf` shows as nothing. */
+function signOf(v: number, nf: Intl.NumberFormat, plus: string): string {
+  return v > 0 ? plus : v < 0 && nf.format(-v) !== nf.format(0) ? "-" : "";
+}
+
+/** A share or a change as a percentage, with at most this many decimals. */
+export const percentText = (v: number, locale: string, most: number) => unsignedZero(new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: most }), v);
 
 /** A setting for decimal places: undefined for as many as fit. */
 export function decimalPlaces(v: unknown): number | undefined {
@@ -74,17 +83,18 @@ const fixed = (places: number) => ({ minimumFractionDigits: places, maximumFract
 
 /** A number with this many decimals, with its format's currency or percent sign. */
 function withPlaces(v: number, f: FieldFormat, locale: string, places: number): string {
-  if (f.format && /%/.test(f.format.replace(/\\%|"[^"]*"/g, ""))) return new Intl.NumberFormat(locale, { style: "percent", ...fixed(places) }).format(v);
+  if (f.format && /%/.test(f.format.replace(/\\%|"[^"]*"/g, ""))) return unsignedZero(new Intl.NumberFormat(locale, { style: "percent", ...fixed(places) }), v);
   const { prefix, plus } = signs(f.format);
-  return `${v < 0 ? "-" : v > 0 ? plus : ""}${prefix}${new Intl.NumberFormat(locale, fixed(places)).format(Math.abs(v))}`;
+  const nf = new Intl.NumberFormat(locale, fixed(places));
+  return `${signOf(v, nf, plus)}${prefix}${nf.format(Math.abs(v))}`;
 }
 
 /** Compact axis labels (1.2K, 3.4M), keeping a currency sign. */
 export function axisLabel(v: number, f: FieldFormat, locale: string): string {
   if (f.format && /%/.test(f.format.replace(/\\%|"[^"]*"/g, ""))) return fmt(v, f, locale);
   const { prefix, plus } = signs(f.format);
-  const body = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(v));
-  return `${v < 0 ? "-" : v > 0 ? plus : ""}${prefix}${body}`;
+  const nf = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  return `${signOf(v, nf, plus)}${prefix}${nf.format(Math.abs(v))}`;
 }
 
 /** The live chart palette from the theme tokens (the report theme's when `el` is on a

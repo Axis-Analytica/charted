@@ -72,6 +72,7 @@ import {
   Scissors,
   Search,
   SendToBack,
+  Settings,
   Shapes,
   Sheet,
   ShieldCheck,
@@ -131,7 +132,8 @@ export const COMMANDS = defs({
   "report-problem": { label: "Report a problem…", icon: Bug, group: "General", hide: "file-report-problem" },
   discussions: { label: "Ideas and questions…", icon: MessagesSquare, group: "General", hide: "file-discussions" },
   "check-updates": { label: "Check for updates…", icon: CircleArrowUp, group: "General" },
-  about: { label: "About charted", icon: Info, group: "General" },
+  settings: { label: "Settings…", short: msg("Settings"), icon: Settings, keys: "Ctrl+,", group: "General", global: true },
+  about: { label: "About charted", short: msg("About"), icon: Info, group: "General" },
   "ai-setup": { label: "AI setup…", icon: Sparkles, group: "General" },
   themes: { label: "Themes…", icon: Palette, group: "View", global: true, hide: "theme" },
   // Data in, reports out
