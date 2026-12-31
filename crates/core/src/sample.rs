@@ -241,8 +241,8 @@ const SAYS: &[(&str, &str)] = &[
 
 /// The display folder of the measures that compare with the year before.
 const COMPARE: &str = "Compared with last year";
-/// A change as a signed percentage.
-const GROWTH: &str = "+0.0%;-0.0%";
+/// A change as a signed percentage; one that rounds to nothing has no sign.
+const GROWTH: &str = "+0.0%;-0.0%;0.0%";
 
 /// Keys, formats, sort orders, relationships and starter measures.
 fn decorate(m: &mut Model) {
@@ -366,7 +366,7 @@ fn decorate(m: &mut Model) {
         measure(
             "Gross Margin Change",
             "VAR LastYear = CALCULATE ( [Gross Margin %], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )\nRETURN IF ( NOT ISBLANK ( LastYear ), ( [Gross Margin %] - LastYear ) * 100 )",
-            "+0.0 \"pts\";-0.0 \"pts\"",
+            "+0.0 \"pts\";-0.0 \"pts\";0.0 \"pts\"",
             Some(COMPARE),
         ),
         measure(
@@ -592,5 +592,29 @@ fn overview_page(m: &Model, purpose: For) -> Page {
         id: stable_id(&format!("page/{OVERVIEW}")),
         settings: PageSettings::named(OVERVIEW),
         visuals,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use charted_dax::format::{FormatValue, format_value};
+
+    #[test]
+    fn a_change_that_rounds_to_nothing_has_no_sign() {
+        let mut signed = 0;
+        for table in model(For::Sample).tables {
+            for m in table.measures {
+                let Some(format) = m.format_string.filter(|f| f.starts_with('+')) else {
+                    continue;
+                };
+                signed += 1;
+                for x in [0.0, 0.0004, -0.0004] {
+                    let text = format_value(FormatValue::Number(x), &format, "").unwrap();
+                    assert!(text.starts_with("0.0"), "{}: {x} is {text}", m.name);
+                }
+            }
+        }
+        assert_eq!(signed, 4);
     }
 }

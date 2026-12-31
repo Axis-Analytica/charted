@@ -311,7 +311,8 @@ afterwards from the Git history and the docs.
 
 - A loss too small for its decimals is shown as nothing, without a minus: "0.0%", not "-0.0%". It
   had one wherever a visual sets its own decimal places or display units, in a KPI's distance from
-  its target, and for nothing divided by a negative number.
+  its target, and for nothing divided by a negative number. The sample's changes on last year
+  have no plus then either.
 - Closing a project while one of its queries ran, and opening it again at once, could damage its
   cached data.
 - A project whose cached data is damaged opens, and loads the data again from its sources. It
