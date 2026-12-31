@@ -514,6 +514,16 @@ impl Database {
         Ok(self.lock().execute_batch(fits(sql)?)?)
     }
 
+    /// Runs statements as one: all of them, or none when one fails.
+    pub fn execute_together(&self, sql: &str) -> Result<(), DbError> {
+        let conn = self.lock();
+        let done = conn.execute_batch(fits(&format!("BEGIN TRANSACTION; {sql}; COMMIT"))?);
+        if done.is_err() {
+            let _ = conn.execute_batch("ROLLBACK");
+        }
+        Ok(done?)
+    }
+
     pub fn arrow(&self, sql: &str) -> Result<Vec<u8>, DbError> {
         let conn = self.connection()?;
         Ok(query_arrow_ipc(&conn, sql)?)

@@ -592,7 +592,9 @@ pub struct Session {
     pub(crate) prints: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// Why calculated tables and columns could not be computed, by id.
     calc_errors: std::collections::BTreeMap<String, String>,
-    recovery: Option<RecoveryInfo>,
+    /// Unsaved work found when the project opened that nobody has answered for, the newest
+    /// first. Each has a file of its own, out of the way of this session's edits.
+    offers: Vec<(PathBuf, RecoveryInfo)>,
     pub import_report: Option<crate::pbimport::ImportReport>,
     /// Extensions the user agreed to download (set by the `App`).
     pub consent: crate::sources::Consent,
@@ -812,14 +814,7 @@ impl Session {
             sheets
         };
         crate::sources::write_stamps(&project.cache_dir(), &stamps);
-        let recovery = read_recovery(&project).and_then(|r| {
-            let now = project.manifest.generation;
-            let follows = r.generation == now || r.saving == Some(now);
-            let queries = (r.queries.as_ref()).is_some_and(|q| !same_queries(q, &project.queries));
-            (follows && (r.model != project.model || queries)).then_some(RecoveryInfo {
-                saved_at: r.saved_at,
-            })
-        });
+        let offers = recovery_offers(&project);
         let schema = crate::visualq::Schema::read(&db, &project.model);
         let mut session = Self {
             autosave: crate::autosave::Autosave::new(recovery_path(&project)),
@@ -832,7 +827,7 @@ impl Session {
             calc_errors: Default::default(),
             loaded: next_load(),
             prints: Default::default(),
-            recovery,
+            offers,
             import_report: None,
             consent,
             stamps,
@@ -917,7 +912,7 @@ impl Session {
                 })
                 .collect(),
             warnings: self.project.warnings.clone(),
-            recovery: self.recovery.clone(),
+            recovery: self.offers.first().map(|(_, info)| info.clone()),
             import_report: self.import_report.clone(),
             calc_errors: self.calc_errors.clone(),
             made_up: crate::madeup::tables(&self.project.model, &self.project.queries),
@@ -942,7 +937,7 @@ impl Session {
         let changes = self.prepare(changes, true)?;
         self.check_against_data(&changes)?;
         self.check_model(&changes)?;
-        self.check_kept_names(&changes)?;
+        self.check_kept_names(&changes, &self.project.queries)?;
         self.history
             .commit_grouped(&mut self.project.model, label, changes, group)?;
         self.refresh_calculated();
@@ -1206,19 +1201,19 @@ impl Session {
 
     /// M that charted keeps as it is names other queries, and Power BI knows a table's
     /// query by the table's name: a change can't take such a name away.
-    fn check_kept_names(&self, changes: &[Change]) -> Result<(), CoreError> {
+    fn check_kept_names(&self, changes: &[Change], queries: &[Query]) -> Result<(), CoreError> {
         let named = changes.iter().any(|c| {
             matches!(
                 c,
                 Change::RenameTable { .. } | Change::RemoveTable { .. } | Change::AddTable { .. }
             )
         });
-        if !named || !self.project.queries.iter().any(|q| q.source.is_kept()) {
+        if !named || !queries.iter().any(|q| q.source.is_kept()) {
             return Ok(());
         }
         let mut after = self.project.model.clone();
         charted_model::apply_all(&mut after, changes)?;
-        self.kept_names_stay(&after, &self.project.queries)
+        self.kept_names_stay(&after, queries)
     }
 
     fn kept_names_stay(&self, model: &Model, queries: &[Query]) -> Result<(), CoreError> {
@@ -1445,6 +1440,18 @@ impl Session {
                 break;
             }
             ids.extend(more);
+        }
+        for q in &queries {
+            for r in q.references() {
+                if !queries.iter().any(|x| x.id == r)
+                    && let Some(gone) = old.iter().find(|o| o.id == r)
+                {
+                    return Err(CoreError::Invalid(format!(
+                        "\"{}\" can't be deleted: \"{}\" reads it",
+                        gone.name, q.name
+                    )));
+                }
+            }
         }
         let mut names = std::collections::HashSet::new();
         for q in &queries {
@@ -1778,14 +1785,26 @@ impl Session {
             }
             Ok::<(), CoreError>(())
         })();
-        if let Err(e) = result {
-            for (tmp, _) in &staged {
-                let _ = self
-                    .db
-                    .execute(&format!("DROP TABLE IF EXISTS {}", sql::ident(tmp)));
+        let gone: Vec<&Query> = removed
+            .iter()
+            .chain(queries.iter().filter(|q| q.no_load))
+            .collect();
+        // What the model becomes, tried on a copy: once the rows are replaced nothing may
+        // be refused any more.
+        let result = result.and_then(|()| {
+            let changes = self.model_sync(queries, ids, &kept, &gone, &staged)?;
+            let changes = self.prepare(changes, false)?;
+            self.check_model(&changes)?;
+            self.check_kept_names(&changes, queries)?;
+            Ok(changes)
+        });
+        let changes = match result {
+            Ok(changes) => changes,
+            Err(e) => {
+                self.drop_staged(&staged);
+                return Err(e);
             }
-            return Err(e);
-        }
+        };
         // Said before the rows change: a query that isn't what the last save has.
         let made_from = |all: &[Query], table: &str| -> Vec<(Source, Vec<steps::Step>)> {
             let q = all.iter().find(|q| q.table == table);
@@ -1802,29 +1821,30 @@ impl Session {
                 ahead.insert(table.clone(), saved);
             }
         }
-        write_ahead(&self.project.cache_dir(), &ahead)?;
-        for (tmp, table) in &staged {
-            self.db.execute(&format!(
-                "DROP TABLE IF EXISTS {t}; ALTER TABLE {} RENAME TO {t}",
-                sql::ident(tmp),
-                t = sql::ident(table)
-            ))?;
+        if let Err(e) = write_ahead(&self.project.cache_dir(), &ahead) {
+            self.drop_staged(&staged);
+            return Err(e);
         }
-        let gone: Vec<&Query> = removed
-            .iter()
-            .chain(queries.iter().filter(|q| q.no_load))
-            .collect();
+        // All of the tables or none.
+        let mut swap = Vec::new();
+        for (tmp, table) in &staged {
+            let (tmp, t) = (sql::ident(tmp), sql::ident(table));
+            swap.push(format!("DROP TABLE IF EXISTS {t}"));
+            swap.push(format!("ALTER TABLE {tmp} RENAME TO {t}"));
+        }
         for q in &gone {
             if !queries.iter().any(|x| x.table == q.table && !x.no_load) {
-                self.db
-                    .execute(&format!("DROP TABLE IF EXISTS {}", sql::ident(&q.table)))?;
+                swap.push(format!("DROP TABLE IF EXISTS {}", sql::ident(&q.table)));
             }
+        }
+        if let Err(e) = self.db.execute_together(&swap.join("; ")) {
+            self.drop_staged(&staged);
+            return Err(e.into());
         }
         // Newer rows took the place of the stored ones.
         self.project.manifest.stored.retain(|table, _| {
             !staged.iter().any(|(_, t)| t == table) && !gone.iter().any(|q| q.table == *table)
         });
-        let changes = self.model_sync(queries, ids, &kept, &gone)?;
         self.project.queries = queries.to_vec();
         self.sheets = sheets;
         self.network
@@ -1849,30 +1869,41 @@ impl Session {
             .unwrap_or_else(|p| p.into_inner())
             .clear();
         self.schema = crate::visualq::Schema::read(&self.db, &self.project.model);
-        if !changes.is_empty() {
-            self.commit(label, changes)?;
-        } else {
-            self.refresh_calculated();
-        }
-        // Calculated tables reading the loaded tables may now have other columns.
-        let sync = self.calculated_table_sync();
-        if !sync.is_empty() {
-            self.commit_internal(label, sync)?;
+        // Checked above, and types come from the rows, so they aren't asked again.
+        self.history
+            .commit(&mut self.project.model, label, changes)?;
+        self.refresh_calculated();
+        // Calculated tables reading the loaded tables may now have other columns. The rows
+        // are in place: one that can't follow says so itself.
+        for (table, sync) in self.calculated_table_sync() {
+            if let Err(e) = self.commit_internal(label, sync) {
+                self.calc_errors.insert(table, e.to_string());
+            }
         }
         self.history.forget();
         self.write_recovery();
         Ok(())
     }
 
+    fn drop_staged(&self, staged: &[(String, String)]) {
+        for (tmp, _) in staged {
+            let _ = self
+                .db
+                .execute(&format!("DROP TABLE IF EXISTS {}", sql::ident(tmp)));
+        }
+    }
+
     /// Changes bringing the model's tables in line with the loaded queries: new tables,
     /// added and removed columns, changed types, renamed queries; tables of removed
-    /// queries go. Queries in `kept` weren't loaded, so their columns stay.
+    /// queries go. Queries in `kept` weren't loaded, so their columns stay. `staged`: where
+    /// the new rows of a table still are.
     fn model_sync(
         &self,
         queries: &[Query],
         ids: &[String],
         kept: &[String],
         gone: &[&Query],
+        staged: &[(String, String)],
     ) -> Result<Vec<Change>, CoreError> {
         use charted_model::Table;
         let model = &self.project.model;
@@ -1893,7 +1924,10 @@ impl Session {
             .iter()
             .filter(|q| (ids.contains(&q.id) || kept.contains(&q.id)) && !q.no_load)
         {
-            let mut cols = self.db.describe(&sql::ident(&q.table))?;
+            let at = staged.iter().find(|(_, t)| *t == q.table);
+            let mut cols = self
+                .db
+                .describe(&sql::ident(at.map_or(&q.table, |(tmp, _)| tmp)))?;
             cols.retain(|c| c.name != NO_COLUMNS);
             match model.tables.iter().find(|t| t.source == q.table) {
                 None => {
@@ -1956,10 +1990,10 @@ impl Session {
         Ok(changes)
     }
 
-    /// Changes giving each calculated table the columns its expression now has.
-    fn calculated_table_sync(&self) -> Vec<Change> {
+    /// Changes giving each calculated table (by its id) the columns its expression now has.
+    fn calculated_table_sync(&self) -> Vec<(String, Vec<Change>)> {
         let model = &self.project.model;
-        let mut changes = Vec::new();
+        let mut all = Vec::new();
         let stored = &self.project.manifest.stored;
         for t in model.tables.iter().filter(|t| t.calculated.is_some()) {
             // Stored rows have the columns they came with.
@@ -1972,10 +2006,14 @@ impl Session {
             if let Ok((_, shape)) =
                 charted_compiler::visual::calculated_table(model, &self.schema, expression)
             {
+                let mut changes = Vec::new();
                 sync_columns(model, t, &shape, &mut changes);
+                if !changes.is_empty() {
+                    all.push((t.id.clone(), changes));
+                }
             }
         }
-        changes
+        all
     }
 
     /// Computes the calculated tables and columns whose definition, or anything they
@@ -2276,15 +2314,17 @@ impl Session {
             if let Err(e) = write_ahead(&self.project.cache_dir(), &ahead) {
                 tracing::warn!("the tables that are saved now stay noted: {e}");
             }
-            self.recovery = None;
+            for (file, _) in self.offers.drain(..) {
+                let _ = std::fs::remove_file(file);
+            }
             self.write_recovery();
         }
     }
 
     /// Replaces the model with the autosaved one. The restore itself is undoable.
     pub fn restore_recovery(&mut self) -> Result<(), CoreError> {
-        self.autosave.settled();
-        let r = read_recovery(&self.project)
+        let r = (self.offers.first())
+            .and_then(|(file, _)| read_recovery(file))
             .ok_or_else(|| CoreError::Invalid("there is nothing to restore".into()))?;
         if let Some(queries) = r.queries
             && !same_queries(&queries, &self.project.queries)
@@ -2295,8 +2335,10 @@ impl Session {
         self.history
             .commit(&mut self.project.model, "Restore unsaved changes", changes)?;
         self.refresh_calculated();
-        self.recovery = None;
+        // On disk as this session's before the offer goes.
         self.write_recovery();
+        self.autosave.settled();
+        self.discard_recovery();
         Ok(())
     }
 
@@ -2315,9 +2357,12 @@ impl Session {
         Ok(())
     }
 
+    /// Gives up the unsaved work on offer (edits made since stay). Older work that was
+    /// never answered for is offered next.
     pub fn discard_recovery(&mut self) {
-        self.autosave.remove();
-        self.recovery = None;
+        if !self.offers.is_empty() {
+            let _ = std::fs::remove_file(self.offers.remove(0).0);
+        }
     }
 
     /// Ends the session keeping only what was saved: the autosaved model goes, and so does
@@ -2435,9 +2480,55 @@ fn recovery_path(project: &Project) -> PathBuf {
     project.cache_dir().join("recovery.json")
 }
 
-fn read_recovery(project: &Project) -> Option<RecoveryFile> {
-    let text = std::fs::read_to_string(recovery_path(project)).ok()?;
-    serde_json::from_str(&text).ok()
+fn read_recovery(file: &Path) -> Option<RecoveryFile> {
+    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+}
+
+/// The unsaved work of earlier sessions that goes with the project as it was last saved, the
+/// newest first. What the last session left (`recovery.json`) gets a name of its own, as this
+/// session writes there.
+fn recovery_offers(project: &Project) -> Vec<(PathBuf, RecoveryInfo)> {
+    let dir = project.cache_dir();
+    let number = |p: &Path| -> Option<u64> {
+        let name = p.file_name()?.to_str()?;
+        name.strip_prefix("recovery-")?
+            .strip_suffix(".json")?
+            .parse()
+            .ok()
+    };
+    let mut files: Vec<(u64, PathBuf)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            let path = f.ok()?.path();
+            Some((number(&path)?, path))
+        })
+        .collect();
+    let info = |file: &Path| {
+        let r = read_recovery(file)?;
+        let now = project.manifest.generation;
+        let follows = r.generation == now || r.saving == Some(now);
+        let queries = (r.queries.as_ref()).is_some_and(|q| !same_queries(q, &project.queries));
+        (follows && (r.model != project.model || queries)).then_some(RecoveryInfo {
+            saved_at: r.saved_at,
+        })
+    };
+    let last = recovery_path(project);
+    if info(&last).is_some() {
+        let n = files.iter().map(|(n, _)| n + 1).max().unwrap_or(1);
+        let own = dir.join(format!("recovery-{n}.json"));
+        match std::fs::rename(&last, &own) {
+            Ok(()) => files.push((n, own)),
+            Err(e) => {
+                tracing::warn!("could not set the unsaved work aside: {e}");
+                files.push((n, last));
+            }
+        }
+    }
+    files.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    (files.into_iter())
+        .filter_map(|(_, file)| info(&file).map(|i| (file, i)))
+        .collect()
 }
 
 /// Changes that turn `from` into `to` by replacing every table, relationship and page.
@@ -2538,6 +2629,32 @@ fn without_snapshot(source: &Source) -> Source {
     source
 }
 
+/// The name a new column gets in the model: the one it has in the data, unless that can't be
+/// a field's name or a column, measure or hierarchy of the table has it (those that
+/// `changes` add included).
+fn free_field_name(t: &charted_model::Table, name: &str, changes: &[Change]) -> String {
+    const MOST: usize = 100;
+    let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>().trim().to_string();
+    let plain = name.replace(char::is_control, " ");
+    let mut plain = cut(plain.trim(), MOST);
+    if plain.is_empty() {
+        plain = "Column".into();
+    }
+    let taken = |n: &str| {
+        t.has_field_named(n, None)
+            || changes.iter().any(|c| {
+                matches!(c, Change::AddColumn { table, column, .. }
+                    if *table == t.id && column.name.eq_ignore_ascii_case(n))
+            })
+    };
+    let ends = std::iter::once(String::new())
+        .chain(std::iter::once(" (data)".into()))
+        .chain((2..).map(|i| format!(" (data {i})")));
+    ends.map(|end| cut(&plain, MOST - end.len()) + &end)
+        .find(|n| !taken(n))
+        .expect("one is free")
+}
+
 /// Changes bringing a table's data columns in line with `physical` (the loaded or
 /// computed columns): missing ones go with what uses them, changed types follow and
 /// new ones are added. Columns that keep their name keep their properties.
@@ -2599,10 +2716,7 @@ fn sync_columns(
         );
         if !known && !name.starts_with("__calc_") {
             let mut col = new_column(name, *ty);
-            // Keep column names unique next to calculated columns.
-            if t.columns.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
-                col.name = format!("{name} (data)");
-            }
+            col.name = free_field_name(t, name, changes);
             changes.push(Change::AddColumn {
                 table: t.id.clone(),
                 column: col,

@@ -245,3 +245,139 @@ fn two_new_queries_with_one_table_name_both_keep_their_rows() {
     assert_eq!(fx.rows("Mine"), fx.rows("Store"));
     assert_eq!(fx.rows("Theirs"), fx.rows("Product"));
 }
+
+fn step(json: serde_json::Value) -> Step {
+    serde_json::from_value(json).unwrap()
+}
+
+impl Fx {
+    fn measure(&mut self, table: &str, name: &str) {
+        let table = self.model().table_by_name(table).unwrap().id.clone();
+        self.app
+            .session_mut()
+            .unwrap()
+            .commit(
+                "New measure",
+                vec![charted_model::Change::AddMeasure {
+                    table,
+                    measure: serde_json::from_value(serde_json::json!({
+                        "id": format!("m-{name}"), "name": name, "expression": "1"
+                    }))
+                    .unwrap(),
+                    index: None,
+                }],
+            )
+            .unwrap();
+    }
+    /// The names of the columns that show `source` columns of the loaded data.
+    fn shown(&self, table: &str, source: &str) -> Vec<String> {
+        use charted_model::ColumnKind;
+        (self.model().table_by_name(table).unwrap().columns.iter())
+            .filter(|c| matches!(&c.kind, ColumnKind::Data { source_column } if source_column == source))
+            .map(|c| c.name.clone())
+            .collect()
+    }
+}
+
+/// A new column whose name the model can't take as it is: used by a measure, or no name a
+/// field can have. The rows were replaced first and the rest then failed.
+#[test]
+fn a_new_column_with_a_name_the_model_cant_take_gets_one_it_can() {
+    let long = "n".repeat(120);
+    for (name, want) in [
+        ("Net", "Net (data)".to_string()),
+        ("net", "net (data)".to_string()),
+        (" edge ", "edge".to_string()),
+        ("two\nlines", "two lines".to_string()),
+        (long.as_str(), "n".repeat(100)),
+    ] {
+        let mut fx = Fx::new();
+        fx.measure("Product", "Net");
+        let base = fx.queries();
+        let mut draft = base.clone();
+        let q = at(&mut draft, "Product");
+        q.steps.push(step(
+            serde_json::json!({ "op": "addIndex", "name": name, "start": 1, "step": 1 }),
+        ));
+        q.steps.push(top(4));
+        fx.apply(&base, &draft).unwrap();
+        for _ in 0..2 {
+            assert_eq!(fx.shown("Product", name), [want.clone()], "{name:?}");
+            assert_eq!(fx.rows("Product"), 4);
+            let m = fx.model();
+            let measures = &m.table_by_name("Product").unwrap().measures;
+            assert!(measures.iter().any(|m| m.name == "Net"));
+            fx.reopened();
+        }
+        // Loaded again, it is the same column.
+        let model = fx.model();
+        fx.app.handle(Request::Refresh).unwrap();
+        assert_eq!(fx.model(), model);
+    }
+}
+
+/// The model refuses what was loaded (a table's name is too long): the rows, the queries
+/// and the model are as they were, and the draft goes in once the name is put right.
+#[test]
+fn what_the_model_refuses_is_refused_before_any_row_changes() {
+    let mut fx = Fx::new();
+    let base = fx.queries();
+    let product = base.iter().find(|q| q.name == "Product").unwrap().clone();
+    let (queries, model, rows) = (fx.queries(), fx.model(), fx.rows("Store"));
+    assert!(rows > 2);
+    let mut draft = base.clone();
+    at(&mut draft, "Store").steps.push(top(2));
+    draft.push(new("long", &"n".repeat(120), from(&product)));
+    let e = fx.apply(&base, &draft).unwrap_err();
+    assert!(e.contains("100 characters"), "{e}");
+    for _ in 0..2 {
+        assert_eq!(fx.queries(), queries);
+        assert_eq!(fx.model(), model);
+        assert_eq!(fx.rows("Store"), rows);
+        fx.reopened();
+    }
+    draft.last_mut().unwrap().name = "Short".into();
+    fx.apply(&base, &draft).unwrap();
+    assert_eq!(fx.rows("Store"), 2);
+    assert_eq!(fx.rows("Short"), fx.rows("Product"));
+}
+
+/// The draft deletes a query that one made meanwhile reads. Without it the project could
+/// neither be refreshed nor, without its cache, opened.
+#[test]
+fn a_query_another_one_reads_by_now_is_not_deleted() {
+    let mut fx = Fx::new();
+    let was = fx.queries();
+    let product = was.iter().find(|q| q.name == "Product").unwrap().clone();
+    let mut base = was.clone();
+    let extra = new("extra", "Extra", from(&product));
+    base.push(extra.clone());
+    fx.apply(&was, &base).unwrap();
+    let base = fx.queries();
+    let mut draft = base.clone();
+    draft.retain(|q| q.name != "Extra");
+    let mut now = base.clone();
+    now.push(new("theirs", "Theirs", from(&extra)));
+    fx.apply(&base, &now).unwrap();
+    let (queries, model) = (fx.queries(), fx.model());
+
+    let e = fx.apply(&base, &draft).unwrap_err();
+    assert!(e.contains("\"Extra\"") && e.contains("\"Theirs\""), "{e}");
+    assert_eq!((fx.queries(), fx.model()), (queries.clone(), model.clone()));
+    // Nor by whoever doesn't say what they began from.
+    let without = queries.iter().filter(|q| q.id != "extra").cloned();
+    let e = (fx.app)
+        .handle(Request::ApplyQueries {
+            queries: without.collect(),
+            base: None,
+        })
+        .unwrap_err()
+        .message;
+    assert!(e.contains("\"Extra\"") && e.contains("\"Theirs\""), "{e}");
+    assert_eq!((fx.queries(), fx.model()), (queries, model));
+    fx.app.handle(Request::Refresh).unwrap();
+    // Both gone at once is no trouble.
+    let base = fx.queries();
+    fx.apply(&base, &was).unwrap();
+    assert_eq!(fx.queries(), was);
+}

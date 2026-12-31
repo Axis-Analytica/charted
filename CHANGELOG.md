@@ -321,12 +321,20 @@ afterwards from the Git history and the docs.
   that a blank was multiplied or divided by: `ISERROR ( [Sales] + ERROR ( "x" ) )` was false.
 - Applying changes in Transform data keeps the tables the project got since they were begun. A
   table made meanwhile, and even saved, was deleted. Where a query was changed in both places
-  nothing is applied, both are kept, and charted says which query it is.
-- Opening, closing or moving a second view keeps what is being written in the first, and a formula
+  nothing is applied, both are kept, and charted says which query it is. A query that another one
+  reads by now isn't deleted, which left a project that couldn't be refreshed.
+- Applying changes in Transform data, and Refresh, change everything or nothing. With a new column
+  named like a measure, or with a name too long for a field, the rows were replaced and the rest
+  then failed. Such a column gets a name that is free.
+- Unsaved work that charted offers to restore stays on offer until you answer. An edit made before
+  that took its place.
+- A page of a sorted or filtered table that is read during a refresh no longer ends in an error.
+- Opening, closing or moving a second view, on either side, keeps what is being written in the first, and a formula
   that isn't saved yet is still there when you come back to its view.
 - With two views open, Undo and Redo act on the one last used.
 - A narrow second view keeps all its buttons in reach: its × is in the toolbar, not over it.
-- Enter in the search of the visuals adds the visual with that name: *KPI* added a card.
+- Enter in the search of the visuals adds the visual with that name, or whose name begins
+  so: *KPI* added a card.
 - *Details…* beside Updates in Settings shows what is known, and asks nobody.
 - The Data view shows the new rows when a calculated table or column changes while it is open. The
   old rows and their number stayed, and a table sorted or filtered by a calculated column could
@@ -336,6 +344,9 @@ afterwards from the Git history and the docs.
   ones. The text in the search box stays, as do the sort, the filters and a formula being written.
 - An agent looking at a query, or drafting a change to one, no longer has charted contact the web
   address or database it reads: what is loaded says which columns it has.
+- *Apply* and *Discard* on an agent's draft are about the draft you were shown, and the question
+  names its queries. An agent in a terminal could change it before you answered. A draft you
+  discarded, or of a request you stopped, doesn't come back.
 - Two queries an agent drafts can't have one name in capitals and small letters outside English
   (*Ærø* and *ærø*), which couldn't be applied. A typed-in table it sends in the wrong form is
   refused; it ended the agent's connection.

@@ -140,3 +140,62 @@ fn a_query_applied_and_never_saved_leaves_no_rows_of_its_own() {
             .is_none()
     );
 }
+
+/// charted ended with work unsaved. The project opens again and something is changed before
+/// anybody answers the offer: that work is still offered, whatever happens next.
+#[test]
+fn an_edit_before_the_answer_leaves_the_offer_as_it_was() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = charted_core::project::create_empty(tmp.path(), "Offer").unwrap();
+    let name = |s: &Session| s.project.model.report.pages[0].settings.name.clone();
+    let offered = |s: &Session| s.snapshot().unwrap().recovery.is_some();
+    let saved = name(&Session::open(&dir).unwrap());
+
+    let mut s = Session::open(&dir).unwrap();
+    rename(&mut s, "A day's work");
+    drop(s);
+    let mut s = Session::open(&dir).unwrap();
+    rename(&mut s, "A small edit");
+    assert!(offered(&s));
+    s.restore_recovery().unwrap();
+    assert_eq!(name(&s), "A day's work");
+    // The edit it replaced is an undo away.
+    s.undo().unwrap();
+    assert_eq!(name(&s), "A small edit");
+    s.redo().unwrap();
+    drop(s);
+
+    // Ended again before an answer, with an edit: both are offered, the newer first.
+    let mut s = Session::open(&dir).unwrap();
+    rename(&mut s, "Another edit");
+    drop(s);
+    let mut s = Session::open(&dir).unwrap();
+    s.restore_recovery().unwrap();
+    assert_eq!(name(&s), "Another edit");
+    assert!(offered(&s));
+    s.restore_recovery().unwrap();
+    assert_eq!(name(&s), "A day's work");
+    assert!(!offered(&s));
+    drop(s);
+
+    // An edit undone again doesn't take the offer with it.
+    let mut s = Session::open(&dir).unwrap();
+    rename(&mut s, "Undone");
+    s.undo().unwrap();
+    drop(s);
+    let mut s = Session::open(&dir).unwrap();
+    assert!(offered(&s));
+    // Giving up the offer gives up nothing else.
+    rename(&mut s, "Since");
+    s.discard_recovery();
+    assert!(!offered(&s));
+    drop(s);
+    let mut s = Session::open(&dir).unwrap();
+    s.restore_recovery().unwrap();
+    assert_eq!(name(&s), "Since");
+    assert!(!offered(&s));
+    s.discard_changes();
+    let s = Session::open(&dir).unwrap();
+    assert!(!offered(&s));
+    assert_eq!(name(&s), saved);
+}

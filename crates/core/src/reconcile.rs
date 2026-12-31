@@ -13,7 +13,7 @@ pub struct Conflict {
     pub kind: Clash,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Clash {
     /// Changed in the draft and in the project.
     Changed,
@@ -21,16 +21,28 @@ pub enum Clash {
     Gone,
     /// Deleted in the draft, changed in the project.
     Deleted,
+    /// Deleted in the draft, and read by a query (this one) of the project.
+    Read(String),
+    /// New or changed in the draft, and reads a query (this one) gone from the project.
+    Reads(String),
 }
 
 impl From<Conflict> for CoreError {
     fn from(c: Conflict) -> Self {
         let q = &c.query;
-        let why = match c.kind {
+        let why = match &c.kind {
             Clash::Changed => format!("\"{q}\" was also changed outside Transform data"),
             Clash::Gone => format!("\"{q}\" was changed here and deleted outside Transform data"),
             Clash::Deleted => {
                 format!("\"{q}\" was deleted here and changed outside Transform data")
+            }
+            Clash::Read(by) => {
+                format!(
+                    "\"{q}\" was deleted here and \"{by}\" was made to read it outside Transform data"
+                )
+            }
+            Clash::Reads(gone) => {
+                format!("\"{q}\" reads \"{gone}\" here, which was deleted outside Transform data")
             }
         };
         CoreError::Invalid(format!(
@@ -106,6 +118,22 @@ pub fn reconcile(
         }
         out.push(q);
     }
+    // What either side deleted isn't read by what the other side has.
+    for q in &out {
+        for r in q.references() {
+            if find(&out, r).is_some() {
+                continue;
+            }
+            let Some(gone) = base.iter().chain(draft).chain(now).find(|x| x.id == r) else {
+                continue;
+            };
+            return Err(if find(now, r).is_some() {
+                clash(gone, Clash::Read(q.name.clone()))
+            } else {
+                clash(q, Clash::Reads(gone.name.clone()))
+            });
+        }
+    }
     Ok(out)
 }
 
@@ -179,6 +207,40 @@ mod tests {
             reconcile(&base, &renamed, &base, &[]).unwrap()[0].name,
             "Other"
         );
+    }
+
+    #[test]
+    fn a_query_the_other_side_reads_is_a_conflict() {
+        let reads = |id: &str, what: &str| {
+            let mut q = q(id, 0);
+            q.source = Source::Reference { query: what.into() };
+            q
+        };
+        let base = [q("a", 0), q("b", 0)];
+        // Deleted in the draft, read in the project by a new query or a changed one.
+        for by in [reads("c", "b"), reads("a", "b")] {
+            let mut now = base.to_vec();
+            now.retain(|q| q.id != by.id);
+            now.push(by.clone());
+            assert_eq!(
+                go(&base, &[q("a", 0)], &now),
+                Err(Clash::Read(by.name.clone()))
+            );
+        }
+        // The other way round.
+        assert_eq!(
+            go(
+                &base,
+                &[q("a", 0), q("b", 0), reads("c", "b")],
+                &[q("a", 0)]
+            ),
+            Err(Clash::Reads("B".into()))
+        );
+        // Gone with what read it.
+        let base = [q("a", 0), q("b", 0), reads("c", "b")];
+        assert_eq!(go(&base, &[q("a", 0)], &base).unwrap(), ["a0"]);
+        // A reference that was broken all along is nobody's doing ("x", in every query here).
+        assert_eq!(go(&base, &base, &base).unwrap().len(), 3);
     }
 
     #[test]
