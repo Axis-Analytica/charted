@@ -8,6 +8,9 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- Drag Report, Data, Model or Transform from the left bar onto the page to open it there, on the
+  left or the right, beside what is shown. *Layout* → *One view* goes back to one, and has the
+  same choices without dragging.
 - *Settings* and *About* at the bottom of the left bar. Settings (Ctrl+, too) shows the theme, the
   agent, the folder for new projects and updates as they are set now, and opens each to change it.
   They are still where they were.

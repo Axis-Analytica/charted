@@ -10,6 +10,7 @@ import { CommandButton } from "../app/commandViews";
 import { useShortcut } from "../app/shortcuts";
 import { TopBar } from "../app/TopBar";
 import { cycleRegion } from "../app/regions";
+import { startViewDrag, ViewDragLayer } from "../app/viewDrag";
 import { preloadDaxEditor } from "../dax/LazyDaxEditor";
 import { StatusBar } from "./StatusBar";
 import { AgentBeside } from "../agent/AgentBeside";
@@ -137,9 +138,12 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
       {project.importReport && <ImportReportDialog report={project.importReport} />}
       <div className="workspace">
         <div className="rail">
-          <nav aria-label={t("Views")}>
+          {/* Pressed, a button switches the view; dragged onto the page, it opens that view beside. */}
+          <nav aria-label={t("Views")} onPointerDownCapture={(e) => startViewDrag(e, { view, second }, split?.ratio ?? 0.5)}>
             {(["report-view", "data-view", "model-view", "query-view"] as const).map((id) => (
-              <CommandButton key={id} id={id} text />
+              <div key={id} data-view-button={id}>
+                <CommandButton id={id} text />
+              </div>
             ))}
           </nav>
           <div role="group" aria-label="charted">
@@ -220,6 +224,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
       </div>
       <StatusBar project={project} table={view === "data" ? table : null} />
       <PageSnapshot model={project.model} />
+      <ViewDragLayer />
     </div>
   );
 }

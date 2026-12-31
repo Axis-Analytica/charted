@@ -175,3 +175,71 @@ test("changes in Transform data that weren't applied are asked about before the 
   await expect(applyButton).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+1");
 });
+
+test("a view dragged from the left bar opens on the side of the page it is let go on", async ({ page }) => {
+  await openSample(page);
+  const bar = page.getByRole("navigation", { name: "Views" });
+  const button = (name: string) => bar.getByRole("button", { name, exact: true });
+  const chip = page.locator(".pane-drag-chip");
+  const preview = page.locator(".pane-drop");
+  const area = async () => (await page.locator(".view-area").boundingBox())!;
+  /** What is shown, in the order it stands on screen. */
+  const shown = () => page.locator(".views > .view-slot").evaluateAll((els) => els.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => [...e.classList].find((c) => c.startsWith("is-"))));
+  const hold = async (name: string, across: number) => {
+    const b = (await button(name).boundingBox())!;
+    const a = await area();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width * across, a.y + a.height / 2, { steps: 6 });
+    return a;
+  };
+  const tab = page.locator(".page-tabs").getByRole("tab", { selected: true });
+  const pageName = (await tab.textContent())!;
+
+  // Escape leaves everything as it was.
+  await hold("Model view", 0.8);
+  await expect(chip).toContainText("Open on the right");
+  await page.keyboard.press("Escape");
+  await expect(chip).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.locator(".views")).toHaveCount(0);
+  await expect(page.locator(".report-view")).toBeVisible();
+
+  // Let go on the right half: the model beside the report, where the preview was.
+  const a = await hold("Model view", 0.8);
+  // It glides there.
+  await expect.poll(async () => Math.abs((await preview.boundingBox())!.x - (a.x + a.width / 2))).toBeLessThan(3);
+  await shoot(page, "drag-view");
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(["is-report", "is-model"]);
+  await expect(page.getByRole("status").filter({ hasText: "Model is now on the right" })).toHaveCount(1);
+  await expect(page.locator(".model-node, .react-flow, .model-view").first()).toBeVisible();
+  await shoot(page, "drag-view-done");
+
+  // The report onto the other side: they change places, and it keeps its page.
+  await hold("Report view", 0.8);
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(["is-model", "is-report"]);
+  await expect(tab).toHaveText(pageName);
+
+  // The data takes the place of the one it lands on.
+  await hold("Data view", 0.2);
+  await expect(chip).toContainText("Open on the left");
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(["is-data", "is-report"]);
+  await expect(tab).toHaveText(pageName);
+
+  // Off the page nothing happens; and a press that hardly moves is still a press.
+  const b = (await button("Model view").boundingBox())!;
+  await page.mouse.move(b.x + 20, b.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 28, b.y + 26, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(["is-model", "is-report"]);
+
+  // The menu puts it back.
+  await button("Report view").click();
+  await page.getByRole("button", { name: "Layout" }).click();
+  await page.getByRole("menuitem", { name: "One view", exact: true }).click();
+  await expect(page.locator(".views")).toHaveCount(0);
+});

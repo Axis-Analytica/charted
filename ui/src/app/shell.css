@@ -96,6 +96,7 @@
 /* The views, by name under the icon. */
 .rail { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 68px; overflow-y: auto; padding: 6px 5px; border-inline-end: 1px solid var(--border); background: var(--bg-raised); }
 .rail > * { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.rail nav > div { display: grid; }
 .rail .tool { flex: none; flex-direction: column; gap: 3px; height: 46px; min-width: 0; padding: 0 3px; font-size: 10.5px; color: var(--fg-muted); }
 .rail .tool svg { width: 18px; height: 18px; }
 
