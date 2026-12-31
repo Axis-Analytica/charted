@@ -97,8 +97,11 @@ As the agent uses charted's tools it can read:
 
 <!-- crates/agent/src/tools/query.rs: columns, elsewhere; crates/core/src/session.rs: columns_only; crates/agent/tests/drafts.rs: a_draft_never_contacts_another_computer. -->
   Reading these, or drafting a change to one, contacts no web address, database or network
-  share: the columns are those of the data that is loaded. A draft loads its data when you
-  press *Apply*, and an agent can't press it;
+  share, and downloads nothing: the columns are those of the data that is loaded. Where that
+  can't tell (a query never loaded, or a step changed before its last), charted reads a
+  file on this computer to find out, also when its folder is one your system has connected from
+  another computer, and leaves the columns of any other source unknown. A draft loads its data
+  when you press *Apply*, and an agent can't press it;
 
 <!-- crates/agent/src/tools/read.rs: query_visual, query_fields, limit; tools/mod.rs: DATA_TOOLS. -->
 - the totals that visuals show, or that it asks for, **with their category labels**, up

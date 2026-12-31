@@ -2338,5 +2338,6 @@
   "Open on the right": "فتح على اليمين",
   "Apply and save": "تطبيق وحفظ",
   "Close this view": "إغلاق طريقة العرض هذه",
-  "Drafted a new query \"%1\"": "أعدّ مسودة استعلام جديد \"%1\""
+  "Drafted a new query \"%1\"": "أعدّ مسودة استعلام جديد \"%1\"",
+  "Queries: %1.": "الاستعلامات: %1."
 }

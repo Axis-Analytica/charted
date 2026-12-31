@@ -129,7 +129,9 @@ impl Turn for Headless {
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
         None
     }
-    fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) {}
+    fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) -> Result<(), String> {
+        Err("there's nobody here to apply a draft".into())
+    }
 }
 
 /// Serves the tools on a project directly, saving after each change.

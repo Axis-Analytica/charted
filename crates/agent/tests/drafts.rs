@@ -116,8 +116,15 @@ impl Fx {
         assert!(lines.next().unwrap().unwrap().contains("ok"));
         Agent { out, lines, id: 0 }
     }
+    /// As the user does, on the draft they see.
     fn apply(&self) -> Result<(), String> {
-        self.host.handle(AgentRequest::ApplyDraft).map(|_| ())
+        let id = self.draft_id().unwrap_or_default();
+        self.host
+            .handle(AgentRequest::ApplyDraft { id })
+            .map(|_| ())
+    }
+    fn draft_id(&self) -> Option<String> {
+        self.host.handle(AgentRequest::Status).unwrap().draft_id
     }
     fn drafted(&self) -> Vec<String> {
         self.host.handle(AgentRequest::Status).unwrap().draft
@@ -203,6 +210,31 @@ fn a_drafted_table_is_there_only_once_the_user_applies_it() {
     assert_eq!(again, all);
 }
 
+/// The user is asked about one draft, and an agent in a terminal goes on with it before they
+/// answer: what they agreed to isn't what is there now, so nothing happens.
+#[test]
+fn the_answer_is_about_the_draft_the_user_was_shown() {
+    let f = Fx::new();
+    let mut a = f.agent(false);
+    a.draft(json!({ "action": "add_query", "query": "Areas", "table": typed(&["North"]) }));
+    let shown = f.draft_id().unwrap();
+    assert_eq!(f.draft_id().unwrap(), shown, "the same until it changes");
+    a.draft(json!({ "action": "add_step", "query": "Customers", "step": { "op": "removeColumns", "columns": ["Name"] } }));
+    let before = f.queries();
+    for answer in [
+        AgentRequest::ApplyDraft { id: shown.clone() },
+        AgentRequest::DiscardDraft { id: shown },
+    ] {
+        let e = f.host.handle(answer).unwrap_err();
+        assert!(e.contains("changed its draft"), "{e}");
+        assert_eq!(f.queries(), before);
+        assert_eq!(f.drafted(), ["Customers", "Areas"]);
+    }
+    f.apply().unwrap();
+    assert_eq!(f.tables().len(), 2);
+    assert!(f.draft_id().is_none());
+}
+
 /// The columns come from what is loaded: a source that is gone isn't missed, and one on
 /// another computer isn't called.
 #[test]
@@ -258,6 +290,43 @@ fn a_draft_never_contacts_another_computer() {
     }
 }
 
+/// What is loaded can't tell what a query gives once a step before its last is another, or
+/// gone. The source could, and isn't asked where that is another computer or needs a download.
+#[test]
+fn a_changed_or_removed_step_contacts_nobody_either() {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    server.set_nonblocking(true).unwrap();
+    let port = server.local_addr().unwrap().port();
+    let web = format!("http://127.0.0.1:{port}/people");
+    for source in [
+        json!({ "kind": "postgres", "host": "127.0.0.1", "port": port, "database": "d", "user": "u", "table": "t" }),
+        json!({ "kind": "csv", "path": format!("{web}.csv"), "header": true }),
+        json!({ "kind": "folder", "path": web, "header": true }),
+        json!({ "kind": "csv", "path": "\\\\server.invalid\\share\\people.csv", "header": true }),
+        json!({ "kind": "csv", "path": "//server.invalid/share/people.csv", "header": true }),
+        // DuckDB reads these with an extension it downloads.
+        json!({ "kind": "sqlite", "path": "people.sqlite", "table": "people" }),
+    ] {
+        let f = Fx::new();
+        let mut q = f.queries();
+        q[0].steps = serde_json::from_value(
+            json!([{ "op": "removeDuplicates" }, { "op": "removeColumns", "columns": ["Name"] }]),
+        )
+        .unwrap();
+        f.apply_as_user(q);
+        f.comes_from("Customers", source.clone());
+        let mut a = f.agent(false);
+        for change in [
+            json!({ "action": "replace_step", "query": "Customers", "index": 1, "step": group() }),
+            json!({ "action": "remove_step", "query": "Customers", "index": 0 }),
+        ] {
+            let made = a.draft(change);
+            assert!(made.contains("aren't known until"), "{source}: {made}");
+        }
+        assert!(!server.accept().is_ok(), "{source} was contacted");
+    }
+}
+
 #[test]
 fn an_agent_can_name_no_file_address_or_connection() {
     let f = Fx::new();
@@ -307,17 +376,11 @@ fn a_draft_with_data_access_off_tells_no_rows() {
     for step in [
         json!({ "op": "promoteHeaders", "names": ["A", "B", "C"] }),
         json!({ "op": "keepTopRows", "count": 1 }),
-        json!({ "op": "changeTypes", "types": [["B", "Int64"]] }),
-        json!({ "op": "customColumn", "name": "D", "formula": "Number.From([A])" }),
+        json!({ "op": "changeTypes", "columns": [["B", "Int64"]] }),
+        json!({ "op": "customColumn", "name": "D", "formula": "Number.From([B])" }),
         json!({ "op": "pivot", "column": "C", "valuesColumn": "A", "values": ["x"], "aggregate": "max" }),
     ] {
-        said.push(
-            a.call(
-                "draft_query",
-                json!({ "action": "add_step", "query": "Copy", "step": step }),
-            )
-            .1,
-        );
+        said.push(a.draft(json!({ "action": "add_step", "query": "Copy", "step": step })));
     }
     said.push(a.ok("describe_queries", json!({ "query": "Copy" })));
     for tool in ["sample_rows", "distinct_values", "screenshot_page"] {
@@ -389,6 +452,17 @@ fn a_draft_stays_with_its_project() {
     );
     assert!(e.contains("another project"), "{e}");
     assert!(f.queries().is_empty());
+    f.handle(Request::OpenProject {
+        path: f.tmp.path().join("P").display().to_string(),
+    });
+    assert_eq!(f.drafted(), ["Cities"]);
+    // A draft in another project takes nobody's place.
+    f.handle(Request::OpenProject {
+        path: f.tmp.path().join("Other").display().to_string(),
+    });
+    let mut b = f.agent(false);
+    b.draft(json!({ "action": "add_query", "query": "Areas", "table": typed(&["x"]) }));
+    assert_eq!(f.drafted(), ["Areas"]);
     f.handle(Request::OpenProject {
         path: f.tmp.path().join("P").display().to_string(),
     });
@@ -561,7 +635,7 @@ fn what_cannot_load_leaves_the_project_as_it_was() {
         ("Two", json!("removeColumns")),
         (
             "Two",
-            json!({ "op": "changeTypes", "types": [["Name", "Nonsense"]] }),
+            json!({ "op": "changeTypes", "columns": [["Name", "Nonsense"]] }),
         ),
     ] {
         a.refused(

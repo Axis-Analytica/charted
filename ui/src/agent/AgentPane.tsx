@@ -165,7 +165,7 @@ export function AgentPane({ model, page, view }: { model: Model; page: Page | nu
             {turns.length === 0 ? <Examples view={page ? "report" : view} /> : turns.map((turn) => <TurnView key={turn.id} turn={turn} model={model} />)}
             <div ref={end} />
           </div>
-          {!!status?.draft.length && <DraftCard queries={status.draft} running={status.running} />}
+          {!!status?.draft.length && status.draftId && <DraftCard id={status.draftId} queries={status.draft} running={status.running} />}
           <Composer model={model} page={page} view={view} agent={agent} running={!!status?.running} />
         </>
       )}
@@ -417,9 +417,11 @@ function StepLine({ step, model, retried }: { step: Step; model: Model; retried:
 }
 
 /** Query changes the agent drafted: applying them reloads the data, so it's the user's call. */
-function DraftCard({ queries, running }: { queries: string[]; running: boolean }) {
+function DraftCard({ id, queries, running }: { id: string; queries: string[]; running: boolean }) {
   const { t, tn } = useT();
-  const [ask, setAsk] = useState(false);
+  // The draft that is asked about: an agent in a terminal can go on with it meanwhile, and
+  // the answer is about what the question said.
+  const [ask, setAsk] = useState<{ id: string; queries: string[] } | null>(null);
   const request = useAgent((s) => s.request);
   // Loading the agent's queries under changes the user has in the editor would leave the
   // editor on the old ones, and its Close & Apply would bring those back.
@@ -434,23 +436,24 @@ function DraftCard({ queries, running }: { queries: string[]; running: boolean }
         {tn("Changes to %n queries (%1) are ready to apply.", queries.length, "Changes to the query %1 are ready to apply.", queries.join(", "))}
         {own && <span className="agent-draft-note">{t("Transform data has changes of yours. Apply or discard those first.")}</span>}
       </span>
-      <Button size="sm" variant="ghost" onPress={() => void request({ type: "discardDraft" })}>
+      <Button size="sm" variant="ghost" onPress={() => void request({ type: "discardDraft", id })}>
         {t("Discard")}
       </Button>
-      <Button size="sm" variant="primary" isDisabled={running || own} onPress={() => setAsk(true)}>
+      <Button size="sm" variant="primary" isDisabled={running || own} onPress={() => setAsk({ id, queries })}>
         {t("Apply")}
       </Button>
       <ConfirmDialog
-        open={ask}
+        open={!!ask}
         title={t("Apply the agent's query changes?")}
-        message={t("The changed queries reload their data. Undo can't go back past this point (as with Close & Apply).")}
+        message={`${t("Queries: %1.", ask?.queries.join(", ") ?? "")} ${t("The changed queries reload their data. Undo can't go back past this point (as with Close & Apply).")}`}
         confirm={t("Apply")}
         cancel={t("Cancel")}
-        onCancel={() => setAsk(false)}
+        onCancel={() => setAsk(null)}
         onConfirm={async () => {
-          setAsk(false);
+          if (!ask) return;
+          setAsk(null);
           useApp.setState({ busy: t("Loading…") });
-          await request({ type: "applyDraft" });
+          await request({ type: "applyDraft", id: ask.id });
           useApp.setState({ busy: null });
         }}
       />

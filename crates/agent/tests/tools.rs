@@ -49,8 +49,9 @@ impl Turn for Fake {
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
         self.draft.lock().unwrap().clone()
     }
-    fn set_draft(&self, q: Option<Vec<charted_compiler::steps::Query>>) {
+    fn set_draft(&self, q: Option<Vec<charted_compiler::steps::Query>>) -> Result<(), String> {
         *self.draft.lock().unwrap() = q;
+        Ok(())
     }
 }
 
@@ -1090,7 +1091,7 @@ fn power_query_kept_from_power_bi_is_shown_and_takes_no_steps() {
     queries.push(function);
     let app = Mutex::new(app);
     let turn = Fake::new("kept");
-    turn.set_draft(Some(queries));
+    turn.set_draft(Some(queries)).unwrap();
 
     let list = ok(&app, &turn, "describe_queries", json!({})).text;
     assert!(list.contains("charted can't run it"), "{list}");
@@ -1424,7 +1425,7 @@ fn rows_inside_a_kept_power_query_need_data_access() {
     };
     queries.push(kept);
     let mut turn = Fake::new("kept");
-    turn.set_draft(Some(queries));
+    turn.set_draft(Some(queries)).unwrap();
     let ask = |turn: &Fake| {
         ok(
             &app,
@@ -1540,7 +1541,9 @@ fn an_answer_is_not_given_once_data_access_is_off() {
         fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
             None
         }
-        fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) {}
+        fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) -> Result<(), String> {
+            Ok(())
+        }
     }
     let (_d, app) = sample();
     let args = json!({ "group_by": ["'Product'[Category]"] });

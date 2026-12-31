@@ -146,6 +146,9 @@ pub struct AgentStatus {
     pub turns: Vec<TurnRecord>,
     /// Queries the agent has drafted changes to, waiting for the user to apply them.
     pub draft: Vec<String>,
+    /// Which draft that is: another one as soon as anything in it changes.
+    #[ts(optional)]
+    pub draft_id: Option<String>,
     /// The project's instructions for the agent (agent.md).
     pub instructions: String,
 }
@@ -216,9 +219,14 @@ pub enum AgentRequest {
     OpenTerminal {
         text: String,
     },
-    /// Applies the agent's query draft: the data reloads, and undo starts afresh.
-    ApplyDraft,
-    DiscardDraft,
+    /// Applies the agent's query draft: the data reloads, and undo starts afresh. `id`: the
+    /// one the user was shown (`AgentStatus::draft_id`); any other is refused.
+    ApplyDraft {
+        id: String,
+    },
+    DiscardDraft {
+        id: String,
+    },
     /// Replaces the project's instructions for the agent (agent.md).
     SetInstructions {
         text: String,
@@ -370,8 +378,8 @@ struct Inner {
     pending: HashMap<String, Sender<bool>>,
     /// Pages the agent asked to see, waiting for the window to draw them.
     snapshots: HashMap<String, Sender<Result<String, String>>>,
-    /// The agent's drafted queries, for the project they're for.
-    draft: Option<Draft>,
+    /// The agent's drafted queries, by the folder of the project they're for.
+    drafts: HashMap<PathBuf, Draft>,
     /// What the last check of the agents found, by provider, and when it ended.
     probes: HashMap<&'static str, Probe>,
     checked_at: Option<Instant>,
@@ -384,11 +392,15 @@ struct Inner {
 /// Query changes the agent drafted, waiting for the user to apply them.
 #[derive(Clone)]
 struct Draft {
-    dir: PathBuf,
+    /// Its own, and another after every change.
+    id: String,
     /// The project's queries as they were when it was made.
     base: Vec<Query>,
     queries: Vec<Query>,
 }
+
+/// The user answers about a draft that isn't the one they were shown.
+const CHANGED: &str = "the agent changed its draft meanwhile, so nothing was done. Look at what it holds now and choose again.";
 
 /// The project's queries as they are now with what the draft changed in them. The user can
 /// have changed queries since the draft was made: theirs stay, and a query both changed is
@@ -422,8 +434,9 @@ pub struct TurnCtx {
     /// The one tool this request may use (a *Test*), and whether it has.
     only: Option<&'static str>,
     called: AtomicBool,
-    /// The project's queries as a tool last read them, to draft changes to.
-    read: Mutex<Option<Vec<Query>>>,
+    /// The project's queries as a tool last read them, to draft changes to, and the draft
+    /// there was then.
+    read: Mutex<Option<(Vec<Query>, Option<String>)>>,
 }
 
 impl Turn for TurnCtx {
@@ -496,47 +509,60 @@ impl Turn for TurnCtx {
     }
     fn draft(&self) -> Option<Vec<Query>> {
         let host = self.host.upgrade()?;
-        let draft = host.lock().draft.clone();
         let app = host.app();
         let s = app.session().filter(|s| self.works_in(&s.project.dir))?;
+        let draft = host.lock().drafts.get(&s.project.dir).cloned();
         let now = s.project.queries.clone();
-        let draft = draft.filter(|d| d.dir == s.project.dir);
         let mut read = self.read.lock().unwrap_or_else(|p| p.into_inner());
         let Some(d) = draft else {
-            *read = Some(now);
+            *read = Some((now, None));
             return None;
         };
+        let id = Some(d.id.clone());
         // On top of what the user applied meanwhile. Where that can't be, the draft is
         // shown as it is, and applying it says why it can't be applied.
         match rebased(&d, s) {
             Ok(q) => {
-                *read = Some(now);
+                *read = Some((now, id));
                 Some(q)
             }
             Err(_) => {
-                *read = Some(d.base);
+                *read = Some((d.base, id));
                 Some(d.queries)
             }
         }
     }
-    fn set_draft(&self, queries: Option<Vec<Query>>) {
-        let Some(host) = self.host.upgrade() else {
-            return;
-        };
+    fn set_draft(&self, queries: Option<Vec<Query>>) -> Result<(), String> {
+        let host = self.host.upgrade().ok_or("charted is closing")?;
         let read = (self.read.lock().unwrap_or_else(|p| p.into_inner())).take();
         // For the project the request was made in, whatever is open by now, and on what was
         // read there: without either there is nothing to draft on.
-        let draft = match (&self.project, read, queries) {
-            (Some(dir), Some(base), Some(queries)) => Some(Draft {
-                dir: dir.clone(),
-                base,
-                queries,
-            }),
-            (_, _, Some(_)) => return,
-            (_, _, None) => None,
-        };
-        host.lock().draft = draft;
+        let dir = self.project.as_ref().ok_or("no project is open")?;
+        {
+            let mut inner = host.lock();
+            // Stopped while the tool was at work: the user is done with it.
+            if !inner.tokens.values().any(|c| c.turn == self.turn) {
+                return Err("the request was stopped".into());
+            }
+            match queries {
+                None => {
+                    inner.drafts.remove(dir);
+                }
+                Some(queries) => {
+                    let (base, on) = read.ok_or("read the queries first")?;
+                    // The user discarded or applied it meanwhile, or another agent changed
+                    // it: this would bring back the old one or lose the other's.
+                    if inner.drafts.get(dir).map(|d| &d.id) != on.as_ref() {
+                        return Err("the draft was changed, applied or discarded while you worked on it, so this change wasn't made; look at the queries again (describe_queries)".into());
+                    }
+                    let id = uuid::Uuid::new_v4().to_string();
+                    let draft = Draft { id, base, queries };
+                    inner.drafts.insert(dir.clone(), draft);
+                }
+            }
+        }
         host.push_status();
+        Ok(())
     }
 }
 
@@ -697,6 +723,33 @@ fn token() -> String {
 }
 
 impl Host {
+    fn new(
+        app: Arc<Mutex<App>>,
+        emit: impl Fn(Push) + Send + Sync + 'static,
+        socket: String,
+    ) -> Arc<Host> {
+        Arc::new_cyclic(|me| Host {
+            app,
+            emit: Box::new(emit),
+            socket,
+            inner: Mutex::new(Inner {
+                tokens: HashMap::new(),
+                running: None,
+                chat: None,
+                token_files: Vec::new(),
+                pending: HashMap::new(),
+                snapshots: HashMap::new(),
+                drafts: HashMap::new(),
+                probes: HashMap::new(),
+                checked_at: None,
+                checking: false,
+                tests: HashMap::new(),
+                testing: None,
+            }),
+            me: me.clone(),
+        })
+    }
+
     /// Starts the control socket. `emit` passes what the host pushes to the window.
     pub fn start(
         app: Arc<Mutex<App>>,
@@ -709,26 +762,7 @@ impl Host {
             .to_path_buf();
         let listener = Listener::bind(&runtime_dir(&state_dir))?;
         let socket = listener.address.clone();
-        let host = Arc::new_cyclic(|me| Host {
-            app,
-            emit: Box::new(emit),
-            socket,
-            inner: Mutex::new(Inner {
-                tokens: HashMap::new(),
-                running: None,
-                chat: None,
-                token_files: Vec::new(),
-                pending: HashMap::new(),
-                snapshots: HashMap::new(),
-                draft: None,
-                probes: HashMap::new(),
-                checked_at: None,
-                checking: false,
-                tests: HashMap::new(),
-                testing: None,
-            }),
-            me: me.clone(),
-        });
+        let host = Self::new(app, emit, socket);
         let weak = Arc::downgrade(&host);
         std::thread::spawn(move || {
             for conn in listener.incoming() {
@@ -875,7 +909,7 @@ impl Host {
             .or_else(|| agents.iter().find(|a| a.installed).map(|a| a.name.clone()));
         let data = self.project_dir().is_some_and(|d| user.sees_data(&d));
         let made_up = self.project_dir().is_some_and(|d| user.sees_made_up(&d));
-        let draft = self.drafted();
+        let (draft, draft_id) = self.drafted().unzip();
         let instructions = self
             .project_dir()
             .map(|d| crate::settings::instructions(&d))
@@ -894,24 +928,31 @@ impl Host {
             made_up,
             running,
             turns,
-            draft,
+            draft: draft.unwrap_or_default(),
+            draft_id,
             instructions,
         }
     }
 
-    /// The names of the queries the draft changes.
-    fn drafted(&self) -> Vec<String> {
-        let Some((dir, now)) = self.queries() else {
-            return vec![];
-        };
-        let Some(d) = self.lock().draft.clone().filter(|d| d.dir == dir) else {
-            return vec![];
-        };
-        d.queries
-            .iter()
+    /// The names of the queries the open project's draft changes, and which draft it is.
+    fn drafted(&self) -> Option<(Vec<String>, String)> {
+        let (dir, now) = self.queries()?;
+        let d = self.lock().drafts.get(&dir).cloned()?;
+        let names = (d.queries.iter())
             .filter(|q| !d.base.contains(q) && !now.contains(q))
             .map(|q| q.name.clone())
-            .collect()
+            .collect();
+        Some((names, d.id))
+    }
+
+    /// Forgets that very draft, and no newer one. False when it isn't there any more.
+    fn drop_draft(&self, dir: &Path, id: &str) -> bool {
+        let mut inner = self.lock();
+        let there = inner.drafts.get(dir).is_some_and(|d| d.id == id);
+        if there {
+            inner.drafts.remove(dir);
+        }
+        there
     }
 
     /// The open project's folder and queries.
@@ -994,17 +1035,19 @@ impl Host {
                 u.save(&sd);
             }
             AgentRequest::OpenTerminal { text } => self.open_terminal(&text)?,
-            AgentRequest::ApplyDraft => {
+            AgentRequest::ApplyDraft { id } => {
                 if self.lock().running.is_some() {
                     return Err("wait for the agent to finish".into());
                 }
-                let draft = self.lock().draft.clone();
                 // One lock from reading the project's queries until they are replaced.
                 let mut app = self.app();
                 let s = app.session().ok_or("no project is open")?;
-                let d = draft
-                    .filter(|d| d.dir == s.project.dir)
-                    .ok_or("there's no draft to apply")?;
+                let dir = s.project.dir.clone();
+                let d =
+                    (self.lock().drafts.get(&dir).cloned()).ok_or("there's no draft to apply")?;
+                if d.id != id {
+                    return Err(CHANGED.into());
+                }
                 let queries = rebased(&d, s).map_err(|name| {
                     format!("\"{name}\" has changed since the agent drafted its changes. Discard them and ask again.")
                 })?;
@@ -1015,10 +1058,15 @@ impl Host {
                     })
                     .map_err(|e| e.message)?;
                 drop(app);
-                self.lock().draft = None;
+                self.drop_draft(&dir, &id);
                 (self.emit)(Push::State(Box::new(state)));
             }
-            AgentRequest::DiscardDraft => self.lock().draft = None,
+            AgentRequest::DiscardDraft { id } => {
+                let dir = self.project_dir().ok_or("no project is open")?;
+                if !self.drop_draft(&dir, &id) {
+                    return Err(CHANGED.into());
+                }
+            }
             AgentRequest::Snapshot { id, png, error } => {
                 if let Some(tx) = self.lock().snapshots.remove(&id) {
                     let _ = tx.send(png.ok_or_else(|| {
@@ -1795,6 +1843,60 @@ mod tests {
 
     fn rebased(base: &[Query], drafted: &[Query], now: &[Query]) -> Result<Vec<Query>, String> {
         reconcile(base, drafted, now, &[]).map_err(|c| c.query)
+    }
+
+    /// Between a tool reading the draft and writing it, the user discards or applies it,
+    /// stops the request, or another agent changes it. The old draft doesn't come back, and
+    /// nobody's work is written over.
+    #[test]
+    fn a_change_to_a_draft_that_is_no_longer_there_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = Arc::new(Mutex::new(App::new(tmp.path().join("state"))));
+        let host = Host::new(app.clone(), |_| {}, String::new());
+        let new = charted_core::Request::NewProject {
+            name: "P".into(),
+            dir: Some(tmp.path().display().to_string()),
+        };
+        app.lock().unwrap().handle(new).unwrap();
+        let made = |ids: &[&str]| Some(ids.iter().map(|i| query(i, 0)).collect::<Vec<_>>());
+        let names = || host.drafted().map(|d| d.0).unwrap_or_default();
+        let id = || host.drafted().unwrap().1;
+        let discard = || {
+            host.handle(AgentRequest::DiscardDraft { id: id() })
+                .unwrap()
+        };
+        let (_, one) = host.new_turn("Agent", false, "one");
+        let (_, two) = host.new_turn("Agent (terminal)", false, "two");
+
+        assert!(one.draft().is_none());
+        one.set_draft(made(&["a"])).unwrap();
+        let first = id();
+        // Discarded.
+        assert!(one.draft().is_some());
+        discard();
+        assert!(one.set_draft(made(&["a", "b"])).is_err());
+        assert!(names().is_empty());
+        // Another's meanwhile, whether there was one before or not.
+        for before in [false, true] {
+            if before {
+                assert_ne!(id(), first);
+            }
+            one.draft();
+            two.draft();
+            two.set_draft(made(&["theirs"])).unwrap();
+            assert!(one.set_draft(made(&["mine"])).is_err());
+            assert_eq!(names(), ["theirs"]);
+        }
+        // Looked at again, it goes on from there.
+        assert_eq!(one.draft(), made(&["theirs"]));
+        one.set_draft(made(&["theirs", "mine"])).unwrap();
+        assert_eq!(names(), ["theirs", "mine"]);
+        // Stopped.
+        one.draft();
+        host.lock().tokens.retain(|_, c| c.turn != "one");
+        assert!(one.set_draft(made(&["late"])).is_err());
+        assert!(one.set_draft(None).is_err());
+        assert_eq!(names(), ["theirs", "mine"]);
     }
 
     /// The draft holds every query as it was when the agent made it: applying it must not

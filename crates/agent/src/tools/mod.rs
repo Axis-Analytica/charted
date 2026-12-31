@@ -46,7 +46,9 @@ pub trait Turn: Sync {
     }
     /// The queries as the agent has drafted them, if it has.
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>>;
-    fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>);
+    /// An error (for the agent) when the draft isn't the one `draft` last gave.
+    fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>)
+    -> Result<(), String>;
     /// A page as the window draws it, as a base64 PNG (only where a window is showing).
     /// `plain` leaves out the user's own pictures.
     fn snapshot(&self, _page: &str, _plain: bool) -> Result<String, String> {
@@ -207,7 +209,10 @@ impl Turn for Seeing<'_> {
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
         self.0.draft()
     }
-    fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>) {
+    fn set_draft(
+        &self,
+        queries: Option<Vec<charted_compiler::steps::Query>>,
+    ) -> Result<(), String> {
         self.0.set_draft(queries)
     }
     /// The user's own pictures aren't made up.

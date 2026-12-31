@@ -61,7 +61,9 @@ impl Turn for Asks {
     fn draft(&self) -> Option<Vec<Query>> {
         None
     }
-    fn set_draft(&self, _: Option<Vec<Query>>) {}
+    fn set_draft(&self, _: Option<Vec<Query>>) -> Result<(), String> {
+        Ok(())
+    }
     fn snapshot(&self, _: &str, plain: bool) -> Result<String, String> {
         *self.plain.lock().unwrap() = Some(plain);
         if let Some(f) = self.during.lock().unwrap().take() {

@@ -77,7 +77,8 @@ fn same_name(a: &str, b: &str) -> bool {
 /// A query's columns after its last step (which also checks its steps), or none when only
 /// another computer could tell. An agent looks at queries and drafts changes without the
 /// user pressing anything, so what is loaded answers here and never a web address, a
-/// database or a network share.
+/// database or a network share. A file on this computer is read where what is loaded can't
+/// tell: a query never loaded, or with a step changed before its last.
 fn columns(cx: &Cx, q: &Query, all: &[Query]) -> Res<Option<String>> {
     let job = {
         let app = cx.lock();
@@ -117,18 +118,21 @@ fn columns(cx: &Cx, q: &Query, all: &[Query]) -> Res<Option<String>> {
     Ok(Some(cols))
 }
 
-/// Whether reading a source contacts another computer.
+/// Whether reading a source contacts another computer, if only to download what reads it
+/// (DuckDB's extension for SQLite). A folder can have a web address too, which `is_web`
+/// doesn't say.
 fn elsewhere(source: &Source) -> bool {
-    matches!(source, Source::Postgres { .. })
-        || source.is_web()
-        || charted_compiler::steps::is_network_path(&source.path())
+    let path = source.path();
+    source.extension().is_some()
+        || charted_compiler::steps::is_url(&path)
+        || charted_compiler::steps::is_network_path(&path)
 }
 
 /// What a drafted query gives, for the agent.
 fn gives(columns: Option<String>) -> String {
     match columns {
         Some(c) => format!("gives: {c}"),
-        None => "reads another computer, which charted doesn't contact for a draft: its columns aren't known until the user applies it, and a step that doesn't fit is refused then".into(),
+        None => "reads a source that charted doesn't open for a draft: its columns aren't known until the user applies it, and a step that doesn't fit is refused then".into(),
     }
 }
 
@@ -214,7 +218,7 @@ fn describe(cx: &Cx, args: &Value) -> Res<Done> {
                 out,
                 "  columns: {}",
                 c.as_deref().unwrap_or(
-                    "not known, as it reads another computer and isn't loaded as it is here"
+                    "not known, as charted doesn't open its source for this and it isn't loaded as it is here"
                 )
             );
         }
@@ -325,7 +329,7 @@ fn add_query(cx: &Cx, args: &Value, mut queries: Vec<Query>) -> Res<Done> {
     };
     queries.push(q.clone());
     let gives = gives(columns(cx, &q, &queries)?);
-    cx.turn.set_draft(Some(queries));
+    cx.turn.set_draft(Some(queries)).map_err(Fail)?;
     Ok(Done {
         text: format!(
             "Drafted the new query \"{name}\", which {gives}. Add steps to it if it needs any. The user applies the draft from the Agent pane, and then the table is in the model."
@@ -346,7 +350,7 @@ fn draft(cx: &Cx, args: &Value) -> Res<Done> {
         ],
     )?;
     if act == "discard" {
-        cx.turn.set_draft(None);
+        cx.turn.set_draft(None).map_err(Fail)?;
         return Ok(Done {
             text: "Discarded the draft.".into(),
             step: Some(Step::new("Discarded the query draft", &[])),
@@ -411,7 +415,7 @@ fn draft(cx: &Cx, args: &Value) -> Res<Done> {
     };
     let q = queries[at].clone();
     let gives = gives(columns(cx, &q, &queries)?);
-    cx.turn.set_draft(Some(queries));
+    cx.turn.set_draft(Some(queries)).map_err(Fail)?;
     Ok(Done {
         text: format!(
             "Drafted. \"{name}\" now {gives}. The user applies the draft from the Agent pane."
