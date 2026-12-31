@@ -176,17 +176,27 @@ test("changes in Transform data that weren't applied are asked about before the 
   await expect(applyButton).toBeEnabled();
   await expect(steps).toHaveCount(before + 1);
 
-  // Applied, they are the project's, which is then asked about as ever.
+  // Applied and saved with one answer: the project closes, and has them the next time.
   await page.keyboard.press("ControlOrMeta+w");
-  await ask.getByRole("button", { name: "Apply them" }).click();
-  await expect(save).toBeVisible({ timeout: 30_000 });
-  await expect(ask).toBeHidden();
-  await save.getByRole("button", { name: "Don't save" }).click();
-  await expect(explore).toBeVisible();
-
-  // Left behind: neither the project nor the next look at it has them.
+  await ask.getByRole("button", { name: "Apply and save" }).click();
+  await expect(explore).toBeVisible({ timeout: 30_000 });
+  await expect(save).toBeHidden();
   await explore.click();
   await expect(page.locator(".shell")).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ControlOrMeta+4");
+  await page.locator(".qe-query", { has: page.locator(".qe-query-name", { hasText: /^Product$/ }) }).click();
+  await expect(steps).toHaveCount(before + 1);
+  await expect(applyButton).toBeDisabled();
+  // As it was, for the specs that follow.
+  await steps.last().hover();
+  await steps.last().getByRole("button", { name: /^(Delete|Remove)/ }).click();
+  await expect(steps).toHaveCount(before);
+  await applyButton.click();
+  await expect(page.locator(".report-view, .data-view").first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText(/^Saved /).first()).toBeVisible();
+
+  // Left behind: neither the project nor the next look at it has them.
   expect(await sort()).toBe(before);
   await page.keyboard.press("ControlOrMeta+w");
   await ask.getByRole("button", { name: "Leave without them" }).click();

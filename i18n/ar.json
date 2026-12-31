@@ -2333,8 +2333,9 @@
   "Change: %1": "تغيير: %1",
   "Apply your changes in Transform data?": "هل تريد تطبيق تغييراتك في تحويل البيانات؟",
   "The queries of %1 have changes that aren't applied. Saving doesn't include them, and they are lost if you leave without them.": "تحتوي استعلامات %1 على تغييرات لم تُطبَّق. لا يشملها الحفظ، وستُفقد إذا غادرت بدونها.",
-  "Apply them": "تطبيقها",
   "Leave without them": "المغادرة بدونها",
   "Open on the left": "فتح على اليسار",
-  "Open on the right": "فتح على اليمين"
+  "Open on the right": "فتح على اليمين",
+  "Apply and save": "تطبيق وحفظ",
+  "Close this view": "إغلاق طريقة العرض هذه"
 }

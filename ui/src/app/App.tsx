@@ -251,7 +251,7 @@ export function App() {
         open={question === "apply" && !applying}
         title={t("Apply your changes in Transform data?")}
         message={t("The queries of %1 have changes that aren't applied. Saving doesn't include them, and they are lost if you leave without them.", state?.project?.name ?? "")}
-        confirm={t("Apply them")}
+        confirm={t("Apply and save")}
         alternative={t("Leave without them")}
         cancel={t("Cancel")}
         onCancel={cancelLeave}

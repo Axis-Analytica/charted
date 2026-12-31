@@ -1,8 +1,8 @@
 // Leaving a project with unsaved changes: closing it, quitting charted, or replacing it
 // with another (new, open, import), or restarting into an update. All ask the same question,
 // in one dialog (App.tsx draws it): Save, Don't save, Cancel. Changes in Transform data that
-// weren't applied are asked about before that (apply them, leave without them, cancel), as
-// saving doesn't include them. A save (or an edit) that is
+// weren't applied are asked about before that (apply and save, leave without them, cancel),
+// as saving doesn't include them. A save (or an edit) that is
 // still under way is waited for first: the answer decides whether there is anything to ask.
 import { create } from "zustand";
 import { transport } from "../bridge";
@@ -19,7 +19,7 @@ interface Leave {
   /** The question on screen, and what follows a "switch" or "update" once it is answered.
    * "apply" is about Transform data, "save" about the project. */
   asking: { question: "apply" | "save"; intent: Intent; then?: () => unknown } | null;
-  /** "Apply them" was the answer, and they are loading: the question waits out of sight. */
+  /** "Apply and save" was the answer, and that is under way: the question waits out of sight. */
   applying: boolean;
 }
 
@@ -154,9 +154,9 @@ export async function answer(a: Answer) {
   if (asking.intent !== "close") await go(asking.intent, asking.then);
 }
 
-/** The answer about Transform data: apply the changes, or leave without them. Then comes
- * the question about saving, if there is anything to save. It stays open if they can't be
- * applied. */
+/** The answer about Transform data: apply the changes and save the project, or leave without
+ * them. It stays open if they can't be applied. The question about saving follows when there
+ * is still something to save: a save that failed, or other changes when these are left. */
 export async function answerUnapplied(apply: boolean) {
   const asking = useLeave.getState().asking;
   if (!asking || answering) return;
@@ -165,6 +165,7 @@ export async function answerUnapplied(apply: boolean) {
     if (apply) {
       useLeave.setState({ applying: true });
       if (!(await applyDraft())) return;
+      if (dirty()) await useApp.getState().rpc({ type: "save" });
     } else behind = true;
   } finally {
     answering = false;

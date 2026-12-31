@@ -2253,8 +2253,9 @@
   "Change: %1": "Skift: %1",
   "Apply your changes in Transform data?": "Vil du anvende dine ændringer i Transformér data?",
   "The queries of %1 have changes that aren't applied. Saving doesn't include them, and they are lost if you leave without them.": "Forespørgslerne i %1 har ændringer, der ikke er anvendt. De kommer ikke med, når du gemmer, og de går tabt, hvis du fortsætter uden dem.",
-  "Apply them": "Anvend dem",
   "Leave without them": "Fortsæt uden dem",
   "Open on the left": "Åbn til venstre",
-  "Open on the right": "Åbn til højre"
+  "Open on the right": "Åbn til højre",
+  "Apply and save": "Anvend og gem",
+  "Close this view": "Luk denne visning"
 }

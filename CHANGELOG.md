@@ -15,8 +15,8 @@ afterwards from the Git history and the docs.
   agent, the folder for new projects and updates as they are set now. The folder and the daily
   look for updates change right there; themes and AI setup open. All are still where they were.
 - Changes in Transform data that weren't applied are asked about before the project is closed or
-  replaced, and before charted quits or updates: apply them, leave without them, or cancel. They
-  used to go without a word, as saving doesn't include them.
+  replaced, and before charted quits or updates: apply and save, leave without them, or cancel.
+  They used to go without a word, as saving doesn't include them.
 - The Visualizations pane can list the visuals by name, or by name with what each is good for
   ("Ranking, or groups with long names"), as well as by icon. The buttons beside its search
   switch, and this computer remembers which. The search finds those words too: *over time*.
