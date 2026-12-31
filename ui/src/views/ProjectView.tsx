@@ -12,6 +12,7 @@ import { useShortcut } from "../app/shortcuts";
 import { TopBar } from "../app/TopBar";
 import { cycleRegion } from "../app/regions";
 import { startViewDrag, useHeld, ViewDragLayer } from "../app/viewDrag";
+import { shownWith } from "../app/viewDrop";
 import { preloadDaxEditor } from "../dax/LazyDaxEditor";
 import { StatusBar } from "./StatusBar";
 import { AgentBeside } from "../agent/AgentBeside";
@@ -87,8 +88,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   useEffect(() => useOpenItems.setState({ table: table?.id ?? null }), [table?.id]);
   const slot = useReport((s) => s.slot);
   const split = useLayout().split;
-  // A second view of the same kind only makes sense for reports (two pages).
-  const second = held ? held.second : split && (split.view !== view || view === "report") ? split.view : null;
+  const { second } = held ?? shownWith(view, split);
   // A view that was just opened is the one in use, until the other is. One that was there
   // already and only changed sides is as much in use as it was.
   const before = useRef<(View | null)[]>([]);
@@ -159,7 +159,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
       <div className="workspace">
         <div className="rail">
           {/* Pressed, a button switches the view; dragged onto the page, it opens that view beside. */}
-          <nav aria-label={t("Views")} onPointerDownCapture={(e) => startViewDrag(e, { view, second }, split?.ratio ?? 0.5)}>
+          <nav aria-label={t("Views")} onPointerDownCapture={startViewDrag}>
             {(["report-view", "data-view", "model-view", "query-view"] as const).map((id) => (
               <div key={id} data-view-button={id}>
                 <CommandButton id={id} text />

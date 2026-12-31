@@ -4,7 +4,7 @@
 
 export interface Follow {
   /** The press became a drag. */
-  start(): void;
+  start?(): void;
   move(e: PointerEvent): void;
   /** Let go after a drag; false when it was a click after all. */
   drop(e: PointerEvent): boolean | void;
@@ -22,7 +22,7 @@ export function followPointer(e: React.PointerEvent, f: Follow) {
     if (!dragging) {
       if (Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
       dragging = true;
-      f.start();
+      f.start?.();
       document.documentElement.classList.add("is-moving-pane");
       window.getSelection()?.removeAllRanges();
     }

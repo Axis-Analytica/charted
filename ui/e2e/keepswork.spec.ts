@@ -112,6 +112,19 @@ test.afterEach(async ({ page }) => {
   if (sorted(now) !== sorted(found)) await coreRpc(page, { type: "applyQueries", base: now, queries: found });
   for (const p of s.project.model.report.pages.filter((p) => PAGES.includes(p.name))) await coreRpc(page, { type: "commit", label: "Delete page", changes: [{ op: "removePage", page: p.id }] });
 });
+// The specs after this one expect a first start: no project open, none among the recent. What
+// the tests saved is saved again without it.
+test.afterAll(async ({ browser }, { project }) => {
+  const page = await browser.newPage({ baseURL: project.use.baseURL });
+  await page.goto("/");
+  type State = Core & { recent: { path: string }[] };
+  if (((await coreRpc(page, { type: "state" })) as State).project) {
+    await coreRpc(page, { type: "save" });
+    await coreRpc(page, { type: "closeProject" });
+  }
+  for (const r of ((await coreRpc(page, { type: "state" })) as State).recent) await coreRpc(page, { type: "forgetRecent", path: r.path });
+  await page.close();
+});
 
 test("a table made and saved after a change in Transform data began outlives Apply and save", async ({ page }) => {
   await openSample(page);
@@ -259,7 +272,7 @@ test("a column being written survives views opening and closing beside it", asyn
   await openSample(page);
   await view(page, "Data view");
   await page.getByRole("tree", { name: "Tables" }).locator(".tree-label", { hasText: /^Product$/ }).click();
-  await page.getByRole("button", { name: "New column" }).click();
+  await page.getByRole("button", { name: "New column", exact: true }).click();
   const bar = "Column formula bar";
   const box = page.getByRole("group", { name: bar }).getByRole("textbox");
   await expect(page.getByRole("group", { name: bar }).locator(".view-lines")).toBeVisible({ timeout: 20_000 });
@@ -302,6 +315,55 @@ test("a column being written survives views opening and closing beside it", asyn
   await expect.poll(async () => (await core(page)).model.tables.find((t) => t.name === "Product")!.columns.map((c) => c.name)).toContain("MyImportantWork");
   await coreRpc(page, { type: "undo" });
 });
+
+// The core answers late when it is busy. A view let go on the page meanwhile lands beside
+// what is there by then: it doesn't take the place of the view the user kept.
+for (const when of ["before the drag", "during the drag"]) {
+  test(`a view dragged in while another is closing goes beside the one that stays (closed ${when})`, async ({ page }) => {
+    const late = { on: false, kept: [] as (() => void)[] };
+    await page.routeWebSocket(/.*/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        if (late.on && typeof m === "string" && m.includes('"setLayout"')) late.kept.push(() => server.send(m));
+        else server.send(m);
+      });
+      server.onMessage((m) => ws.send(m));
+    });
+    await openSample(page);
+    await view(page, "Data view");
+    await page.getByRole("tree", { name: "Tables" }).locator(".tree-label", { hasText: /^Product$/ }).click();
+    await page.getByRole("button", { name: "New column", exact: true }).click();
+    const bar = "Column formula bar";
+    await expect(page.getByRole("group", { name: bar }).locator(".view-lines")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("group", { name: bar }).getByRole("textbox").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("MyImportantWork = 42");
+    await beside(page, "A second report beside it");
+    await expect.poll(() => shown(page)).toEqual(["data", "report"]);
+
+    const b = (await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: "Model view", exact: true }).boundingBox())!;
+    const a = (await page.locator(".view-area").boundingBox())!;
+    const answer = async () => {
+      late.on = false;
+      for (const send of late.kept.splice(0)) send();
+    };
+    late.on = true;
+    if (when === "before the drag") await closeSecond(page).click();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    if (when === "during the drag") await closeSecond(page).dispatchEvent("click");
+    await expect.poll(() => late.kept.length).toBe(1);
+    await page.mouse.move(a.x + a.width * 0.2, a.y + a.height / 2, { steps: 6 });
+    if (when === "during the drag") {
+      await answer();
+      await expect(page.locator(".views")).toHaveCount(0);
+    }
+    await page.mouse.up();
+    await answer();
+    await expect.poll(() => shown(page)).toEqual(["model", "data"]);
+    await expect.poll(() => written(page, bar)).toBe("MyImportantWork = 42");
+  });
+}
 
 test("a measure being written in the report survives a view opening and closing beside it", async ({ page }) => {
   await openSample(page);

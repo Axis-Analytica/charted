@@ -4,11 +4,12 @@
 import { flushSync } from "react-dom";
 import { create } from "zustand";
 import { useT } from "../i18n";
+import { useApp } from "../state/app";
 import { type View, useReport } from "../state/report";
 import { commandDef } from "./catalog";
 import { followPointer } from "./followPointer";
-import { setLayout } from "./layout";
-import { pagesFor, placeView, type Shown, sideAt } from "./viewDrop";
+import { activeLayout, layoutSettled, setLayout } from "./layout";
+import { pagesFor, placeView, type Shown, shownWith, type Side, sideAt } from "./viewDrop";
 import type { Box } from "../report/paneDrop";
 
 const VIEW_OF: Record<string, View> = { "report-view": "report", "data-view": "data", "model-view": "model", "query-view": "query" };
@@ -54,25 +55,32 @@ async function show(from: Shown, to: Shown): Promise<boolean> {
   return true;
 }
 
+const splitNow = () => activeLayout(useApp.getState().state?.workspace).split;
+const shownNow = (): Shown => useHeld.getState().held ?? shownWith(useReport.getState().view, splitNow());
+
 /** Starts following the pointer from a button of the left bar. */
-export function startViewDrag(e: React.PointerEvent, shown: Shown, ratio: number) {
+export function startViewDrag(e: React.PointerEvent) {
   const button = (e.target as HTMLElement).closest<HTMLElement>("[data-view-button]");
   const rail = button?.closest<HTMLElement>(".rail");
   const command = button?.dataset.viewButton;
   if (!rail || !command || e.button !== 0) return;
   const view = VIEW_OF[command]!;
   const rtl = document.documentElement.dir === "rtl";
-  let floor: Parameters<typeof sideAt>[2] | null = null;
+  // Of what is shown now, not at the press: a view can close or open meanwhile.
   const landing = (m: PointerEvent) => {
-    const at = floor && sideAt(m.clientX, m.clientY, floor);
-    const to = at && placeView(shown, view, at.side);
-    return to ? { to, left: (at.side === "first") !== rtl, box: at.box } : null;
+    const area = document.querySelector(".view-area");
+    const at = area && sideAt(m.clientX, m.clientY, { area: boxOf(area), slots: [...area.querySelectorAll(".views > .view-slot")].map(boxOf), ratio: splitNow()?.ratio ?? 0.5, rtl });
+    return at && placeView(shownNow(), view, at.side) ? { side: at.side, left: (at.side === "first") !== rtl, box: at.box } : null;
+  };
+  const land = async (side: Side, left: boolean) => {
+    // A view that is closing still stands there: this one goes beside what stays, and not in
+    // the place of it, which would lose what is being written there.
+    await layoutSettled();
+    const from = shownNow();
+    const to = placeView(from, view, side);
+    if (to && (await show(from, to))) useViewDrag.setState({ said: { command, left } });
   };
   followPointer(e, {
-    start() {
-      const area = document.querySelector(".view-area");
-      if (area) floor = { area: boxOf(area), slots: [...area.querySelectorAll(".views > .view-slot")].map(boxOf), ratio, rtl };
-    },
     move(m) {
       const at = landing(m);
       useViewDrag.setState({ drag: { command, x: m.clientX, y: m.clientY, drop: at && { left: at.left, box: at.box } } });
@@ -82,7 +90,7 @@ export function startViewDrag(e: React.PointerEvent, shown: Shown, ratio: number
       const at = landing(m);
       // Let go on the bar: a click by a hand that isn't quite still.
       if (!at) return !rail.contains(document.elementFromPoint(m.clientX, m.clientY));
-      void show(shown, at.to).then((ok) => ok && useViewDrag.setState({ said: { command, left: at.left } }));
+      void land(at.side, at.left);
     },
   });
 }
