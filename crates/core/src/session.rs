@@ -1307,6 +1307,67 @@ impl Session {
         })
     }
 
+    /// The queries of a (draft) set, with those that are loaded giving their columns from
+    /// the loaded table (and no rows) instead of their source: enough to work out the
+    /// columns of a query, and nothing is read or contacted for it. A query that was
+    /// changed starts from its loaded table where steps were only added at the end.
+    pub fn columns_only(&self, queries: &[Query]) -> Result<Vec<Query>, CoreError> {
+        let ours = &self.project.queries;
+        let now = |q: &Query| ours.iter().find(|p| p.id == q.id);
+        // Whether it still gives what was loaded, whatever it reads.
+        let same = |q: &Query| {
+            q.queries_read(queries)
+                .into_iter()
+                .skip(1)
+                .all(|r| now(r).is_some_and(|p| p.source == r.source && p.steps == r.steps))
+        };
+        let mut out = Vec::with_capacity(queries.len());
+        for q in queries {
+            let loaded = now(q).filter(|p| {
+                p.source == q.source
+                    && q.steps.starts_with(&p.steps)
+                    && !p.no_load
+                    && !p.source.is_kept()
+                    && !self.unloaded.contains(&p.id)
+                    && !crate::sources::is_held(p, &self.network)
+                    && same(p)
+            });
+            let columns = match loaded {
+                Some(p) if self.db.table_exists(&p.table)? && !is_unloaded(&self.db, &p.table) => {
+                    self.loaded_columns(&p.table)?
+                }
+                _ => vec![],
+            };
+            let mut q = q.clone();
+            if let (Some(p), false) = (loaded, columns.is_empty()) {
+                q.steps.drain(..p.steps.len());
+                q.step_names = Default::default();
+                q.source = Source::Table {
+                    columns,
+                    rows: vec![],
+                };
+            }
+            out.push(q);
+        }
+        Ok(out)
+    }
+
+    /// The columns a query loaded into a table, without those the model calculates.
+    fn loaded_columns(
+        &self,
+        table: &str,
+    ) -> Result<Vec<(String, charted_model::DataType)>, CoreError> {
+        let model = self.project.model.tables.iter().find(|t| t.source == table);
+        let calculated: Vec<String> = (model.iter().flat_map(|t| &t.columns))
+            .filter(|c| matches!(c.kind, ColumnKind::Calculated { .. }))
+            .map(|c| charted_compiler::calc_column_name(&c.id))
+            .collect();
+        Ok((self.db.describe(&sql::ident(table))?.into_iter())
+            .filter(|c| c.name != NO_COLUMNS && !calculated.contains(&c.name))
+            .map(|c| (c.name, crate::types::from_duckdb(&c.duckdb_type)))
+            .collect())
+    }
+
     /// What can be read in a PostgreSQL database.
     pub fn postgres_tables(
         &self,

@@ -95,6 +95,11 @@ As the agent uses charted's tools it can read:
   of a drafted change. Of a query that charted only keeps from Power BI, it reads that it is
   there and not its text, which can have rows written in it;
 
+<!-- crates/agent/src/tools/query.rs: columns, elsewhere; crates/core/src/session.rs: columns_only; crates/agent/tests/drafts.rs: a_draft_never_contacts_another_computer. -->
+  Reading these, or drafting a change to one, contacts no web address, database or network
+  share: the columns are those of the data that is loaded. A draft loads its data when you
+  press *Apply*, and an agent can't press it;
+
 <!-- crates/agent/src/tools/read.rs: query_visual, query_fields, limit; tools/mod.rs: DATA_TOOLS. -->
 - the totals that visuals show, or that it asks for, **with their category labels**, up
   to 50 rows at a time. This is so even with data access off, so labels taken from your

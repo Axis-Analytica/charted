@@ -56,7 +56,7 @@ fn current(cx: &Cx) -> Res<Vec<Query>> {
 fn find<'a>(queries: &'a [Query], name: &str) -> Res<&'a Query> {
     queries
         .iter()
-        .find(|q| q.name.eq_ignore_ascii_case(name.trim()))
+        .find(|q| same_name(&q.name, name))
         .ok_or_else(|| {
             Fail(format!(
                 "there's no query \"{name}\"; there are {}",
@@ -69,16 +69,32 @@ fn find<'a>(queries: &'a [Query], name: &str) -> Res<&'a Query> {
         })
 }
 
-/// A query's columns after its last step (which also checks its steps).
-fn columns(cx: &Cx, q: &Query, all: &[Query]) -> Res<String> {
-    let job = cx
-        .lock()
-        .data_job(DataRequest::QueryInfo {
+/// Names are compared as Apply and the model do, in any alphabet.
+fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// A query's columns after its last step (which also checks its steps), or none when only
+/// another computer could tell. An agent looks at queries and drafts changes without the
+/// user pressing anything, so what is loaded answers here and never a web address, a
+/// database or a network share.
+fn columns(cx: &Cx, q: &Query, all: &[Query]) -> Res<Option<String>> {
+    let job = {
+        let app = cx.lock();
+        let all = (cx.session(&app)?)
+            .columns_only(all)
+            .map_err(|e| Fail(charted_core::ApiError::from(e).message))?;
+        let q = all.iter().find(|x| x.id == q.id).unwrap_or(q);
+        if q.queries_read(&all).iter().any(|r| elsewhere(&r.source)) {
+            return Ok(None);
+        }
+        app.data_job(DataRequest::QueryInfo {
             query: q.clone(),
-            queries: all.to_vec(),
             upto: q.steps.len(),
+            queries: all.clone(),
         })
-        .map_err(|e| Fail(e.message))?;
+        .map_err(|e| Fail(e.message))?
+    };
     let info: Value = serde_json::from_slice(&job.run().map_err(|e| Fail(e.message))?)?;
     if let Some(e) = info.get("error").and_then(Value::as_str) {
         return fail(e.to_string());
@@ -98,7 +114,22 @@ fn columns(cx: &Cx, q: &Query, all: &[Query]) -> Res<String> {
                 .join(", ")
         })
         .unwrap_or_default();
-    Ok(cols)
+    Ok(Some(cols))
+}
+
+/// Whether reading a source contacts another computer.
+fn elsewhere(source: &Source) -> bool {
+    matches!(source, Source::Postgres { .. })
+        || source.is_web()
+        || charted_compiler::steps::is_network_path(&source.path())
+}
+
+/// What a drafted query gives, for the agent.
+fn gives(columns: Option<String>) -> String {
+    match columns {
+        Some(c) => format!("gives: {c}"),
+        None => "reads another computer, which charted doesn't contact for a draft: its columns aren't known until the user applies it, and a step that doesn't fit is refused then".into(),
+    }
 }
 
 fn describe(cx: &Cx, args: &Value) -> Res<Done> {
@@ -178,7 +209,14 @@ fn describe(cx: &Cx, args: &Value) -> Res<Done> {
         // A kept function or parameter gives no table, so it has no columns to read.
         let no_table = matches!(&q.source, Source::PowerQuery { snapshot: None, columns, .. } if columns.is_empty());
         if opt_str(args, "query").is_some() && !no_table {
-            let _ = writeln!(out, "  columns: {}", columns(cx, q, &queries)?);
+            let c = columns(cx, q, &queries)?;
+            let _ = writeln!(
+                out,
+                "  columns: {}",
+                c.as_deref().unwrap_or(
+                    "not known, as it reads another computer and isn't loaded as it is here"
+                )
+            );
         }
     }
     Done::read(out)
@@ -245,14 +283,16 @@ fn add_query(cx: &Cx, args: &Value, mut queries: Vec<Query>) -> Res<Done> {
     if name.is_empty() {
         return fail("give the new query a name");
     }
-    if queries.iter().any(|q| q.name.eq_ignore_ascii_case(&name)) {
+    if queries.iter().any(|q| same_name(&q.name, &name)) {
         return fail(format!("there's a query \"{name}\" already"));
     }
     // A calculated table has no query, and its name is taken all the same.
-    cx.with_model(|m, _| match m.table_by_name(&name) {
-        Some(_) => fail(format!("there's a table \"{name}\" already")),
-        None => Ok(()),
-    })?;
+    cx.with_model(
+        |m, _| match m.tables.iter().find(|t| same_name(&t.name, &name)) {
+            Some(_) => fail(format!("there's a table \"{name}\" already")),
+            None => Ok(()),
+        },
+    )?;
     let typed = args.get("table").filter(|t| !t.is_null());
     let source = match (opt_str(args, "from"), typed) {
         (Some(from), None) => {
@@ -265,9 +305,11 @@ fn add_query(cx: &Cx, args: &Value, mut queries: Vec<Query>) -> Res<Done> {
             }
         }
         (None, Some(t)) => {
-            let mut t = t.clone();
-            t["kind"] = json!("table");
-            serde_json::from_value(t).map_err(|e| Fail(format!("table: {e}")))?
+            let Value::Object(mut t) = t.clone() else {
+                return fail("table: give it columns and rows");
+            };
+            t.insert("kind".into(), json!("table"));
+            serde_json::from_value(Value::Object(t)).map_err(|e| Fail(format!("table: {e}")))?
         }
         _ => return fail("add_query needs from (another query's name) or table, one of them"),
     };
@@ -282,11 +324,11 @@ fn add_query(cx: &Cx, args: &Value, mut queries: Vec<Query>) -> Res<Done> {
         power_bi: None,
     };
     queries.push(q.clone());
-    let cols = columns(cx, &q, &queries)?;
+    let gives = gives(columns(cx, &q, &queries)?);
     cx.turn.set_draft(Some(queries));
     Ok(Done {
         text: format!(
-            "Drafted the new query \"{name}\", which gives: {cols}. Add steps to it if it needs any. The user applies the draft from the Agent pane, and then the table is in the model."
+            "Drafted the new query \"{name}\", which {gives}. Add steps to it if it needs any. The user applies the draft from the Agent pane, and then the table is in the model."
         ),
         step: Some(Step::new("Drafted a new query \"%1\"", &[&name])),
     })
@@ -368,11 +410,11 @@ fn draft(cx: &Cx, args: &Value) -> Res<Done> {
         }
     };
     let q = queries[at].clone();
-    let cols = columns(cx, &q, &queries)?;
+    let gives = gives(columns(cx, &q, &queries)?);
     cx.turn.set_draft(Some(queries));
     Ok(Done {
         text: format!(
-            "Drafted. \"{name}\" now gives: {cols}. The user applies the draft from the Agent pane."
+            "Drafted. \"{name}\" now {gives}. The user applies the draft from the Agent pane."
         ),
         step: Some(Step::new(op, &[&name]).detail(what)),
     })

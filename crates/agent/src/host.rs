@@ -491,11 +491,14 @@ impl Turn for TurnCtx {
             (host.emit)(Push::State(Box::new(state.clone())));
         }
     }
+    fn works_in(&self, project: &Path) -> bool {
+        self.project.as_deref().is_none_or(|p| p == project)
+    }
     fn draft(&self) -> Option<Vec<Query>> {
         let host = self.host.upgrade()?;
         let draft = host.lock().draft.clone();
         let app = host.app();
-        let s = app.session()?;
+        let s = app.session().filter(|s| self.works_in(&s.project.dir))?;
         let now = s.project.queries.clone();
         let draft = draft.filter(|d| d.dir == s.project.dir);
         let mut read = self.read.lock().unwrap_or_else(|p| p.into_inner());
@@ -529,7 +532,8 @@ impl Turn for TurnCtx {
                 base,
                 queries,
             }),
-            _ => None,
+            (_, _, Some(_)) => return,
+            (_, _, None) => None,
         };
         host.lock().draft = draft;
         host.push_status();
@@ -1720,7 +1724,15 @@ impl Host {
                         continue;
                     }
                     ctx.called.store(true, Ordering::SeqCst);
-                    let o = tools::call(&self.app, &*ctx, name, &args);
+                    let mut o = tools::call(&self.app, &*ctx, name, &args);
+                    // Opened as the tool looked: what it saw may be the other project's.
+                    if ctx.project.is_some() && ctx.project != self.project_dir() {
+                        o.text =
+                            "The user has opened another project since this request; stop working."
+                                .into();
+                        o.is_error = true;
+                        o.image = None;
+                    }
                     if let Some(step) = o.step {
                         self.record(
                             &ctx.turn,

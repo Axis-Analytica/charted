@@ -39,6 +39,11 @@ pub trait Turn: Sync {
     fn confirm(&self, what: &str) -> bool;
     /// A change landed: the window shows it.
     fn changed(&self, state: &AppState);
+    /// Whether the open project is the one the request was made in. Asked with the app
+    /// locked, so that the answer still holds for what is done next.
+    fn works_in(&self, _project: &std::path::Path) -> bool {
+        true
+    }
     /// The queries as the agent has drafted them, if it has.
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>>;
     fn set_draft(&self, queries: Option<Vec<charted_compiler::steps::Query>>);
@@ -195,6 +200,9 @@ impl Turn for Seeing<'_> {
     }
     fn changed(&self, state: &AppState) {
         self.0.changed(state)
+    }
+    fn works_in(&self, project: &std::path::Path) -> bool {
+        self.0.works_in(project)
     }
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
         self.0.draft()
@@ -411,18 +419,27 @@ impl Cx<'_> {
         f: impl FnOnce(&Model, &charted_core::session::Session) -> Res<T>,
     ) -> Res<T> {
         let app = self.lock();
+        f(&self.session(&app)?.project.model, self.session(&app)?)
+    }
+
+    /// The open project, if it is the request's.
+    pub fn session<'s>(&self, app: &'s App) -> Res<&'s charted_core::session::Session> {
         let s = app
             .session()
             .ok_or_else(|| Fail("no project is open".into()))?;
-        f(&s.project.model, s)
+        if !self.turn.works_in(&s.project.dir) {
+            return fail("The user has opened another project since this request; stop working.");
+        }
+        Ok(s)
     }
 
     /// Adds a schema's tables with made-up rows to the open project.
     pub fn add_schema(&self, schema: &charted_core::madeup::Schema) -> Res<AppState> {
-        let state = self
-            .lock()
-            .add_schema(schema)
-            .map_err(|e| Fail(e.message))?;
+        let state = {
+            let mut app = self.lock();
+            self.session(&app)?;
+            app.add_schema(schema).map_err(|e| Fail(e.message))?
+        };
         self.turn.changed(&state);
         Ok(state)
     }
@@ -435,9 +452,7 @@ impl Cx<'_> {
     ) -> Res<Done> {
         let state = {
             let mut app = self.lock();
-            let s = app
-                .session()
-                .ok_or_else(|| Fail("no project is open".into()))?;
+            let s = self.session(&app)?;
             let (changes, done) = build(&s.project.model, s)?;
             if changes.is_empty() {
                 return Ok(done);

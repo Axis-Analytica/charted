@@ -611,7 +611,8 @@ mod tests {
                 signed += 1;
                 for x in [0.0, 0.0004, -0.0004] {
                     let text = format_value(FormatValue::Number(x), &format, "").unwrap();
-                    assert!(text.starts_with("0.0"), "{}: {x} is {text}", m.name);
+                    let unit = if format.contains("pts") { " pts" } else { "%" };
+                    assert_eq!(text, format!("0.0{unit}"), "{}: {x}", m.name);
                 }
             }
         }
