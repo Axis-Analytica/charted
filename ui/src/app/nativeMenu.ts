@@ -134,6 +134,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         // Not there at all in a build without updates.
         shortcuts.has("check-updates") ? command("check-updates") : null,
         SEPARATOR,
+        command("settings"),
         command("ai-setup"),
         command("themes"),
         command("projects-folder"),

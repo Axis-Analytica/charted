@@ -4,6 +4,7 @@ import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import type { Table } from "../bridge/generated/Table";
 import { useT } from "../i18n";
 import { formatNumber } from "../i18n";
+import { themeWords } from "../app/Settings";
 import { useApp } from "../state/app";
 import { useThemeGallery } from "../state/themedraft";
 import { useDataView } from "../state/dataview";
@@ -78,7 +79,7 @@ export function StatusBar({ project, table }: { project: ProjectSnapshot; table:
       {env && (
         <>
           <button type="button" className="status-theme" data-testid="status-theme" title={look.choice === "omarchy" ? t("Following your Omarchy theme") : look.choice === "system" ? t("Following the system's light or dark mode") : t("Themes")} onClick={() => useThemeGallery.getState().set(true)}>
-            <Palette size={12} /> {look.choice === "omarchy" ? (env.theme.name ?? t("Omarchy theme")) : look.choice === "system" ? t("Match system (%1)", look.theme?.name ?? "") : (look.theme?.name ?? "")}
+            <Palette size={12} /> {themeWords(look, env.theme.name, t)}
           </button>
           <span className="status-sep" />
           <span>{env.language.code}</span>

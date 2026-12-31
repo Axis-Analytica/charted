@@ -136,11 +136,17 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
       <SourceBanner project={project} />
       {project.importReport && <ImportReportDialog report={project.importReport} />}
       <div className="workspace">
-        <nav className="rail" aria-label={t("Views")}>
-          {(["report-view", "data-view", "model-view", "query-view"] as const).map((id) => (
-            <CommandButton key={id} id={id} text />
-          ))}
-        </nav>
+        <div className="rail">
+          <nav aria-label={t("Views")}>
+            {(["report-view", "data-view", "model-view", "query-view"] as const).map((id) => (
+              <CommandButton key={id} id={id} text />
+            ))}
+          </nav>
+          <div role="group" aria-label="charted">
+            <CommandButton id="settings" text />
+            <CommandButton id="about" text />
+          </div>
+        </div>
         <AgentBeside model={project.model} view={noReport}>
         {(() => {
           const agent = (slot: 0 | 1) => !!noReport && slot === 0;

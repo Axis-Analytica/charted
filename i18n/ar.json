@@ -2324,5 +2324,14 @@
   "A logo or a picture": "شعار أو صورة",
   "Setting parts of a page apart": "فصل أجزاء الصفحة بعضها عن بعض",
   "Taking readers to a page, a bookmark or a site": "نقل القراء إلى صفحة أو إشارة مرجعية أو موقع",
-  "Moving between the report's pages": "التنقل بين صفحات التقرير"
+  "Moving between the report's pages": "التنقل بين صفحات التقرير",
+  "Settings": "الإعدادات",
+  "Settings…": "الإعدادات…",
+  "About": "حول",
+  "Version %1 is out. You have %2.": "صدر الإصدار %1. لديك %2.",
+  "Version %1. Looks for a newer one once a day.": "الإصدار %1. يبحث عن إصدار أحدث مرة في اليوم.",
+  "Version %1. Looks for a newer one only when you ask.": "الإصدار %1. لا يبحث عن إصدار أحدث إلا عندما تطلب.",
+  "No agent is set up": "لم يُعَدّ أي وكيل",
+  "Change: %1": "تغيير: %1",
+  "Check…": "تحقق…"
 }

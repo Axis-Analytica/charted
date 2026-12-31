@@ -35,6 +35,7 @@ import { checkForUpdates, initUpdates, useUpdates } from "../state/updates";
 import { FrameHud } from "./FrameMeter";
 import { KitGallery } from "./KitGallery";
 import { CommandPalette, ShortcutOverlay } from "./Overlays";
+import { SettingsDialog, useSettings } from "./Settings";
 import { installShortcutHandler, useShortcut } from "./shortcuts";
 import { UpdateNotice, UpdatesDialog } from "./Updates";
 import { ProjectView } from "../views/ProjectView";
@@ -179,6 +180,7 @@ export function App() {
     cmd("report-problem", { run: reportProblem }),
     cmd("discussions", { run: openDiscussions }),
     cmd("about", { run: () => setAbout(true) }),
+    cmd("settings", { run: () => useSettings.getState().set(true) }),
     // A build without a signing key has no updates, and no command for them.
     ...(hasUpdates ? [cmd("check-updates", { run: checkForUpdates })] : []),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
@@ -238,6 +240,7 @@ export function App() {
       {kit && <KitGallery onClose={() => setKit(false)} />}
       <ShortcutOverlay open={help} onClose={() => setHelp(false)} />
       <AboutDialog open={about} onClose={() => setAbout(false)} version={state?.version ?? ""} />
+      <SettingsDialog />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <ThemeGallery />
       <ConfirmDialog

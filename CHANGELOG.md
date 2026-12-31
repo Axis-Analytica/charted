@@ -8,6 +8,9 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- *Settings* and *About* at the bottom of the left bar. Settings (Ctrl+, too) shows the theme, the
+  agent, the folder for new projects and updates as they are set now, and opens each to change it.
+  They are still where they were.
 - The Visualizations pane can list the visuals by name, or by name with what each is good for
   ("Ranking, or groups with long names"), as well as by icon. The buttons beside its search
   switch, and this computer remembers which.

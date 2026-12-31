@@ -2244,5 +2244,14 @@
   "A logo or a picture": "Et logo eller et billede",
   "Setting parts of a page apart": "At adskille dele af en side",
   "Taking readers to a page, a bookmark or a site": "At føre læserne til en side, et bogmærke eller et websted",
-  "Moving between the report's pages": "At skifte mellem rapportens sider"
+  "Moving between the report's pages": "At skifte mellem rapportens sider",
+  "Settings": "Indstillinger",
+  "Settings…": "Indstillinger…",
+  "About": "Om",
+  "Version %1 is out. You have %2.": "Version %1 er kommet. Du har %2.",
+  "Version %1. Looks for a newer one once a day.": "Version %1. Ser efter en nyere én gang om dagen.",
+  "Version %1. Looks for a newer one only when you ask.": "Version %1. Ser kun efter en nyere, når du beder om det.",
+  "No agent is set up": "Ingen agent er sat op",
+  "Change: %1": "Skift: %1",
+  "Check…": "Tjek…"
 }
