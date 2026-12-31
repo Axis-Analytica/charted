@@ -13,6 +13,7 @@ use charted_model::{ColumnKind, DataType, Id, Table};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use ts_rs::TS;
 
@@ -197,10 +198,24 @@ pub struct Indexes {
     by_sql: HashMap<String, Index>,
     dense: HashMap<String, (bool, u64)>,
     tick: u64,
-    next: u64,
 }
 
 pub type SharedIndexes = Arc<Mutex<Indexes>>;
+
+/// Names of index tables are never used twice: a request that was running when the rows
+/// changed still writes its own.
+static NEXT_INDEX: AtomicU64 = AtomicU64::new(1);
+
+/// Indexes for tables whose rows changed. Requests still running keep the old ones, so what
+/// they find about the old rows isn't taken for the new.
+pub(crate) fn start_again(db: &Database, indexes: &mut SharedIndexes) {
+    let old = std::mem::take(indexes);
+    let mut old = old.lock().unwrap_or_else(|p| p.into_inner());
+    old.dense.clear();
+    for (_, i) in old.by_sql.drain() {
+        let _ = db.execute(&format!("DROP TABLE IF EXISTS {}", i.name));
+    }
+}
 
 /// Prepares the database for view indexes.
 pub fn attach(db: &Database) -> Result<(), CoreError> {
@@ -530,8 +545,8 @@ impl View {
         {
             let _ = self.db.execute(&format!("DROP TABLE IF EXISTS {}", i.name));
         }
-        ix.next += 1;
-        let name = format!("{VIEW_DB}.i{}", ix.next);
+        let next = NEXT_INDEX.fetch_add(1, Ordering::Relaxed);
+        let name = format!("{VIEW_DB}.i{next}");
         self.db
             .execute(&format!("CREATE OR REPLACE TABLE {name} AS {select}"))?;
         let rows = self.db.query_u64(&format!("SELECT count(*) FROM {name}"))?;

@@ -1770,7 +1770,7 @@ impl Session {
         self.unloaded.retain(|id| !ids.contains(id));
         crate::sources::write_stamps(&self.project.cache_dir(), &self.stamps);
         // The loaded tables are new: their views and calculated columns start again.
-        self.indexes = SharedIndexes::default();
+        dataview::start_again(&self.db, &mut self.indexes);
         self.calc_state.clear();
         self.loaded = next_load();
         self.prints
@@ -1922,6 +1922,7 @@ impl Session {
         self.calc_state.retain(|k, _| ids.contains(k.as_str()));
         self.calc_errors.retain(|k, _| ids.contains(k.as_str()));
         self.drop_stale_calculated_tables(&model);
+        let mut changed = false;
         for item in &graph.order {
             let id = item.id();
             let (Some(t), Some(sig)) = (model.table(item.table()), sigs.get(id).cloned()) else {
@@ -1930,6 +1931,7 @@ impl Session {
             if self.calc_state.get(id) == Some(&sig) {
                 continue;
             }
+            changed = true;
             // What Power BI stored stands until something it depends on changes.
             let stored = self.stored_dax(t, item);
             if stored.as_ref().is_some_and(|s| s.basis == sig) && self.restore_stored(t, item) {
@@ -1976,6 +1978,10 @@ impl Session {
             self.calc_state.insert(id.to_string(), sig);
             // Later items see this one.
             self.schema = crate::visualq::Schema::read(&self.db, &model);
+        }
+        // The Data view's counts and row orders were of the old rows.
+        if changed {
+            dataview::start_again(&self.db, &mut self.indexes);
         }
     }
 
