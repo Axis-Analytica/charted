@@ -11,7 +11,7 @@ import { CommandButton } from "../app/commandViews";
 import { useShortcut } from "../app/shortcuts";
 import { TopBar } from "../app/TopBar";
 import { cycleRegion } from "../app/regions";
-import { startViewDrag, ViewDragLayer } from "../app/viewDrag";
+import { startViewDrag, useHeld, ViewDragLayer } from "../app/viewDrag";
 import { preloadDaxEditor } from "../dax/LazyDaxEditor";
 import { StatusBar } from "./StatusBar";
 import { AgentBeside } from "../agent/AgentBeside";
@@ -38,7 +38,9 @@ import { SourceBanner } from "../query/SourceBanner";
 
 export function ProjectView({ project }: { project: ProjectSnapshot }) {
   const { t } = useT();
-  const view = useReport((s) => s.view);
+  const { held } = useHeld();
+  const open = useReport((s) => s.view);
+  const view = held?.view ?? open;
   const setView = (v: View) => useReport.getState().set({ view: v });
   const rpc = useApp((s) => s.rpc);
   const [selected, setSelected] = useState<string | null>(project.model.tables[0]?.id ?? null);
@@ -86,9 +88,16 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   const slot = useReport((s) => s.slot);
   const split = useLayout().split;
   // A second view of the same kind only makes sense for reports (two pages).
-  const second = split && (split.view !== view || view === "report") ? split.view : null;
-  // A view that was just opened is the one in use, until the other is.
-  useEffect(() => useReport.getState().set({ active: view }), [view]);
+  const second = held ? held.second : split && (split.view !== view || view === "report") ? split.view : null;
+  // A view that was just opened is the one in use, until the other is. One that was there
+  // already and only changed sides is as much in use as it was.
+  const before = useRef<(View | null)[]>([]);
+  useEffect(() => {
+    const was = before.current;
+    before.current = [view, second];
+    const { active, set } = useReport.getState();
+    if (!was.includes(view) || (active !== view && active !== second)) set({ active: view });
+  }, [view, second]);
   // The panes, page buttons and shortcuts act on a report view that is shown: the second
   // when it is the only report, the first when there is no second.
   useEffect(() => {
@@ -221,7 +230,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
             <div
               key={slot && kind === view ? `${kind}-2` : kind}
               className={`view-slot is-${kind} ${slot ? "can-close" : ""}`}
-              style={second ? { flex: `${slot ? 1 - split!.ratio : split!.ratio} 1 0` } : undefined}
+              style={second ? { flex: `${slot ? 1 - (split?.ratio ?? 0.5) : (split?.ratio ?? 0.5)} 1 0` } : undefined}
               onPointerDownCapture={() => use(kind)}
               onFocusCapture={() => use(kind)}
             >

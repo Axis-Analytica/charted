@@ -180,9 +180,15 @@ test("answers about the old rows that come late change nothing", async ({ page }
   await page.keyboard.press("Alt+ArrowDown");
   await menu(page).getByRole("menuitem", { name: "Sort Z to A" }).click();
   await page.keyboard.press("Alt+ArrowDown");
+  await menu(page).getByRole("tab", { name: "Condition" }).click();
+  await menu(page).getByRole("combobox", { name: "Condition" }).selectOption("isNotBlank");
+  await menu(page).getByRole("button", { name: "Apply" }).click();
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await page.keyboard.press("Alt+ArrowDown");
   await expect(menu(page)).toBeVisible();
+  await menu(page).getByRole("tab", { name: "Values" }).click();
   // Every one was asked, and answered about the old rows, before the refresh.
-  await expect.poll(() => [...new Set(late.types)].sort()).toEqual(expect.arrayContaining(["distinct", "find", "rows", "stats"]));
+  await expect.poll(() => [...new Set(late.types)].sort()).toEqual(expect.arrayContaining(["count", "distinct", "find", "rows", "stats"]));
   await expect.poll(() => late.asked.size - late.kept.length).toBe(0);
   late.on = false;
 

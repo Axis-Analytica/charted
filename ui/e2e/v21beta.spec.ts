@@ -282,20 +282,21 @@ test("a view dragged from the left bar opens on the side of the page it is let g
   const data = ["Data view", "is-data", ".dataview"] as const;
   const query = ["Transform data", "is-query", ".qe-step"] as const;
   if (await close.count()) await close.click();
-  for (const [[first, isFirst, inside], [name, is]] of [[report, model], [report, data], [report, query], [report, report], [model, data], [data, query], [query, report], [query, model]] as const) {
+  for (const [[first, isFirst, inside], [name, is, inside2]] of [[report, model], [report, data], [report, query], [report, report], [model, data], [data, query], [query, report], [query, model]] as const) {
     await button(first).click();
     await expect(page.locator(".views")).toHaveCount(0);
     await hold(name, 0.8);
     await page.mouse.up();
     await expect.poll(shown).toEqual([isFirst, is]);
     // Nothing of the view lies under the ×.
-    await page.waitForTimeout(300);
-    const x = (await close.boundingBox())!;
-    const under = await page.locator(".view-slot").nth(1).locator("button, [role=tab], input").evaluateAll(
-      (els, x) => els.filter((e) => !e.closest(".view-close")).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.left < x.x + x.width && r.right > x.x && r.top < x.y + x.height && r.bottom > x.y; }).map((e) => e.getAttribute("aria-label") ?? e.textContent),
-      x,
-    );
-    expect(under).toEqual([]);
+    await expect(page.locator(".view-slot").nth(1).locator(inside2).first()).toBeVisible({ timeout: 20_000 });
+    await expect(close).toBeVisible();
+    const under = () =>
+      page.locator(".view-slot").nth(1).locator("button, [role=tab], input").evaluateAll((els) => {
+        const x = document.querySelector(".view-close button")!.getBoundingClientRect();
+        return els.filter((e) => !e.closest(".view-close")).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.left < x.right && r.right > x.left && r.top < x.bottom && r.bottom > x.top; }).map((e) => e.getAttribute("aria-label") ?? e.textContent);
+      });
+    await expect.poll(under).toEqual([]);
     await shoot(page, `close-${is}`);
     await close.click();
     await expect(page.locator(".views")).toHaveCount(0);

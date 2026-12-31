@@ -28,6 +28,20 @@ describe("searching the visual gallery", () => {
       }
     }
   });
+  it("puts the names that begin with what was typed first, as far as it was typed", () => {
+    expect(find("stacked column")[0]).toBe("stackedColumnChart");
+    for (const words of [{}, da, ar] as Record<string, unknown>[]) {
+      const t = (s: string) => (typeof words[s] === "string" ? (words[s] as string) : s);
+      for (const d of VISUALS)
+        for (let n = 1; n <= t(d.label).length; n++) {
+          const typed = t(d.label).slice(0, n);
+          if (!typed.trim()) continue;
+          const first = VISUALS.find((v) => v.type === find(typed, t)[0])!;
+          const names = [t(first.label), first.label].map((l) => l.toLowerCase());
+          expect(names.some((l) => l.startsWith(typed.trim().toLowerCase())), `${typed}: ${first.label}`).toBe(true);
+        }
+    }
+  });
   it("goes from names to other words to notes", () => {
     const all = find("table");
     const named = VISUALS.filter((d) => d.label.toLowerCase().includes("table")).map((d) => d.type);

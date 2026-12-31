@@ -1,6 +1,7 @@
 // Dragging a view from the left bar onto the page: a preview shows the side it lands on
 // (viewDrop.ts), and letting go opens it there, beside the other. A press that doesn't move
 // switches the view as ever, and the Layout menu does the same from the keyboard.
+import { flushSync } from "react-dom";
 import { create } from "zustand";
 import { useT } from "../i18n";
 import { type View, useReport } from "../state/report";
@@ -27,23 +28,30 @@ const boxOf = (el: Element): Box => {
   return { left, top, right, bottom };
 };
 
-/** Shows `to`: the first view and the pages are the window's, the second the layout's. */
+/** What goes on being drawn while a move is under way (null: what is set). */
+export const useHeld = create<{ held: Shown | null }>(() => ({ held: null }));
+
+/** Shows `to`: the first view and the pages are the window's, the second the layout's. The
+ * layout is changed in the core, a moment before the first view is: what is drawn waits for
+ * both. In between a view that stays would be gone, and with it what is being written there. */
 async function show(from: Shown, to: Shown): Promise<boolean> {
+  if (to.second !== from.second) {
+    useHeld.setState({ held: from });
+    const ok = await setLayout((l) => ({ ...l, split: to.second ? { view: to.second, ratio: l.split?.ratio ?? 0.5 } : undefined }));
+    if (!ok) {
+      useHeld.setState({ held: null });
+      return false;
+    }
+  }
+  // A view that changes sides is put elsewhere in the page, which scrolls it to its start.
+  const scrolled = [...document.querySelectorAll<HTMLElement>(".view-area .view-slot *")].filter((e) => e.scrollTop || e.scrollLeft).map((e) => ({ e, top: e.scrollTop, left: e.scrollLeft }));
   const s = useReport.getState();
-  const first = () => s.set({ view: to.view, ...pagesFor(from, to, { page: s.page, page2: s.page2 }) });
-  if (to.second === from.second) {
-    first();
-    return true;
-  }
-  const second = () => setLayout((l) => ({ ...l, split: to.second ? { view: to.second, ratio: l.split?.ratio ?? 0.5 } : undefined }));
-  // One comes a moment before the other: not in the order that would draw two reports.
-  if (to.view === "report" && from.second === "report") {
-    const ok = await second();
-    if (ok) first();
-    return ok;
-  }
-  first();
-  return second();
+  flushSync(() => {
+    s.set({ view: to.view, ...pagesFor(from, to, { page: s.page, page2: s.page2 }) });
+    useHeld.setState({ held: null });
+  });
+  for (const { e, top, left } of scrolled) if (e.isConnected && (e.scrollTop !== top || e.scrollLeft !== left)) e.scrollTo({ top, left, behavior: "instant" });
+  return true;
 }
 
 /** Starts following the pointer from a button of the left bar. */

@@ -27,6 +27,29 @@ async function openSample(page: Page) {
   await view(page, "Report view");
   await expect(page.locator(".report-view")).toBeVisible({ timeout: 30_000 });
   await workPage(page);
+  found ??= (await core(page)).queries.map((q) => q.definition);
+}
+/** The project's queries as the test found them. */
+let found: NonNullable<Core["project"]>["queries"][number]["definition"][] | null = null;
+/** The pages these tests add. */
+const PAGES = ["Undo here", "Search here", "Swap here", "Narrow here"];
+/** A press on the page beside its visuals: the report is in use, and nothing is selected. */
+async function besideVisuals(page: Page) {
+  await page.locator(".view-slot.is-report .canvas-scroll, .view-slot.is-report .page-area, .view-slot.is-report main").first().click({ position: { x: 5, y: 60 } });
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".visual.is-selected")).toHaveCount(0);
+}
+/** What stands on screen, from the left. */
+const shown = (page: Page) => page.locator(".views > .view-slot").evaluateAll((els) => els.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => [...e.classList].find((c) => c.startsWith("is-"))!.slice(3)));
+/** Drags a view's button from the left bar onto the left or the right half of the page. */
+async function drag(page: Page, name: string, side: "left" | "right", then: string[]) {
+  const b = (await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name, exact: true }).boundingBox())!;
+  const a = (await page.locator(".view-area").boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width * (side === "left" ? 0.2 : 0.8), a.y + a.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => shown(page)).toEqual(then);
 }
 const view = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("button", { name, exact: true }).click();
 async function beside(page: Page, item: string) {
@@ -75,8 +98,19 @@ async function asItWas(page: Page, before: number) {
   await coreRpc(page, { type: "save" });
 }
 
+test.beforeEach(() => {
+  found = null;
+});
+// Whatever a test got to: the specs that follow share the project.
 test.afterEach(async ({ page }) => {
-  if (await page.locator(".views").count()) await beside(page, "One view");
+  const s = (await coreRpc(page, { type: "state" })) as Core & { workspace: { active: string; profiles: { id: string; layout: { split?: object } }[] } };
+  const { layout } = s.workspace.profiles.find((p) => p.id === s.workspace.active)!;
+  if (layout.split) await coreRpc(page, { type: "setLayout", layout: { ...layout, split: undefined } });
+  if (!s.project || !found) return;
+  const now = s.project.queries.map((q) => q.definition);
+  const sorted = (all: typeof now) => JSON.stringify([...all].sort((a, b) => a.id.localeCompare(b.id)));
+  if (sorted(now) !== sorted(found)) await coreRpc(page, { type: "applyQueries", base: now, queries: found });
+  for (const p of s.project.model.report.pages.filter((p) => PAGES.includes(p.name))) await coreRpc(page, { type: "commit", label: "Delete page", changes: [{ op: "removePage", page: p.id }] });
 });
 
 test("a table made and saved after a change in Transform data began outlives Apply and save", async ({ page }) => {
@@ -248,6 +282,20 @@ test("a column being written survives views opening and closing beside it", asyn
   await kept();
   await closeSecond(page).click();
   await kept();
+  // Another view on its left, the two changing places and back, another in the other's place.
+  await drag(page, "Model view", "left", ["model", "data"]);
+  await kept();
+  await drag(page, "Data view", "left", ["data", "model"]);
+  await kept();
+  await drag(page, "Data view", "right", ["model", "data"]);
+  await kept();
+  await drag(page, "Transform data", "left", ["query", "data"]);
+  await kept();
+  await drag(page, "Data view", "left", ["data", "query"]);
+  await kept();
+  await closeSecond(page).click();
+  await expect(page.locator(".views")).toHaveCount(0);
+  await kept();
   // It is still a column that can be saved.
   await box.focus();
   await page.keyboard.press("Enter");
@@ -280,20 +328,30 @@ test("a measure being written in the report survives a view opening and closing 
 test("the place in Transform data and in the model survives a view closing beside them", async ({ page }) => {
   await openSample(page);
   await view(page, "Transform data");
-  await pick(page, "Store");
-  // A step half named is unfinished text of its own.
+  await sort(page);
+  // A step's name is kept as soon as the keyboard leaves it, and leaves with nothing.
   await steps(page).last().dblclick();
   const name = page.locator(".qe-step input");
-  const renames = (await name.count()) > 0;
-  if (renames) await name.fill("Half a na");
+  await expect(name).toBeVisible();
+  await name.fill("Half a na");
+  // Marks this very editor: one that is made anew hasn't got it.
+  await page.locator(".view-slot.is-query main").first().evaluate((el) => el.setAttribute("data-same", "yes"));
+  const editor = async () => {
+    await expect(page.locator(".view-slot.is-query main").first()).toHaveAttribute("data-same", "yes");
+    await expect(page.getByRole("textbox", { name: "Query name" })).toHaveValue("Product");
+  };
   await beside(page, "The model beside it");
-  if (renames) await expect(name).toHaveValue("Half a na");
+  await editor();
+  await expect(steps(page).last()).toContainText("Half a na");
   await closeSecond(page).click();
-  await expect(page.getByRole("textbox", { name: "Query name" })).toHaveValue("Store");
-  if (renames) {
-    await expect(name).toHaveValue("Half a na");
-    await name.press("Escape");
-  }
+  await expect(steps(page).last()).toContainText("Half a na");
+  await drag(page, "Model view", "left", ["model", "query"]);
+  await editor();
+  await drag(page, "Model view", "right", ["query", "model"]);
+  await editor();
+  await closeSecond(page).click();
+  await editor();
+  await expect(steps(page).last()).toContainText("Half a na");
   await view(page, "Model view");
   const zoom = page.locator(".model-zoom");
   // Laid out and fitted to the view first.
@@ -304,9 +362,41 @@ test("the place in Transform data and in the model survives a view closing besid
   const was = await zoom.textContent();
   await beside(page, "The data beside it");
   await expect(zoom).toHaveText(was!);
+  await drag(page, "Data view", "left", ["data", "model"]);
+  await expect(zoom).toHaveText(was!);
+  await drag(page, "Data view", "right", ["model", "data"]);
   await closeSecond(page).click();
   await expect(page.locator(".views")).toHaveCount(0);
   await expect(zoom).toHaveText(was!);
+});
+
+test("a long table stays where it was scrolled to as views open, close and change places", async ({ page }) => {
+  await openSample(page);
+  await view(page, "Data view");
+  await page.getByRole("tree", { name: "Tables" }).locator(".tree-label", { hasText: /^Customer$/ }).click();
+  const grid = page.locator(".dataview .dvn-scroller");
+  await expect(grid).toBeVisible();
+  const box = (await grid.boundingBox())!;
+  await page.mouse.move(box.x + 200, box.y + 200);
+  await page.mouse.wheel(0, 3000);
+  const top = () => grid.evaluate((e) => Math.round(e.scrollTop));
+  await expect.poll(top).toBe(3000);
+  await page.locator(".dataview").evaluate((el) => el.setAttribute("data-same", "yes"));
+  const same = async () => {
+    await expect(page.locator(".dataview")).toHaveAttribute("data-same", "yes");
+    await expect.poll(top).toBe(3000);
+  };
+  await beside(page, "The model beside it");
+  await same();
+  await drag(page, "Data view", "right", ["model", "data"]);
+  await same();
+  await drag(page, "Data view", "left", ["data", "model"]);
+  await same();
+  await closeSecond(page).click();
+  await expect(page.locator(".views")).toHaveCount(0);
+  await same();
+  await drag(page, "Model view", "left", ["model", "data"]);
+  await same();
 });
 
 /** Drags the divider as far as it goes: 1 to the end of the window, 0 to its start. */
@@ -321,27 +411,28 @@ async function divide(page: Page, to: 0 | 1) {
   // As far as it goes, and kept: what is asked next is about this layout.
   await expect.poll(async () => ((await activeProfile(page)).layout as { split?: { ratio: number } }).split?.ratio).toBeCloseTo(to ? 0.8 : 0.2, 2);
 }
-/** The controls of the second view's toolbar that don't get a click at their own middle, or
- * that are cut off. */
+/** The controls of the views' toolbars that don't get a click at their own middle, or that
+ * are cut off. */
 const missed = (page: Page) =>
-  page.locator(".toolbar", { has: page.locator(".view-close") }).evaluateAll((bars) => {
-    const bar = bars[0];
-    if (!bar) return ["no × in a toolbar"];
-    const box = bar.getBoundingClientRect();
-    const all = [...bar.querySelectorAll<HTMLElement>("button")].filter((b) => b.getBoundingClientRect().width > 0);
-    return all
-      .filter((b) => {
-        const r = b.getBoundingClientRect();
-        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return r.left < box.left || r.right > box.right || !at || !b.contains(at);
-      })
-      .map((b) => b.getAttribute("aria-label") || b.textContent);
+  page.locator(".view-area .toolbar").evaluateAll((bars) => {
+    if (!bars.some((b) => b.querySelector(".view-close"))) return ["no × in a toolbar"];
+    return bars.flatMap((bar) => {
+      const box = bar.getBoundingClientRect();
+      const all = [...bar.querySelectorAll<HTMLElement>("button")].filter((b) => b.getBoundingClientRect().width > 0);
+      return all
+        .filter((b) => {
+          const r = b.getBoundingClientRect();
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return r.left < box.left - 0.5 || r.right > box.right + 0.5 || !at || !b.contains(at);
+        })
+        .map((b) => `${bar.getAttribute("aria-label")}: ${b.getAttribute("aria-label") || b.textContent}`);
+    });
   });
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143 Safari/537.36";
 for (const locale of ["en", "da", "ar"])
   test(`every control of a view beside another can be pressed, however narrow it is (${locale})`, async ({ page: first, browser }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await openSample(first);
     const { layout } = await activeProfile(first);
     const page = await (await browser.newContext({ locale, userAgent: UA })).newPage();
@@ -352,15 +443,56 @@ for (const locale of ["en", "da", "ar"])
         await page.goto("/");
         const bar = kind === "report" ? page.locator(".view-area > .toolbar") : page.locator(`.view-slot.is-${kind} .toolbar`);
         await expect(bar).toBeVisible({ timeout: 30_000 });
-        for (const to of [1, 0] as const) {
-          await divide(page, to);
-          await expect.poll(() => missed(page), { message: `${width} ${kind} ${to}` }).toEqual([]);
+        // Beside each of the others, by the order of the left bar.
+        for (const [i, one] of ["report", "data", "model", "query"].entries()) {
+          if (one === kind && one !== "report") continue;
+          await page.locator(".rail nav button").nth(i).click();
+          await expect(page.locator(`.view-slot.is-${one}`).first()).toBeVisible();
+          await expect(page.locator(".view-slot")).toHaveCount(2);
+          for (const to of [1, 0] as const) {
+            await divide(page, to);
+            await expect.poll(() => missed(page), { message: `${width} ${one} and ${kind}, ${to}` }).toEqual([]);
+          }
         }
       }
     }
     await page.context().close();
     await coreRpc(first, { type: "setLayout", layout });
   });
+
+test("the × of a narrow report can be pressed with visuals selected, and the tools are under More", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await openSample(page);
+  await newPage(page, "Narrow here");
+  const types = page.getByRole("toolbar", { name: "Visual types" });
+  for (const n of [1, 2]) {
+    // With one selected, a type is given to that one.
+    await besideVisuals(page);
+    await types.getByRole("button", { name: "Card", exact: true }).click();
+    await expect(page.locator(".visual")).toHaveCount(n);
+  }
+  await drag(page, "Model view", "left", ["model", "report"]);
+  await divide(page, 1);
+  const more = page.locator(".view-slot.is-report .toolbar").getByRole("button", { name: "More" });
+  for (const selected of [1, 2]) {
+    // The one just added is selected; then both.
+    if (selected === 2) {
+      await divide(page, 0);
+      await besideVisuals(page);
+      await page.keyboard.press("ControlOrMeta+a");
+      await divide(page, 1);
+    }
+    await expect(page.locator(".visual.is-selected")).toHaveCount(selected);
+    await expect.poll(() => missed(page), { message: `${selected} selected` }).toEqual([]);
+    await more.click();
+    for (const tool of ["Bring to front", "Send to back", ...(selected === 2 ? ["Align left"] : [])]) await expect(page.getByRole("menuitem", { name: tool })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+  await shoot(page, "narrow-selected");
+  await closeSecond(page).click();
+  await expect(page.locator(".views")).toHaveCount(0);
+});
 
 test("Close & Apply applies when it is pressed in the narrowest view", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -396,7 +528,7 @@ test("undo and redo stay in the view that was last used", async ({ page }) => {
   await page.getByRole("button", { name: "Redo in the query editor" }).click();
   await expect(steps(page)).toHaveCount(before + 1);
   // Then the report: the card goes and comes back, the sort stays.
-  await page.locator(".view-slot.is-report .canvas-scroll, .view-slot.is-report .page-area, .view-slot.is-report main").first().click({ position: { x: 5, y: 60 } });
+  await besideVisuals(page);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(visuals).toBe(0);
   await expect(steps(page)).toHaveCount(before + 1);
@@ -408,7 +540,7 @@ test("undo and redo stay in the view that was last used", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Undo layout change" }).click();
   await expect(page.locator(".views")).toHaveCount(0);
   expect(await visuals()).toBe(1);
-  await page.locator(".view-slot.is-report .canvas-scroll, .view-slot.is-report .page-area, .view-slot.is-report main").first().click({ position: { x: 5, y: 60 } });
+  await besideVisuals(page);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(visuals).toBe(0);
   await expect(page.locator(".views")).toHaveCount(0);
@@ -422,17 +554,37 @@ test("undo and redo stay in the view that was last used", async ({ page }) => {
   await steps(page).first().click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(steps(page)).toHaveCount(before);
-  const p = (await core(page)).model.report.pages.find((x) => x.name === "Undo here")!;
-  await coreRpc(page, { type: "commit", label: "Delete page", changes: [{ op: "removePage", page: p.id }] });
+});
+
+test("undo stays with the view that was last used when the two change places", async ({ page }) => {
+  await openSample(page);
+  await newPage(page, "Swap here");
+  await beside(page, "Transform data beside it");
+  const before = await sort(page);
+  const visuals = async () => (await core(page)).model.report.pages.find((p) => p.name === "Swap here")?.visuals.length ?? -1;
+  await page.getByRole("toolbar", { name: "Visual types" }).getByRole("button", { name: "Card", exact: true }).click();
+  await expect.poll(visuals).toBe(1);
+  // The report was used last, and is the second now.
+  await drag(page, "Report view", "right", ["query", "report"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(visuals).toBe(0);
+  await expect(steps(page)).toHaveCount(before + 1);
+  // And the other way round.
+  await steps(page).first().click();
+  await drag(page, "Report view", "left", ["report", "query"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(steps(page)).toHaveCount(before);
+  expect(await visuals()).toBe(0);
 });
 
 test("Enter in the visuals' search adds the one that was named", async ({ page }) => {
   await openSample(page);
   await newPage(page, "Search here");
-  await page.getByRole("textbox", { name: "Search visuals" }).fill("KPI");
-  await page.keyboard.press("Enter");
+  for (const typed of ["KPI", "stacked column"]) {
+    await besideVisuals(page);
+    await page.getByRole("textbox", { name: "Search visuals" }).fill(typed);
+    await page.keyboard.press("Enter");
+  }
   const types = async () => (await core(page)).model.report.pages.find((p) => p.name === "Search here")!.visuals.map((v) => v.visualType);
-  await expect.poll(types).toEqual(["kpi"]);
-  const p = (await core(page)).model.report.pages.find((x) => x.name === "Search here")!;
-  await coreRpc(page, { type: "commit", label: "Delete page", changes: [{ op: "removePage", page: p.id }] });
+  await expect.poll(types).toEqual(["kpi", "stackedColumnChart"]);
 });

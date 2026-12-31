@@ -191,8 +191,14 @@ test("a table asked for in the Data view is in the model, and shows its new rows
   await page.locator(".dataview .dvn-scroller").click({ position: { x: 240, y: 50 } });
   await page.mouse.move(5, 5);
   const five = () => Promise.all([1, 2, 3, 4, 5].map(row));
-  await expect.poll(async () => new Set(await five()).size, { timeout: 10_000 }).toBe(5);
-  await page.waitForTimeout(300);
+  // Drawn, and drawn the same twice over: nothing is still on its way.
+  let last = "";
+  await expect.poll(async () => {
+    const now = await five();
+    const still = now.join() === last;
+    last = now.join();
+    return still && new Set(now).size;
+  }, { timeout: 10_000 }).toBe(5);
   const [online, america, europe, asia, none] = (await five()) as [string, string, string, string, string];
   await expect(chip(page)).toContainText("Region Summary");
 

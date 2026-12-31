@@ -85,6 +85,8 @@ export function reportToolbar(selected: number, interactions: boolean): { groups
     { icons: "add" },
     { icons: "panes" },
     { more: "toolbar-format-painter" },
+    { tuck: "order" },
+    { tuck: "align" },
   ];
   return {
     groups,
