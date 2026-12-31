@@ -1,8 +1,8 @@
 // Settings: what is set for charted on this computer, one row each, with the way to change
-// it. Each row opens the dialog that has the setting (themes, AI setup, the folder for new
-// projects, updates): those are also reached from where they are used.
+// it. The folder for new projects and the daily look for updates are changed right here; the
+// themes and the AI setup open their own dialogs. All are also reached from where they are used.
 import { CircleArrowUp, FolderCog, type LucideIcon, Palette, Sparkles } from "lucide-react";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { create } from "zustand";
 import { chip } from "../agent/setup";
 import type { UpdateStatus } from "../bridge/generated/UpdateStatus";
@@ -14,7 +14,9 @@ import { type Look, useApp } from "../state/app";
 import { useUpdates } from "../state/updates";
 import type { CommandId } from "./catalog";
 import { useCommands } from "./commandViews";
+import { PickProjectsFolder, ProjectsFolderNotes } from "./ProjectFolder";
 import { runCommand } from "./shortcuts";
+import { AutomaticUpdates } from "./Updates";
 
 export const useSettings = create<{ open: boolean; set(open: boolean): void }>((set) => ({ open: false, set: (open) => set({ open }) }));
 
@@ -28,8 +30,7 @@ export function themeWords(look: Look, desktop: string | null | undefined, t: T)
 
 function updateWords(s: UpdateStatus | null, t: T): string {
   if (!s) return "";
-  if (s.found) return t("Version %1 is out. You have %2.", s.found, s.current);
-  return s.automatic ? t("Version %1. Looks for a newer one once a day.", s.current) : t("Version %1. Looks for a newer one only when you ask.", s.current);
+  return s.found ? t("Version %1 is out. You have %2.", s.found, s.current) : t("Version %1", s.current);
 }
 
 export function SettingsDialog() {
@@ -54,11 +55,11 @@ function Rows() {
   const agent = agents?.agents.find((a) => a.name === agents.agent);
   const state = agent && chip(agent, agents!.checking);
   const ai = agent ? `${agent.label} · ${t(state!.text, ...state!.args)}` : agents && !agents.checking ? t("No agent is set up") : t("Checking…");
-  const rows: { id: CommandId; icon: LucideIcon; label: string; now: string; path?: boolean }[] = [
+  const rows: { id: CommandId; icon: LucideIcon; label: string; now: string; path?: boolean; more?: ReactNode }[] = [
     { id: "themes", icon: Palette, label: msg("Themes"), now: themeWords(look, desktop, t) },
     { id: "ai-setup", icon: Sparkles, label: msg("AI setup"), now: ai },
-    { id: "projects-folder", icon: FolderCog, label: msg("Folder for new projects"), now: folder, path: true },
-    { id: "check-updates", icon: CircleArrowUp, label: msg("Updates"), now: updateWords(updates, t) },
+    { id: "projects-folder", icon: FolderCog, label: msg("Folder for new projects"), now: folder, path: true, more: <ProjectsFolderNotes /> },
+    { id: "check-updates", icon: CircleArrowUp, label: msg("Updates"), now: updateWords(updates, t), more: updates && <AutomaticUpdates automatic={updates.automatic} /> },
   ];
   return (
     <Dialog
@@ -86,19 +87,24 @@ function Rows() {
                 <span id={`settings-${r.id}-now`} className="settings-now" title={r.path ? r.now : undefined} dir={r.path ? "ltr" : undefined}>
                   {r.now}
                 </span>
+                {r.more}
               </span>
-              <Button
-                size="sm"
-                aria-label={t("Change: %1", t(r.label))}
-                aria-describedby={`settings-${r.id}-now`}
-                onPress={() => {
-                  close();
-                  // Once this dialog has given the keyboard back.
-                  setTimeout(() => runCommand(r.id), 0);
-                }}
-              >
-                {r.id === "check-updates" ? t("Check…") : t("Change…")}
-              </Button>
+              {r.id === "projects-folder" ? (
+                <PickProjectsFolder aria-label={t("Change: %1", t(r.label))} aria-describedby={`settings-${r.id}-now`} />
+              ) : (
+                <Button
+                  size="sm"
+                  aria-label={r.id === "check-updates" ? undefined : t("Change: %1", t(r.label))}
+                  aria-describedby={`settings-${r.id}-now`}
+                  onPress={() => {
+                    close();
+                    // Once this dialog has given the keyboard back.
+                    setTimeout(() => runCommand(r.id), 0);
+                  }}
+                >
+                  {r.id !== "check-updates" ? t("Change…") : updates?.found ? t("Details…") : t("Check now")}
+                </Button>
+              )}
             </li>
           ))}
       </ul>

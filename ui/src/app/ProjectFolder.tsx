@@ -67,13 +67,14 @@ function SyncNote({ folder }: { folder: string }) {
   );
 }
 
-function Pick({ onPick }: { onPick(dir: string): void }) {
+function Pick({ onPick, ...aria }: { onPick(dir: string): void; "aria-label"?: string; "aria-describedby"?: string }) {
   const { t } = useT();
   return (
     <Button
+      {...aria}
       size="sm"
-      variant="ghost"
-      icon={<FolderOpen size={14} />}
+      variant={aria["aria-label"] ? "secondary" : "ghost"}
+      icon={aria["aria-label"] ? undefined : <FolderOpen size={14} />}
       onPress={async () => {
         const picked = await transport.pick({ title: t("Choose where to create the project"), directory: true, create: true });
         if (picked) onPick(picked);
@@ -110,6 +111,31 @@ export function ProjectFolder({ name, choice, onChoice }: { name: string; choice
   );
 }
 
+/** Sets the folder for good, or with null the usual one. */
+const setFolder = (dir: string | null) => void useApp.getState().rpc({ type: "setProjectsDir", dir });
+
+/** Settings' button that chooses the folder. */
+export function PickProjectsFolder(aria: { "aria-label": string; "aria-describedby": string }) {
+  return <Pick {...aria} onPick={setFolder} />;
+}
+
+/** What there is to say about the folder that is set: who uploads it, and the way back. */
+export function ProjectsFolderNotes() {
+  const { t } = useT();
+  const folder = useApp((s) => s.state?.projectsFolder);
+  if (!folder) return null;
+  return (
+    <>
+      <SyncNote folder={folder.path} />
+      {folder.path !== folder.usual && (
+        <Button size="sm" className="folder-usual" onPress={() => setFolder(null)}>
+          {t("Go back to %1", folder.usual)}
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** Whether "Folder for new projects…" is open. */
 export const useProjectsFolder = create<{ open: boolean; set(open: boolean): void }>((set) => ({ open: false, set: (open) => set({ open }) }));
 
@@ -117,7 +143,6 @@ export function ProjectsFolderDialog() {
   const { t } = useT();
   const { open, set } = useProjectsFolder();
   const folder = useApp((s) => s.state?.projectsFolder);
-  const rpc = useApp((s) => s.rpc);
   if (!open || !folder) return null;
   return (
     <Dialog
@@ -136,14 +161,9 @@ export function ProjectsFolderDialog() {
           <span className="new-project-path" title={folder.path} dir="ltr">
             {folder.path}
           </span>
-          <Pick onPick={(dir) => void rpc({ type: "setProjectsDir", dir })} />
+          <Pick onPick={setFolder} />
         </div>
-        <SyncNote folder={folder.path} />
-        {folder.path !== folder.usual && (
-          <Button size="sm" className="folder-usual" onPress={() => void rpc({ type: "setProjectsDir", dir: null })}>
-            {t("Go back to %1", folder.usual)}
-          </Button>
-        )}
+        <ProjectsFolderNotes />
         <p className="new-project-hint">{t("New projects, samples and imports each get a folder of their own in here. Projects you already have stay where they are.")}</p>
       </div>
     </Dialog>

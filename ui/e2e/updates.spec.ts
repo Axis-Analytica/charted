@@ -111,6 +111,16 @@ test("turned off, charted asks only when told to", async ({ page }) => {
   await open(page);
   await expect(dialog(page)).toContainText("Version 9.9.9 is available");
   await expect(auto).not.toBeChecked();
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  // Settings has the same switch.
+  await page.keyboard.press("ControlOrMeta+,");
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const same = settings.getByRole("checkbox", { name: "Check for updates automatically" });
+  await expect(same).not.toBeChecked();
+  await same.check();
+  await expect.poll(() => JSON.parse(readFileSync(kept, "utf8")).automatic).toBe(true);
+  await expect(settings).toBeVisible();
+  await shot(page, "settings-updates");
 });
 
 for (const [kind, says] of [

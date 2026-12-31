@@ -1,6 +1,8 @@
 // What came before the beta: the three looks of the visual gallery, Settings and About in the
 // left bar, unapplied changes in Transform data asked about, and views dragged onto the page.
 import { expect, type Page, test } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { coreRpc, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
@@ -95,10 +97,26 @@ test("Settings and About are at the bottom of the left bar, also in a low window
   await expect(themes).toBeHidden();
   await page.keyboard.press("ControlOrMeta+,");
   await expect(row("Themes")).toContainText("Pine");
-  await settings.getByRole("button", { name: "Change: Folder for new projects" }).click();
-  await expect(page.getByRole("dialog", { name: "Folder for new projects" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("ControlOrMeta+,");
+  // The folder is chosen right here, and so is the way back.
+  const folder = row("Folder for new projects");
+  const elsewhere = join(process.env.CHARTED_E2E_TMP!, "settings-folder");
+  mkdirSync(elsewhere, { recursive: true });
+  await page.evaluate((p) => {
+    (window as unknown as { __chartedPick: () => string }).__chartedPick = () => p;
+  }, elsewhere);
+  await folder.getByRole("button", { name: "Change: Folder for new projects" }).click();
+  await expect(folder).toContainText("settings-folder");
+  await expect(settings).toBeVisible();
+  // A long path gives way, not the buttons (they once stood outside the window).
+  const inside = (await settings.boundingBox())!;
+  for (const b of await settings.getByRole("button").all()) {
+    const box = (await b.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(inside.x + inside.width - 12);
+  }
+  await shoot(page, "settings-folder");
+  await folder.getByRole("button", { name: /^Go back to/ }).click();
+  await expect(folder).not.toContainText("settings-folder");
+  await expect(folder.getByRole("button", { name: /^Go back to/ })).toHaveCount(0);
   await settings.getByRole("button", { name: "Change: AI setup" }).click();
   await expect(page.getByRole("dialog", { name: "AI setup" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -121,6 +139,7 @@ test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   await page.goto("/");
   await coreRpc(page, { type: "setAppTheme", theme: null });
+  await coreRpc(page, { type: "setProjectsDir", dir: null });
   await page.close();
 });
 

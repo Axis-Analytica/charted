@@ -112,13 +112,21 @@ export function UpdatesDialog() {
             {t("What's new in %1", found)} <ArrowUpRight size={12} />
           </button>
         )}
-        <label className="check-row updates-auto">
-          <input type="checkbox" checked={status.automatic} onChange={(e) => setAutomatic(e.target.checked)} />
-          <span>{t("Check for updates automatically")}</span>
-        </label>
+        <AutomaticUpdates automatic={status.automatic} />
         <p className="field-hint">{t("At most once a day, charted asks GitHub for the number of the latest version. It sends nothing about you or your projects, and downloads nothing until you say so.")}</p>
       </div>
     </Dialog>
+  );
+}
+
+/** The switch for the daily look, here and in Settings. */
+export function AutomaticUpdates({ automatic }: { automatic: boolean }) {
+  const { t } = useT();
+  return (
+    <label className="check-row updates-auto">
+      <input type="checkbox" checked={automatic} onChange={(e) => setAutomatic(e.target.checked)} />
+      <span>{t("Check for updates automatically")}</span>
+    </label>
   );
 }
 
