@@ -1011,7 +1011,10 @@ fn calculation_items_can_use_the_groups_other_items() {
             search: None,
             roles: vec![],
         });
-        assert!(asked.is_err_and(|e| e.message.contains(name)), "{name}");
+        assert!(
+            asked.as_ref().is_err_and(|e| e.message.contains(name)),
+            "{name}: {asked:?}"
+        );
     }
     let (unread, formats) = charted_core::calcgroups::limits(s.model());
     assert_eq!(unread, ["Time[Round]", "Time[Odd]"]);
@@ -1619,15 +1622,15 @@ fn chain(n: usize) -> String {
     format!("VAR v0 = [Total Sales] / 1000000\n{steps}RETURN v{n}")
 }
 
-/// The SQL of a variable is written wherever it is used, so a chain of them doubles with each.
-/// An epidemic an agent modelled this way came to hundreds of megabytes of SQL, and reading
-/// it took all the memory the computer had. It is refused before it gets anywhere near.
+/// The SQL of a variable used to be written wherever it was used, so a chain of them doubled
+/// with each. An epidemic an agent modelled this way came to hundreds of megabytes of SQL, and
+/// reading it took all the memory the computer had. The values are worked out here as well.
 #[test]
-fn a_formula_whose_sql_would_fill_the_memory_is_refused() {
+fn a_long_chain_of_variables_is_worked_out_in_little_sql() {
     let s = Sample::new();
     let table = s.model().table_by_name("Sales").unwrap().id.clone();
     let ask = |expression: String| {
-        explain(
+        let e = explain(
             &s,
             ExplainRequest {
                 page: Some(s.page.clone()),
@@ -1639,12 +1642,100 @@ fn a_formula_whose_sql_would_fill_the_memory_is_refused() {
                 ..Default::default()
             },
         )
+        .unwrap();
+        let sql = e.value_sql.unwrap().len();
+        (e.result.unwrap().parse::<f64>().unwrap(), sql)
     };
-    let e = ask(chain(6)).unwrap();
-    let got: f64 = e.result.unwrap().parse().unwrap();
-    assert!(got > 0.0 && got <= 1.0, "{got}");
-    for n in [14, 40] {
-        let e = ask(chain(n)).unwrap_err();
-        assert!(e.message.contains("too large to work out"), "{}", e.message);
+    let (start, _) = ask("[Total Sales] / 1000000".into());
+    let want = |n: usize| (0..n).fold(start, |v, _| 1.0 - (-start * v).exp());
+    for n in [3, 14, 40] {
+        let (got, sql) = ask(chain(n));
+        let want = want(n);
+        assert!((got - want).abs() < 1e-9, "{n}: {got}, not {want}");
+        assert!(sql < 200_000, "{n}: {sql} characters of SQL");
     }
+    // What the agent built on it: the most new cases of any day, each value used many times.
+    let day = format!(
+        "VAR K = 1000000 * ( {} ) VAR Rate = 0.3 VAR X = IF ( K > 0, EXP ( - Rate * ( 60 - LN ( K / 50 ) / Rate ) ), 0 ) \
+         RETURN IF ( K > 0, K * Rate * X / ( ( 1 + X ) * ( 1 + X ) ), 0 )",
+        chain(14)
+    );
+    let k = 1e6 * want(14);
+    let x = (-0.3 * (60.0 - (k / 50.0).ln() / 0.3)).exp();
+    let want = k * 0.3 * x / ((1.0 + x) * (1.0 + x));
+    let (got, sql) = ask(day);
+    assert!((got - want).abs() < 1e-6 * want, "{got}, not {want}");
+    assert!(sql < 200_000, "{sql} characters of SQL");
+    // Beside each value of a visual, and once per row of an iterator.
+    let (got, sql) = ask(format!(
+        "SUMX ( VALUES ( Product[Category] ), {} )",
+        chain(14)
+    ));
+    assert!(got > 0.0 && got < 100.0 && sql < 400_000, "{got}, {sql}");
+}
+
+/// A long value that fails is an error only where the formula uses it.
+#[test]
+fn a_long_value_that_fails_is_an_error_only_where_it_is_used() {
+    let s = Sample::new();
+    let table = s.model().table_by_name("Sales").unwrap().id.clone();
+    let ask = |test: &str| {
+        let bad = format!("( {} ) + ERROR ( \"boom\" )", chain(14));
+        explain(
+            &s,
+            ExplainRequest {
+                page: Some(s.page.clone()),
+                draft: Some(MeasureDraft {
+                    table: table.clone(),
+                    measure: None,
+                    expression: format!("IF ( {test}, {bad}, 7 )"),
+                }),
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(ask("1 > 2").unwrap().result.as_deref(), Some("7"));
+    let used = ask("1 < 2");
+    assert!(used.is_err() || used.unwrap().result.is_none());
+}
+
+/// An error is caught wherever it is in the formula. DuckDB drops an expression with no type
+/// of its own from inside a sum or a division, and the error was one.
+#[test]
+fn an_error_inside_arithmetic_is_caught() {
+    let s = Sample::new();
+    let table = s.model().table_by_name("Sales").unwrap().id.clone();
+    let mut wrong = Vec::new();
+    for part in [
+        "ERROR ( \"x\" )",
+        "1 + ERROR ( \"x\" )",
+        "[Total Sales] + ERROR ( \"x\" )",
+        "[Total Sales] - ERROR ( \"x\" )",
+        "[Total Sales] * ERROR ( \"x\" )",
+        "[Total Sales] / ERROR ( \"x\" )",
+        "[Total Sales] ^ ERROR ( \"x\" )",
+        "ERROR ( \"x\" ) & \"a\"",
+        "IF ( [Total Sales] > ERROR ( \"x\" ), 1, 2 )",
+        "IF ( [Total Sales] > 0 && ERROR ( \"x\" ), 1, 2 )",
+        "BLANK () / VALUE ( \"none\" )",
+    ] {
+        let e = explain(
+            &s,
+            ExplainRequest {
+                page: Some(s.page.clone()),
+                draft: Some(MeasureDraft {
+                    table: table.clone(),
+                    measure: None,
+                    expression: format!("IF ( ISERROR ( {part} ), 5, 6 )"),
+                }),
+                ..Default::default()
+            },
+        );
+        match e {
+            Ok(e) if e.result.as_deref() == Some("5") => {}
+            Ok(e) => wrong.push(format!("{part}: {:?}", e.result)),
+            Err(e) => wrong.push(format!("{part}: {}", e.message)),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

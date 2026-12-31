@@ -188,7 +188,10 @@ pub fn write(
     let part = Part::beside(target)?;
     // Before the query, which can take a while: a folder that can't be written to.
     std::fs::File::create(&part.path).map_err(|e| cannot_write(target, &e))?;
-    conn.execute_batch(&format!("CREATE TEMP TABLE charted_export AS {query}"))?;
+    conn.execute_batch(&format!(
+        "CREATE TEMP TABLE charted_export AS {}",
+        crate::db::fits(query)?
+    ))?;
     check()?;
     let sources = describe(conn)?;
     if sources.len() != columns.len() {

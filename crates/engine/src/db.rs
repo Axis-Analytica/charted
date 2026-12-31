@@ -29,15 +29,55 @@ pub enum DbError {
     Export(String),
     #[error("cancelled")]
     Cancelled,
+    #[error(transparent)]
+    TooLong(#[from] TooLong),
 }
+
+/// The longest SQL that is run. DuckDB takes 200 to 400 times the memory of the text to
+/// read it, outside its own memory limit, so a runaway statement could take the whole
+/// computer down. This much is up to 3 GB.
+const MAX_SQL: usize = 8_000_000;
+
+/// `sql`, if it isn't too long to read (`MAX_SQL`). Whatever hands DuckDB SQL that was
+/// built from a formula, a query or a table goes through this.
+pub(crate) fn fits(sql: &str) -> Result<&str, TooLong> {
+    match sql.len() {
+        0..=MAX_SQL => Ok(sql),
+        _ => Err(TooLong),
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "this is too large to work out: it would take most of the computer's memory. Split it into smaller parts, or load the data from a file"
+)]
+pub struct TooLong;
 
 #[derive(Debug, Clone, Default)]
 pub struct DbOptions {
-    /// DuckDB memory limit, e.g. "4GB". Defaults to half of physical memory.
+    /// DuckDB memory limit, e.g. "4GB". Defaults to a quarter of the computer's memory
+    /// (`quarter_of_memory`); what needs more uses `temp_directory`.
     pub memory_limit: Option<String>,
     /// Where DuckDB may spill when a query exceeds the memory limit.
     pub temp_directory: Option<PathBuf>,
     pub threads: Option<usize>,
+}
+
+/// The limit for a quarter of the computer's memory, from DuckDB's default ("19.1 GiB"),
+/// which is 80 % of it. At least 1 GiB.
+fn quarter_of_memory(default: &str) -> Option<String> {
+    let (n, unit) = default.trim().split_once(' ')?;
+    let mib = match unit {
+        "KiB" => 1.0 / 1024.0,
+        "MiB" => 1.0,
+        "GiB" => 1024.0,
+        "TiB" => 1024.0 * 1024.0,
+        _ => return None,
+    };
+    let all = n.parse::<f64>().ok()? * mib / 0.8;
+    // A computer with hardly any keeps DuckDB's own.
+    let limit = (all / 4.0).max(1024.0).min(all * 0.8);
+    Some(format!("{limit:.0}MiB"))
 }
 
 /// A column as DuckDB describes it.
@@ -66,7 +106,7 @@ pub fn interruptible<T, E>(
 
 /// Each row of `from` (`(SELECT …) AS q`) as a JSON object.
 pub fn json_rows(conn: &Connection, from: &str) -> Result<Vec<String>, DbError> {
-    let mut stmt = conn.prepare(&format!("SELECT to_json(q)::VARCHAR FROM {from}"))?;
+    let mut stmt = conn.prepare(&format!("SELECT to_json(q)::VARCHAR FROM {}", fits(from)?))?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -421,6 +461,15 @@ impl Database {
         if let Some(n) = options.threads {
             setup.push_str(&format!("SET threads = {n};"));
         }
+        if options.memory_limit.is_none() {
+            // DuckDB's own default is 80 % of the memory, which leaves too little for the
+            // rest of the computer.
+            let own: String =
+                conn.query_row("SELECT current_setting('memory_limit')", [], |r| r.get(0))?;
+            if let Some(limit) = quarter_of_memory(&own) {
+                setup.push_str(&format!("SET memory_limit = {};", sql::string(&limit)));
+            }
+        }
         conn.execute_batch(&setup)?;
         // FORMAT "General Number" and `"" & number`. The compiler emits this name;
         // the body is the same function the interpreter calls.
@@ -462,7 +511,7 @@ impl Database {
     }
 
     pub fn execute(&self, sql: &str) -> Result<(), DbError> {
-        Ok(self.lock().execute_batch(sql)?)
+        Ok(self.lock().execute_batch(fits(sql)?)?)
     }
 
     pub fn arrow(&self, sql: &str) -> Result<Vec<u8>, DbError> {
@@ -532,12 +581,14 @@ impl Database {
     }
 
     pub fn query_u64(&self, sql: &str) -> Result<u64, DbError> {
-        Ok(self.lock().query_row(sql, [], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self
+            .lock()
+            .query_row(fits(sql)?, [], |r| r.get::<_, i64>(0))? as u64)
     }
 
     /// The one value of a query, as text; `None` for NULL.
     pub fn query_text(&self, sql: &str) -> Result<Option<String>, DbError> {
-        Ok(self.lock().query_row(sql, [], |r| r.get(0))?)
+        Ok(self.lock().query_row(fits(sql)?, [], |r| r.get(0))?)
     }
 
     pub fn table_exists(&self, table: &str) -> Result<bool, DbError> {
@@ -553,7 +604,7 @@ impl Database {
     /// Columns of a table or of any SELECT, in order.
     pub fn describe(&self, relation_sql: &str) -> Result<Vec<ColumnInfo>, DbError> {
         let conn = self.lock();
-        let mut stmt = conn.prepare(&format!("DESCRIBE {relation_sql}"))?;
+        let mut stmt = conn.prepare(&format!("DESCRIBE {}", fits(relation_sql)?))?;
         let rows = stmt.query_map([], |r| {
             Ok(ColumnInfo {
                 name: r.get(0)?,
@@ -597,7 +648,7 @@ pub fn text_rows(
     sql: &str,
     columns: usize,
 ) -> Result<Vec<Vec<Option<String>>>, DbError> {
-    let mut stmt = conn.prepare(sql)?;
+    let mut stmt = conn.prepare(fits(sql)?)?;
     let rows = stmt.query_map([], |r| (0..columns).map(|i| r.get(i)).collect())?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -605,6 +656,58 @@ pub fn text_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duckdb_leaves_most_of_the_memory_to_others() {
+        assert_eq!(quarter_of_memory("19.1 GiB").unwrap(), "6112MiB");
+        assert_eq!(quarter_of_memory("3.2 GiB").unwrap(), "1024MiB");
+        assert_eq!(quarter_of_memory("800.0 MiB").unwrap(), "800MiB");
+        assert_eq!(quarter_of_memory("a lot"), None);
+        let limit = |o: &DbOptions| {
+            let db = Database::open(None, o).unwrap();
+            db.query_text("SELECT current_setting('memory_limit')")
+                .unwrap()
+                .unwrap()
+        };
+        let own: String = Connection::open_in_memory()
+            .unwrap()
+            .query_row("SELECT current_setting('memory_limit')", [], |r| r.get(0))
+            .unwrap();
+        assert_ne!(limit(&DbOptions::default()), own);
+        let asked = DbOptions {
+            memory_limit: Some("1GiB".into()),
+            ..Default::default()
+        };
+        assert_eq!(limit(&asked), "1.0 GiB");
+    }
+
+    /// Every way in refuses it before DuckDB sees it.
+    #[test]
+    fn sql_that_would_fill_the_memory_is_refused() {
+        let db = Database::open(None, &DbOptions::default()).unwrap();
+        let long = format!("SELECT 1 AS a -- {}", "x".repeat(MAX_SQL));
+        let limit = std::time::Duration::from_secs(5);
+        let conn = db.connection().unwrap();
+        let refused = [
+            db.execute(&long).err(),
+            db.arrow(&long).err(),
+            db.json_rows(&long, None).err(),
+            db.json_rows_within(&long, limit, &|| false).err(),
+            db.csv(&long).err(),
+            db.query_u64(&long).err(),
+            db.query_text(&long).err(),
+            db.describe(&long).err(),
+            db.materialise("t", &long).err(),
+            text_rows(&conn, &long, 1).err(),
+            // A chart's own path (`api::DataJob`).
+            query_arrow_ipc(&conn, &long).err().map(DbError::from),
+        ];
+        for (i, e) in refused.iter().enumerate() {
+            let said = e.as_ref().map(|e| e.to_string());
+            assert_eq!(said, Some(TooLong.to_string()), "{i}");
+        }
+        assert!(db.execute(&long[..MAX_SQL]).is_ok());
+    }
 
     #[test]
     fn materialises_and_describes() {

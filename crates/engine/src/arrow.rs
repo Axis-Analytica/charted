@@ -7,11 +7,13 @@ pub enum ArrowError {
     Query(#[from] duckdb::Error),
     #[error("could not encode Arrow IPC: {0}")]
     Encode(String),
+    #[error(transparent)]
+    TooLong(#[from] crate::db::TooLong),
 }
 
 /// Runs `sql` and encodes every result batch as one Arrow IPC stream.
 pub fn query_arrow_ipc(conn: &Connection, sql: &str) -> Result<Vec<u8>, ArrowError> {
-    let mut stmt = conn.prepare(sql)?;
+    let mut stmt = conn.prepare(crate::db::fits(sql)?)?;
     let batches = stmt.query_arrow([])?;
     let schema = batches.get_schema();
     let mut out = Vec::new();
