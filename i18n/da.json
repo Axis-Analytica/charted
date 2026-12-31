@@ -2207,5 +2207,9 @@
   "Look for relationships that are missing or wrong, and suggest what to change.": "Find relationer, der mangler eller er forkerte, og foreslå, hvad der skal ændres.",
   "Add the measures a sales report would need.": "Tilføj de målinger, en salgsrapport har brug for.",
   "Leave out what is open": "Udelad det, der er åbent",
-  "Transform data has changes of yours. Apply or discard those first.": "Transformér data har ændringer, du har lavet. Anvend eller kassér dem først."
+  "Transform data has changes of yours. Apply or discard those first.": "Transformér data har ændringer, du har lavet. Anvend eller kassér dem først.",
+  "about %1 at API prices": "ca. %1 til API-priser",
+  "About this cost": "Om denne pris",
+  "Claude Code worked this out from the prices of Anthropic's API.": "Claude Code har regnet det ud fra priserne på Anthropics API.",
+  "If you use Claude Code with a Claude plan, such as Pro or Max, your plan can cover the request: it then counts towards the plan's limits, and this amount isn't charged. With an API key, it is about what you pay.": "Bruger du Claude Code med et Claude-abonnement, f.eks. Pro eller Max, kan abonnementet dække anmodningen: Så tæller den med i abonnementets grænser, og beløbet opkræves ikke. Med en API-nøgle er det omtrent det, du betaler."
 }

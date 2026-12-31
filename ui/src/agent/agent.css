@@ -30,9 +30,15 @@
 .agent-confirm p { margin: 0 0 6px; }
 .agent-confirm-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .agent-answer { color: var(--fg-faint); font-size: var(--text-xs); }
-.agent-turn-foot { display: flex; align-items: center; gap: 8px; min-height: 26px; color: var(--fg-faint); font-size: var(--text-xs); }
+.agent-turn-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 26px; color: var(--fg-faint); font-size: var(--text-xs); }
 .agent-working { display: inline-flex; align-items: center; gap: 6px; }
 .agent-failed { color: var(--danger); }
+.agent-cost { padding: 1px 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.agent-cost:hover { color: var(--fg); }
+.agent-cost-why { max-width: 300px; padding: 10px 12px; font-size: var(--text-sm); line-height: 1.45; }
+.agent-cost-why [role="dialog"] { outline: none; }
+.agent-cost-why p { margin: 0; }
+.agent-cost-why p + p { margin-top: 6px; }
 .agent-note { margin: 0; color: var(--fg-faint); font-size: var(--text-xs); }
 .agent-draft { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
 .agent-draft > svg { flex: none; color: var(--accent-text); }

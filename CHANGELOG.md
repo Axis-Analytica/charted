@@ -225,6 +225,8 @@ afterwards from the Git history and the docs.
 
 ### Changed
 
+- What an agent's request cost reads "about $1.19 at API prices", and says when pressed that your
+  own plan can cover it. It was a bare amount.
 - Panes begin in new places: Visualizations and Filters on the left, Fields on the right and the
   agent along the bottom, where a page leaves room. Bookmarks, Selection and Sync slicers open as
   tabs with Fields. Whoever moved, resized or closed a pane keeps their layout, and so does every

@@ -2287,5 +2287,9 @@
   "Look for relationships that are missing or wrong, and suggest what to change.": "ابحث عن العلاقات الناقصة أو الخاطئة، واقترح ما يجب تغييره.",
   "Add the measures a sales report would need.": "أضف المقاييس التي يحتاجها تقرير مبيعات.",
   "Leave out what is open": "استبعاد ما هو مفتوح",
-  "Transform data has changes of yours. Apply or discard those first.": "في تحويل البيانات تغييرات أجريتها أنت. طبّقها أو تجاهلها أولًا."
+  "Transform data has changes of yours. Apply or discard those first.": "في تحويل البيانات تغييرات أجريتها أنت. طبّقها أو تجاهلها أولًا.",
+  "about %1 at API prices": "نحو %1 بأسعار واجهة API",
+  "About this cost": "حول هذه التكلفة",
+  "Claude Code worked this out from the prices of Anthropic's API.": "حسب Claude Code هذا المبلغ من أسعار واجهة API من Anthropic.",
+  "If you use Claude Code with a Claude plan, such as Pro or Max, your plan can cover the request: it then counts towards the plan's limits, and this amount isn't charged. With an API key, it is about what you pay.": "إذا كنت تستخدم Claude Code مع اشتراك Claude مثل Pro أو Max، فقد يغطي اشتراكك الطلب: يُحتسب عندئذٍ ضمن حدود الاشتراك ولا يُحصَّل هذا المبلغ. أما مع مفتاح API فهو تقريبًا ما تدفعه."
 }

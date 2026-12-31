@@ -79,7 +79,16 @@ test("the agent builds a page live, and the request undoes in one step", async (
   await expect(turn.locator(".agent-text")).toContainText("Built the page Agent e2e");
   // Replies are markdown.
   await expect(turn.locator(".agent-text strong")).toHaveText("Agent e2e");
-  await expect(turn.locator(".agent-cost")).toContainText("$0.01");
+  // The cost says what kind of cost it is, and the keyboard reaches the explanation.
+  const cost = turn.getByRole("button", { name: "about $0.01 at API prices" });
+  await cost.focus();
+  await page.keyboard.press("Enter");
+  const why = page.getByRole("dialog", { name: "About this cost" });
+  await expect(why).toContainText("your plan can cover the request");
+  if (shots) await page.waitForTimeout(400).then(() => page.screenshot({ path: `${shots}/cost.png` }));
+  await page.keyboard.press("Escape");
+  await expect(why).toHaveCount(0);
+  await expect(cost).toBeFocused();
   if (shots) await page.screenshot({ path: `${shots}/m7-agent.png` });
   // A step selects what it made.
   await steps.nth(3).locator(".agent-step-text").click();
