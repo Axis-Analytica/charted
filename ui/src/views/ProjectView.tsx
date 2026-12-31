@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import { useT } from "../i18n";
-import { Button } from "../kit/Button";
+import { X } from "lucide-react";
+import { Button, IconButton } from "../kit/Button";
 import { Banner, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { toast } from "../state/toasts";
@@ -92,6 +93,11 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   // A report on screen has the Agent pane among its own.
   const noReport = view !== "report" && second !== "report" ? view : null;
   const views = useRef<HTMLDivElement>(null);
+  const closeSecond = async () => {
+    if (!(await setLayout((l) => ({ ...l, split: undefined })))) return;
+    // The button is gone: the keyboard goes to the view that stays.
+    document.querySelector<HTMLElement>(`[data-view-button="${view}-view"] button`)?.focus();
+  };
   const dragDivider = (e: React.PointerEvent) => {
     const box = views.current?.getBoundingClientRect();
     if (!box || !split) return;
@@ -212,7 +218,10 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
                   {render(view, 0)}
                 </div>
                 <div className="view-divider" role="separator" aria-orientation="vertical" aria-label={t("Resize the views")} onPointerDown={dragDivider} />
-                <div className={`view-slot is-${second}`} style={{ flex: `${1 - split!.ratio} 1 0` }}>
+                <div className={`view-slot can-close is-${second}`} style={{ flex: `${1 - split!.ratio} 1 0` }}>
+                  <div className={`view-close ${shared ? "is-over" : ""}`}>
+                    <IconButton label={t("Close this view")} icon={<X size={15} />} onPress={() => void closeSecond()} />
+                  </div>
                   {!shared && toolbar(second, 1)}
                   {render(second, 1)}
                 </div>

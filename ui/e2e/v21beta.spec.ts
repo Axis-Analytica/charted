@@ -64,14 +64,14 @@ test("the visual gallery as icons, as names, and with what each is good for", as
   await page.keyboard.press("Escape");
   await expect(gallery.locator(".viz-type").nth(5)).toBeVisible();
 
-  // Remembered on this computer.
-  await page.reload();
   // What a visual is good for is searched too, also where only the icons show.
   await page.getByRole("textbox", { name: "Search visuals" }).fill("long names");
   await expect(gallery.locator(".viz-type")).toHaveCount(1);
   await expect(bar).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // Remembered on this computer.
+  await page.reload();
   await expect(bar).toContainText("Ranking, or groups with long names");
   await looks.getByRole("button", { name: "Icons", exact: true }).click();
   await expect(bar).toHaveText("");
@@ -272,8 +272,34 @@ test("a view dragged from the left bar opens on the side of the page it is let g
   await page.mouse.up();
   await expect.poll(shown).toEqual(["is-model", "is-report"]);
 
-  // The menu puts it back.
-  await button("Report view").click();
+  // The second view closes with its own ×, whichever it is, and the keyboard has a place to go.
+  const close = page.locator(".view-slot").nth(1).getByRole("button", { name: "Close this view" });
+  for (const [name, is] of [["Model view", "is-model"], ["Data view", "is-data"], ["Transform data", "is-query"], ["Report view", "is-report"]] as const) {
+    await button("Report view").click();
+    if (await close.count()) await close.click();
+    await expect(page.locator(".views")).toHaveCount(0);
+    await hold(name, 0.8);
+    await page.mouse.up();
+    await expect.poll(shown).toEqual(["is-report", is]);
+    // Nothing of the view lies under the ×.
+    await page.waitForTimeout(300);
+    const x = (await close.boundingBox())!;
+    const under = await page.locator(".view-slot").nth(1).locator("button, [role=tab], input").evaluateAll(
+      (els, x) => els.filter((e) => !e.closest(".view-close")).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.left < x.x + x.width && r.right > x.x && r.top < x.y + x.height && r.bottom > x.y; }).map((e) => e.getAttribute("aria-label") ?? e.textContent),
+      x,
+    );
+    expect(under).toEqual([]);
+    await shoot(page, `close-${is}`);
+    await close.click();
+    await expect(page.locator(".views")).toHaveCount(0);
+    await expect(page.locator(".report-view")).toBeVisible();
+    await expect(button("Report view")).toBeFocused();
+  }
+
+  // The menu does it too.
+  await hold("Model view", 0.8);
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(["is-report", "is-model"]);
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitem", { name: "One view", exact: true }).click();
   await expect(page.locator(".views")).toHaveCount(0);

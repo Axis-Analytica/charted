@@ -9,7 +9,7 @@ afterwards from the Git history and the docs.
 ### Added
 
 - Drag Report, Data, Model or Transform from the left bar onto the page to open it there, on the
-  left or the right, beside what is shown. *Layout* → *One view* goes back to one, and has the
+  left or the right, beside what is shown. The × on the second view closes it. *Layout* has the
   same choices without dragging.
 - *Settings* and *About* at the bottom of the left bar. Settings (Ctrl+, too) shows the theme, the
   agent, the folder for new projects and updates as they are set now. The folder and the daily
@@ -571,9 +571,9 @@ afterwards from the Git history and the docs.
 
 ### Security
 
-- The release workflow signs what it builds when the certificates are there: the Mac app and
 - On Linux, the libraries that speak to the desktop (D-Bus: zbus and zvariant) are updated for two
   published faults, by which another program on the same computer could stop charted.
+- The release workflow signs what it builds when the certificates are there: the Mac app and
   its DuckDB library with a Developer ID, notarised, with the hardened runtime; the Windows
   installers and programs with Azure Artifact Signing. The keys are out of reach of pull
   requests and of the code that is compiled.
