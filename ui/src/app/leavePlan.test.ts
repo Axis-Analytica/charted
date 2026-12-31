@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leavePlan } from "./leavePlan";
+import { leavePlan, nextQuestion } from "./leavePlan";
 import { detectChrome } from "./platform";
 
 describe("leaving a project with unsaved changes", () => {
@@ -19,6 +19,17 @@ describe("leaving a project with unsaved changes", () => {
   it("discards only when the next project really opens", () => {
     // Backing out of the file dialog or the New project dialog must lose nothing.
     expect(leavePlan("switch", "discard")).toEqual({ requests: [], discardLater: true });
+  });
+});
+
+describe("what is asked before leaving", () => {
+  it("is about Transform data first, then about saving", () => {
+    expect(nextQuestion({ unapplied: true, behind: false, dirty: true })).toBe("apply");
+    expect(nextQuestion({ unapplied: true, behind: false, dirty: false })).toBe("apply");
+    expect(nextQuestion({ unapplied: true, behind: true, dirty: true })).toBe("save");
+    expect(nextQuestion({ unapplied: true, behind: true, dirty: false })).toBeNull();
+    expect(nextQuestion({ unapplied: false, behind: false, dirty: true })).toBe("save");
+    expect(nextQuestion({ unapplied: false, behind: false, dirty: false })).toBeNull();
   });
 });
 

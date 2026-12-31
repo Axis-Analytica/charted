@@ -47,6 +47,7 @@ export const tauriTransport: Transport & { printPdf?(path: string, width: number
     return off;
   },
   quitQuestion: (heard) => invoke("quit_question", { heard }),
+  unapplied: (on) => invoke("unapplied", { on }),
   updates: (request) => invoke("updates", { request }),
   onUpdates: (callback) => subscribe<UpdateStatus>("update-status", callback),
   setTitle: (title) => void getCurrentWindow().setTitle(title),

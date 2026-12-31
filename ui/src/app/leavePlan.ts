@@ -15,3 +15,11 @@ export function leavePlan(intent: Intent, answer: Answer): { requests: ("save" |
   if (intent === "switch") return { requests: [], discardLater: true };
   return { requests: ["discardAndClose"], discardLater: false };
 }
+
+/** What to ask next. Changes in Transform data that weren't applied come first: applied,
+ * they are the project's, and then "save" is about them too. `behind`: the user said to
+ * leave without them. */
+export function nextQuestion(s: { unapplied: boolean; behind: boolean; dirty: boolean }): "apply" | "save" | null {
+  if (s.unapplied && !s.behind) return "apply";
+  return s.dirty ? "save" : null;
+}

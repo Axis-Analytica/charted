@@ -6,7 +6,6 @@ import { beforeUpdate } from "../app/leave";
 import { errorMessage, isApiError, transport } from "../bridge";
 import type { UpdateRequest } from "../bridge/generated/UpdateRequest";
 import type { UpdateStatus } from "../bridge/generated/UpdateStatus";
-import { useApp } from "./app";
 import { newer } from "./revision";
 import { toast } from "./toasts";
 
@@ -78,9 +77,5 @@ export function notNow() {
 /** Restarts charted in the new version. Unsaved changes are asked about first; the shell
  * refuses while there are any, also those this window hasn't heard of yet. */
 export function restartToUpdate() {
-  beforeUpdate(async () => {
-    if (await send({ type: "install" })) return;
-    await useApp.getState().rpc({ type: "state" });
-    beforeUpdate(() => send({ type: "install" }));
-  });
+  beforeUpdate(() => send({ type: "install" }));
 }

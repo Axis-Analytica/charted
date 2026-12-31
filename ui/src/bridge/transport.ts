@@ -56,6 +56,9 @@ export interface Transport {
    * waits a few seconds for before it quits anyway; not `heard`, that the answer was
    * Cancel, so that the next such request asks again. */
   quitQuestion?(heard: boolean): Promise<void>;
+  /** Tells the shell whether there are changes in Transform data that were not applied:
+   * the core doesn't have them, and the shell must not close or quit past them. */
+  unapplied?(on: boolean): Promise<void>;
   /** New versions of charted: what to do about them, and what is going on. */
   updates(request: UpdateRequest): Promise<UpdateStatus>;
   onUpdates(callback: (status: UpdateStatus) => void): () => void;

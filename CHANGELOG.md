@@ -11,6 +11,9 @@ afterwards from the Git history and the docs.
 - *Settings* and *About* at the bottom of the left bar. Settings (Ctrl+, too) shows the theme, the
   agent, the folder for new projects and updates as they are set now, and opens each to change it.
   They are still where they were.
+- Changes in Transform data that weren't applied are asked about before the project is closed or
+  replaced, and before charted quits or updates: apply them, leave without them, or cancel. They
+  used to go without a word, as saving doesn't include them.
 - The Visualizations pane can list the visuals by name, or by name with what each is good for
   ("Ranking, or groups with long names"), as well as by icon. The buttons beside its search
   switch, and this computer remembers which.

@@ -58,6 +58,7 @@ test("changes in Transform data that weren't applied stay out of the next projec
   await expect(steps).toHaveCount(before + 1);
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("menuitem", { name: "Close project" }).click();
+  await page.getByRole("button", { name: "Leave without them" }).click();
   const discard = page.getByRole("button", { name: "Don't save" });
   const explore = page.getByRole("button", { name: "Explore the sample" });
   await expect(discard.or(explore)).toBeVisible();

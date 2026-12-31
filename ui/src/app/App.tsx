@@ -5,7 +5,7 @@ import { cmd } from "./catalog";
 import { CrashNotice } from "./CrashNotice";
 import { FileDrop } from "./FileDrop";
 import { openDiscussions, openDocs, reportProblem } from "./FileMenu";
-import { answer, cancelLeave, closeProject, closeRequested, quit, useLeave } from "./leave";
+import { answer, answerUnapplied, cancelLeave, closeProject, closeRequested, followDraft, quit, useLeave } from "./leave";
 import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
 import { ProjectsFolderDialog, useProjectsFolder } from "./ProjectFolder";
@@ -94,6 +94,7 @@ function useEnvironment() {
     } else useLanguage.getState().set(raw.language.code, raw.language.formatLocale, raw.language.rtl);
   }, [raw, stored, preview, light, setEnv]);
   useEffect(() => followProject(), []);
+  useEffect(() => followDraft(), []);
   useEffect(() => transport.onState(applyState), []);
   useEffect(() => initAgent(), []);
   useEffect(() => initUpdates(), []);
@@ -112,6 +113,8 @@ export function App() {
   const [palette, setPalette] = useState(false);
   // What to do with unsaved changes is asked before closing the project, replacing it
   // with another, or quitting (leave.ts).
+  const question = useLeave((s) => s.asking?.question ?? null);
+  const applying = useLeave((s) => s.applying);
   const asking = useLeave((s) => s.asking?.intent ?? null);
   const onOmarchy = useApp((s) => s.look.onOmarchy);
   const getData = useGetData((s) => s.open);
@@ -244,7 +247,19 @@ export function App() {
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <ThemeGallery />
       <ConfirmDialog
-        open={!!asking}
+        // Saving doesn't apply what was changed in Transform data, so that is asked first.
+        open={question === "apply" && !applying}
+        title={t("Apply your changes in Transform data?")}
+        message={t("The queries of %1 have changes that aren't applied. Saving doesn't include them, and they are lost if you leave without them.", state?.project?.name ?? "")}
+        confirm={t("Apply them")}
+        alternative={t("Leave without them")}
+        cancel={t("Cancel")}
+        onCancel={cancelLeave}
+        onAlternative={() => void answerUnapplied(false)}
+        onConfirm={() => void answerUnapplied(true)}
+      />
+      <ConfirmDialog
+        open={question === "save"}
         // Three wordings: quitting charted, restarting it in its new version, and closing
         // the project (which opening another one does too).
         title={asking === "quit" ? t("Save changes before quitting?") : asking === "update" ? t("Save changes before updating?") : t("Save changes before closing?")}
