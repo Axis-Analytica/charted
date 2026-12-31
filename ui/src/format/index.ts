@@ -139,6 +139,12 @@ function nf(locale: string, minInt: number, minFrac: number, maxFrac: number, gr
   return f;
 }
 
+/** `v` written by `f`, without a minus when it shows as nothing (Intl writes "-0"). */
+export function unsignedZero(f: Intl.NumberFormat, v: number): string {
+  const s = f.format(v);
+  return v <= 0 && s === f.format(-0) ? f.format(0) : s;
+}
+
 /** Whether a number shows as zero in a section: rounded as it is shown, so after a
  * percentage's times 100 and the thousands left out. */
 function showsZero(v: number, p: NumberSection): boolean {
@@ -182,13 +188,15 @@ const NAMED_NUMBER: Record<string, string> = {
 /** Formats a number. An empty or "General" format shows the value as is. */
 export function formatNumberWith(value: number, format: string, locale: string): string {
   if (!Number.isFinite(value)) return value > 0 ? "∞" : value < 0 ? "-∞" : "NaN";
+  // Nothing divided by a negative number is -0, which Intl writes with its sign.
+  if (value === 0) value = 0;
   const named = format.trim().toLowerCase();
-  if (named === "currency") return new Intl.NumberFormat(locale, { style: "currency", currency: currencyFor(locale) }).format(value);
+  if (named === "currency") return unsignedZero(new Intl.NumberFormat(locale, { style: "currency", currency: currencyFor(locale) }), value);
   if (named === "yes/no") return value ? "Yes" : "No";
   if (named === "true/false") return value ? "True" : "False";
   if (named === "on/off") return value ? "On" : "Off";
   if (named in NAMED_NUMBER) format = NAMED_NUMBER[named]!;
-  if (!format) return new Intl.NumberFormat(locale, { maximumFractionDigits: 10 }).format(value);
+  if (!format) return unsignedZero(new Intl.NumberFormat(locale, { maximumFractionDigits: 10 }), value);
 
   const secs = sections(format);
   const positive = parseNumberSection(secs[0]!);
@@ -346,7 +354,7 @@ export function formatValue(value: unknown, type: DataType, format: string | nul
   }
   if (typeof value === "number") {
     if (format) return formatNumberWith(value, format, locale);
-    return type === "Int64" ? nf(locale, 1, 0, 0, false).format(value) : new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(value);
+    return unsignedZero(type === "Int64" ? nf(locale, 1, 0, 0, false) : new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }), value);
   }
   if (typeof value === "boolean") {
     const f = format?.trim().toLowerCase();
