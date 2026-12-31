@@ -1,6 +1,8 @@
 // Work isn't lost: changes in Transform data meet what the project got since, what is being
 // written survives another view opening or closing beside it, and undo stays in its view.
 import { expect, type Page, test } from "@playwright/test";
+import { chmodSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 import { coreRpc, newPage, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
@@ -97,6 +99,88 @@ test("a table made and saved after a change in Transform data began outlives App
   expect(p.tables.find((t) => t.id === made.id)!.rows).toBeGreaterThan(300);
   expect(p.queries.map((q) => q.definition.name)).toContain("Calendar2");
   expect((await productSteps(page)).slice(before - 1).map((s) => s.op)).toEqual(["sortRows"]);
+  await asItWas(page, before);
+});
+
+/** The question about Transform data, answered. */
+const applyAndSave = (page: Page) => page.getByRole("dialog", { name: "Apply your changes in Transform data?" }).getByRole("button", { name: "Apply and save" }).click();
+/** Both sides' work is in the open project: the table made meanwhile, and the sort. */
+async function bothAreThere(page: Page, before: number) {
+  const p = await core(page);
+  const made = p.model.tables.find((t) => t.name === "Calendar2")!;
+  expect(p.tables.find((t) => t.id === made.id)!.rows).toBeGreaterThan(300);
+  expect((await productSteps(page)).slice(before - 1).map((s) => s.op)).toEqual(["sortRows"]);
+}
+
+test("quitting and going to another project keep both sides' work, too", async ({ page }) => {
+  // Another project to go to.
+  await page.goto("/");
+  await expect(explore(page).or(page.locator(".shell"))).toBeVisible();
+  const open = (await coreRpc(page, { type: "state" })) as Core;
+  if (open.project) await coreRpc(page, { type: "discardAndClose" });
+  const name = `Elsewhere ${test.info().retry}`;
+  const other = ((await coreRpc(page, { type: "newProject", name, dir: null })) as { project: { path: string } }).project.path;
+  await coreRpc(page, { type: "save" });
+  await coreRpc(page, { type: "closeProject" });
+
+  await openSample(page);
+  const home = ((await coreRpc(page, { type: "state" })) as { project: { path: string } }).project.path;
+  await view(page, "Transform data");
+  const before = await sort(page);
+  await dateTable(page, "Calendar2");
+  await page.keyboard.press("ControlOrMeta+q");
+  await applyAndSave(page);
+  // The window stays in a test, with everything saved.
+  await expect.poll(async () => ((await coreRpc(page, { type: "state" })) as { project: { dirty: boolean } }).project.dirty, { timeout: 30_000 }).toBe(false);
+  await bothAreThere(page, before);
+  await asItWas(page, before);
+  await page.reload();
+
+  await view(page, "Transform data");
+  await sort(page);
+  await dateTable(page, "Calendar2");
+  await page.evaluate((p) => {
+    (window as unknown as { __chartedPick: () => string }).__chartedPick = () => p;
+  }, other);
+  await page.keyboard.press("ControlOrMeta+o");
+  await applyAndSave(page);
+  await expect(page.locator(".topbar")).toContainText(name, { timeout: 30_000 });
+  // From disk again.
+  await coreRpc(page, { type: "openProject", path: home });
+  await bothAreThere(page, before);
+  await asItWas(page, before);
+  const s = (await coreRpc(page, { type: "state" })) as { recent: { name: string; path: string }[] };
+  for (const r of s.recent.filter((r) => r.name === name)) await coreRpc(page, { type: "forgetRecent", path: r.path });
+});
+
+test("a save that fails loses nothing, and the project stays open", async ({ page }) => {
+  test.skip(process.platform === "win32", "A folder can't be closed to writing in this way on Windows");
+  await openSample(page);
+  await view(page, "Transform data");
+  const before = await sort(page);
+  await dateTable(page, "Calendar2");
+  const path = ((await coreRpc(page, { type: "state" })) as { project: { path: string } }).project.path;
+  const dir = statSync(path).isDirectory() ? path : dirname(path);
+  chmodSync(dir, 0o555);
+  try {
+    await page.keyboard.press("ControlOrMeta+w");
+    await applyAndSave(page);
+    // Applied, but not saved: that is asked about, and Cancel keeps the project.
+    const unsaved = page.getByRole("dialog", { name: /^Save changes before/ });
+    await expect(unsaved).toBeVisible({ timeout: 30_000 });
+    await unsaved.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".toast").filter({ hasText: /save|permission|denied/i }).first()).toBeVisible();
+    await expect(unsaved).toBeVisible();
+    await unsaved.getByRole("button", { name: "Cancel" }).click();
+    await bothAreThere(page, before);
+    await expect(page.locator(".dirty-dot")).toHaveCount(1);
+  } finally {
+    chmodSync(dir, 0o755);
+  }
+  await save(page);
+  await coreRpc(page, { type: "closeProject" });
+  await coreRpc(page, { type: "openProject", path });
+  await bothAreThere(page, before);
   await asItWas(page, before);
 });
 
@@ -318,6 +402,21 @@ test("undo and redo stay in the view that was last used", async ({ page }) => {
   await expect(steps(page)).toHaveCount(before + 1);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect.poll(visuals).toBe(1);
+  await expect(steps(page)).toHaveCount(before + 1);
+  // The layout has an undo of its own, and neither takes the other's.
+  await page.getByRole("button", { name: "Layout" }).click();
+  await page.getByRole("menuitem", { name: "Undo layout change" }).click();
+  await expect(page.locator(".views")).toHaveCount(0);
+  expect(await visuals()).toBe(1);
+  await page.locator(".view-slot.is-report .canvas-scroll, .view-slot.is-report .page-area, .view-slot.is-report main").first().click({ position: { x: 5, y: 60 } });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(visuals).toBe(0);
+  await expect(page.locator(".views")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(visuals).toBe(1);
+  await page.getByRole("button", { name: "Layout" }).click();
+  await page.getByRole("menuitem", { name: "Redo layout change" }).click();
+  await expect(page.locator(".views")).toHaveCount(1);
   await expect(steps(page)).toHaveCount(before + 1);
   // As it was.
   await steps(page).first().click();

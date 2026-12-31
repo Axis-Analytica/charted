@@ -65,10 +65,13 @@ test("the visual gallery as icons, as names, and with what each is good for", as
   await expect(gallery.locator(".viz-type").nth(5)).toBeVisible();
 
   // What a visual is good for is searched too, also where only the icons show.
+  await looks.getByRole("button", { name: "Icons", exact: true }).click();
+  await expect(bar).toHaveText("");
   await page.getByRole("textbox", { name: "Search visuals" }).fill("long names");
   await expect(gallery.locator(".viz-type")).toHaveCount(1);
   await expect(bar).toBeVisible();
   await page.keyboard.press("Escape");
+  await looks.getByRole("button", { name: "Names, and what each is good for" }).click();
 
   // Remembered on this computer.
   await page.reload();
@@ -274,13 +277,17 @@ test("a view dragged from the left bar opens on the side of the page it is let g
 
   // The second view closes with its own ×, whichever it is, and the keyboard has a place to go.
   const close = page.getByRole("button", { name: "Close this view" });
-  for (const [name, is] of [["Model view", "is-model"], ["Data view", "is-data"], ["Transform data", "is-query"], ["Report view", "is-report"]] as const) {
-    await button("Report view").click();
-    if (await close.count()) await close.click();
+  const report = ["Report view", "is-report", ".report-view"] as const;
+  const model = ["Model view", "is-model", ".model-card"] as const;
+  const data = ["Data view", "is-data", ".dataview"] as const;
+  const query = ["Transform data", "is-query", ".qe-step"] as const;
+  if (await close.count()) await close.click();
+  for (const [[first, isFirst, inside], [name, is]] of [[report, model], [report, data], [report, query], [report, report], [model, data], [data, query], [query, report], [query, model]] as const) {
+    await button(first).click();
     await expect(page.locator(".views")).toHaveCount(0);
     await hold(name, 0.8);
     await page.mouse.up();
-    await expect.poll(shown).toEqual(["is-report", is]);
+    await expect.poll(shown).toEqual([isFirst, is]);
     // Nothing of the view lies under the ×.
     await page.waitForTimeout(300);
     const x = (await close.boundingBox())!;
@@ -292,9 +299,11 @@ test("a view dragged from the left bar opens on the side of the page it is let g
     await shoot(page, `close-${is}`);
     await close.click();
     await expect(page.locator(".views")).toHaveCount(0);
-    await expect(page.locator(".report-view")).toBeVisible();
-    await expect(button("Report view")).toBeFocused();
+    // The first one stays, whichever it is.
+    await expect(page.locator(inside).first()).toBeVisible();
+    await expect(button(first)).toBeFocused();
   }
+  await button("Report view").click();
 
   // The menu does it too.
   await hold("Model view", 0.8);

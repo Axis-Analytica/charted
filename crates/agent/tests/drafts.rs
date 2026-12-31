@@ -433,6 +433,46 @@ fn a_draft_from_before_a_change_overwrites_nothing() {
     assert_eq!(f.drafted(), ["Mine"]);
 }
 
+/// The user has changes begun in Transform data as the agent's are applied, and the other way
+/// round: whoever comes last, both are there.
+#[test]
+fn the_agents_tables_and_the_users_changes_go_in_either_order() {
+    for agent_first in [true, false] {
+        let f = Fx::new();
+        let base = f.queries();
+        let mut mine = base.clone();
+        mine[0]
+            .steps
+            .push(serde_json::from_value(json!({ "op": "keepTopRows", "count": 1 })).unwrap());
+        mine.push(query(
+            "Areas",
+            json!({ "kind": "table", "columns": [["n", "Int64"]], "rows": [["1"], ["2"], ["3"]] }),
+        ));
+        let mut a = f.agent(false);
+        a.draft(json!({ "action": "add_query", "query": "Regions", "table": typed(&["N", "S"]) }));
+        let users = || {
+            f.handle(Request::ApplyQueries {
+                queries: mine.clone(),
+                base: Some(base.clone()),
+            });
+        };
+        if agent_first {
+            f.apply().unwrap();
+            users();
+        } else {
+            users();
+            f.apply().unwrap();
+        }
+        let mut t = f.tables();
+        t.sort();
+        assert_eq!(
+            t,
+            [("Areas", 3), ("Customers", 1), ("Regions", 2)].map(|(n, r)| (n.to_string(), r)),
+            "agent first: {agent_first}"
+        );
+    }
+}
+
 #[test]
 fn names_never_collide() {
     let f = Fx::new();
