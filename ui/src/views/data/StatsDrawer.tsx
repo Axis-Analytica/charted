@@ -78,7 +78,8 @@ function Bars({ bars, title, horizontal }: { bars: Bar[]; title: string; horizon
   );
 }
 
-export function StatsDrawer({ column, view, onClose }: { column: Column; view: ViewSpec; onClose(): void }) {
+/** `dataKey` is another one when the rows are others. */
+export function StatsDrawer({ column, view, dataKey, onClose }: { column: Column; view: ViewSpec; dataKey: string; onClose(): void }) {
   const { t } = useT();
   const locale = useLanguage((s) => s.locale);
   const [stats, setStats] = useState<ColumnStats | null>(null);
@@ -96,7 +97,7 @@ export function StatsDrawer({ column, view, onClose }: { column: Column; view: V
       live = false;
     };
     // Re-query when the column's type changes too.
-  }, [view, column.id, column.dataType]);
+  }, [view, dataKey, column.id, column.dataType]);
 
   const numeric = isNumeric(column.dataType);
   const temporal = column.dataType === "Date" || column.dataType === "DateTime" || column.dataType === "DateTimeTz" || column.dataType === "Time";

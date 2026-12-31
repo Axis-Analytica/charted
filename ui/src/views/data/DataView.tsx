@@ -198,7 +198,7 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
           }}
         />
       )}
-      {store.findOpen && <FindBar key={dataKey} view={spec} onFound={(r) => grid.current?.goTo(r.column, r.row)} onClose={() => (store.set({ findOpen: false }), grid.current?.focus())} />}
+      {store.findOpen && <FindBar dataKey={dataKey} view={spec} onFound={(r) => grid.current?.goTo(r.column, r.row)} onClose={() => (store.set({ findOpen: false }), grid.current?.focus())} />}
       {(spec.filters.length > 0 || spec.sort.length > 0) && (
         <div className="chips" aria-label={t("Sort and filters")}>
           {spec.sort.map((k, i) => (
@@ -264,7 +264,7 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
           </div>
           {store.statsOpen &&
             (selected ? (
-              <StatsDrawer key={dataKey} column={selected} view={spec} onClose={() => store.set({ statsOpen: false })} />
+              <StatsDrawer dataKey={dataKey} column={selected} view={spec} onClose={() => store.set({ statsOpen: false })} />
             ) : (
               <section className="stats stats-empty">{t("Select a column to see its statistics.")}</section>
             ))}
@@ -275,6 +275,7 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
         <FilterMenu
           column={menuColumn}
           view={spec}
+          dataKey={dataKey}
           anchor={menu.bounds}
           onClose={() => setMenu(null)}
           onSort={(descending, add) => {

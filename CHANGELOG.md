@@ -331,6 +331,14 @@ afterwards from the Git history and the docs.
 - The Data view shows the new rows when a calculated table or column changes while it is open. The
   old rows and their number stayed, and a table sorted or filtered by a calculated column could
   keep the old order or the wrong rows.
+- After a refresh the Data view asks again for everything it shows. Column statistics, the count of
+  different values and an open filter menu could stay on the old rows when there were as many new
+  ones. The text in the search box stays, as do the sort, the filters and a formula being written.
+- An agent looking at a query, or drafting a change to one, no longer has charted contact the web
+  address or database it reads: what is loaded says which columns it has.
+- Two queries an agent drafts can't have one name in capitals and small letters outside English
+  (*Ærø* and *ærø*), which couldn't be applied. A typed-in table it sends in the wrong form is
+  refused; it ended the agent's connection.
 - A loss too small for its decimals is shown as nothing, without a minus: "0.0%", not "-0.0%". It
   had one wherever a visual sets its own decimal places or display units, in a KPI's distance from
   its target, and for nothing divided by a negative number. The sample's changes on last year
