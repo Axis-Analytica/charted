@@ -302,7 +302,11 @@ fn a_new_column_with_a_name_the_model_cant_take_gets_one_it_can() {
         q.steps.push(top(4));
         fx.apply(&base, &draft).unwrap();
         for _ in 0..2 {
-            assert_eq!(fx.shown("Product", name), [want.clone()], "{name:?}");
+            assert_eq!(
+                fx.shown("Product", name),
+                std::slice::from_ref(&want),
+                "{name:?}"
+            );
             assert_eq!(fx.rows("Product"), 4);
             let m = fx.model();
             let measures = &m.table_by_name("Product").unwrap().measures;
