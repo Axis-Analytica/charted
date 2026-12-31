@@ -24,6 +24,9 @@ afterwards from the Git history and the docs.
   Ctrl+I, and stays open between views. A request says which table, column, relationship or
   query you have open, so "this table" is enough.
   *Column statistics* in the Data view had that key: it is Ctrl+Shift+I now.
+- The agent can make new tables in Transform data: from another query's result, to group, filter
+  or combine it while the first stays as it is, or typed in with values you give it. Like its
+  other changes there, they are a draft until you press Apply.
 - While charted made up every row in a project, the agent can see its pages, rows and values
   without *Let the agent see data*, and so correct what it built. The Agent pane says so and
   can turn it off. It stops at once when anything else comes in, also during a request
@@ -309,6 +312,9 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- The Data view shows the new rows when a calculated table or column changes while it is open. The
+  old rows and their number stayed, and a table sorted or filtered by a calculated column could
+  keep the old order or the wrong rows.
 - A loss too small for its decimals is shown as nothing, without a minus: "0.0%", not "-0.0%". It
   had one wherever a visual sets its own decimal places or display units, in a KPI's distance from
   its target, and for nothing divided by a negative number. The sample's changes on last year

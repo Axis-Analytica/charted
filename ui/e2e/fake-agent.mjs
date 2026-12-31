@@ -7,6 +7,9 @@
 //   peek   — lists a column's values (needs data access)
 //   delete — removes the page "Agent e2e" (asks the user)
 //   draft  — drafts sorting the Store query (a step that changes nothing else)
+//   make a table of regions — a calculated table with a column and a relationship
+//   only regions with — filters that table
+//   combine stores — drafts two new queries, one grouped and merged with the other
 //   undraft — drafts taking that step out again
 //   layout — floats the Fields pane, puts the model beside the report, hides Align left
 //   rules  — says which project instructions it was given, and remembers one more
@@ -100,6 +103,20 @@ if (/connection test/i.test(prompt)) {
   await tool("arrange_page", { page: "Agent e2e" });
   await tool("query_visual", { visual: "Share by category" });
   said = "Built the page **Agent e2e** with sales by month, by category and a region slicer.";
+} else if (/^make a table of regions/i.test(prompt)) {
+  await tool("table", { action: "add_calculated", name: "Region Summary", expression: "SUMMARIZECOLUMNS('Store'[Region], \"Sales\", [Total Sales], \"Stores\", COUNTROWS('Store'))" });
+  await tool("column", { action: "add_calculated", table: "Region Summary", name: "Sales per store", expression: "DIVIDE('Region Summary'[Sales], 'Region Summary'[Stores])", format: "#,0" });
+  const r = await tool("relationship", { action: "add", from: "'Store'[Region]", to: "'Region Summary'[Region]" });
+  said = r.error ? r.text : "Made **Region Summary** and related Store to it.";
+} else if (/^only regions with/i.test(prompt)) {
+  const r = await tool("table", { action: "update", name: "Region Summary", expression: "FILTER(SUMMARIZECOLUMNS('Store'[Region], \"Sales\", [Total Sales], \"Stores\", COUNTROWS('Store')), [Stores] > 5)" });
+  said = r.error ? r.text : "Kept the regions with more than five stores.";
+} else if (/^combine stores/i.test(prompt)) {
+  await tool("draft_query", { action: "add_query", query: "Stores by region", from: "Store" });
+  await tool("draft_query", { action: "add_step", query: "Stores by region", step: { op: "groupBy", keys: ["Region"], aggregates: [{ name: "Stores", op: "countRows", column: null }] } });
+  await tool("draft_query", { action: "add_query", query: "Managers", table: { columns: [["Area", "String"], ["Manager", "String"]], rows: [["Europe", "Ada"]] } });
+  const r = await tool("draft_query", { action: "add_step", query: "Stores by region", step: { op: "mergeQueries", query: "Managers", left: ["Region"], right: ["Area"], kind: "leftOuter", columns: ["Manager"] } });
+  said = r.error ? r.text : "Drafted two new tables; press Apply.";
 } else if (/\bslow\b/i.test(prompt)) {
   await tool("add_visual", { page: here(), type: "card", title: "Slow one", fields: { values: ["[Total Sales]"] } });
   await sleep(1500);

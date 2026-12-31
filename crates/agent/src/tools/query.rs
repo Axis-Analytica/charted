@@ -21,11 +21,13 @@ pub fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "draft_query",
-            description: "Changes a query's steps in a draft the user applies (applying reloads the data; you can't apply it). action: add_step (at index, default the end), replace_step, remove_step, or discard (the whole draft). step is a step as describe_queries shows them, e.g. {\"op\": \"removeColumns\", \"columns\": [\"Notes\"]}, {\"op\": \"renameColumns\", \"renames\": [[\"Old\", \"New\"]]}, {\"op\": \"filterRows\", …}, {\"op\": \"changeTypes\", …}, {\"op\": \"customColumn\", …}. A text column holding JSON: {\"op\": \"expandJsonRows\", \"column\": \"items\"} gives one row per item of its lists, {\"op\": \"expandJsonColumns\", \"column\": \"items\", \"fields\": [{\"key\": \"sku\", \"name\": \"items.sku\", \"dataType\": \"String\"}], \"keep\": false} turns its objects' fields into columns (dataType: String, Int64, Double, Boolean, Date or DateTime; a nested object or list stays JSON text to expand again). Each change is checked; the answer lists the query's columns after it.".into(),
+            description: "Changes a query's steps in a draft the user applies (applying reloads the data; you can't apply it). action: add_query (a new table named query, loaded beside the others: from another query's result, given by name, to clean, filter, group or combine it with steps while the first stays as it is; or typed in, as table {\"columns\": [[\"Status\", \"String\"]], \"rows\": [[\"Open\"]]}, only with values the user gave), add_step (at index, default the end), replace_step, remove_step, or discard (the whole draft). step is a step as describe_queries shows them, e.g. {\"op\": \"removeColumns\", \"columns\": [\"Notes\"]}, {\"op\": \"renameColumns\", \"renames\": [[\"Old\", \"New\"]]}, {\"op\": \"filterRows\", …}, {\"op\": \"changeTypes\", …}, {\"op\": \"customColumn\", …}, {\"op\": \"groupBy\", \"keys\": [\"Region\"], \"aggregates\": [{\"name\": \"Stores\", \"op\": \"countRows\", \"column\": null}]}, {\"op\": \"mergeQueries\", \"query\": \"Store\", \"left\": [\"StoreKey\"], \"right\": [\"StoreKey\"], \"kind\": \"leftOuter\", \"columns\": [\"Region\"]}, {\"op\": \"appendQueries\", \"queries\": [\"Sales 2025\"]}. Other queries are given by name. A text column holding JSON: {\"op\": \"expandJsonRows\", \"column\": \"items\"} gives one row per item of its lists, {\"op\": \"expandJsonColumns\", \"column\": \"items\", \"fields\": [{\"key\": \"sku\", \"name\": \"items.sku\", \"dataType\": \"String\"}], \"keep\": false} turns its objects' fields into columns (dataType: String, Int64, Double, Boolean, Date or DateTime; a nested object or list stays JSON text to expand again). Each change is checked; the answer lists the query's columns after it.".into(),
             input_schema: schema(
                 json!({
-                    "action": { "type": "string", "enum": ["add_step", "replace_step", "remove_step", "discard"] },
+                    "action": { "type": "string", "enum": ["add_query", "add_step", "replace_step", "remove_step", "discard"] },
                     "query": { "type": "string" },
+                    "from": { "type": "string", "description": "add_query: the query whose result the new one starts with" },
+                    "table": { "type": "object", "description": "add_query: a typed-in table, instead of from" },
                     "index": { "type": "integer", "minimum": 0 },
                     "step": { "type": "object" }
                 }),
@@ -120,6 +122,14 @@ fn describe(cx: &Cx, args: &Value) -> Res<Done> {
             source["kind"].as_str().unwrap_or("?"),
             q.source.path()
         );
+        if let Source::Reference { query } = &q.source {
+            let from = queries.iter().find(|x| x.id == *query);
+            let _ = writeln!(
+                out,
+                "  starts with the result of \"{}\"",
+                from.map_or(query.as_str(), |x| x.name.as_str())
+            );
+        }
         if let Source::PowerQuery {
             snapshot,
             partitions,
@@ -163,7 +173,7 @@ fn describe(cx: &Cx, args: &Value) -> Res<Done> {
             }
         }
         for (i, s) in q.steps.iter().enumerate() {
-            let _ = writeln!(out, "  {i}. {}", serde_json::to_string(s)?);
+            let _ = writeln!(out, "  {i}. {}", by_name(s, &queries)?);
         }
         // A kept function or parameter gives no table, so it has no columns to read.
         let no_table = matches!(&q.source, Source::PowerQuery { snapshot: None, columns, .. } if columns.is_empty());
@@ -174,10 +184,124 @@ fn describe(cx: &Cx, args: &Value) -> Res<Done> {
     Done::read(out)
 }
 
+/// The agent names other queries; a step holds their ids.
+fn by_id(step: &mut charted_compiler::steps::Step, queries: &[Query]) -> Res<()> {
+    use charted_compiler::steps::Step as S;
+    let id = |given: &str| -> Res<String> {
+        match queries.iter().find(|q| q.id == given) {
+            Some(q) => Ok(q.id.clone()),
+            None => Ok(find(queries, given)?.id.clone()),
+        }
+    };
+    match step {
+        S::MergeQueries { query, .. } => *query = id(query)?,
+        S::AppendQueries { queries } => {
+            for q in queries {
+                *q = id(q)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// A step as the agent is shown it: other queries by name.
+fn by_name(step: &charted_compiler::steps::Step, queries: &[Query]) -> Res<String> {
+    use charted_compiler::steps::Step as S;
+    let name = |id: &str| match queries.iter().find(|q| q.id == id) {
+        Some(q) => q.name.clone(),
+        None => id.to_string(),
+    };
+    let mut step = step.clone();
+    match &mut step {
+        S::MergeQueries { query, .. } => *query = name(query),
+        S::AppendQueries { queries } => queries.iter_mut().for_each(|q| *q = name(q)),
+        _ => {}
+    }
+    Ok(serde_json::to_string(&step)?)
+}
+
+/// A name for the table a new query loads into, that no other loads into.
+fn loads_into(name: &str, queries: &[Query]) -> String {
+    let clean: String = (name.to_lowercase().chars())
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let base = match clean.trim_matches('_') {
+        "" => "query",
+        s => s,
+    };
+    let taken = |n: &str| queries.iter().any(|q| q.table.eq_ignore_ascii_case(n));
+    (1..)
+        .map(|i| match i {
+            1 => base.to_string(),
+            _ => format!("{base}_{i}"),
+        })
+        .find(|n| !taken(n))
+        .expect("one is free")
+}
+
+fn add_query(cx: &Cx, args: &Value, mut queries: Vec<Query>) -> Res<Done> {
+    let name = str_arg(args, "query")?.trim().to_string();
+    if name.is_empty() {
+        return fail("give the new query a name");
+    }
+    if queries.iter().any(|q| q.name.eq_ignore_ascii_case(&name)) {
+        return fail(format!("there's a query \"{name}\" already"));
+    }
+    // A calculated table has no query, and its name is taken all the same.
+    cx.with_model(|m, _| match m.table_by_name(&name) {
+        Some(_) => fail(format!("there's a table \"{name}\" already")),
+        None => Ok(()),
+    })?;
+    let typed = args.get("table").filter(|t| !t.is_null());
+    let source = match (opt_str(args, "from"), typed) {
+        (Some(from), None) => {
+            let q = find(&queries, from)?;
+            if let Some(why) = q.steps_refused() {
+                return fail(format!("\"{}\": {why}", q.name));
+            }
+            Source::Reference {
+                query: q.id.clone(),
+            }
+        }
+        (None, Some(t)) => {
+            let mut t = t.clone();
+            t["kind"] = json!("table");
+            serde_json::from_value(t).map_err(|e| Fail(format!("table: {e}")))?
+        }
+        _ => return fail("add_query needs from (another query's name) or table, one of them"),
+    };
+    let q = Query {
+        id: crate::builders::new_id(),
+        table: loads_into(&name, &queries),
+        name: name.clone(),
+        source,
+        steps: vec![],
+        step_names: Default::default(),
+        no_load: false,
+        power_bi: None,
+    };
+    queries.push(q.clone());
+    let cols = columns(cx, &q, &queries)?;
+    cx.turn.set_draft(Some(queries));
+    Ok(Done {
+        text: format!(
+            "Drafted the new query \"{name}\", which gives: {cols}. Add steps to it if it needs any. The user applies the draft from the Agent pane, and then the table is in the model."
+        ),
+        step: Some(Step::new("Drafted a new query \"%1\"", &[&name])),
+    })
+}
+
 fn draft(cx: &Cx, args: &Value) -> Res<Done> {
     let act = action(
         args,
-        &["add_step", "replace_step", "remove_step", "discard"],
+        &[
+            "add_query",
+            "add_step",
+            "replace_step",
+            "remove_step",
+            "discard",
+        ],
     )?;
     if act == "discard" {
         cx.turn.set_draft(None);
@@ -187,8 +311,12 @@ fn draft(cx: &Cx, args: &Value) -> Res<Done> {
         });
     }
     let mut queries = current(cx)?;
+    if act == "add_query" {
+        return add_query(cx, args, queries);
+    }
     let name = find(&queries, str_arg(args, "query")?)?.name.clone();
     let at = queries.iter().position(|q| q.name == name).expect("found");
+    let others = queries.clone();
     let q = &mut queries[at];
     if act != "remove_step"
         && let Some(why) = q.steps_refused()
@@ -200,25 +328,27 @@ fn draft(cx: &Cx, args: &Value) -> Res<Done> {
         .and_then(Value::as_u64)
         .map(|i| i as usize);
     let parse = || -> Res<charted_compiler::steps::Step> {
-        serde_json::from_value(
+        let mut step = serde_json::from_value(
             args.get("step")
                 .cloned()
                 .ok_or_else(|| Fail("step is required".into()))?,
         )
-        .map_err(|e| Fail(format!("step: {e}")))
+        .map_err(|e| Fail(format!("step: {e}")))?;
+        by_id(&mut step, &others)?;
+        Ok(step)
     };
     let (op, what) = match act {
         "add_step" => {
             let s = parse()?;
             let i = index.unwrap_or(q.steps.len()).min(q.steps.len());
-            let what = serde_json::to_string(&s)?;
+            let what = by_name(&s, &others)?;
             q.steps.insert(i, s);
             ("Drafted a step in query \"%1\"", what)
         }
         "replace_step" => {
             let i = index.ok_or_else(|| Fail("replace_step needs index".into()))?;
             let s = parse()?;
-            let what = serde_json::to_string(&s)?;
+            let what = by_name(&s, &others)?;
             let n = q.steps.len();
             *q.steps
                 .get_mut(i)

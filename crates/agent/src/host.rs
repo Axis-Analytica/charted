@@ -401,6 +401,8 @@ fn rebased(base: &[Query], drafted: &[Query], now: &[Query]) -> Result<Vec<Query
         }
         match find(now, &d.id) {
             Some(i) if was == Some(&now[i]) || now[i] == *d => out[i] = d.clone(),
+            // One the agent made.
+            None if was.is_none() => out.push(d.clone()),
             _ => return Err(d.name.clone()),
         }
     }
@@ -1794,6 +1796,12 @@ mod tests {
         let both = [query("a", 3), query("b", 0)];
         assert_eq!(rebased(&base, &drafted, &both), Err("a".to_string()));
         assert_eq!(rebased(&base, &drafted, &[query("b", 0)]), Err("a".into()));
+        // A query the agent made comes with it, after theirs.
+        let made = [query("a", 0), query("b", 0), query("new", 1)];
+        assert_eq!(
+            rebased(&base, &made, &now).unwrap(),
+            [query("a", 0), query("b", 2), query("c", 0), query("new", 1)]
+        );
         // They made the same change themselves.
         assert_eq!(rebased(&base, &drafted, &drafted).unwrap(), drafted);
     }
