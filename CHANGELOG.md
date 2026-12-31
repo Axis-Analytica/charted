@@ -312,6 +312,8 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A formula with a long chain of variables that build on one another could take all the
+  computer's memory and bring it down. charted now says that it is too large to work out.
 - The Data view shows the new rows when a calculated table or column changes while it is open. The
   old rows and their number stayed, and a table sorted or filtered by a calculated column could
   keep the old order or the wrong rows.

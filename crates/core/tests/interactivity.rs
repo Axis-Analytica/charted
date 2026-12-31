@@ -1610,3 +1610,41 @@ fn explain_takes_a_draft_and_names_the_variable_that_fails() {
     assert!(e.visual_sql.is_none() && e.value_sql.is_some());
     assert!(ask("VAR a = [No such] RETURN a").is_err());
 }
+
+/// `n` variables, each worked out from the one before, as an agent wrote for an epidemic.
+fn chain(n: usize) -> String {
+    let steps: String = (1..=n)
+        .map(|i| format!("VAR v{i} = 1 - EXP ( - v0 * v{} )\n", i - 1))
+        .collect();
+    format!("VAR v0 = [Total Sales] / 1000000\n{steps}RETURN v{n}")
+}
+
+/// The SQL of a variable is written wherever it is used, so a chain of them doubles with each.
+/// An epidemic an agent modelled this way came to hundreds of megabytes of SQL, and reading
+/// it took all the memory the computer had. It is refused before it gets anywhere near.
+#[test]
+fn a_formula_whose_sql_would_fill_the_memory_is_refused() {
+    let s = Sample::new();
+    let table = s.model().table_by_name("Sales").unwrap().id.clone();
+    let ask = |expression: String| {
+        explain(
+            &s,
+            ExplainRequest {
+                page: Some(s.page.clone()),
+                draft: Some(MeasureDraft {
+                    table: table.clone(),
+                    measure: None,
+                    expression,
+                }),
+                ..Default::default()
+            },
+        )
+    };
+    let e = ask(chain(6)).unwrap();
+    let got: f64 = e.result.unwrap().parse().unwrap();
+    assert!(got > 0.0 && got <= 1.0, "{got}");
+    for n in [14, 40] {
+        let e = ask(chain(n)).unwrap_err();
+        assert!(e.message.contains("too large to work out"), "{}", e.message);
+    }
+}

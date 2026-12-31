@@ -137,7 +137,17 @@ pub enum CompileError {
     Ambiguous { from: String, to: String },
     #[error("{0} isn't supported yet")]
     Unsupported(String),
+    /// Its SQL would be more than `MAX_SQL`.
+    #[error(
+        "this formula is too large to work out: each variable or measure it uses is worked out again wherever it is used, and that has multiplied. Use fewer variables that build on one another"
+    )]
+    TooLarge,
 }
+
+/// The longest SQL a value may come to. A variable's SQL is written wherever it is used and
+/// arithmetic writes its operands twice, so formulas that build on one another double at
+/// every step; DuckDB needs hundreds of times the memory of the text to read it.
+const MAX_SQL: usize = 4_000_000;
 
 type Result<T> = std::result::Result<T, CompileError>;
 
@@ -5581,8 +5591,23 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Lowers a value in a filter context, over a frame.
+    /// Lowers a value in a filter context, over a frame. Every part of a formula comes
+    /// through here, so it stops at the first that is too large.
     fn scalar(
+        &mut self,
+        b: &Bound,
+        ctx: &Ctx,
+        frame: &Frame,
+        rows: &[RowBinding],
+    ) -> Result<Scalar> {
+        let out = self.any_scalar(b, ctx, frame, rows)?;
+        if out.sql.len() > MAX_SQL {
+            return Err(CompileError::TooLarge);
+        }
+        Ok(out)
+    }
+
+    fn any_scalar(
         &mut self,
         b: &Bound,
         ctx: &Ctx,
