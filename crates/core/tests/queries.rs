@@ -562,6 +562,7 @@ fn clean_the_store_list_merge_it_into_store_and_apply() {
     assert!(before_undo.is_none());
     fx.app
         .handle(Request::ApplyQueries {
+            base: None,
             queries: queries.clone(),
         })
         .unwrap();
@@ -687,7 +688,10 @@ fn clean_the_store_list_merge_it_into_store_and_apply() {
         });
     assert!(
         fx.app
-            .handle(Request::ApplyQueries { queries: bad })
+            .handle(Request::ApplyQueries {
+                queries: bad,
+                base: None
+            })
             .is_err()
     );
 }
@@ -849,8 +853,11 @@ fn a_new_project_starts_empty_and_takes_data() {
     })
     .unwrap();
     let q = query("q1", "Sales", csv(file.to_str().unwrap(), true), vec![]);
-    app.handle(Request::ApplyQueries { queries: vec![q] })
-        .unwrap();
+    app.handle(Request::ApplyQueries {
+        queries: vec![q],
+        base: None,
+    })
+    .unwrap();
     let m = &app.session().unwrap().project.model;
     assert_eq!(m.tables.len(), 1);
     assert_eq!(m.tables[0].columns.len(), 2);
@@ -901,6 +908,7 @@ fn references_and_entered_tables_load_and_follow_their_sources() {
         vec![],
     );
     app.handle(Request::ApplyQueries {
+        base: None,
         queries: vec![sales.clone(), big.clone(), targets.clone()],
     })
     .unwrap();
@@ -923,6 +931,7 @@ fn references_and_entered_tables_load_and_follow_their_sources() {
         or: false,
     });
     app.handle(Request::ApplyQueries {
+        base: None,
         queries: vec![sales, big, targets],
     })
     .unwrap();
@@ -1012,6 +1021,7 @@ fn closing_without_saving_forgets_applied_queries_and_model_changes() {
     all.push(few.clone());
     fx.app
         .handle(Request::ApplyQueries {
+            base: None,
             queries: all.clone(),
         })
         .unwrap();
@@ -1022,7 +1032,10 @@ fn closing_without_saving_forgets_applied_queries_and_model_changes() {
     *all.last_mut().unwrap() = few;
     let state = fx
         .app
-        .handle(Request::ApplyQueries { queries: all })
+        .handle(Request::ApplyQueries {
+            queries: all,
+            base: None,
+        })
         .unwrap();
     let open = state.project.unwrap();
     assert!(open.dirty);

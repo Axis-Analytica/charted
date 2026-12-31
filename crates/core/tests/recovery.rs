@@ -82,7 +82,11 @@ fn a_query_applied_and_never_saved_leaves_no_rows_of_its_own() {
         serde_json::from_value(serde_json::json!({ "op": "keepTopRows", "count": 3 })).unwrap(),
     );
     let steps = q.steps.len();
-    app.handle(Request::ApplyQueries { queries }).unwrap();
+    app.handle(Request::ApplyQueries {
+        queries,
+        base: None,
+    })
+    .unwrap();
     let applied = count(&app);
     assert_ne!(saved, applied);
     drop(app);

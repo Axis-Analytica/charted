@@ -6,6 +6,8 @@
 
 use charted_compiler::steps::Query;
 use charted_core::api::{App, AppState};
+use charted_core::reconcile::reconcile;
+use charted_core::session::Session;
 use charted_model::Model;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -388,25 +390,13 @@ struct Draft {
     queries: Vec<Query>,
 }
 
-/// The project's queries `now` with what the draft changed in them. The user can have
-/// changed queries since the draft was made: theirs stay, and a query both changed is an
-/// error (its name), never one of the two.
-fn rebased(base: &[Query], drafted: &[Query], now: &[Query]) -> Result<Vec<Query>, String> {
-    let find = |all: &[Query], id: &str| all.iter().position(|q| q.id == id);
-    let mut out = now.to_vec();
-    for d in drafted {
-        let was = find(base, &d.id).map(|i| &base[i]);
-        if was == Some(d) {
-            continue;
-        }
-        match find(now, &d.id) {
-            Some(i) if was == Some(&now[i]) || now[i] == *d => out[i] = d.clone(),
-            // One the agent made.
-            None if was.is_none() => out.push(d.clone()),
-            _ => return Err(d.name.clone()),
-        }
-    }
-    Ok(out)
+/// The project's queries as they are now with what the draft changed in them. The user can
+/// have changed queries since the draft was made: theirs stay, and a query both changed is
+/// an error (its name), never one of the two.
+fn rebased(d: &Draft, s: &Session) -> Result<Vec<Query>, String> {
+    let p = &s.project;
+    let sources: Vec<String> = p.model.tables.iter().map(|t| t.source.clone()).collect();
+    reconcile(&d.base, &d.queries, &p.queries, &sources).map_err(|c| c.query)
 }
 
 pub struct Host {
@@ -503,8 +493,11 @@ impl Turn for TurnCtx {
     }
     fn draft(&self) -> Option<Vec<Query>> {
         let host = self.host.upgrade()?;
-        let (dir, now) = host.queries()?;
-        let draft = host.lock().draft.clone().filter(|d| d.dir == dir);
+        let draft = host.lock().draft.clone();
+        let app = host.app();
+        let s = app.session()?;
+        let now = s.project.queries.clone();
+        let draft = draft.filter(|d| d.dir == s.project.dir);
         let mut read = self.read.lock().unwrap_or_else(|p| p.into_inner());
         let Some(d) = draft else {
             *read = Some(now);
@@ -512,7 +505,7 @@ impl Turn for TurnCtx {
         };
         // On top of what the user applied meanwhile. Where that can't be, the draft is
         // shown as it is, and applying it says why it can't be applied.
-        match rebased(&d.base, &d.queries, &now) {
+        match rebased(&d, s) {
             Ok(q) => {
                 *read = Some(now);
                 Some(q)
@@ -528,14 +521,16 @@ impl Turn for TurnCtx {
             return;
         };
         let read = (self.read.lock().unwrap_or_else(|p| p.into_inner())).take();
-        let draft = host
-            .queries()
-            .zip(queries)
-            .map(|((dir, now), queries)| Draft {
-                dir,
-                base: read.unwrap_or(now),
+        // For the project the request was made in, whatever is open by now, and on what was
+        // read there: without either there is nothing to draft on.
+        let draft = match (&self.project, read, queries) {
+            (Some(dir), Some(base), Some(queries)) => Some(Draft {
+                dir: dir.clone(),
+                base,
                 queries,
-            });
+            }),
+            _ => None,
+        };
         host.lock().draft = draft;
         host.push_status();
     }
@@ -917,9 +912,9 @@ impl Host {
 
     /// The open project's folder and queries.
     fn queries(&self) -> Option<(PathBuf, Vec<Query>)> {
-        let dir = self.project_dir()?;
         let app = self.app();
-        Some((dir, app.session()?.project.queries.clone()))
+        let p = &app.session()?.project;
+        Some((p.dir.clone(), p.queries.clone()))
     }
     fn push_status(&self) -> AgentStatus {
         let s = self.status();
@@ -999,17 +994,23 @@ impl Host {
                 if self.lock().running.is_some() {
                     return Err("wait for the agent to finish".into());
                 }
-                let (dir, now) = self.queries().ok_or("no project is open")?;
-                let d = (self.lock().draft.clone())
-                    .filter(|d| d.dir == dir)
+                let draft = self.lock().draft.clone();
+                // One lock from reading the project's queries until they are replaced.
+                let mut app = self.app();
+                let s = app.session().ok_or("no project is open")?;
+                let d = draft
+                    .filter(|d| d.dir == s.project.dir)
                     .ok_or("there's no draft to apply")?;
-                let queries = rebased(&d.base, &d.queries, &now).map_err(|name| {
+                let queries = rebased(&d, s).map_err(|name| {
                     format!("\"{name}\" has changed since the agent drafted its changes. Discard them and ask again.")
                 })?;
-                let state = self
-                    .app()
-                    .handle(charted_core::Request::ApplyQueries { queries })
+                let state = app
+                    .handle(charted_core::Request::ApplyQueries {
+                        queries,
+                        base: None,
+                    })
                     .map_err(|e| e.message)?;
+                drop(app);
                 self.lock().draft = None;
                 (self.emit)(Push::State(Box::new(state)));
             }
@@ -1778,6 +1779,10 @@ mod tests {
             "steps": vec![serde_json::json!({ "op": "removeColumns", "columns": ["a"] }); steps],
         }))
         .unwrap()
+    }
+
+    fn rebased(base: &[Query], drafted: &[Query], now: &[Query]) -> Result<Vec<Query>, String> {
+        reconcile(base, drafted, now, &[]).map_err(|c| c.query)
     }
 
     /// The draft holds every query as it was when the agent made it: applying it must not

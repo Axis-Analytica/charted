@@ -159,7 +159,10 @@ impl Fixture {
         self.app
             .lock()
             .unwrap()
-            .handle(Request::ApplyQueries { queries })
+            .handle(Request::ApplyQueries {
+                queries,
+                base: None,
+            })
             .unwrap();
     }
 
@@ -421,7 +424,10 @@ fn real_rows_that_come_while_a_page_is_drawn_stop_the_picture() {
     let swap = move |queries: Vec<Query>| {
         app.lock()
             .unwrap()
-            .handle(Request::ApplyQueries { queries })
+            .handle(Request::ApplyQueries {
+                queries,
+                base: None,
+            })
             .unwrap();
     };
     let mut real = made.clone();
@@ -556,7 +562,10 @@ fn no_answer_has_a_real_row_however_the_timing_falls() {
                 for queries in [real.clone(), made.clone()] {
                     app.lock()
                         .unwrap()
-                        .handle(Request::ApplyQueries { queries })
+                        .handle(Request::ApplyQueries {
+                            queries,
+                            base: None,
+                        })
                         .unwrap();
                     std::thread::sleep(std::time::Duration::from_millis(15));
                 }
@@ -602,10 +611,12 @@ fn no_answer_has_a_real_row_while_the_disk_works() {
     let home = f.state().project.unwrap().path;
     // A Power BI project whose rows are real, to import.
     ask(Request::ApplyQueries {
+        base: None,
         queries: real.clone(),
     });
     ask(export("real"));
     ask(Request::ApplyQueries {
+        base: None,
         queries: made.clone(),
     });
     let done = AtomicBool::new(false);
@@ -617,7 +628,10 @@ fn no_answer_has_a_real_row_while_the_disk_works() {
                     s.spawn(|| ask(Request::Save));
                     s.spawn(|| ask(export("made")));
                     for queries in [real.clone(), made.clone()] {
-                        ask(Request::ApplyQueries { queries });
+                        ask(Request::ApplyQueries {
+                            queries,
+                            base: None,
+                        });
                         std::thread::sleep(std::time::Duration::from_millis(15));
                     }
                 });

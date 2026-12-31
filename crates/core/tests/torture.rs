@@ -101,7 +101,10 @@ impl Fx {
                 .map_err(|e| e.message)?,
         );
         self.app
-            .handle(Request::ApplyQueries { queries: vec![q] })
+            .handle(Request::ApplyQueries {
+                queries: vec![q],
+                base: None,
+            })
             .map_err(|e| e.message)?;
         let model = &self.app.session().unwrap().project.model;
         let table = model.tables.iter().find(|t| t.name == "T").unwrap();

@@ -501,7 +501,10 @@ fn new_tables_are_drafted_from_other_queries_and_typed_in() {
     // Applied, they are tables of the model.
     let queries = turn.draft().unwrap();
     let state = (app.lock().unwrap())
-        .handle(charted_core::Request::ApplyQueries { queries })
+        .handle(charted_core::Request::ApplyQueries {
+            queries,
+            base: None,
+        })
         .unwrap();
     let project = state.project.unwrap();
     let t = project.model.table_by_name("Store sizes").expect("loaded");

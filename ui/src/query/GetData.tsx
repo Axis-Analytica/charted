@@ -7,7 +7,7 @@
 // loads them through the same request (`applyQueries`), which, as Close & Apply always
 // has, clears the project's undo history.
 import { Clock, Database, FileSpreadsheet, FileText, FolderOpen, Keyboard, Search, Upload, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { copyIntoProject, discardCopy, dropKind, useFileDrop } from "../app/dropFiles";
 import { errorMessage, transport } from "../bridge";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
@@ -19,6 +19,7 @@ import { SearchInput, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { useReport } from "../state/report";
 import { toast } from "../state/toasts";
+import { sendQueries, unapplied } from "./apply";
 import { usePreview, useQueryInfo } from "./data";
 import { EnterDataDialog } from "./EnterData";
 import { copyHolder, forgetFile, projectNameFor, recentFiles, rememberFile, searchSources, type SourceChoice, useGetData } from "./getDataState";
@@ -96,13 +97,14 @@ function GetData() {
   // apply the project's queries without them, and the next Close & Apply would then drop
   // the new table, so with such changes (or from inside the editor) new queries join the
   // editor's draft instead.
-  const defs = useMemo(() => project?.queries.map((q) => q.definition) ?? [], [project?.queries]);
-  const editing = !!project && (view === "query" || (isDirty(draft.base, draft.queries) && JSON.stringify(draft.base) === JSON.stringify(defs)));
+  const editing = !!project && (view === "query" || isDirty(draft.base, draft.queries));
   const existing = () => {
     const p = useApp.getState().state?.project;
     const d = useQueryDraft.getState();
     const now = p?.queries.map((q) => q.definition) ?? [];
-    return p && isDirty(d.base, d.queries) && JSON.stringify(d.base) === JSON.stringify(now) ? d.queries : now;
+    if (!p || !isDirty(d.base, d.queries)) return now;
+    // With what the project got since the editor's changes were begun: its names are taken.
+    return [...d.queries, ...now.filter((q) => ![...d.base, ...d.queries].some((x) => x.id === q.id))];
   };
 
   /** The open project, or a new one named after what is being loaded. */
@@ -235,9 +237,11 @@ function GetData() {
     const p = useApp.getState().state?.project;
     if (!s || !p) return;
     const names = s.queries.map((q) => q.name);
-    const queries = [...p.queries.map((q) => q.definition), ...s.queries];
-    if (!(await useApp.getState().rpc({ type: "applyQueries", queries }, t("Loading %1…", names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : ""))))) return;
-    useQueryDraft.getState().open(useApp.getState().state?.project?.queries.map((q) => q.definition) ?? queries);
+    const base = p.queries.map((q) => q.definition);
+    const queries = [...base, ...s.queries];
+    if (!(await sendQueries(base, queries, s.queries))) return;
+    // Changes in the query editor stay there, still to be applied.
+    if (!unapplied()) useQueryDraft.getState().open(useApp.getState().state?.project?.queries.map((q) => q.definition) ?? queries);
     useReport.getState().set({ view: "report" });
     toast({ kind: "success", title: t("Loaded %1", names.join(", ")), detail: t("Tick its fields in the Fields pane to build a visual.") });
     done(s);
@@ -249,8 +253,9 @@ function GetData() {
     if (!s || !p) return;
     const d = useQueryDraft.getState();
     const now = p.queries.map((q) => q.definition);
-    // The editor's draft starts from the project's queries unless it holds changes.
-    if (!(isDirty(d.base, d.queries) && JSON.stringify(d.base) === JSON.stringify(now))) d.open(now);
+    // The editor's draft starts from the project's queries unless it holds changes, which
+    // then stay: the core brings them together with what the project got since.
+    if (!isDirty(d.base, d.queries)) d.open(now);
     useQueryDraft.getState().change("New source", [...useQueryDraft.getState().queries, ...s.queries], { query: s.shown.id });
     useReport.getState().set({ view: "query" });
     done(s);

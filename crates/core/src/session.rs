@@ -1335,6 +1335,16 @@ impl Session {
         all
     }
 
+    /// Applies queries that were changed on a copy taken when they were `base`: what the
+    /// project got since stays, and nothing is applied where both changed one query.
+    pub fn apply_draft(&mut self, base: &[Query], draft: &[Query]) -> Result<(), CoreError> {
+        let sources: Vec<String> = (self.project.model.tables.iter())
+            .map(|t| t.source.clone())
+            .collect();
+        let queries = crate::reconcile::reconcile(base, draft, &self.project.queries, &sources)?;
+        self.apply_queries(queries)
+    }
+
     /// Replaces the project's queries (Close & Apply in the query editor): loads the
     /// queries that changed (and those reading them), then brings the model's tables
     /// and columns in line with the loaded data. The data can't be un-loaded, so the

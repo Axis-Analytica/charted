@@ -1139,7 +1139,14 @@ mod meanwhile {
         assert_eq!(app.lock().unwrap().all_made_up(), Ok(()));
         // As the agent's tools: nothing looked at from here to there may be given out.
         let queries = csv(tmp.path());
-        let state = handle(&app, Request::ApplyQueries { queries }).unwrap();
+        let state = handle(
+            &app,
+            Request::ApplyQueries {
+                queries,
+                base: None,
+            },
+        )
+        .unwrap();
         assert!(!state.project.unwrap().all_made_up);
         let real = |app: &Mutex<App>| {
             let app = app.lock().unwrap();
