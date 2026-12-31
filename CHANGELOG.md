@@ -571,6 +571,8 @@ afterwards from the Git history and the docs.
 ### Security
 
 - The release workflow signs what it builds when the certificates are there: the Mac app and
+- On Linux, the libraries that speak to the desktop (D-Bus: zbus and zvariant) are updated for two
+  published faults, by which another program on the same computer could stop charted.
   its DuckDB library with a Developer ID, notarised, with the hardened runtime; the Windows
   installers and programs with Azure Artifact Signing. The keys are out of reach of pull
   requests and of the code that is compiled.
