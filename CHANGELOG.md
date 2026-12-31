@@ -8,6 +8,9 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- The Visualizations pane can list the visuals by name, or by name with what each is good for
+  ("Ranking, or groups with long names"), as well as by icon. The buttons beside its search
+  switch, and this computer remembers which.
 - The Agent pane opens in the Data, Model and Transform data views too, from the toolbar or with
   Ctrl+I, and stays open between views. A request says which table, column, relationship or
   query you have open, so "this table" is enough.
