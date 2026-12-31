@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findVisuals } from "./findVisuals";
+import ar from "../../../i18n/ar.json";
+import da from "../../../i18n/da.json";
 import { VISUALS } from "./registry";
 
 const find = (search: string, t = (s: string) => s) => findVisuals(search, t).map((d) => d.type);
@@ -15,6 +17,21 @@ describe("searching the visual gallery", () => {
     const page = find("page");
     expect(page[0]).toBe("pageNavigator");
     expect(page).toEqual(expect.arrayContaining(["slicer", "actionButton"]));
+  });
+  it("puts the visual with that very name first, in every language", () => {
+    // KPI is another word for a card, which stands before it.
+    for (const words of [{}, da, ar] as Record<string, unknown>[]) {
+      const t = (s: string) => (typeof words[s] === "string" ? (words[s] as string) : s);
+      for (const d of VISUALS) {
+        expect(find(t(d.label), t)[0], t(d.label)).toBe(d.type);
+        expect(find(d.label.toUpperCase(), t)[0], d.label).toBe(d.type);
+      }
+    }
+  });
+  it("goes from names to other words to notes", () => {
+    const all = find("table");
+    const named = VISUALS.filter((d) => d.label.toLowerCase().includes("table")).map((d) => d.type);
+    expect(all.slice(0, named.length).sort()).toEqual(named.sort());
   });
   it("reads notes from the start of a word, and not for one letter", () => {
     expect(find("umber")).not.toContain("gauge");

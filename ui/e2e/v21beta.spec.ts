@@ -273,7 +273,7 @@ test("a view dragged from the left bar opens on the side of the page it is let g
   await expect.poll(shown).toEqual(["is-model", "is-report"]);
 
   // The second view closes with its own ×, whichever it is, and the keyboard has a place to go.
-  const close = page.locator(".view-slot").nth(1).getByRole("button", { name: "Close this view" });
+  const close = page.getByRole("button", { name: "Close this view" });
   for (const [name, is] of [["Model view", "is-model"], ["Data view", "is-data"], ["Transform data", "is-query"], ["Report view", "is-report"]] as const) {
     await button("Report view").click();
     if (await close.count()) await close.click();

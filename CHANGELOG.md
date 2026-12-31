@@ -319,6 +319,15 @@ afterwards from the Git history and the docs.
   data, and uses the disk for what doesn't fit. It took up to four fifths before.
 - `IFERROR` and `ISERROR` missed some errors inside a sum, a comparison or a power, and an error
   that a blank was multiplied or divided by: `ISERROR ( [Sales] + ERROR ( "x" ) )` was false.
+- Applying changes in Transform data keeps the tables the project got since they were begun. A
+  table made meanwhile, and even saved, was deleted. Where a query was changed in both places
+  nothing is applied, both are kept, and charted says which query it is.
+- Opening, closing or moving a second view keeps what is being written in the first, and a formula
+  that isn't saved yet is still there when you come back to its view.
+- With two views open, Undo and Redo act on the one last used.
+- A narrow second view keeps all its buttons in reach: its × is in the toolbar, not over it.
+- Enter in the search of the visuals adds the visual with that name: *KPI* added a card.
+- *Details…* beside Updates in Settings shows what is known, and asks nobody.
 - The Data view shows the new rows when a calculated table or column changes while it is open. The
   old rows and their number stayed, and a table sorted or filtered by a calculated column could
   keep the old order or the wrong rows.

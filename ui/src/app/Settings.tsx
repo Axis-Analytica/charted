@@ -11,7 +11,7 @@ import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
 import { useAgent } from "../state/agent";
 import { type Look, useApp } from "../state/app";
-import { useUpdates } from "../state/updates";
+import { openUpdates, useUpdates } from "../state/updates";
 import type { CommandId } from "./catalog";
 import { useCommands } from "./commandViews";
 import { PickProjectsFolder, ProjectsFolderNotes } from "./ProjectFolder";
@@ -99,7 +99,8 @@ function Rows() {
                   onPress={() => {
                     close();
                     // Once this dialog has given the keyboard back.
-                    setTimeout(() => runCommand(r.id), 0);
+                    // Details are of what a check has found already: opening them asks nobody.
+                    setTimeout(() => (r.id === "check-updates" && updates?.found ? openUpdates() : runCommand(r.id)), 0);
                   }}
                 >
                   {r.id !== "check-updates" ? t("Change…") : updates?.found ? t("Details…") : t("Check now")}

@@ -14,6 +14,7 @@ import { useT } from "../../i18n";
 import { IconButton } from "../../kit/Button";
 import { useApp } from "../../state/app";
 import { newId } from "../../state/report";
+import { useUnfinishedText } from "../../state/unfinished";
 
 function uniqueColumnName(table: Table, base: string): string {
   const taken = new Set(table.columns.map((c) => c.name.toLowerCase()));
@@ -27,17 +28,22 @@ export function ColumnFormulaBar({ model, table, column, onDone, onCreated }: { 
   const fallback = uniqueColumnName(table, t("Column"));
   const expression = column?.kind.kind === "calculated" ? column.kind.expression : "";
   const initial = column ? `${column.name} = ${expression}` : `${fallback} = `;
-  const [text, setText] = useState(initial);
+  const { text, setText, forget } = useUnfinishedText(`column:${table.id}:${column?.id ?? "new"}`, column ? initial : "", initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ref = useRef<DaxEditorHandle>(null);
 
   useEffect(() => {
-    setText(initial);
     setError(null);
     requestAnimationFrame(() => ref.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [column?.id, expression, column?.name]);
+
+  /** Closed on purpose: what was written goes. */
+  const close = () => {
+    forget();
+    onDone();
+  };
 
   const { name, exprStart } = splitFormula(text);
   const expr = text.slice(exprStart).trim();
@@ -75,6 +81,7 @@ export function ColumnFormulaBar({ model, table, column, onDone, onCreated }: { 
     try {
       const state = await transport.rpc({ type: "commit", label: column ? "Edit column" : "New column", changes });
       useApp.setState({ state });
+      forget();
       if (created) onCreated(created);
     } catch (e) {
       setError(errorMessage(e));
@@ -83,15 +90,15 @@ export function ColumnFormulaBar({ model, table, column, onDone, onCreated }: { 
     }
   };
   const remove = async () => {
-    if (column && (await useApp.getState().commit("Delete column", [{ op: "removeColumn", table: table.id, column: column.id }]))) onDone();
+    if (column && (await useApp.getState().commit("Delete column", [{ op: "removeColumn", table: table.id, column: column.id }]))) close();
   };
 
   return (
     <div className={`formula-bar ${error ? "has-error" : ""}`} role="group" aria-label={t("Column formula bar")}>
-      <IconButton label={t("Cancel")} shortcut="Escape" icon={<X size={15} />} onPress={() => (column ? setText(initial) : onDone())} />
+      <IconButton label={t("Cancel")} shortcut="Escape" icon={<X size={15} />} onPress={() => (column ? forget() : close())} />
       <IconButton label={t("Commit")} shortcut="Enter" icon={<Check size={15} />} isDisabled={busy || !expr || (!!column && !dirty)} onPress={save} />
       <div className="formula-edit">
-        <DaxEditor ref={ref} label={t("Column formula")} model={model} home={table.id} value={text} onChange={setText} onCommit={save} onCancel={() => (column && dirty ? setText(initial) : onDone())} />
+        <DaxEditor ref={ref} label={t("Column formula")} model={model} home={table.id} value={text} onChange={setText} onCommit={save} onCancel={() => (column && dirty ? forget() : close())} />
         {error && (
           <div className="formula-problem" role="alert">
             {error}
@@ -101,7 +108,7 @@ export function ColumnFormulaBar({ model, table, column, onDone, onCreated }: { 
       <div className="formula-tools">
         <IconButton label={t("Format DAX")} shortcut="Shift+Alt+F" icon={<WandSparkles size={15} />} onPress={() => ref.current?.format()} />
         {column && <IconButton label={t("Delete column")} icon={<Trash2 size={15} />} onPress={remove} />}
-        <IconButton label={t("Close formula bar")} icon={<X size={15} />} onPress={onDone} />
+        <IconButton label={t("Close formula bar")} icon={<X size={15} />} onPress={close} />
       </div>
     </div>
   );

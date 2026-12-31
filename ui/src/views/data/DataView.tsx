@@ -45,7 +45,8 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
   const meaning = useMemo(() => calculatedFrom(project.model, table), [project.model, table]);
   const dataKey = [project.loaded, meaning, ...columns.map((c) => `${c.id}:${c.dataType}:${c.sortBy ?? ""}:${c.kind.kind === "calculated" ? c.kind.expression : ""}`)].join("|");
   // The formula bar: a new column, or the selected calculated column.
-  const [newColumn, setNewColumn] = useState(false);
+  const newColumn = !!store.newColumn[table.id];
+  const setNewColumn = (on: boolean) => useDataView.getState().setNewColumn(table.id, on);
   const goTo = useDataView((s) => s.goTo);
   useEffect(() => {
     if (goTo?.table !== table.id) return;

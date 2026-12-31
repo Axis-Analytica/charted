@@ -1,7 +1,7 @@
 // Transform data (Power Query's editor): the queries, a step's preview with column
 // profiles, the applied steps, transforms from the toolbar or a column's menu, and Close
 // & Apply, which loads the changed queries and updates the model.
-import { Archive, Check, ChevronDown, Copy, Database, FileSpreadsheet, FileText, FolderOpen, GripVertical, Link2, type LucideIcon, Pencil, Plus, Settings2, Table2, Trash2, X } from "lucide-react";
+import { Archive, Check, ChevronDown, Copy, Database, FileSpreadsheet, FileText, FolderOpen, GripVertical, Link2, type LucideIcon, Pencil, Plus, RotateCcw, Settings2, Table2, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, transport } from "../bridge";
 import type { DataType } from "../bridge/generated/DataType";
@@ -10,11 +10,12 @@ import type { Query } from "../bridge/generated/Query";
 import type { Step } from "../bridge/generated/Step";
 import { cmd } from "../app/catalog";
 import { useShortcut } from "../app/shortcuts";
+import { activeView } from "../app/layout";
 import { Toolbar } from "../app/Toolbar";
 import type { Step as FitStep, ToolbarGroup } from "../app/toolbarModel";
 import { AGENT_GROUP, AGENT_STEP } from "../app/toolbars";
 import { msg, useT } from "../i18n";
-import { Button } from "../kit/Button";
+import { Button, IconButton } from "../kit/Button";
 import { ConfirmDialog } from "../kit/Dialog";
 import { Menu, type MenuEntry } from "../kit/Menu";
 import { Banner, Spinner } from "../kit/misc";
@@ -38,7 +39,7 @@ const GROUPS = ["Manage columns", "Reduce rows", "Transform", "Add column", "Com
 
 const groupId = (g: string) => `query-${g.toLowerCase().replace(/ /g, "-")}`;
 /** The step menus go into More from the last. */
-const QUERY_STEPS: FitStep[] = [...[...GROUPS].reverse().map((g) => ({ more: groupId(g) })), { icons: "source" }];
+const QUERY_STEPS: FitStep[] = [...[...GROUPS].reverse().map((g) => ({ more: groupId(g) })), { icons: "source" }, { icons: "end" }];
 
 const SOURCES: { kind: SourceKind; label: string; icon: LucideIcon }[] = [
   { kind: "csv", label: "Text/CSV", icon: FileText },
@@ -206,8 +207,8 @@ export function QueryEditor({ project, agent = false }: { project: ProjectSnapsh
   };
 
   useShortcut(
-    cmd("query-undo", { run: () => useQueryDraft.getState().undo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().past.length > 0, available: () => useQueryDraft.getState().past.length > 0 }),
-    cmd("query-redo", { run: () => useQueryDraft.getState().redo(), enabled: () => useReport.getState().view === "query" && useQueryDraft.getState().future.length > 0, available: () => useQueryDraft.getState().future.length > 0 }),
+    cmd("query-undo", { run: () => useQueryDraft.getState().undo(), enabled: () => activeView() === "query" && useQueryDraft.getState().past.length > 0, available: () => useQueryDraft.getState().past.length > 0 }),
+    cmd("query-redo", { run: () => useQueryDraft.getState().redo(), enabled: () => activeView() === "query" && useQueryDraft.getState().future.length > 0, available: () => useQueryDraft.getState().future.length > 0 }),
     cmd("query-apply", { run: () => void apply(), enabled: () => dirty }),
     cmd("query-discard", { run: () => setDiscard(true), enabled: () => dirty }),
   );
@@ -245,7 +246,12 @@ export function QueryEditor({ project, agent = false }: { project: ProjectSnapsh
         label={t("Transform data")}
         groups={agent ? [...toolbar, AGENT_GROUP] : toolbar}
         steps={agent ? [AGENT_STEP, ...QUERY_STEPS] : QUERY_STEPS}
-        end={
+        end={(small) => small ? (
+          <div className="toolbar-group" role="group" aria-label={t("Close & Apply")}>
+            <IconButton label={t("Discard changes")} icon={<RotateCcw size={15} />} isDisabled={!dirty} onPress={() => setDiscard(true)} />
+            <IconButton className="is-primary" label={t("Close & Apply")} icon={<Check size={15} />} isDisabled={!dirty} onPress={apply} />
+          </div>
+        ) : (
           <div className="toolbar-group" role="group" aria-label={t("Close & Apply")}>
             <Button variant="ghost" size="sm" isDisabled={!dirty} onPress={() => setDiscard(true)}>
               {t("Discard changes")}
@@ -254,7 +260,7 @@ export function QueryEditor({ project, agent = false }: { project: ProjectSnapsh
               {t("Close & Apply")}
             </Button>
           </div>
-        }
+        )}
       />
       <div className="qe-body">
         <aside className="qe-queries" aria-label={t("Queries")}>

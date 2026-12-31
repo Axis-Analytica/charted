@@ -3,7 +3,7 @@
 // More menu, by name. The row is one Tab stop (kit/roving.ts); right-clicking a button
 // offers to hide it.
 import { ChevronDown, Ellipsis } from "lucide-react";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useContext, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { ContextMenu, type ContextMenuState } from "../kit/ContextMenu";
 import { Menu, type MenuEntry, type MenuGroup } from "../kit/Menu";
@@ -14,6 +14,7 @@ import { hideable } from "./commands";
 import { CommandButton, commandEntry, useCommands } from "./commandViews";
 import { setLayout, useLayout, withHidden } from "./layout";
 import { placeToolbar, type Step, type ToolbarEntry, type ToolbarGroup, type ToolbarItem } from "./toolbarModel";
+import { ViewClose } from "./viewClose";
 import "./toolbar.css";
 
 const hideId = (i: ToolbarItem) => i.hide ?? commandDef(i.id)?.hide ?? i.id;
@@ -28,22 +29,27 @@ export interface ToolbarProps {
   extra?: string[];
   /** Said before a group's buttons in place of its caption (how many are selected). */
   lead?: Record<string, string>;
-  /** A control of the view's own at the end of the row (the model view's zoom). */
-  end?: ReactNode;
+  /** A control of the view's own at the end of the row (the model view's zoom). As a function
+   * it is told when its words have to go (the step `{ icons: "end" }`). */
+  end?: ReactNode | ((small: boolean) => ReactNode);
+  /** The commands of `end` that are under More when it is small. */
+  endMore?: string[];
 }
 
-export function Toolbar({ label, groups, steps, extra = [], lead = {}, end }: ToolbarProps) {
+export function Toolbar({ label, groups, steps, extra = [], lead = {}, end, endMore = [] }: ToolbarProps) {
   const { t } = useT();
   const commands = useCommands();
   const hidden = useLayout().hidden;
+  const close = useContext(ViewClose);
   const row = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const isHidden = (i: ToolbarItem) => hidden.includes(hideId(i));
   // Everything a width depends on, as text.
-  const contents = JSON.stringify([groups.map((g) => [g.id, lead[g.id], t(g.label), g.items.filter((i) => !isHidden(i)).map((i) => [i.id, i.text && t(i.menu?.label ?? commandDef(i.id)?.short ?? commandDef(i.id)?.label ?? "")])]), extra.length > 0, !!end]);
+  const contents = JSON.stringify([groups.map((g) => [g.id, lead[g.id], t(g.label), g.items.filter((i) => !isHidden(i)).map((i) => [i.id, i.text && t(i.menu?.label ?? commandDef(i.id)?.short ?? commandDef(i.id)?.label ?? "")])]), extra.length > 0, !!end, !!close]);
   const level = useFit(row, steps.length, contents);
   const roving = useRoving(row);
   const placed = placeToolbar(groups, steps, level, isHidden);
+  const small = steps.slice(0, level).some((s) => "icons" in s && s.icons === "end");
 
   const entry = (e: ToolbarEntry & object): MenuEntry => ({ id: e.id, label: e.label, icon: e.icon && <e.icon size={14} />, disabled: e.disabled, run: e.run });
   /** What an item's menu lists, without the hidden entries. */
@@ -54,7 +60,7 @@ export function Toolbar({ label, groups, steps, extra = [], lead = {}, end }: To
   // More: the items that gave way and what always lives there, then each menu that gave
   // way as a group of its own.
   const single = placed.more.filter((i) => !i.menu).map((i) => commandEntry(i.id, commands, t));
-  const always = extra.filter((id) => !hidden.includes(commandDef(id)?.hide ?? "") && !placed.more.some((i) => i.id === id)).map((id) => commandEntry(id, commands, t));
+  const always = [...extra, ...(small ? endMore : [])].filter((id) => !hidden.includes(commandDef(id)?.hide ?? "") && !placed.more.some((i) => i.id === id)).map((id) => commandEntry(id, commands, t));
   // A tick and a plain command are said differently, so they are not mixed in one group.
   const parted = (list: MenuEntry[]): MenuGroup[] => [{ items: list.filter((e) => e.checked === undefined) }, { items: list.filter((e) => e.checked !== undefined) }];
   const [plainOnes, toggles] = parted([...single, ...always]);
@@ -155,7 +161,8 @@ export function Toolbar({ label, groups, steps, extra = [], lead = {}, end }: To
       {drawn}
       {!hasEnd && moreMenu()}
       {!hasEnd && <span className="toolbar-space" data-spacer />}
-      {end}
+      {typeof end === "function" ? end(small) : end}
+      {close}
     </div>
     {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
     </>

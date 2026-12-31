@@ -13,11 +13,10 @@ import { Menu, type MenuEntry } from "../kit/Menu";
 import { useRoving } from "../kit/roving";
 import { useFit } from "../kit/useFit";
 import { useApp } from "../state/app";
-import { useReport } from "../state/report";
 import { commandDef } from "./catalog";
 import { CommandButton, commandEntry, useCommands } from "./commandViews";
 import { LayoutMenu } from "./LayoutMenu";
-import { useLayout, useWorkspace } from "./layout";
+import { useActiveView, useLayout, useWorkspace } from "./layout";
 import { nativeFrame, nativeMenu } from "./platform";
 
 /** The File menu, by command. On macOS the system's menu bar lists these (nativeMenu.ts). */
@@ -32,7 +31,7 @@ export function TopBar({ project }: { project: ProjectSnapshot }) {
   const { t } = useT();
   const commands = useCommands();
   const hidden = useLayout().hidden;
-  const view = useReport((s) => s.view);
+  const active = useActiveView();
   const saving = useApp((s) => s.saving);
   const row = useRef<HTMLDivElement>(null);
   const layoutName = useLayoutName();
@@ -70,7 +69,7 @@ export function TopBar({ project }: { project: ProjectSnapshot }) {
         )}
         <div className="toolbar-group" role="group" aria-label={t("Edit")}>
           {/* The buttons act on what the keys do: the query editor has its own history. */}
-          {view === "query" ? (
+          {active === "query" ? (
             <>
               {!hidden.includes("query-undo") && <CommandButton id="query-undo" />}
               {!hidden.includes("query-redo") && <CommandButton id="query-redo" />}

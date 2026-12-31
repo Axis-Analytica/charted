@@ -107,7 +107,7 @@ const COLUMN: ToolbarGroup = { id: "column", label: msg("Show panes"), look: "tr
 export const DATA_GROUPS = [DATA_GROUP, TABLE, COLUMN];
 /** The agent's toggle beside those of the column's panes. */
 export const withAgent = (groups: ToolbarGroup[]) => groups.map((g) => (g.id === "column" ? { ...g, items: [...g.items, ...AGENT_GROUP.items] } : g));
-export const DATA_STEPS: Step[] = [{ icons: "column" }, { more: "refresh" }, { more: "find" }, { icons: "data" }, { icons: "table" }];
+export const DATA_STEPS: Step[] = [{ icons: "column" }, { more: "refresh" }, { more: "find" }, { icons: "data" }, { icons: "table" }, { more: "load-query" }, { more: "stats" }];
 
 // The model view (its zoom is a control of its own, ModelView.tsx)
 
@@ -116,4 +116,4 @@ export const MODEL_GROUP: ToolbarGroup = {
   label: msg("Model"),
   items: ["model-new-relationship", "model-date-table", "model-arrange"].map((id) => ({ id, text: true })),
 };
-export const MODEL_STEPS: Step[] = [{ more: "model-arrange" }, { more: "refresh" }, { more: "model-date-table" }, { icons: "data" }, { icons: "model" }];
+export const MODEL_STEPS: Step[] = [{ more: "model-arrange" }, { more: "refresh" }, { more: "model-date-table" }, { icons: "data" }, { icons: "model" }, { icons: "end" }];

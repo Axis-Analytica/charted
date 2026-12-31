@@ -261,12 +261,12 @@ main.main { min-width: 0; min-height: 0; background: var(--bg); }
 .views { display: flex; min-width: 0; min-height: 0; }
 .view-slot { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .view-slot > :last-child { flex: 1; min-height: 0; }
-/* The second view's × stands at the end of its toolbar, which keeps the room free; two
-   reports share a toolbar, and it is over the page's corner then. */
-.view-slot.can-close { position: relative; }
-.view-close { position: absolute; z-index: 4; inset-block-start: 6px; inset-inline-end: 8px; flex: none !important; }
-.view-close.is-over { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-raised); }
-.view-slot.can-close .toolbar { padding-inline-end: 44px; }
+.views > .view-slot { min-width: min(230px, 45%); }
+/* Side by side, a view with no room for its parts scrolls: they never lie over each other. */
+.views .data-view { grid-template-columns: minmax(160px, 260px) minmax(240px, 1fr); overflow: auto hidden; }
+.views .model-body { grid-template-columns: minmax(240px, 1fr) 280px; overflow: auto hidden; }
+.view-single { display: flex; min-width: 0; min-height: 0; }
+.view-single > .view-slot { flex: 1; }
 .view-divider { flex: none; width: 6px; margin-inline: -2px; z-index: 5; cursor: col-resize; background: linear-gradient(to right, transparent 2px, var(--border) 2px, var(--border) 3px, transparent 3px); }
 .view-divider:hover { background: var(--accent-soft); }
 .layout-menu-name { max-width: 160px; color: var(--fg-faint); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

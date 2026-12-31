@@ -27,3 +27,5 @@
 .toolbar-group.is-tray::before { content: none !important; }
 .is-tray .tool { height: 26px; color: var(--fg-muted); }
 .is-tray .tool[aria-pressed="true"] { border-color: var(--border-strong); background: var(--bg-raised); color: var(--accent-text); }
+/* A main action whose words had to go. */
+.toolbar .icon-btn.is-primary:not([data-disabled]) { background: var(--accent); color: var(--accent-fg); }

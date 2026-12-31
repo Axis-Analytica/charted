@@ -21,6 +21,8 @@ export type View = "report" | "data" | "model" | "query";
 
 interface ReportStore {
   view: View;
+  /** The view last used, of the two that can be side by side (read it by `activeView`). */
+  active: View;
   page: string | null;
   selected: string[];
   /** The second report view's page (a layout showing two reports side by side). */
@@ -51,6 +53,7 @@ export const canvasPointer: { at: { x: number; y: number } | null } = { at: null
 
 export const useReport = create<ReportStore>()((set) => ({
   view: "report",
+  active: "report",
   page: null,
   selected: [],
   page2: null,
