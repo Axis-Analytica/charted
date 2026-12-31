@@ -64,6 +64,12 @@ test("the visual gallery as icons, as names, and with what each is good for", as
 
   // Remembered on this computer.
   await page.reload();
+  // What a visual is good for is searched too, also where only the icons show.
+  await page.getByRole("textbox", { name: "Search visuals" }).fill("long names");
+  await expect(gallery.locator(".viz-type")).toHaveCount(1);
+  await expect(bar).toBeVisible();
+  await page.keyboard.press("Escape");
+
   await expect(bar).toContainText("Ranking, or groups with long names");
   await looks.getByRole("button", { name: "Icons", exact: true }).click();
   await expect(bar).toHaveText("");
