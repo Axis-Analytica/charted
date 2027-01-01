@@ -2,7 +2,7 @@
 // draw at the size (the desktop shell does, with the web view's own zoom), so these look at
 // what is set and said, and give the window the room and the pixels each size leaves.
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { coreRpc, overviewPage, workPage } from "./sample";
+import { closeAgent, coreRpc, overviewPage, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 const size = async (page: Page) => ((await coreRpc(page, { type: "state" })) as { interfaceSize: number }).interfaceSize;
@@ -125,6 +125,9 @@ async function at(browser: Browser, width: number, height: number, scale: number
 
 test("there is a way back at every size, in the smallest window", async ({ browser, page }) => {
   await open(page);
+  // Another spec may have closed the agent: it is opened for this one.
+  const closed = (await page.locator('.pane-host[data-panes~="agent"]').count()) === 0;
+  if (closed) await coreRpc(page, { type: "movePane", pane: "agent", place: "bottom" });
   for (const [width, height, scale] of [[900, 600, 2], [900, 600, 1.5], [1440, 900, 2], [1440, 900, 0.8]] as const) {
     const small = await at(browser, width, height, scale);
     await small.goto("/");
@@ -143,6 +146,7 @@ test("there is a way back at every size, in the smallest window", async ({ brows
     if (shots) await small.screenshot({ path: `${shots}/size-${width}-${scale}-settings.png` });
     await small.context().close();
   }
+  if (closed) await closeAgent(page);
 });
 
 test("charts are redrawn for the pixels a size gives them", async ({ page }) => {
