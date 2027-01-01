@@ -393,7 +393,8 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
   of the year: compared without a date filter, they are ahead by the months to come.
 - What a made-up number should be near is taken from the columns' names, which are read in
   English, and from the relationships.
-- Made-up rows ignore defaults, computed columns and checks other than a list of values.
+- Made-up rows ignore defaults, computed columns and checks other than a list of values and the
+  least and most of a number.
 - *Export Power BI project* writes made-up rows as ordinary data. The export report names
   the tables; the exported files don't mark them. Nor does a page exported to PDF.
 

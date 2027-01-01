@@ -83,6 +83,10 @@ pub struct SchemaColumn {
     /// The only values it can have, where the schema lists them (ENUM, CHECK … IN).
     #[serde(default)]
     pub values: Vec<String>,
+    /// The least and the most a number can be, where the schema says both (CHECK … BETWEEN).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub range: Option<(f64, f64)>,
 }
 
 /// From the many side (the foreign key) to the one side.

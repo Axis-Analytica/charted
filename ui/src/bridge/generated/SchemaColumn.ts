@@ -17,4 +17,8 @@ required: boolean,
 /**
  * The only values it can have, where the schema lists them (ENUM, CHECK … IN).
  */
-values: Array<string>, };
+values: Array<string>, 
+/**
+ * The least and the most a number can be, where the schema says both (CHECK … BETWEEN).
+ */
+range?: [number, number], };

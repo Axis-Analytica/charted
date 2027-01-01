@@ -8,6 +8,9 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- Made-up rows keep to the sizes a schema gives: `CHECK (Price BETWEEN 2 AND 9)`, or
+  `CHECK (Price >= 2 AND Price <= 9)`. A table whose key lists its values has one row for each,
+  and its prices rise in the order of the list.
 - The whole interface can be made larger or smaller, from 80% to 200%: with Ctrl+=, Ctrl+- and
   Ctrl+0 while the keyboard is in a pane, a list, the data grid or a dialog, or in *Settings*.
   On the report page and the model diagram those keys zoom just that, as before. This computer

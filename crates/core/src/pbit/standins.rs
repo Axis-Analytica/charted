@@ -63,6 +63,7 @@ fn schema(model: &Model, filled: &[&Table], calendars: &[&Table]) -> (Schema, Ve
                 unique: c.is_key,
                 required: c.is_key,
                 values,
+                range: None,
             });
         }
         // The generator knows a calendar by its name, and gives it every day.
