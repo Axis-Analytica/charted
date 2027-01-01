@@ -29,7 +29,7 @@ url = "2"
 tokio = { version = "1", features = ["macros", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.13", default-features = false, features = ["tokio", "file_chooser"] }
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "file_chooser"] }
 # Must match the GTK stack Tauri links (see Cargo.lock): used to set the Wayland app id
 # and to snapshot the webview for `--screenshot`.
 glib = "0.18"
