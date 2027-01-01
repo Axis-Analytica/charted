@@ -18,6 +18,9 @@ export interface Shortcut {
   /** Whether it makes sense now, whatever has the keyboard: what a toolbar button goes
    * by. `enabled` can also ask where the focus is, which is about the key. */
   available?: () => boolean;
+  /** Whether its key is for it now, where several commands share one and the focus decides.
+   * Menus and the palette don't ask: there the command was chosen by name. */
+  key?: () => boolean;
   /** For a command that turns something on and off: whether it is on. */
   pressed?: () => boolean;
   /** Fire even while typing in a text field. A global shortcut is taken before the
@@ -67,7 +70,7 @@ export function isTyping(target: EventTarget | null): boolean {
   return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || !!el.closest(".monaco-editor");
 }
 
-const bound = (s: Shortcut, keys: string) => [s.keys, s.also].some((k) => !!k && k.toUpperCase() === keys.toUpperCase());
+const bound = (s: Shortcut, keys: string) => [s.keys, s.also].some((k) => !!k && k.toUpperCase() === keys.toUpperCase()) && (!s.key || s.key());
 
 /** The shortcut `keys` runs now, if any. With `typing`, only the global ones. */
 export function shortcutFor(keys: string, typing: boolean, shortcuts: Iterable<Shortcut> = useShortcuts.getState().shortcuts.values()): Shortcut | null {

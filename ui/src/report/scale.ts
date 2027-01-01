@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 /** The canvas zoom, so charts can render at enough pixels to stay sharp. */
 export const CanvasScale = createContext(1);
@@ -52,3 +52,20 @@ export const holdMotion = () => void (still = performance.now() + 500);
 
 /** Whether charts move into place: as the desktop and the system ask, and not after a zoom. */
 export const chartMotion = () => document.documentElement.dataset.motion !== "off" && performance.now() > still;
+
+/** The pixels of the screen for one of the page. It changes with the size of the interface
+ * (the web view's own zoom) and when the window moves to another screen. */
+function watchScreen(changed: () => void): () => void {
+  let query: MediaQueryList | null = null;
+  const look = () => {
+    query?.removeEventListener("change", look);
+    query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener("change", look);
+    holdMotion();
+    changed();
+  };
+  query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  query.addEventListener("change", look);
+  return () => query?.removeEventListener("change", look);
+}
+export const useScreenRatio = () => useSyncExternalStore(watchScreen, () => window.devicePixelRatio || 1);

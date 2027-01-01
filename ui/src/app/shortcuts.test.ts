@@ -62,3 +62,29 @@ describe("what a key is bound to", () => {
     expect(eventKeys({ ctrlKey: true, metaKey: false, altKey: true, shiftKey: false, key: "ć", code: "KeyC" })).toBe("Ctrl+Alt+Ć");
   });
 });
+
+describe("one key for several commands", () => {
+  let on = "page";
+  const keys = [
+    shortcut("interface-larger", "Ctrl+=", { also: "Ctrl++", global: true, key: () => on === "interface" }),
+    shortcut("zoom-in", "Ctrl+=", { also: "Ctrl++", global: true, key: () => on === "page", enabled: () => room }),
+    shortcut("model-zoom-in", "Ctrl+=", { key: () => on === "model" }),
+  ];
+  let room = true;
+  const press = () => (["capture", "bubble"] as const).map((p) => id(keyAction(p, "Ctrl+=", false, false, keys))).find(Boolean) ?? null;
+  it("is for what the keyboard is on", () => {
+    for (const [where, ran] of [["page", "zoom-in"], ["interface", "interface-larger"], ["model", "model-zoom-in"]] as const) {
+      on = where;
+      expect(press()).toBe(ran);
+    }
+    expect(id(shortcutFor("Ctrl++", true, keys))).toBeNull();
+    on = "interface";
+    expect(id(shortcutFor("Ctrl++", true, keys))).toBe("interface-larger");
+  });
+  it("doesn't go to another command when its own can't do more", () => {
+    on = "page";
+    room = false;
+    expect(press()).toBeNull();
+    room = true;
+  });
+});

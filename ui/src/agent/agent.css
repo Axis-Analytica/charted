@@ -47,7 +47,7 @@
 .agent-madeup { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--fg-muted); line-height: 1.35; }
 .agent-madeup > svg { flex: none; }
 .agent-madeup > span { flex: 1; min-width: 0; }
-.agent-composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--border); }
+.agent-composer { position: sticky; bottom: 0; z-index: 1; flex: none; background: var(--bg-panel); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--border); }
 .agent-composer > .agent-chip { align-self: flex-start; }
 .agent-input { width: 100%; min-height: 64px; max-height: 200px; resize: vertical; line-height: 1.4; }
 .agent-composer-actions { display: flex; align-items: center; gap: 6px; }

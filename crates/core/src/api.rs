@@ -115,6 +115,11 @@ pub enum Request {
         #[serde(default)]
         theme: Option<String>,
     },
+    /// How large charted draws itself, in percent (per user and computer): the nearest of
+    /// `crate::interfacesize::SIZES`.
+    SetInterfaceSize {
+        percent: u16,
+    },
     SwitchProfile {
         profile: String,
     },
@@ -263,6 +268,8 @@ pub struct AppState {
     /// the desktop's default (Omarchy's theme there, "system" elsewhere).
     #[serde(default)]
     pub app_theme: Option<String>,
+    /// How large charted draws itself, in percent.
+    pub interface_size: u16,
     /// Fonts the user added, and the open project's own.
     pub fonts: Vec<crate::fonts::FontFile>,
 }
@@ -803,6 +810,7 @@ pub struct App {
     layouts: crate::workspace::Layouts,
     commands: Vec<crate::workspace::CommandInfo>,
     app_theme: Option<String>,
+    interface_size: u16,
     projects: ProjectsFolder,
 }
 
@@ -1059,6 +1067,7 @@ impl App {
         let app_theme = crate::apptheme::read(&state_dir);
         Self {
             app_theme,
+            interface_size: crate::interfacesize::read(&state_dir),
             projects: ProjectsFolder::read(&state_dir),
             session: None,
             made_up_dir: state_dir.clone(),
@@ -1140,6 +1149,7 @@ impl App {
             layout_undo: self.layouts.can_undo(),
             layout_redo: self.layouts.can_redo(),
             app_theme: self.app_theme.clone(),
+            interface_size: self.interface_size,
             fonts: crate::fonts::list(
                 &self.state_dir,
                 self.session.as_ref().map(|s| s.project.dir.as_path()),
@@ -1292,6 +1302,22 @@ impl App {
         Ok(())
     }
 
+    /// How large charted draws itself, in percent.
+    pub fn interface_size(&self) -> u16 {
+        self.interface_size
+    }
+
+    fn set_interface_size(&mut self, percent: u16) -> Result<(), CoreError> {
+        let size = crate::interfacesize::nearest(percent);
+        if size != self.interface_size {
+            crate::interfacesize::write(&self.state_dir, size)
+                .map_err(|e| CoreError::CantWrite(self.state_dir.join("settings.json"), e))?;
+            self.revision += 1;
+            self.interface_size = size;
+        }
+        Ok(())
+    }
+
     pub fn save_workspace(&self) {
         self.layouts.workspace.write(&self.state_dir);
     }
@@ -1427,6 +1453,7 @@ impl App {
                 self.projects = ProjectsFolder::read(&self.state_dir);
             }
             Request::SetAppTheme { theme } => self.set_app_theme(theme.as_deref())?,
+            Request::SetInterfaceSize { percent } => self.set_interface_size(percent)?,
             Request::SwitchProfile { profile } => self.profile(|l| l.switch(&profile))?,
             Request::AddProfile { name, from } => {
                 self.profile(|l| l.add(&name, from.as_deref()).map(|_| ()))?

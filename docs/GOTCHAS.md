@@ -444,7 +444,8 @@ section for the area you are about to change. The layout of the code is in
   `updateRect()` after positions change through the model. Its `bounds` option
   misbehaves under the transform, so positions are clamped when committed.
 - **Charts under the zoomed canvas** render with `devicePixelRatio × scale` and are
-  remounted on zoom changes, to stay sharp.
+  remounted on zoom changes, to stay sharp. So they are when `devicePixelRatio` changes
+  (the size of the interface, another screen): `useScreenRatio`.
 - **WebKit on a Mac draws a layer of its own at the screen's pixels, before any transform.**
   A page under `transform: scale(4)` becomes such a layer as soon as something on it is one
   (a canvas, a scrolling list, Moveable's frame, a fade), and is then a stretched picture.

@@ -8,6 +8,10 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- The whole interface can be made larger or smaller, from 80% to 200%: with Ctrl+=, Ctrl+- and
+  Ctrl+0 while the keyboard is in a pane, a list, the data grid or a dialog, or in *Settings*.
+  On the report page and the model diagram those keys zoom just that, as before. This computer
+  remembers the size. PDFs are made at the usual one.
 - Drag Report, Data, Model or Transform from the left bar onto the page to open it there, on the
   left or the right, beside what is shown. The × on the second view closes it. *Layout* has the
   same choices without dragging.

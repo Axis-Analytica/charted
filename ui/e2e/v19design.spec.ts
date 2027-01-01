@@ -135,8 +135,7 @@ test("zoom by key, menu and button: it is not part of the report", async ({ page
   await expect(percent(page)).toHaveText("125%");
   await page.keyboard.press("Control+-");
   await expect(percent(page)).toHaveText("110%");
-  // From a text field too: they are not text, and the web view would zoom the window.
-  await page.getByRole("textbox", { name: "Search visuals" }).focus();
+  // From a pane they are for the whole interface (v22size.spec.ts), not for the page.
   await page.keyboard.press("Control+-");
   await expect(percent(page)).toHaveText("100%");
   await zoom(page, "200%");

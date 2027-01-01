@@ -102,6 +102,7 @@ export function buildMenuBar(input: MenuInput): MenuBar {
     const label = o.label ?? def?.menu ?? def?.label ?? id;
     return { kind: "command", id, label: t(label), accelerator: s && !(o.page && input.typing) ? accelerator(s.keys) : null, enabled: !o.off && enabledNow(s), checked: o.checked ?? null };
   };
+  const keyless = (id: string) => ({ ...(command(id) as Extract<MenuBarItem, { kind: "command" }>), accelerator: null });
   const system = (role: SystemItem, label: string, ...args: string[]): MenuBarItem => ({ kind: "system", role, label: t(label, ...args) });
   const menu = (id: string, label: string, items: (MenuBarItem | null)[], role: "window" | "help" | null = null): MenuBarItem => ({ kind: "submenu", id, label, enabled: true, role, items: tidy(items) });
   /** The first enabled command bound to `keys` outside a text field. */
@@ -245,6 +246,9 @@ export function buildMenuBar(input: MenuInput): MenuBar {
         ...(input.view === "model"
           ? [command("model-zoom-in", { hide: "model-zoom" }), command("model-zoom-out", { hide: "model-zoom" }), command("model-fit", { hide: "model-fit" })]
           : [command("zoom-in"), command("zoom-out"), command("zoom-actual"), command("zoom-fit")]),
+        // Without keys: in the menu these would act whatever the focus is, and the page
+        // takes them first anyway.
+        menu("menu:interface-size", t("Interface size"), [keyless("interface-larger"), keyless("interface-smaller"), keyless("interface-usual")]),
         SEPARATOR,
         toggle("toolbar-reading-view"),
         command("visual-focus"),

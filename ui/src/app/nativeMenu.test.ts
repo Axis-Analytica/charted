@@ -135,6 +135,9 @@ describe("the menu bar", () => {
     const zooms = (b = bar()) => commands(b).map((c) => c.id).filter((id) => id.includes("zoom") && !id.startsWith("window"));
     expect(zooms()).toEqual(["zoom-in", "zoom-out", "zoom-actual", "zoom-fit"]);
     expect(zooms(bar({ view: "model" }))).toEqual(["model-zoom-in", "model-zoom-out"]);
+    // The interface's size has the same keys, by the focus, so its items show none.
+    const size = menu("menu:view", bar({ shortcuts: registry([...PROJECT, ...["larger", "smaller", "usual"].map((s) => reg(`interface-${s}`, "Ctrl+=", { global: true, key: () => false }))]) })).items.find((i) => i.kind === "submenu" && i.id === "menu:interface-size");
+    expect(size).toMatchObject({ label: L("Interface size"), items: [{ id: "interface-larger", label: L("Larger"), accelerator: null, enabled: true }, { id: "interface-smaller", enabled: true }, { id: "interface-usual", label: L("Usual size"), accelerator: null }] });
     const shortcuts = registry([...PROJECT, reg("zoom-in", "Ctrl+=", { also: "Ctrl++", global: true }), reg("zoom-out", "Ctrl+-", { global: true })]);
     // As the menu toolkit writes them, also in a text field: they are not text.
     expect(item("zoom-in", bar({ shortcuts, typing: true }))).toMatchObject({ accelerator: "CmdOrCtrl+Equal", enabled: true });

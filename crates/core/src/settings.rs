@@ -14,6 +14,9 @@ pub(crate) struct Settings {
     /// Where new projects go; None: the usual folder (`crate::projectsdir`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projects_dir: Option<String>,
+    /// In percent; None: 100 (`crate::interfacesize`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_size: Option<u16>,
     /// Settings this version doesn't know are kept.
     #[serde(flatten)]
     other: serde_json::Map<String, serde_json::Value>,

@@ -2339,5 +2339,13 @@
   "Apply and save": "تطبيق وحفظ",
   "Close this view": "إغلاق طريقة العرض هذه",
   "Drafted a new query \"%1\"": "أعدّ مسودة استعلام جديد \"%1\"",
-  "Queries: %1.": "الاستعلامات: %1."
+  "Queries: %1.": "الاستعلامات: %1.",
+  "Larger interface": "واجهة أكبر",
+  "Smaller interface": "واجهة أصغر",
+  "Usual interface size": "حجم الواجهة المعتاد",
+  "Larger": "أكبر",
+  "Smaller": "أصغر",
+  "Usual size": "الحجم المعتاد",
+  "Interface size": "حجم الواجهة",
+  "Interface %1": "الواجهة %1"
 }

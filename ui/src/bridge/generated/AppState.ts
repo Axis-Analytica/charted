@@ -30,6 +30,10 @@ workspace: Workspace, layoutUndo: boolean, layoutRedo: boolean,
  */
 appTheme: string | null, 
 /**
+ * How large charted draws itself, in percent.
+ */
+interfaceSize: number, 
+/**
  * Fonts the user added, and the open project's own.
  */
 fonts: Array<FontFile>, };

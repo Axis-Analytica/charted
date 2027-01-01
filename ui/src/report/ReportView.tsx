@@ -6,6 +6,7 @@ import type { Page } from "../bridge/generated/Page";
 import type { Place } from "../bridge/generated/Place";
 import type { Visual } from "../bridge/generated/Visual";
 import { cmd } from "../app/catalog";
+import { zoomTarget } from "../app/interfaceSize";
 import { type Shortcut, useShortcut } from "../app/shortcuts";
 import { msg, useT } from "../i18n";
 import { IconButton } from "../kit/Button";
@@ -190,6 +191,7 @@ export function ReportView({ model }: { model: Model }) {
   const at = model.report.pages.findIndex((p) => p.id === page?.id);
   // The diagram beside a report has the same keys while the keyboard is in it.
   const zooms = () => onScreen() && !document.activeElement?.closest(".model-view");
+  const forPage = () => zoomTarget() === "page";
   const zOrder = (front: boolean) => {
     if (!page) return;
     const zs = page.visuals.map((v) => v.position.z);
@@ -330,10 +332,10 @@ export function ReportView({ model }: { model: Model }) {
       // In a pane the key is for what the keyboard is on there.
       enabled: () => onScreen() && !useReportMenu.getState().target && (document.activeElement === document.body || !!document.activeElement?.closest(".report-center")),
     },
-    cmd("zoom-in", { run: () => zoomStep(slot, 1), enabled: () => zooms() && useZoom.getState().scale[slot] < MAX_ZOOM, available: () => useZoom.getState().scale[slot] < MAX_ZOOM }),
-    cmd("zoom-out", { run: () => zoomStep(slot, -1), enabled: () => zooms() && useZoom.getState().scale[slot] > MIN_ZOOM, available: () => useZoom.getState().scale[slot] > MIN_ZOOM }),
-    cmd("zoom-actual", { run: () => zoomTo(slot, 1), enabled: zooms, available: () => true }),
-    cmd("zoom-fit", { run: () => zoomTo(slot, "fit"), enabled: zooms, available: () => true }),
+    cmd("zoom-in", { key: forPage, run: () => zoomStep(slot, 1), enabled: () => zooms() && useZoom.getState().scale[slot] < MAX_ZOOM, available: () => useZoom.getState().scale[slot] < MAX_ZOOM }),
+    cmd("zoom-out", { key: forPage, run: () => zoomStep(slot, -1), enabled: () => zooms() && useZoom.getState().scale[slot] > MIN_ZOOM, available: () => useZoom.getState().scale[slot] > MIN_ZOOM }),
+    cmd("zoom-actual", { key: forPage, run: () => zoomTo(slot, 1), enabled: zooms, available: () => true }),
+    cmd("zoom-fit", { key: forPage, run: () => zoomTo(slot, "fit"), enabled: zooms, available: () => true }),
     {
       id: "visual-none",
       keys: "Escape",

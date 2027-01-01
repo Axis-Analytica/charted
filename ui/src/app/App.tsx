@@ -6,6 +6,7 @@ import { CrashNotice } from "./CrashNotice";
 import { FileDrop } from "./FileDrop";
 import { openDiscussions, openDocs, reportProblem } from "./FileMenu";
 import { answer, answerUnapplied, cancelLeave, closeProject, closeRequested, followDraft, quit, useLeave } from "./leave";
+import { nextSize, sizeInterface, USUAL, useInterfaceSize, zoomTarget } from "./interfaceSize";
 import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
 import { ProjectsFolderDialog, useProjectsFolder } from "./ProjectFolder";
@@ -103,6 +104,7 @@ function useEnvironment() {
 
 export function App() {
   useEnvironment();
+  useInterfaceSize();
   const { t } = useT();
   const language = useLanguage((s) => s.code);
   const state = useApp((s) => s.state);
@@ -186,6 +188,9 @@ export function App() {
     cmd("settings", { run: () => useSettings.getState().set(true) }),
     // A build without a signing key has no updates, and no command for them.
     ...(hasUpdates ? [cmd("check-updates", { run: checkForUpdates })] : []),
+    cmd("interface-larger", { run: () => void sizeInterface((now) => nextSize(now, 1)), key: () => zoomTarget() === "interface" }),
+    cmd("interface-smaller", { run: () => void sizeInterface((now) => nextSize(now, -1)), key: () => zoomTarget() === "interface" }),
+    cmd("interface-usual", { run: () => void sizeInterface(() => USUAL), key: () => zoomTarget() === "interface" }),
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
     cmd("projects-folder", { run: () => useProjectsFolder.getState().set(true) }),
