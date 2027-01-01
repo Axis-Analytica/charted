@@ -38,6 +38,9 @@ pub struct TemplateFit {
 
 /// The sample's tables as `CREATE TABLE` statements, to start from and to edit.
 pub fn schema_text(id: &str) -> Result<String, CoreError> {
+    if let Some(idea) = super::ideas::idea(id) {
+        return Ok(idea.schema_text());
+    }
     let model = super::model(id, For::Template)?;
     let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
     let mut out = String::new();

@@ -1,13 +1,15 @@
-// The first screen: three ways in that weigh the same (a schema and no data, a file, a
-// Power BI project), the sample reports to look at, and recent projects.
-import { ArrowUpRight, BookOpen, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, LayoutTemplate, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
+// The first screen: a line for those who have only an idea, three ways in that weigh the
+// same (a schema and no data, a file, a Power BI project), the sample reports to look at,
+// and recent projects.
+import { ArrowUpRight, BookOpen, ChevronRight, Clock, FileArchive, FileInput, FilePlus2, FolderOpen, LayoutTemplate, Lightbulb, Sparkles, TableProperties, TriangleAlert, Upload } from "lucide-react";
 import { useEffect } from "react";
 import { setupNeeded } from "../agent/setup";
 import { openDocs } from "../app/FileMenu";
 import { useFileDrop } from "../app/dropFiles";
-import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromSchema } from "../app/projects";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromIdea, startFromSchema } from "../app/projects";
 import type { AppState } from "../bridge/generated/AppState";
 import { relativeTime, useT } from "../i18n";
+import { useIdeaStart } from "../ideas/state";
 import { Button } from "../kit/Button";
 import { Kbd } from "../kit/Kbd";
 import { Mark } from "../kit/Mark";
@@ -34,6 +36,8 @@ export function Welcome({ state }: { state: AppState }) {
           <p className="welcome-lead">{t("AI-native BI that runs on your computer")}</p>
           <p className="welcome-sub">{t("Start with what you have. Build by hand, or ask an agent to.")}</p>
         </header>
+
+        <IdeaLine />
 
         {/* The three ways in weigh the same: none of them is the main one. */}
         <div className="welcome-starts">
@@ -139,5 +143,24 @@ export function Welcome({ state }: { state: AppState }) {
         </footer>
       </div>
     </div>
+  );
+}
+
+/** Some words about what the report is for; Start goes on from them (ideas/IdeaStart.tsx). */
+function IdeaLine() {
+  const { t } = useT();
+  const { text, say } = useIdeaStart();
+  return (
+    <form
+      className="welcome-idea"
+      onSubmit={(e) => {
+        e.preventDefault();
+        startFromIdea();
+      }}
+    >
+      <Lightbulb size={18} aria-hidden />
+      <input className="input" dir="auto" value={text} aria-label={t("Your idea")} placeholder={t("Only an idea? Say what it is about: a café with two shops…")} onChange={(e) => say(e.target.value)} />
+      <Button type="submit">{t("Start from an idea…")}</Button>
+    </form>
   );
 }

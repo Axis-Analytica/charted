@@ -81,7 +81,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `shell.rs` | What the desktop shell decides without a window toolkit, so it is tested where the app can't be built: the native menu bar as data and the smallest update to it, and whether a close or an exit may go ahead (`QuitGuard`). |
 | `updates.rs` | Updates of charted itself: how this copy was installed, when to look, and what may happen next. The shell brings the network; the development server a script. |
 | `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation (the model, and its designed *Sales overview* page). |
-| `gallery/` | The sample gallery: each sample's model and page are built without its data (`draft.rs` is what they are written with), so that `template.rs` can put them on the tables of a schema, by name. What the gallery says of each is `ui/src/gallery/samples.ts`. |
+| `gallery/` | The sample gallery: each sample's model and page are built without its data (`draft.rs` is what they are written with), so that `template.rs` can put them on the tables of a schema, by name. What the gallery says of each is `ui/src/gallery/samples.ts`. `ideas.rs` has the ready-made models of *Start from an idea*, each a schema, its measures and its page's fields, which go through the same template code; they aren't in the gallery. |
 
 ## The UI (`ui/src`)
 
@@ -95,6 +95,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `report/visuals/` | Card, multi-row card, Cartesian charts (ECharts), pie, scatter, waterfall, funnel, treemap, gauge, KPI, table, matrix, slicer, buttons, and text box, image and shape (`Decor.tsx`). |
 | `model/` | The model view: pan and zoom canvas, elkjs layout in a worker, relationship and date table dialogs. |
 | `schema/` | *Start from a schema*: the dialog, corrections kept apart from what was read (`edits.ts`), and the reader's messages for translation (`messages.ts`). |
+| `ideas/` | *Start from an idea*: the words that lead to each ready-made model (`ideas.ts`), and the dialog, which opens one in *Start from a schema* or gives the words to the agent in a new, empty project (`state.ts`). |
 | `query/` | The query editor: `QueryEditor`, `transforms.ts` (every transform's fields and step), `StepDialog`, `PreviewTable`, Get Data (`NewSource.tsx`), *Enter data*, CSV options, JSON columns (`json.ts`), the source banner. |
 | `dax/` | The Monaco DAX editor and the wasm language service in a worker. Loaded lazily. |
 | `agent/` | The Agent pane, consent, AI setup, and the off-screen page snapshot. While a report is on screen the pane is one of the report's; otherwise `AgentBeside` shows it beside the Data, Model or Transform data view, and `state/looking.ts` says what is open there. |

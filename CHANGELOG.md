@@ -8,6 +8,11 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- *Start from an idea*: say in a few words what a business does and what you'd like to know, on the
+  Welcome screen. With an agent, it asks a question or two, suggests the tables, and then makes
+  them with rows, measures and a first page. Without one, charted names the closest of 16
+  ready-made models, from a café to a charity: you see its tables, change what you like, and get
+  a page that is already filled. The rows are made up and marked so.
 - Made-up rows keep to the sizes a schema gives: `CHECK (Price BETWEEN 2 AND 9)`, or
   `CHECK (Price >= 2 AND Price <= 9)`. A table whose key lists its values has one row for each,
   and its prices rise in the order of the list.

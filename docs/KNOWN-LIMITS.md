@@ -395,6 +395,11 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
   English, and from the relationships.
 - Made-up rows ignore defaults, computed columns and checks other than a list of values and the
   least and most of a number.
+- The ready-made models of *Start from an idea* have English names for their tables, columns
+  and pages, whatever the language of the window. Words are matched one by one against a list
+  for each model, so an idea that is put another way may find none.
+- An agent that starts from an idea has been run only with the tests' stand-in, not with Claude
+  Code or Codex. **(unverified)**
 - *Export Power BI project* writes made-up rows as ordinary data. The export report names
   the tables; the exported files don't mark them. Nor does a page exported to PDF.
 

@@ -18,6 +18,8 @@ import type { SchemaRelationship } from "../bridge/generated/SchemaRelationship"
 import type { SchemaTable } from "../bridge/generated/SchemaTable";
 import type { TemplateFit } from "../bridge/generated/TemplateFit";
 import { sampleOf } from "../gallery/samples";
+import { ideaOf } from "../ideas/ideas";
+import { useIdeaStart } from "../ideas/state";
 import { msg, useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Dialog } from "../kit/Dialog";
@@ -84,7 +86,12 @@ function SchemaStart() {
   const { t, tn } = useT();
   const close = useSchemaStart((s) => s.close);
   const template = useSchemaStart((s) => s.template);
-  const sample = template ? sampleOf(template) : undefined;
+  const ready = useSchemaStart((s) => s.idea);
+  const sample = template ? (ready ? ideaOf(template) : sampleOf(template)) : undefined;
+  const back = () => {
+    close();
+    useIdeaStart.getState().show();
+  };
   const [text, setText] = useState("");
   const [read, setRead] = useState<SchemaRead | null>(null);
   const [reading, setReading] = useState(false);
@@ -166,10 +173,10 @@ function SchemaStart() {
   // Anything else the core refuses is said in its own words.
   const refused = checked && checked.of === draft && checked.result.error && !wrong.length ? checked.result.error : null;
   const tables = schema?.tables ?? [];
-  const ready = tables.length > 0 && !reading && !wrong.length && !refused && !busy && !!name.trim();
+  const done = tables.length > 0 && !reading && !wrong.length && !refused && !busy && !!name.trim();
 
   const create = async () => {
-    if (!schema || !ready) return;
+    if (!schema || !done) return;
     setBusy(true);
     setError(null);
     try {
@@ -180,6 +187,8 @@ function SchemaStart() {
       useApp.setState({ state });
       useReport.getState().set({ view: "report", page: null, selected: [] });
       toast({ kind: "success", title: t("Created %1 with made-up data", state.project?.name ?? name.trim()), detail: template ? t("The page shows made-up rows until you point the tables at your data, in Transform data.") : t("Tick fields in the Fields pane to build a visual, or ask the agent for a page.") });
+      // The idea is a project now.
+      if (ready) useIdeaStart.getState().say("");
       close();
     } catch (e) {
       setError(errorMessage(e));
@@ -207,7 +216,7 @@ function SchemaStart() {
     <Dialog
       open
       onOpenChange={(o) => !o && close()}
-      title={sample ? t("Use %1 as a template", t(sample.title)) : t("Start from a schema")}
+      title={sample ? (ready ? t("Start with %1", t(sample.title)) : t("Use %1 as a template", t(sample.title))) : t("Start from a schema")}
       width={1080}
       modal
       footer={
@@ -216,10 +225,15 @@ function SchemaStart() {
             <FlaskConical size={13} />
             {t("charted makes up rows that fit. They stay marked as made up.")}
           </span>
+          {ready && (
+            <Button variant="ghost" onPress={back}>
+              {t("Back to your idea")}
+            </Button>
+          )}
           <Button variant="ghost" onPress={close}>
             {t("Cancel")}
           </Button>
-          <Button variant="primary" isDisabled={!ready} onPress={create}>
+          <Button variant="primary" isDisabled={!done} onPress={create}>
             {busy ? t("Creating…") : t("Create")}
           </Button>
         </>
@@ -249,7 +263,9 @@ function SchemaStart() {
             />
           </label>
           <p className="field-hint ss-hint" id="ss-paste-hint">
-            {sample
+            {ready
+              ? t("These are the model's tables. Rename, add and take away what you like, or go on as it is: the page finds its fields by the names of tables and columns.")
+              : sample
               ? t("These are the sample's tables. Change them to yours, or paste your own: a visual finds its fields by the names of tables and columns.")
               : t("Paste CREATE TABLE statements, or a list like the one above. The text is only read, on this computer, and never run.")}{" "}
             {!text.trim() && !sample && (
@@ -299,7 +315,7 @@ function SchemaStart() {
                 {tn("%n relationships", schema.relationships.length, "%n relationship")}
                 {reading && <Spinner size={12} />}
               </p>
-              {fit && <Fit fit={fit} />}
+              {fit && <Fit fit={fit} ready={ready} />}
               {(problems.length > 0 || wrong.length > 0 || refused) && (
                 <ul className="ss-messages is-problem" aria-label={t("Problems")}>
                   {refused && (
@@ -360,7 +376,7 @@ function SchemaStart() {
 const NAMED = 8;
 
 /** What the sample's page finds in these tables, before anything is created. */
-function Fit({ fit }: { fit: TemplateFit }) {
+function Fit({ fit, ready }: { fit: TemplateFit; ready: boolean }) {
   const { t, tn } = useT();
   const all = fit.whole === fit.visuals;
   const over = fit.missing.length - NAMED;
@@ -368,7 +384,7 @@ function Fit({ fit }: { fit: TemplateFit }) {
     <div className="ss-fit" role="status">
       {all ? <CircleCheck size={14} /> : <Info size={14} />}
       <div>
-        <p>{all ? t("Every visual of the sample finds its fields in these tables.") : t("%1 of the sample's %2 visuals find all their fields. The others keep their place on the page, for you to fill.", String(fit.whole), String(fit.visuals))}</p>
+        <p>{all ? (ready ? t("Every visual of the page finds its fields in these tables.") : t("Every visual of the sample finds its fields in these tables.")) : ready ? t("%1 of the page's %2 visuals find all their fields. The others keep their place, for you to fill.", String(fit.whole), String(fit.visuals)) : t("%1 of the sample's %2 visuals find all their fields. The others keep their place on the page, for you to fill.", String(fit.whole), String(fit.visuals))}</p>
         {!all && fit.missing.length > 0 && (
           <p className="ss-fit-missing">
             {t("Not in these tables:")} <bdi>{fit.missing.slice(0, NAMED).join(", ")}</bdi>

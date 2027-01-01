@@ -11,7 +11,7 @@ import { installNativeMenu } from "./menuSync";
 import { NewProjectDialog } from "./NewProject";
 import { ProjectsFolderDialog, useProjectsFolder } from "./ProjectFolder";
 import { nativeMenu } from "./platform";
-import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromSchema } from "./projects";
+import { importPowerBi, newProject, openFile, openPath, openProject, openSample, showSamples, startFromIdea, startFromSchema } from "./projects";
 import { transport } from "../bridge";
 import { appTokens, resolveAppTheme } from "../design/appThemes";
 import { applyTokens, deriveTokens, followsSystem } from "../design/theme";
@@ -27,6 +27,7 @@ import { SqlDialog } from "../report/SqlDialog";
 import { AgentSetup } from "../agent/AgentSetup";
 import { followProject } from "../query/follow";
 import { useGetData } from "../query/getDataState";
+import { useIdeaStart } from "../ideas/state";
 import { useSchemaStart } from "../schema/state";
 import { initAgent, useAgent } from "../state/agent";
 import { installUseCounter } from "./layout";
@@ -49,6 +50,7 @@ const GetDataDialog = lazy(() => import("../query/GetData").then((m) => ({ defau
 
 // Kept out of the start as Get data is.
 const SampleGalleryDialog = lazy(() => import("../gallery/SampleGallery").then((m) => ({ default: m.SampleGalleryDialog })));
+const IdeaStartDialog = lazy(() => import("../ideas/IdeaStart").then((m) => ({ default: m.IdeaStartDialog })));
 const SchemaStartDialog = lazy(() => import("../schema/SchemaStart").then((m) => ({ default: m.SchemaStartDialog })));
 
 type Env = Awaited<ReturnType<typeof transport.env>>;
@@ -123,6 +125,7 @@ export function App() {
   const sourceNeed = useSourceNeeds((s) => s.need !== null);
   const gallery = useGallery((s) => s.open);
   const schemaStart = useSchemaStart((s) => s.open);
+  const ideaStart = useIdeaStart((x) => x.open);
   const hasUpdates = useUpdates((s) => !!s.status?.configured);
   const [kit, setKit] = useState(false);
   const [hud, setHud] = useState(false);
@@ -194,6 +197,7 @@ export function App() {
     cmd("ai-setup", { run: () => useAgent.getState().set({ setup: true }) }),
     cmd("new-project", { run: newProject }),
     cmd("projects-folder", { run: () => useProjectsFolder.getState().set(true) }),
+    cmd("start-from-idea", { run: startFromIdea }),
     cmd("start-from-schema", { run: startFromSchema }),
     cmd("themes", { run: () => useThemeGallery.getState().set(true) }),
     { id: "hud", keys: "Ctrl+Alt+P", label: "Frame-time readout", group: "View", run: () => setHud((h) => !h), global: true },
@@ -225,6 +229,11 @@ export function App() {
       {sourceNeed && (
         <Suspense fallback={null}>
           <SourceNeedsDialog />
+        </Suspense>
+      )}
+      {ideaStart && (
+        <Suspense fallback={null}>
+          <IdeaStartDialog />
         </Suspense>
       )}
       {schemaStart && (

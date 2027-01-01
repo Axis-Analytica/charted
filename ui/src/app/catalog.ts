@@ -52,6 +52,7 @@ import {
   Layers,
   LayoutGrid,
   LayoutTemplate,
+  Lightbulb,
   Link2,
   ListFilter,
   ListTree,
@@ -117,6 +118,7 @@ const defs = <T extends Record<string, CommandDef>>(d: T): Record<keyof T, Comma
 export const COMMANDS = defs({
   // The app
   "new-project": { label: "New project…", icon: FilePlus2, keys: "Ctrl+N", group: "File", global: true, hide: "file-new" },
+  "start-from-idea": { label: "Start from an idea…", icon: Lightbulb, group: "File", hide: "file-start-from-idea" },
   "start-from-schema": { label: "Start from a schema…", icon: TableProperties, group: "File", hide: "file-start-from-schema" },
   open: { label: "Open project", menu: msg("Open project…"), icon: FolderOpen, keys: "Ctrl+O", group: "File", global: true },
   "open-file": { label: "Open a bundle or Power BI project…", group: "File" },
