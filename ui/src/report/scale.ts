@@ -54,18 +54,28 @@ export const holdMotion = () => void (still = performance.now() + 500);
 export const chartMotion = () => document.documentElement.dataset.motion !== "off" && performance.now() > still;
 
 /** The pixels of the screen for one of the page. It changes with the size of the interface
- * (the web view's own zoom) and when the window moves to another screen. */
+ * (the web view's own zoom) and when the window moves to another screen. WebKit says the
+ * first only by a resize, and a move between screens may change nothing but the media query. */
 function watchScreen(changed: () => void): () => void {
   let query: MediaQueryList | null = null;
-  const look = () => {
+  let last = window.devicePixelRatio;
+  const arm = () => {
     query?.removeEventListener("change", look);
-    query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query = matchMedia(`(resolution: ${last}dppx)`);
     query.addEventListener("change", look);
+  };
+  const look = () => {
+    if (window.devicePixelRatio === last) return;
+    last = window.devicePixelRatio;
+    arm();
     holdMotion();
     changed();
   };
-  query = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-  query.addEventListener("change", look);
-  return () => query?.removeEventListener("change", look);
+  arm();
+  window.addEventListener("resize", look);
+  return () => {
+    query?.removeEventListener("change", look);
+    window.removeEventListener("resize", look);
+  };
 }
 export const useScreenRatio = () => useSyncExternalStore(watchScreen, () => window.devicePixelRatio || 1);
