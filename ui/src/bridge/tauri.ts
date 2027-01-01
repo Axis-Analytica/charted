@@ -34,6 +34,7 @@ export const tauriTransport: Transport & { printPdf?(path: string, width: number
   initialPath: () => invoke<string | null>("initial_path"),
   onOpenFile: (callback) => subscribe<null>("open-file", () => callback()),
   quit: (force) => invoke("quit", { force: !!force }),
+  drawInterface: (percent) => invoke("draw_interface", { percent }),
   setMenu: (bar) => invoke("set_menu", { bar }),
   onMenu: (callback) => subscribe<string>("menu-command", callback),
   onFullscreen: (callback) => {

@@ -39,7 +39,7 @@ import { type VisualData, useVisualData } from "./data";
 import { isPlain, ShotContext } from "./plainShot";
 import { prop, type VisualDef, visualDef } from "./registry";
 import { clear as seeThrough } from "./backdrop";
-import { CanvasScale, LayoutScale } from "./scale";
+import { CanvasScale, LayoutScale, useScreenRatio } from "./scale";
 import { ReportSlot } from "./slot";
 import { askExport } from "./ExportDialog";
 import { type MenuPoint, useReportMenu } from "./ReportMenu";
@@ -525,10 +525,12 @@ function InteractionPicker({ page, source, target }: { page: Page; source: Visua
   );
 }
 
-/** Canvas charts re-create their canvas when the zoom changes, to stay sharp. */
-function Scaled({ render }: { render(key: number): React.ReactNode }) {
+/** Canvas charts re-create their canvas when the zoom, the size of the interface or the
+ * screen changes, to stay sharp. */
+function Scaled({ render }: { render(key: string): React.ReactNode }) {
   const scale = useContext(CanvasScale);
-  return <>{render(Math.round(scale * 20))}</>;
+  const screen = useScreenRatio();
+  return <>{render(`${Math.round(scale * 20)}/${screen}`)}</>;
 }
 
 /** A visual's data as a plain table (Show as a table). */

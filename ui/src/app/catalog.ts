@@ -4,6 +4,9 @@
 // What a command does, and when it can run, is registered by the component that owns it:
 //   useShortcut(cmd("save", { run: save, enabled: () => … }))
 import {
+  AArrowDown,
+  AArrowUp,
+  ALargeSmall,
   AlignCenterHorizontal,
   AlignCenterVertical,
   AlignEndHorizontal,
@@ -177,6 +180,10 @@ export const COMMANDS = defs({
   "visual-export": { label: "Export data…", icon: Download, group: "File" },
   // The canvas. Their keys are the web view's own for zooming the whole window, so they
   // are taken first, wherever the keyboard is. "+" is Shift and "=" on many keyboards.
+  // The same keys, for the whole interface: the focus decides (interfaceSize.ts).
+  "interface-larger": { label: "Larger interface", menu: msg("Larger"), icon: AArrowUp, keys: "Ctrl+=", also: "Ctrl++", group: "View", global: true },
+  "interface-smaller": { label: "Smaller interface", menu: msg("Smaller"), icon: AArrowDown, keys: "Ctrl+-", group: "View", global: true },
+  "interface-usual": { label: "Usual interface size", menu: msg("Usual size"), icon: ALargeSmall, keys: "Ctrl+0", group: "View", global: true },
   "zoom-in": { label: "Zoom in", icon: ZoomIn, keys: "Ctrl+=", also: "Ctrl++", group: "View", global: true },
   "zoom-out": { label: "Zoom out", icon: ZoomOut, keys: "Ctrl+-", group: "View", global: true },
   "zoom-actual": { label: "Actual size", icon: Search, keys: "Ctrl+0", group: "View", global: true },
@@ -235,7 +242,7 @@ const VISUAL_COMMANDS = new Map<string, CommandDef>(VISUALS.map((d) => [`add-vis
 export const commandDef = (id: string): CommandDef | undefined => (COMMANDS as Record<string, CommandDef>)[id] ?? VISUAL_COMMANDS.get(id);
 
 /** What a command does and when: the part its owner registers. */
-export type Behaviour = Pick<Shortcut, "run" | "enabled" | "available" | "pressed"> & { label?: string };
+export type Behaviour = Pick<Shortcut, "run" | "enabled" | "available" | "key" | "pressed"> & { label?: string };
 
 /** A catalog command with its behaviour, to register with `useShortcut`. */
 export function cmd(id: CommandId, behaviour: Behaviour): Shortcut {

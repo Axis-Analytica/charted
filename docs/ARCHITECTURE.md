@@ -77,6 +77,7 @@ the system web view (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows
 | `statemove.rs` | Windows: brings the settings out of the folder the program is installed in, once (see *GOTCHAS*, Platform). |
 | `env/` | The desktop's theme, language and live watcher (Omarchy and Hyprland on Linux). |
 | `apptheme.rs` | The app theme the user chose, kept in `<state dir>/settings.json` (the colours live in the UI). |
+| `interfacesize.rs` | How large charted draws itself, kept in the same file. |
 | `shell.rs` | What the desktop shell decides without a window toolkit, so it is tested where the app can't be built: the native menu bar as data and the smallest update to it, and whether a close or an exit may go ahead (`QuitGuard`). |
 | `updates.rs` | Updates of charted itself: how this copy was installed, when to look, and what may happen next. The shell brings the network; the development server a script. |
 | `relcheck.rs`, `reporttheme.rs`, `check.rs`, `crash.rs`, `recent.rs`, `sample.rs` | Relationship key counts; Power BI theme checks; `charted check`; the panic hook and crash log; recent projects; sample creation (the model, and its designed *Sales overview* page). |
@@ -239,6 +240,16 @@ that the point under the pointer (or the middle) stays. Positions, the grid and 
 are in page units, so they are the same at every zoom. Charts redraw their canvas for the
 new size when a pinch ends (`chartScale`); until then the old one is stretched. What must
 keep its size on screen uses `--unzoom`.
+
+### The size of the interface
+
+Another thing than the canvas's zoom: the whole window, in percent, kept per user
+(`crates/core/src/interfacesize.rs`). The desktop shell draws at it with the web view's own
+zoom (`draw_interface` in `src-tauri`), so CSS pixels, media queries and `devicePixelRatio`
+all follow, and nothing in the UI has to know. In a browser it changes nothing but the
+number. ⌘+, ⌘− and ⌘0 are bound to both: `zoomTarget` (`ui/src/app/interfaceSize.ts`) says
+what the keyboard is on, and each command's `key` asks it. A command at its limit keeps its
+key. While a PDF is made the window is drawn at 100%.
 
 ### Commands, toolbars and menus
 

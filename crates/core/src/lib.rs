@@ -21,6 +21,7 @@ pub mod fieldparams;
 pub mod fonts;
 pub mod gallery;
 pub mod ids;
+pub mod interfacesize;
 pub mod interop;
 pub mod invented;
 pub mod madeup;

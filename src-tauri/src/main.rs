@@ -28,6 +28,8 @@ struct Shared {
     quit: charted_core::shell::QuitGuard,
     /// Whether the window was in full screen when last looked at (`fullscreen-changed`).
     fullscreen: std::sync::atomic::AtomicBool,
+    /// A screenshot or PDF run: a picture of charted at its usual size.
+    alone: bool,
 }
 
 fn lock(app: &Arc<Mutex<App>>) -> std::sync::MutexGuard<'_, App> {
@@ -194,6 +196,23 @@ fn is_fullscreen(window: tauri::Window) -> bool {
     window.is_fullscreen().unwrap_or(false)
 }
 
+/// How large the window's contents are drawn, in percent: the web view's own zoom.
+fn draw_at(window: &tauri::WebviewWindow, percent: u16) -> Result<(), String> {
+    let alone = window.state::<Shared>().alone;
+    let percent = if alone {
+        charted_core::interfacesize::USUAL
+    } else {
+        charted_core::interfacesize::nearest(percent)
+    };
+    (window.set_zoom(f64::from(percent) / 100.0)).map_err(|e| e.to_string())
+}
+
+/// The UI's size changed, or a report is about to be printed (which is done at 100%).
+#[tauri::command]
+fn draw_interface(window: tauri::WebviewWindow, percent: u16) -> Result<(), String> {
+    draw_at(&window, percent)
+}
+
 /// The window changed size, which is also how entering and leaving full screen shows
 /// (by the menu item, the green button or the system's shortcut): tells the UI when
 /// that state changed, so the View menu can say "Exit full screen".
@@ -279,6 +298,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
         env: EnvPaths::from_env(),
         quit: Default::default(),
         fullscreen: Default::default(),
+        alone,
     };
     // A screenshot or PDF run has nobody to answer "save changes?": its exit is final.
     if alone {
@@ -327,6 +347,7 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             quit_question,
             unapplied,
             is_fullscreen,
+            draw_interface,
             set_menu,
             open_issue,
             spike_arrow,
@@ -348,6 +369,13 @@ fn gui(path: Option<PathBuf>, screenshot: Option<PathBuf>, export_pdf: Option<Pa
             tauri_app.manage(watcher);
             let handle = tauri_app.handle().clone();
             let app = tauri_app.state::<Shared>().app.clone();
+            // Before the UI draws, so that it doesn't change size in front of the user.
+            let size = lock(&app).interface_size();
+            if let Some(window) = tauri_app.get_webview_window("main")
+                && let Err(e) = draw_at(&window, size)
+            {
+                eprintln!("charted: couldn't set the size of the interface: {e}");
+            }
             match Host::start(app, move |push| {
                 let _ = match push {
                     Push::State(s) => handle.emit("state-changed", s),

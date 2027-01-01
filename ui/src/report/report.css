@@ -145,6 +145,8 @@
 /* Panes */
 .pane { width: 232px; flex: none; display: flex; flex-direction: column; min-height: 0; border-inline-start: 1px solid var(--border); background: var(--bg-panel); }
 .pane.fields-pane { width: 248px; }
+/* Lower than what is in them (a small window, or a large interface): they scroll. */
+.pane.viz-pane, .pane.agent-pane { overflow: hidden auto; }
 .pane-head { display: flex; align-items: center; justify-content: space-between; height: 34px; padding-inline: 12px; font-size: var(--text-sm); font-weight: 600; color: var(--fg-strong); flex: none; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 16px; }
 .pane-hint { margin: 8px 2px; color: var(--fg-faint); font-size: var(--text-xs); line-height: 1.45; }

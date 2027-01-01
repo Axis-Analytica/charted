@@ -107,6 +107,7 @@
 .settings-row + .settings-row { border-top: 1px solid var(--border); }
 .settings-row > svg { flex: none; margin-top: 11px; color: var(--fg-muted); }
 .settings-row > .btn { flex: none; margin-top: 6px; }
+.settings-size { display: flex; flex: none; align-items: center; gap: 4px; margin-top: 6px; }
 .settings-words > .updates-auto { margin: 6px 0 0; }
 .settings-words > .folder-usual { display: block; max-width: 100%; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; }
 .settings-words { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: 2px; min-width: 0; }

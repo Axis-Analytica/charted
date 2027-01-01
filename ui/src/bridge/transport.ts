@@ -44,6 +44,9 @@ export interface Transport {
    * `force` quits regardless: for the error screen, which cannot ask (the changes stay
    * in the project's recovery file). */
   quit(force?: boolean): Promise<void>;
+  /** Draws the whole interface at `percent` of its usual size. Absent in a browser, which
+   * has a zoom of its own. */
+  drawInterface?(percent: number): Promise<void>;
   /** The native menu bar (macOS): draws `bar`, and calls back with the id of the item
    * that was chosen. Absent where the menus are in the window. */
   setMenu?(bar: MenuBar): Promise<void>;

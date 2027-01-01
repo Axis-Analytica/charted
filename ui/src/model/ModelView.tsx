@@ -6,6 +6,7 @@ import type { Relationship } from "../bridge/generated/Relationship";
 import type { Table } from "../bridge/generated/Table";
 import { cmd } from "../app/catalog";
 import { CommandButton } from "../app/commandViews";
+import { zoomTarget } from "../app/interfaceSize";
 import { useLayout } from "../app/layout";
 import { useShortcut } from "../app/shortcuts";
 import { Toolbar } from "../app/Toolbar";
@@ -183,8 +184,8 @@ export function ModelView({ model: whole, primary = true, agent = false }: { mod
     cmd("model-fit", { run: fit }),
     cmd("model-date-table", { run: () => setDateTable(true) }),
     cmd("model-arrange", { run: () => resetLayout() }),
-    cmd("model-zoom-in", { run: () => zoomBy(1.2) }),
-    cmd("model-zoom-out", { run: () => zoomBy(1 / 1.2) }),
+    cmd("model-zoom-in", { key: () => zoomTarget() === "model", run: () => zoomBy(1.2) }),
+    cmd("model-zoom-out", { key: () => zoomTarget() === "model", run: () => zoomBy(1 / 1.2) }),
   );
 
   const onPointerMove = (e: ReactPointerEvent) => {
@@ -266,6 +267,10 @@ export function ModelView({ model: whole, primary = true, agent = false }: { mod
       <div className="model-body">
         <div
           ref={canvas}
+          tabIndex={-1}
+          // A press takes the keyboard, as it would if it weren't a drag: the zoom keys
+          // are then the diagram's.
+          onPointerDownCapture={(e) => !e.currentTarget.contains(document.activeElement) && e.currentTarget.focus({ preventScroll: true })}
           className={`model-canvas ${drag?.kind === "pan" ? "is-panning" : ""} ${drag?.kind === "link" ? "is-linking" : ""}`}
           onPointerDown={(e) => {
             if (e.button !== 0 && e.button !== 1) return;

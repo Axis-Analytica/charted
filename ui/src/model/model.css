@@ -1,6 +1,7 @@
 /* Model view: a pannable diagram of table cards joined by relationship lines, with
    the relationship list beside it. */
 .model-view { height: 100%; display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.model-canvas:focus { outline: none; }
 .model-zoom { min-width: 40px; text-align: center; font-size: var(--text-sm); color: var(--fg-muted); }
 .model-body { display: grid; grid-template-columns: 1fr 280px; min-height: 0; }
 
