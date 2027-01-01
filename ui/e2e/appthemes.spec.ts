@@ -223,7 +223,7 @@ test("the DAX editor's suggestions read in every theme, and the list fits its fr
   const formula = page.getByRole("textbox", { name: "Measure formula" });
   await expect(formula).toBeVisible();
   const list = page.locator(".suggest-widget.visible");
-  for (const name of ["Pine", "Evergreen", "Harbor", "Paper", "Graphite", "Ember", "Orchid"]) {
+  for (const name of ["Pine", "Evergreen", "Harbor", "Paper", "Graphite", "Ember", "Orchid", "Clay", "Lagoon", "Blush", "Honey", "Ink", "Midnight", "Plum", "Carbon"]) {
     await pickTheme(page, "App theme", name);
     await expect(theme(page)).toHaveAttribute("data-theme", name.toLowerCase());
     await formula.focus();

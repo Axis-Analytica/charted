@@ -1003,6 +1003,14 @@ fn named_themes_for_the_report_and_the_app() {
         "Graphite",
         "Ember",
         "Orchid",
+        "Clay",
+        "Lagoon",
+        "Blush",
+        "Honey",
+        "Ink",
+        "Midnight",
+        "Plum",
+        "Carbon",
         "Classic",
     ] {
         assert!(listed.contains(name), "{name} is listed: {listed}");
