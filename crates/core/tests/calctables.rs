@@ -570,3 +570,96 @@ fn variables_in_front_of_a_calculated_table() {
         assert!(e.contains("it was worked out before the rows"), "{dax}: {e}");
     }
 }
+
+/// The Data view keeps each table's row count and the row orders it sorted and filtered:
+/// they are worked out again when a calculated table or column is.
+#[test]
+fn the_data_view_follows_a_changed_calculated_table() {
+    use charted_core::dataview::{ViewCount, ViewSpec};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::new(dir.path().join("state"));
+    app.handle(Request::OpenSample {
+        dir: Some(dir.path().join("p").display().to_string()),
+    })
+    .unwrap();
+    let table = |n: u32| format!("TOPN ( {n}, VALUES ( Product[Product] ), [Total Sales] )");
+    commit(
+        &mut app,
+        vec![Change::AddTable {
+            table: calc_table("ttop", "Top products", &table(5)),
+            index: None,
+        }],
+    )
+    .unwrap();
+    commit(
+        &mut app,
+        vec![Change::AddColumn {
+            table: "ttop".into(),
+            column: calc_column("clen", "Order", "LEN ( 'Top products'[Product] )"),
+            index: None,
+        }],
+    )
+    .unwrap();
+    let plain: ViewSpec = serde_json::from_value(serde_json::json!({
+        "table": "ttop", "sort": [], "filters": []
+    }))
+    .unwrap();
+    let sorted: ViewSpec = serde_json::from_value(serde_json::json!({
+        "table": "ttop", "sort": [{ "column": "clen", "descending": false }], "filters": []
+    }))
+    .unwrap();
+    let count = |app: &App, view: &ViewSpec| -> u64 {
+        let bytes = app
+            .data(DataRequest::Count {
+                view: view.clone(),
+                column: None,
+            })
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        serde_json::from_slice::<ViewCount>(&bytes).unwrap().rows
+    };
+    let order = |app: &App| -> Vec<i64> {
+        let bytes = app
+            .data(DataRequest::Rows {
+                view: sorted.clone(),
+                columns: Some(vec!["clen".into()]),
+                offset: 0,
+                limit: 100,
+            })
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        rows(bytes)
+            .iter()
+            .map(|r| r[0].parse::<f64>().unwrap_or_else(|_| panic!("{r:?}")) as i64)
+            .collect()
+    };
+    let ascending = |v: &[i64]| v.windows(2).all(|w| w[0] <= w[1]);
+    assert_eq!((count(&app, &plain), count(&app, &sorted)), (5, 5));
+    let first = order(&app);
+    assert!(ascending(&first) && first[0] < first[4], "{first:?}");
+
+    // The column turned round: its rows are in the new order, not the old one.
+    commit(
+        &mut app,
+        vec![Change::SetColumn {
+            table: "ttop".into(),
+            column: "clen".into(),
+            property: ColumnProperty::Expression("0 - LEN ( 'Top products'[Product] )".into()),
+        }],
+    )
+    .unwrap();
+    let turned = order(&app);
+    assert!(ascending(&turned) && turned[0] < 0, "{turned:?}");
+
+    // The table made shorter, and longer again by undo.
+    commit(
+        &mut app,
+        vec![Change::SetTableExpression {
+            table: "ttop".into(),
+            expression: table(3),
+        }],
+    )
+    .unwrap();
+    assert_eq!((count(&app, &plain), count(&app, &sorted)), (3, 3));
+    assert_eq!(order(&app).len(), 3);
+    app.handle(Request::Undo).unwrap();
+    assert_eq!((count(&app, &plain), count(&app, &sorted)), (5, 5));
+}

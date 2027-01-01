@@ -202,6 +202,7 @@ fn the_mark_follows_the_rows() {
     queries.push(copy);
     let p = a
         .handle(Request::ApplyQueries {
+            base: None,
             queries: queries.clone(),
         })
         .unwrap()
@@ -223,7 +224,10 @@ fn the_mark_follows_the_rows() {
         decimal: None,
     };
     let p = a
-        .handle(Request::ApplyQueries { queries })
+        .handle(Request::ApplyQueries {
+            queries,
+            base: None,
+        })
         .unwrap()
         .project
         .unwrap();

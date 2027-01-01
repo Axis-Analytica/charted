@@ -249,7 +249,8 @@ export function ModelView({ model: whole, primary = true, agent = false }: { mod
         label={t("Model view toolbar")}
         groups={[...(primary ? [DATA_GROUP] : []), MODEL_GROUP, ...(agent ? [AGENT_GROUP] : [])]}
         steps={agent ? [AGENT_STEP, ...MODEL_STEPS] : MODEL_STEPS}
-        end={
+        endMore={["model-zoom-in", "model-zoom-out", "model-fit"]}
+        end={(small) => !small && (
           <div className="toolbar-group" role="group" aria-label={t("Zoom")}>
             {!hidden.includes("model-zoom") && (
               <>
@@ -260,7 +261,7 @@ export function ModelView({ model: whole, primary = true, agent = false }: { mod
             )}
             {!hidden.includes("model-fit") && <CommandButton id="model-fit" />}
           </div>
-        }
+        )}
       />
       <div className="model-body">
         <div

@@ -20,11 +20,12 @@ import { useApp } from "../state/app";
 import { canvasPointer, aggregationLabel, columnOf, dropFields, editVisual, newVisual, pageSettings, projectionName, updateVisual, useReport, withField, withFields, withoutField } from "../state/report";
 import { FIELD_MIME, VISUAL_MIME } from "./Canvas";
 import { FormatEditor } from "./formatEditors";
+import { findVisuals } from "./findVisuals";
 import { GOOD_FOR } from "./goodFor";
 import { TooltipPageSettings } from "./tooltipPages";
 import { commonObjects, MIXED, shownValue, withProp } from "./formatting";
 import { withSync } from "./sync";
-import { type ObjectDef, type PropDef, type RoleDef, VISUAL_KEYWORDS, VISUALS, visualDef } from "./registry";
+import { type ObjectDef, type PropDef, type RoleDef, visualDef } from "./registry";
 import { toast } from "../state/toasts";
 import { chooseImage } from "./visuals/Decor";
 import { SearchInput } from "../kit/misc";
@@ -86,8 +87,7 @@ export function VisualizationsPane({ model, page }: { model: Model; page: Page }
       // Storage can be unavailable: the choice then lasts as long as the pane.
     }
   };
-  const q = search.trim().toLowerCase();
-  const shown = q ? VISUALS.filter((d) => [t(d.label), d.label, d.type, ...(VISUAL_KEYWORDS[d.type] ?? [])].some((w) => w.toLowerCase().includes(q))) : VISUALS;
+  const shown = findVisuals(search, t);
 
   const pick = async (type: string) => {
     if (visual) {

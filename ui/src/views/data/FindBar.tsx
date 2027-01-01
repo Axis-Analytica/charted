@@ -8,8 +8,9 @@ import { IconButton } from "../../kit/Button";
 import { SearchInput, Spinner } from "../../kit/misc";
 import { dataJson } from "../../state/dataview";
 
-/** Ctrl+F: finds text in any column of the view, in view order, wrapping at the ends. */
-export function FindBar({ view, onFound, onClose }: { view: ViewSpec; onFound(r: FindResult): void; onClose(): void }) {
+/** Ctrl+F: finds text in any column of the view, in view order, wrapping at the ends.
+ * `dataKey` is another one when the rows are others; what is typed stays then. */
+export function FindBar({ view, dataKey, onFound, onClose }: { view: ViewSpec; dataKey: string; onFound(r: FindResult): void; onClose(): void }) {
   const { t, tn } = useT();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -21,15 +22,20 @@ export function FindBar({ view, onFound, onClose }: { view: ViewSpec; onFound(r:
     input.current?.focus();
     input.current?.select();
   }, []);
-  // A new view or text starts again from the top.
+  // A new view, other rows or another text start again from the top, and an answer still on
+  // its way is about what was there before.
+  const asked = useRef(0);
   useEffect(() => {
+    asked.current++;
     setResult(null);
     setStatus(null);
-  }, [view, text]);
+    setBusy(false);
+  }, [view, dataKey, text]);
 
   const find = async (backwards: boolean) => {
     if (!text || busy) return;
     setBusy(true);
+    const mine = ++asked.current;
     try {
       const ask = (after: number | null) => dataJson<FindResult | null>({ type: "find", view, text, columns: null, after, backwards });
       let r = await ask(result ? result.row : null);
@@ -38,15 +44,16 @@ export function FindBar({ view, onFound, onClose }: { view: ViewSpec; onFound(r:
         r = await ask(null);
         wrapped = true;
       }
+      if (mine !== asked.current) return;
       setResult(r);
       if (r) {
         onFound(r);
         setStatus(wrapped ? t("Wrapped around") : null);
       } else setStatus(t("No matches"));
     } catch (e) {
-      setStatus(errorMessage(e));
+      if (mine === asked.current) setStatus(errorMessage(e));
     } finally {
-      setBusy(false);
+      if (mine === asked.current) setBusy(false);
     }
   };
 

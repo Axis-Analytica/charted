@@ -17,6 +17,7 @@ import { dataJson, nextSort, useDataView, viewSpec } from "../../state/dataview"
 import { toast } from "../../state/toasts";
 import { useViewAs, viewedRoles } from "../../state/viewas";
 import { fetchRows } from "./blocks";
+import { calculatedFrom } from "./calculatedFrom";
 import { ColumnFormulaBar } from "./ColumnFormulaBar";
 import { ColumnProperties } from "./ColumnProperties";
 import { DataGrid, type GridHandle } from "./DataGrid";
@@ -40,10 +41,12 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
   const selectedId = store.selected[table.id];
   const columns: Column[] = table.columns;
   const selected = columns.find((c) => c.id === selectedId);
-  // Calculated columns' values change with their expression.
-  const dataKey = columns.map((c) => `${c.id}:${c.dataType}:${c.sortBy ?? ""}:${c.kind.kind === "calculated" ? c.kind.expression : ""}`).join("|");
+  // Rows change with each load, and calculated ones with any expression they may read.
+  const meaning = useMemo(() => calculatedFrom(project.model, table), [project.model, table]);
+  const dataKey = [project.loaded, meaning, ...columns.map((c) => `${c.id}:${c.dataType}:${c.sortBy ?? ""}:${c.kind.kind === "calculated" ? c.kind.expression : ""}`)].join("|");
   // The formula bar: a new column, or the selected calculated column.
-  const [newColumn, setNewColumn] = useState(false);
+  const newColumn = !!store.newColumn[table.id];
+  const setNewColumn = (on: boolean) => useDataView.getState().setNewColumn(table.id, on);
   const goTo = useDataView((s) => s.goTo);
   useEffect(() => {
     if (goTo?.table !== table.id) return;
@@ -195,7 +198,7 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
           }}
         />
       )}
-      {store.findOpen && <FindBar view={spec} onFound={(r) => grid.current?.goTo(r.column, r.row)} onClose={() => (store.set({ findOpen: false }), grid.current?.focus())} />}
+      {store.findOpen && <FindBar dataKey={dataKey} view={spec} onFound={(r) => grid.current?.goTo(r.column, r.row)} onClose={() => (store.set({ findOpen: false }), grid.current?.focus())} />}
       {(spec.filters.length > 0 || spec.sort.length > 0) && (
         <div className="chips" aria-label={t("Sort and filters")}>
           {spec.sort.map((k, i) => (
@@ -261,7 +264,7 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
           </div>
           {store.statsOpen &&
             (selected ? (
-              <StatsDrawer column={selected} view={spec} onClose={() => store.set({ statsOpen: false })} />
+              <StatsDrawer dataKey={dataKey} column={selected} view={spec} onClose={() => store.set({ statsOpen: false })} />
             ) : (
               <section className="stats stats-empty">{t("Select a column to see its statistics.")}</section>
             ))}
@@ -272,6 +275,7 @@ export function DataView({ project, table }: { project: ProjectSnapshot; table: 
         <FilterMenu
           column={menuColumn}
           view={spec}
+          dataKey={dataKey}
           anchor={menu.bounds}
           onClose={() => setMenu(null)}
           onSort={(descending, add) => {

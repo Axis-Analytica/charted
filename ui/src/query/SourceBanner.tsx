@@ -9,7 +9,7 @@ import type { SourceStatus } from "../bridge/generated/SourceStatus";
 import { useT } from "../i18n";
 import { Button } from "../kit/Button";
 import { Banner } from "../kit/misc";
-import { useApp } from "../state/app";
+import { sendQueries } from "./apply";
 import { clearQueryCache } from "./data";
 import { projectPath } from "./NewSource";
 import { refreshData } from "./refresh";
@@ -52,9 +52,10 @@ export function SourceBanner({ project }: { project: ProjectSnapshot }) {
     if (!q) return;
     const path = await transport.pick({ title: t("Locate %1", s.path), directory: q.source.kind === "folder" });
     if (!path) return;
-    const queries = project.queries.map((x) => x.definition).map((x) => (x.id === q.id ? { ...x, source: { ...x.source, path: projectPath(project.path, path) } as typeof x.source } : x));
+    const base = project.queries.map((x) => x.definition);
+    const queries = base.map((x) => (x.id === q.id ? { ...x, source: { ...x.source, path: projectPath(project.path, path) } as typeof x.source } : x));
     clearQueryCache();
-    await useApp.getState().rpc({ type: "applyQueries", queries }, t("Loading %1…", q.name));
+    await sendQueries(base, queries, [q]);
   };
 
   if (missing.length)

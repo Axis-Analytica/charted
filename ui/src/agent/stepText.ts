@@ -48,6 +48,7 @@ export const STEP_MESSAGES = [
   msg("Added field parameter %1"),
   msg("Added parameter %1"),
   msg("Drafted a step in query \"%1\""),
+  msg("Drafted a new query \"%1\""),
   msg("Drafted a change to query \"%1\""),
   msg("Drafted removing a step from query \"%1\""),
   msg("Discarded the query draft"),

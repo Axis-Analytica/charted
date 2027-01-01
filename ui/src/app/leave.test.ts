@@ -87,14 +87,32 @@ describe("leaving with changes in Transform data that weren't applied", () => {
     expect(hasDraft()).toBe(true);
   });
 
-  it("applies them, and then asks about saving", async () => {
+  it("applies them and saves, without a second question", async () => {
+    quit();
+    await answerUnapplied(true);
+    expect(question()).toBeNull();
+    expect(hasDraft()).toBe(false);
+    expect(log.filter((l) => !l.startsWith("unapplied"))).toEqual(["applyQueries", "save", "quit"]);
+    expect(log.at(-2)).toBe("unapplied false");
+  });
+
+  it("applied but not saved, it stays and asks about saving", async () => {
+    refuse = "save";
     quit();
     await answerUnapplied(true);
     expect(question()).toBe("save");
+    expect(useLeave.getState().applying).toBe(false);
     expect(hasDraft()).toBe(false);
+    expect(log).not.toContain("quit");
+    refuse = null;
     await answer("save");
-    expect(log.filter((l) => !l.startsWith("unapplied"))).toEqual(["applyQueries", "save", "quit"]);
-    expect(log.at(-2)).toBe("unapplied false");
+    expect(log.at(-1)).toBe("quit");
+  });
+
+  it("closes the project once they are applied and saved", async () => {
+    closeProject();
+    await answerUnapplied(true);
+    expect(log.filter((l) => !l.startsWith("unapplied"))).toEqual(["applyQueries", "save", "closeProject"]);
   });
 
   it("stays when they can't be applied", async () => {

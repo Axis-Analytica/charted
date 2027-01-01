@@ -103,11 +103,13 @@
 
 /* Settings: what is set, and the way to change it. */
 .settings { display: grid; margin: 0; padding: 0; list-style: none; }
-.settings-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.settings-row { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; }
 .settings-row + .settings-row { border-top: 1px solid var(--border); }
-.settings-row > svg { flex: none; color: var(--fg-muted); }
-.settings-row > .btn { flex: none; }
-.settings-words { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.settings-row > svg { flex: none; margin-top: 11px; color: var(--fg-muted); }
+.settings-row > .btn { flex: none; margin-top: 6px; }
+.settings-words > .updates-auto { margin: 6px 0 0; }
+.settings-words > .folder-usual { display: block; max-width: 100%; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; }
+.settings-words { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: 2px; min-width: 0; }
 .settings-name { color: var(--fg-strong); font-weight: 550; }
 .settings-now { overflow: hidden; color: var(--fg-muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 
@@ -259,6 +261,12 @@ main.main { min-width: 0; min-height: 0; background: var(--bg); }
 .views { display: flex; min-width: 0; min-height: 0; }
 .view-slot { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .view-slot > :last-child { flex: 1; min-height: 0; }
+.views > .view-slot { min-width: min(230px, 45%); }
+/* Side by side, a view with no room for its parts scrolls: they never lie over each other. */
+.views .data-view { grid-template-columns: minmax(160px, 260px) minmax(240px, 1fr); overflow: auto hidden; }
+.views .model-body { grid-template-columns: minmax(240px, 1fr) 280px; overflow: auto hidden; }
+.view-single { display: flex; min-width: 0; min-height: 0; }
+.view-single > .view-slot { flex: 1; }
 .view-divider { flex: none; width: 6px; margin-inline: -2px; z-index: 5; cursor: col-resize; background: linear-gradient(to right, transparent 2px, var(--border) 2px, var(--border) 3px, transparent 3px); }
 .view-divider:hover { background: var(--accent-soft); }
 .layout-menu-name { max-width: 160px; color: var(--fg-faint); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,8 @@
 // What came before the beta: the three looks of the visual gallery, Settings and About in the
 // left bar, unapplied changes in Transform data asked about, and views dragged onto the page.
 import { expect, type Page, test } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { coreRpc, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
@@ -62,6 +64,15 @@ test("the visual gallery as icons, as names, and with what each is good for", as
   await page.keyboard.press("Escape");
   await expect(gallery.locator(".viz-type").nth(5)).toBeVisible();
 
+  // What a visual is good for is searched too, also where only the icons show.
+  await looks.getByRole("button", { name: "Icons", exact: true }).click();
+  await expect(bar).toHaveText("");
+  await page.getByRole("textbox", { name: "Search visuals" }).fill("long names");
+  await expect(gallery.locator(".viz-type")).toHaveCount(1);
+  await expect(bar).toBeVisible();
+  await page.keyboard.press("Escape");
+  await looks.getByRole("button", { name: "Names, and what each is good for" }).click();
+
   // Remembered on this computer.
   await page.reload();
   await expect(bar).toContainText("Ranking, or groups with long names");
@@ -89,10 +100,26 @@ test("Settings and About are at the bottom of the left bar, also in a low window
   await expect(themes).toBeHidden();
   await page.keyboard.press("ControlOrMeta+,");
   await expect(row("Themes")).toContainText("Pine");
-  await settings.getByRole("button", { name: "Change: Folder for new projects" }).click();
-  await expect(page.getByRole("dialog", { name: "Folder for new projects" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("ControlOrMeta+,");
+  // The folder is chosen right here, and so is the way back.
+  const folder = row("Folder for new projects");
+  const elsewhere = join(process.env.CHARTED_E2E_TMP!, "settings-folder");
+  mkdirSync(elsewhere, { recursive: true });
+  await page.evaluate((p) => {
+    (window as unknown as { __chartedPick: () => string }).__chartedPick = () => p;
+  }, elsewhere);
+  await folder.getByRole("button", { name: "Change: Folder for new projects" }).click();
+  await expect(folder).toContainText("settings-folder");
+  await expect(settings).toBeVisible();
+  // A long path gives way, not the buttons (they once stood outside the window).
+  const inside = (await settings.boundingBox())!;
+  for (const b of await settings.getByRole("button").all()) {
+    const box = (await b.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(inside.x + inside.width - 12);
+  }
+  await shoot(page, "settings-folder");
+  await folder.getByRole("button", { name: /^Go back to/ }).click();
+  await expect(folder).not.toContainText("settings-folder");
+  await expect(folder.getByRole("button", { name: /^Go back to/ })).toHaveCount(0);
   await settings.getByRole("button", { name: "Change: AI setup" }).click();
   await expect(page.getByRole("dialog", { name: "AI setup" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -115,6 +142,7 @@ test.afterAll(async ({ browser }) => {
   const page = await browser.newPage();
   await page.goto("/");
   await coreRpc(page, { type: "setAppTheme", theme: null });
+  await coreRpc(page, { type: "setProjectsDir", dir: null });
   await page.close();
 });
 
@@ -151,17 +179,27 @@ test("changes in Transform data that weren't applied are asked about before the 
   await expect(applyButton).toBeEnabled();
   await expect(steps).toHaveCount(before + 1);
 
-  // Applied, they are the project's, which is then asked about as ever.
+  // Applied and saved with one answer: the project closes, and has them the next time.
   await page.keyboard.press("ControlOrMeta+w");
-  await ask.getByRole("button", { name: "Apply them" }).click();
-  await expect(save).toBeVisible({ timeout: 30_000 });
-  await expect(ask).toBeHidden();
-  await save.getByRole("button", { name: "Don't save" }).click();
-  await expect(explore).toBeVisible();
-
-  // Left behind: neither the project nor the next look at it has them.
+  await ask.getByRole("button", { name: "Apply and save" }).click();
+  await expect(explore).toBeVisible({ timeout: 30_000 });
+  await expect(save).toBeHidden();
   await explore.click();
   await expect(page.locator(".shell")).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ControlOrMeta+4");
+  await page.locator(".qe-query", { has: page.locator(".qe-query-name", { hasText: /^Product$/ }) }).click();
+  await expect(steps).toHaveCount(before + 1);
+  await expect(applyButton).toBeDisabled();
+  // As it was, for the specs that follow.
+  await steps.last().hover();
+  await steps.last().getByRole("button", { name: /^(Delete|Remove)/ }).click();
+  await expect(steps).toHaveCount(before);
+  await applyButton.click();
+  await expect(page.locator(".report-view, .data-view").first()).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText(/^Saved /).first()).toBeVisible();
+
+  // Left behind: neither the project nor the next look at it has them.
   expect(await sort()).toBe(before);
   await page.keyboard.press("ControlOrMeta+w");
   await ask.getByRole("button", { name: "Leave without them" }).click();
@@ -237,8 +275,41 @@ test("a view dragged from the left bar opens on the side of the page it is let g
   await page.mouse.up();
   await expect.poll(shown).toEqual(["is-model", "is-report"]);
 
-  // The menu puts it back.
+  // The second view closes with its own ×, whichever it is, and the keyboard has a place to go.
+  const close = page.getByRole("button", { name: "Close this view" });
+  const report = ["Report view", "is-report", ".report-view"] as const;
+  const model = ["Model view", "is-model", ".model-card"] as const;
+  const data = ["Data view", "is-data", ".dataview"] as const;
+  const query = ["Transform data", "is-query", ".qe-step"] as const;
+  if (await close.count()) await close.click();
+  for (const [[first, isFirst, inside], [name, is, inside2]] of [[report, model], [report, data], [report, query], [report, report], [model, data], [data, query], [query, report], [query, model]] as const) {
+    await button(first).click();
+    await expect(page.locator(".views")).toHaveCount(0);
+    await hold(name, 0.8);
+    await page.mouse.up();
+    await expect.poll(shown).toEqual([isFirst, is]);
+    // Nothing of the view lies under the ×.
+    await expect(page.locator(".view-slot").nth(1).locator(inside2).first()).toBeVisible({ timeout: 20_000 });
+    await expect(close).toBeVisible();
+    const under = () =>
+      page.locator(".view-slot").nth(1).locator("button, [role=tab], input").evaluateAll((els) => {
+        const x = document.querySelector(".view-close button")!.getBoundingClientRect();
+        return els.filter((e) => !e.closest(".view-close")).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.left < x.right && r.right > x.left && r.top < x.bottom && r.bottom > x.top; }).map((e) => e.getAttribute("aria-label") ?? e.textContent);
+      });
+    await expect.poll(under).toEqual([]);
+    await shoot(page, `close-${is}`);
+    await close.click();
+    await expect(page.locator(".views")).toHaveCount(0);
+    // The first one stays, whichever it is.
+    await expect(page.locator(inside).first()).toBeVisible();
+    await expect(button(first)).toBeFocused();
+  }
   await button("Report view").click();
+
+  // The menu does it too.
+  await hold("Model view", 0.8);
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(["is-report", "is-model"]);
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitem", { name: "One view", exact: true }).click();
   await expect(page.locator(".views")).toHaveCount(0);

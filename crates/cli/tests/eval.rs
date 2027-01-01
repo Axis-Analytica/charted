@@ -207,7 +207,9 @@ impl Turn for Script {
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
         None
     }
-    fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) {}
+    fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 #[test]

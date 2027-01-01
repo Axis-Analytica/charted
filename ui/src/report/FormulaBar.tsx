@@ -16,6 +16,7 @@ import { IconButton } from "../kit/Button";
 import { useApp } from "../state/app";
 import { dataJson } from "../state/dataview";
 import { currentPage, newId, shownPage, useReport } from "../state/report";
+import { useUnfinishedText } from "../state/unfinished";
 import { showsData } from "./ReportMenu";
 import { askMeasureSql } from "./SqlDialog";
 import { DaxEditor, type DaxEditorHandle } from "../dax/LazyDaxEditor";
@@ -66,11 +67,10 @@ function TableFormulaBar({ model, formula }: { model: Model; formula: string }) 
   const table = id === "new" ? undefined : model.tables.find((tb) => tb.id === id && tb.calculated && !tb.calculationGroup);
   const fallback = useMemo(() => uniqueTableName(model, t("Table")), [model, t]);
   const initial = table ? `${table.name} = ${table.calculated!.expression}` : `${fallback} = `;
-  const [text, setText] = useState(initial);
+  const { text, setText, forget } = useUnfinishedText(formula, table ? initial : "", initial);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setText(initial);
     setError(null);
     requestAnimationFrame(() => ref.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,7 +79,12 @@ function TableFormulaBar({ model, formula }: { model: Model; formula: string }) 
   if (id !== "new" && !table) return null;
   const { name, expression } = split(text, fallback);
   const dirty = text !== initial;
-  const cancel = () => (table ? setText(initial) : set({ formula: null }));
+  /** Closed on purpose: what was written goes. */
+  const close = () => {
+    forget();
+    set({ formula: null });
+  };
+  const cancel = () => (table ? forget() : close());
 
   /** Commits, keeping the core's message (an unsupported function, a cycle) in view. */
   const run = async (label: string, changes: Change[]) => {
@@ -100,7 +105,7 @@ function TableFormulaBar({ model, formula }: { model: Model; formula: string }) 
       const changes: Change[] = [];
       if (name !== table.name) changes.push({ op: "renameTable", table: table.id, name });
       if (expression !== table.calculated!.expression) changes.push({ op: "setTableExpression", table: table.id, expression });
-      if (changes.length) await run("Edit table", changes);
+      if (changes.length && (await run("Edit table", changes))) forget();
       return;
     }
     const tb: Table = {
@@ -115,7 +120,10 @@ function TableFormulaBar({ model, formula }: { model: Model; formula: string }) 
       isDateTable: false,
       calculated: { expression, language: "Dax" },
     };
-    if (await run("New table", [{ op: "addTable", table: tb, index: null }])) set({ formula: `table:${tb.id}` });
+    if (await run("New table", [{ op: "addTable", table: tb, index: null }])) {
+      forget();
+      set({ formula: `table:${tb.id}` });
+    }
   };
 
   return (
@@ -141,7 +149,7 @@ function TableFormulaBar({ model, formula }: { model: Model; formula: string }) 
             }}
           />
         )}
-        <IconButton label={t("Close formula bar")} icon={<X size={15} />} onPress={() => set({ formula: null })} />
+        <IconButton label={t("Close formula bar")} icon={<X size={15} />} onPress={close} />
       </div>
     </div>
   );
@@ -159,12 +167,11 @@ function MeasureFormulaBar({ model }: { model: Model }) {
   const measure: Measure | undefined = isNew ? undefined : home?.measures.find((m) => m.id === formula);
   const fallback = useMemo(() => uniqueName(model, t("Measure")), [model, t]);
   const initial = measure ? `${measure.name} = ${measure.expression}` : `${fallback} = `;
-  const [text, setText] = useState(initial);
+  const { text, setText, forget } = useUnfinishedText(`measure:${formula}`, measure ? initial : "", initial);
   const [check, setCheck] = useState<DaxCheck | null>(null);
 
   // A different measure (or an undo that changed this one) resets the text.
   useEffect(() => {
-    setText(initial);
     setCheck(null);
     requestAnimationFrame(() => {
       if (isNew) ref.current?.focus();
@@ -196,16 +203,25 @@ function MeasureFormulaBar({ model }: { model: Model }) {
   const problem = check?.diagnostics[0];
   const dirty = text !== initial;
 
+  /** Closed on purpose: what was written goes. */
+  const close = () => {
+    forget();
+    set({ formula: null });
+  };
+  const cancel = () => (isNew ? close() : forget());
   const save = async () => {
     if (!expression) return;
     if (measure) {
       if (!dirty) return;
-      await commit("Edit measure", [{ op: "updateMeasure", table: home.id, measure: { ...measure, name, expression } }]);
+      if (await commit("Edit measure", [{ op: "updateMeasure", table: home.id, measure: { ...measure, name, expression } }])) forget();
       return;
     }
     const id = newId();
     const m: Measure = { id, name, expression, language: "Dax", description: null, formatString: null, displayFolder: null, hidden: false };
-    if (await commit("New measure", [{ op: "addMeasure", table: home.id, measure: m, index: null }])) set({ formula: id, field: { kind: "measure", table: home.id, measure: id } });
+    if (await commit("New measure", [{ op: "addMeasure", table: home.id, measure: m, index: null }])) {
+      forget();
+      set({ formula: id, field: { kind: "measure", table: home.id, measure: id } });
+    }
   };
 
   // As typed, saved or not, in the context of the visual selected, if there is one.
@@ -218,7 +234,7 @@ function MeasureFormulaBar({ model }: { model: Model }) {
 
   return (
     <div className={`formula-bar ${problem ? "has-error" : ""}`} role="group" aria-label={t("Formula bar")}>
-      <IconButton label={t("Cancel")} shortcut="Escape" icon={<X size={15} />} onPress={() => (isNew ? set({ formula: null }) : setText(initial))} />
+      <IconButton label={t("Cancel")} shortcut="Escape" icon={<X size={15} />} onPress={cancel} />
       <IconButton label={t("Commit")} shortcut="Enter" icon={<Check size={15} />} isDisabled={!expression || (!isNew && !dirty)} onPress={save} />
       <div className="formula-edit">
         <DaxEditor
@@ -229,7 +245,7 @@ function MeasureFormulaBar({ model }: { model: Model }) {
           value={text}
           onChange={setText}
           onCommit={save}
-          onCancel={() => (isNew ? set({ formula: null }) : setText(initial))}
+          onCancel={cancel}
           extra={problem ? { message: problem.message, start: lead + problem.span.start, end: lead + problem.span.end } : null}
         />
         {problem && (
@@ -266,7 +282,7 @@ function MeasureFormulaBar({ model }: { model: Model }) {
             }}
           />
         )}
-        <IconButton label={t("Close formula bar")} icon={<X size={15} />} onPress={() => set({ formula: null })} />
+        <IconButton label={t("Close formula bar")} icon={<X size={15} />} onPress={close} />
       </div>
     </div>
   );

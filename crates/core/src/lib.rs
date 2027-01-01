@@ -33,6 +33,7 @@ pub mod project;
 pub mod projectsdir;
 pub mod queryedit;
 pub mod recent;
+pub mod reconcile;
 pub mod relcheck;
 pub mod reportfile;
 pub mod reporttheme;

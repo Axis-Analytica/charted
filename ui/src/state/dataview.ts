@@ -20,6 +20,8 @@ interface DataViewStore {
   views: Record<string, TableView>;
   /** Selected column per table. */
   selected: Record<string, string | undefined>;
+  /** Tables with a new column being written. */
+  newColumn: Record<string, boolean>;
   statsOpen: boolean;
   propsOpen: boolean;
   findOpen: boolean;
@@ -36,6 +38,7 @@ interface DataViewStore {
   clearFilters(table: string): void;
   setWidth(table: string, column: string, width: number): void;
   select(table: string, column: string | undefined): void;
+  setNewColumn(table: string, on: boolean): void;
   reset(): void;
   set(patch: Partial<Pick<DataViewStore, "statsOpen" | "propsOpen" | "findOpen" | "counts" | "firstRows" | "goTo">>): void;
 }
@@ -43,6 +46,7 @@ interface DataViewStore {
 export const useDataView = create<DataViewStore>()((set, get) => ({
   views: {},
   selected: {},
+  newColumn: {},
   statsOpen: false,
   propsOpen: true,
   findOpen: false,
@@ -65,8 +69,9 @@ export const useDataView = create<DataViewStore>()((set, get) => ({
       return { views: { ...s.views, [table]: { ...v, widths: { ...v.widths, [column]: width } } } };
     }),
   select: (table, column) => set((s) => ({ selected: { ...s.selected, [table]: column } })),
+  setNewColumn: (table, on) => set((s) => ({ newColumn: { ...s.newColumn, [table]: on } })),
   set: (patch) => set(patch),
-  reset: () => set({ views: {}, selected: {}, counts: null, firstRows: null }),
+  reset: () => set({ views: {}, selected: {}, newColumn: {}, counts: null, firstRows: null }),
 }));
 
 export function viewSpec(table: string, v: TableView): ViewSpec {

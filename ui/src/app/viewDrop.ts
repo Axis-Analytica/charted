@@ -8,6 +8,10 @@ export interface Shown {
   view: View;
   second: View | null;
 }
+/** What the page shows with `view` open and a layout's `split`: a second view of the same
+ * kind only makes sense for reports (two pages). */
+export const shownWith = (view: View, split: { view: View } | null | undefined): Shown => ({ view, second: split && (split.view !== view || view === "report") ? split.view : null });
+
 /** The first view is at the reading start. */
 export type Side = "first" | "second";
 

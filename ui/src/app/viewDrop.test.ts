@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { pagesFor, placeView, sideAt } from "./viewDrop";
+import { pagesFor, placeView, shownWith, sideAt } from "./viewDrop";
+
+it("only a report stands beside itself", () => {
+  expect(shownWith("data", { view: "data" })).toEqual({ view: "data", second: null });
+  expect(shownWith("report", { view: "report" })).toEqual({ view: "report", second: "report" });
+  expect(shownWith("data", { view: "model" })).toEqual({ view: "data", second: "model" });
+  expect(shownWith("data", undefined)).toEqual({ view: "data", second: null });
+});
 
 describe("a view let go on the page", () => {
   it("opens beside the one shown, on the side it was let go", () => {

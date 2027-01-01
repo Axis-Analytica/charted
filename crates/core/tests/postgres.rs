@@ -197,7 +197,10 @@ impl Fx {
 
     fn load(&mut self, queries: Vec<Query>) -> Result<(), ApiError> {
         self.app
-            .handle(Request::ApplyQueries { queries })
+            .handle(Request::ApplyQueries {
+                queries,
+                base: None,
+            })
             .map(|_| ())
     }
 

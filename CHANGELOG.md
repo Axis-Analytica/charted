@@ -9,21 +9,24 @@ afterwards from the Git history and the docs.
 ### Added
 
 - Drag Report, Data, Model or Transform from the left bar onto the page to open it there, on the
-  left or the right, beside what is shown. *Layout* → *One view* goes back to one, and has the
+  left or the right, beside what is shown. The × on the second view closes it. *Layout* has the
   same choices without dragging.
 - *Settings* and *About* at the bottom of the left bar. Settings (Ctrl+, too) shows the theme, the
-  agent, the folder for new projects and updates as they are set now, and opens each to change it.
-  They are still where they were.
+  agent, the folder for new projects and updates as they are set now. The folder and the daily
+  look for updates change right there; themes and AI setup open. All are still where they were.
 - Changes in Transform data that weren't applied are asked about before the project is closed or
-  replaced, and before charted quits or updates: apply them, leave without them, or cancel. They
-  used to go without a word, as saving doesn't include them.
+  replaced, and before charted quits or updates: apply and save, leave without them, or cancel.
+  They used to go without a word, as saving doesn't include them.
 - The Visualizations pane can list the visuals by name, or by name with what each is good for
   ("Ranking, or groups with long names"), as well as by icon. The buttons beside its search
-  switch, and this computer remembers which.
+  switch, and this computer remembers which. The search finds those words too: *over time*.
 - The Agent pane opens in the Data, Model and Transform data views too, from the toolbar or with
   Ctrl+I, and stays open between views. A request says which table, column, relationship or
   query you have open, so "this table" is enough.
   *Column statistics* in the Data view had that key: it is Ctrl+Shift+I now.
+- The agent can make new tables in Transform data: from another query's result, to group, filter
+  or combine it while the first stays as it is, or typed in with values you give it. Like its
+  other changes there, they are a draft until you press Apply.
 - While charted made up every row in a project, the agent can see its pages, rows and values
   without *Let the agent see data*, and so correct what it built. The Agent pane says so and
   can turn it off. It stops at once when anything else comes in, also during a request
@@ -309,9 +312,48 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A formula with a long chain of variables that build on one another could take all the
+  computer's memory and bring it down. charted now works out each long part once, so such a
+  formula takes little memory. Anything that would still be too large is refused, and says so.
+- charted leaves three quarters of the computer's memory to other programs while it works on
+  data, and uses the disk for what doesn't fit. It took up to four fifths before.
+- `IFERROR` and `ISERROR` missed some errors inside a sum, a comparison or a power, and an error
+  that a blank was multiplied or divided by: `ISERROR ( [Sales] + ERROR ( "x" ) )` was false.
+- Applying changes in Transform data keeps the tables the project got since they were begun. A
+  table made meanwhile, and even saved, was deleted. Where a query was changed in both places
+  nothing is applied, both are kept, and charted says which query it is. A query that another one
+  reads by now isn't deleted, which left a project that couldn't be refreshed.
+- Applying changes in Transform data, and Refresh, change everything or nothing. With a new column
+  named like a measure, or with a name too long for a field, the rows were replaced and the rest
+  then failed. Such a column gets a name that is free.
+- Unsaved work that charted offers to restore stays on offer until you answer. An edit made before
+  that took its place.
+- A page of a sorted or filtered table that is read during a refresh no longer ends in an error.
+- Opening, closing or moving a second view, on either side, keeps what is being written in the first, and a formula
+  that isn't saved yet is still there when you come back to its view.
+- With two views open, Undo and Redo act on the one last used.
+- A narrow second view keeps all its buttons in reach: its × is in the toolbar, not over it.
+- Enter in the search of the visuals adds the visual with that name, or whose name begins
+  so: *KPI* added a card.
+- *Details…* beside Updates in Settings shows what is known, and asks nobody.
+- The Data view shows the new rows when a calculated table or column changes while it is open. The
+  old rows and their number stayed, and a table sorted or filtered by a calculated column could
+  keep the old order or the wrong rows.
+- After a refresh the Data view asks again for everything it shows. Column statistics, the count of
+  different values and an open filter menu could stay on the old rows when there were as many new
+  ones. The text in the search box stays, as do the sort, the filters and a formula being written.
+- An agent looking at a query, or drafting a change to one, no longer has charted contact the web
+  address or database it reads: what is loaded says which columns it has.
+- *Apply* and *Discard* on an agent's draft are about the draft you were shown, and the question
+  names its queries. An agent in a terminal could change it before you answered. A draft you
+  discarded, or of a request you stopped, doesn't come back.
+- Two queries an agent drafts can't have one name in capitals and small letters outside English
+  (*Ærø* and *ærø*), which couldn't be applied. A typed-in table it sends in the wrong form is
+  refused; it ended the agent's connection.
 - A loss too small for its decimals is shown as nothing, without a minus: "0.0%", not "-0.0%". It
   had one wherever a visual sets its own decimal places or display units, in a KPI's distance from
-  its target, and for nothing divided by a negative number.
+  its target, and for nothing divided by a negative number. The sample's changes on last year
+  have no plus then either.
 - Closing a project while one of its queries ran, and opening it again at once, could damage its
   cached data.
 - A project whose cached data is damaged opens, and loads the data again from its sources. It
@@ -570,6 +612,8 @@ afterwards from the Git history and the docs.
 
 ### Security
 
+- On Linux, the libraries that speak to the desktop (D-Bus: zbus and zvariant) are updated for two
+  published faults, by which another program on the same computer could stop charted.
 - The release workflow signs what it builds when the certificates are there: the Mac app and
   its DuckDB library with a Developer ID, notarised, with the hardened runtime; the Windows
   installers and programs with Azure Artifact Signing. The keys are out of reach of pull

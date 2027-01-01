@@ -46,13 +46,15 @@ export interface FilterMenuProps {
   column: Column;
   /** The view with this column's own filter (the menu lists values ignoring it). */
   view: ViewSpec;
+  /** Another one when the rows are others: the values are read again, and what is ticked stays. */
+  dataKey: string;
   anchor: { x: number; y: number; width: number; height: number };
   onSort(descending: boolean | null, add: boolean): void;
   onFilter(filter: Filter | null): void;
   onClose(): void;
 }
 
-export function FilterMenu({ column, view, anchor, onSort, onFilter, onClose }: FilterMenuProps) {
+export function FilterMenu({ column, view, dataKey, anchor, onSort, onFilter, onClose }: FilterMenuProps) {
   const { t, tn } = useT();
   const locale = useLanguage((s) => s.locale);
   const ref = useRef<HTMLDivElement>(null);
@@ -106,7 +108,7 @@ export function FilterMenu({ column, view, anchor, onSort, onFilter, onClose }: 
       live = false;
       clearTimeout(timer);
     };
-  }, [view, column.id, search]);
+  }, [view, dataKey, column.id, search]);
 
   const isChecked = (k: string) => (mode === "all" ? true : mode === "include" ? picked.has(k) : !picked.has(k));
   const toggle = (k: string) => {

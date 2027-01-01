@@ -46,6 +46,12 @@ How to work:
   then draft_query. Drafts are checked but not applied: tell the user to press Apply in
   the Agent pane (it reloads the data). Model and report changes can't use a drafted
   column until then.
+- A new table: one worked out from the model (totals by region, a list of dates) is
+  `table` add_calculated, which is there at once. One that cleans, reshapes or combines
+  what is loaded, or a short list the user dictates, is draft_query add_query, then steps
+  (group, merge, append); it is there once the user presses Apply. Take the first unless
+  the user is in Transform data or asks for a query. Relate a new table to the others
+  when its key allows it.
 - A text column that holds JSON is expanded with draft_query's expandJsonRows (lists, one
   row per item) and then expandJsonColumns (objects, one column per field you name); you
   need the field names from the user or from data you may see.

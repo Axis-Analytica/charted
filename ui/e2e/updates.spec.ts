@@ -111,6 +111,33 @@ test("turned off, charted asks only when told to", async ({ page }) => {
   await open(page);
   await expect(dialog(page)).toContainText("Version 9.9.9 is available");
   await expect(auto).not.toBeChecked();
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  // Settings has the same switch.
+  await page.keyboard.press("ControlOrMeta+,");
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const same = settings.getByRole("checkbox", { name: "Check for updates automatically" });
+  await expect(same).not.toBeChecked();
+  // Details shows what is known already: it asks nobody, however often it is opened.
+  const known = asked();
+  for (let i = 0; i < 2; i++) {
+    await settings.getByRole("button", { name: "Details…" }).click();
+    await expect(dialog(page)).toContainText("Version 9.9.9 is available");
+    expect(asked()).toBe(known);
+    await dialog(page).getByRole("button", { name: "Close" }).click();
+    await page.keyboard.press("ControlOrMeta+,");
+    await expect(same).not.toBeChecked();
+  }
+  // Asked for in words, it does look: once more than before, so nothing was on its way either.
+  await page.keyboard.press("Escape");
+  await open(page);
+  await expect.poll(asked).toBe(known + 1);
+  await expect(dialog(page)).toContainText("Version 9.9.9 is available");
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("ControlOrMeta+,");
+  await same.check();
+  await expect.poll(() => JSON.parse(readFileSync(kept, "utf8")).automatic).toBe(true);
+  await expect(settings).toBeVisible();
+  await shot(page, "settings-updates");
 });
 
 for (const [kind, says] of [

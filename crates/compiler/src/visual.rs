@@ -137,7 +137,18 @@ pub enum CompileError {
     Ambiguous { from: String, to: String },
     #[error("{0} isn't supported yet")]
     Unsupported(String),
+    /// Its SQL would be more than `MAX_SQL`.
+    #[error(
+        "this formula is too large to work out. Split it into smaller measures, or use fewer variables that build on one another"
+    )]
+    TooLarge,
 }
+
+/// The longest SQL a value may come to where it can't be shared (`Compiler::shared`). It is
+/// a backstop: DuckDB needs about 400 times the memory of the text to read it.
+const MAX_SQL: usize = 2_000_000;
+/// A value whose SQL is longer is worked out once and referred to by name.
+const SHARED_SQL: usize = 8_000;
 
 type Result<T> = std::result::Result<T, CompileError>;
 
@@ -439,6 +450,19 @@ struct CteDef {
     sql: String,
     /// Frame key names it is grouped by (joined on).
     keys: Vec<String>,
+}
+
+impl CteDef {
+    /// As WITH has it. A shared value (`Compiler::shared`) is read many times and is worked
+    /// out once: DuckDB would otherwise be free to write it out at each.
+    fn with(&self) -> String {
+        let how = if self.name.starts_with("once") {
+            "MATERIALIZED "
+        } else {
+            ""
+        };
+        format!("{} AS {how}({})", self.name, self.sql)
+    }
 }
 
 /// A table variable: its definition and where it was defined, which is where its rows
@@ -955,8 +979,10 @@ fn format_sql(a: &[(String, ValueType)]) -> Result<String> {
 
 /// What a caught error is rewritten to: SQL that fails when it is evaluated, like
 /// `error()`, but isn't volatile, which DuckDB's TRY refuses. It has no type of its
-/// own, so it fits any CASE branch, as `error()` does.
-const RAISE: &str = "(CASE WHEN CAST('charted error' AS BOOLEAN) THEN NULL END)";
+/// own, so it fits any CASE branch, as `error()` does. In a lambda, because DuckDB takes a
+/// bare one for NULL inside `coalesce(…, 0)`, and the error is lost.
+const RAISE: &str =
+    "list_transform([1], lambda _q: CASE WHEN CAST('charted error' AS BOOLEAN) THEN NULL END)[1]";
 
 /// Whether SQL is a bare `error(…)` call or NULL: a value with no type of its own.
 fn untyped(sql: &str) -> bool {
@@ -2038,6 +2064,26 @@ fn binary_sql(
             ValueType::Bool,
         )
     };
+    // DuckDB doesn't look at the second operand of these where the first is blank, nor at
+    // one with no type of its own, and an error there was lost. Both are read first.
+    let whole = l.1 == ValueType::Integer && r.1 == ValueType::Integer;
+    let first = match op {
+        BinaryOp::Mul if whole => Some(("BIGINT", "_d.a * _d.b", ValueType::Integer)),
+        BinaryOp::Mul => Some(("DOUBLE", "_d.a * _d.b", ValueType::Number)),
+        BinaryOp::Div => Some(("DOUBLE", "_d.a / coalesce(_d.b, 0)", ValueType::Number)),
+        BinaryOp::Pow => Some(("DOUBLE", "power(_d.a, _d.b)", ValueType::Number)),
+        _ => None,
+    };
+    if let Some((ty, body, out)) = first
+        && b.contains("error(")
+    {
+        return (
+            format!(
+                "list_transform([struct_pack(a := CAST({a} AS {ty}), b := CAST({b} AS {ty}))], lambda _d: {body})[1]"
+            ),
+            out,
+        );
+    }
     match op {
         // Adding to or subtracting from a date gives a date/time (blank is day 0).
         BinaryOp::Add | BinaryOp::Sub if dated => {
@@ -5581,8 +5627,76 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Lowers a value in a filter context, over a frame.
+    /// Lowers a value in a filter context, over a frame. Every part of a formula comes
+    /// through here, so it stops at the first that is too large.
     fn scalar(
+        &mut self,
+        b: &Bound,
+        ctx: &Ctx,
+        frame: &Frame,
+        rows: &[RowBinding],
+    ) -> Result<Scalar> {
+        let out = self.any_scalar(b, ctx, frame, rows)?;
+        if out.sql.len() <= SHARED_SQL {
+            return Ok(out);
+        }
+        match self.shared(&out, frame) {
+            Some(short) => Ok(short),
+            None if out.sql.len() > MAX_SQL => Err(CompileError::TooLarge),
+            None => Ok(out),
+        }
+    }
+
+    /// A long value as a CTE with one row per key of the frame, read by name. Its SQL is
+    /// otherwise written wherever the value is used, and arithmetic alone writes its
+    /// operands twice, so formulas that build on one another double at every step.
+    ///
+    /// None where the keys don't settle the value: it reads something else of the frame, is
+    /// random, or carries the error that `try_sql` looks for.
+    fn shared(&mut self, s: &Scalar, frame: &Frame) -> Option<Scalar> {
+        let gap = string(DATE_SHIFT_GAP);
+        if s.sql.contains(&gap) || s.sql.contains("random(") || s.sql.contains("uuid(") {
+            return None;
+        }
+        let keys: Vec<String> = frame.keys.iter().map(|k| k.name.clone()).collect();
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let settled = s.sql.match_indices("f.").all(|(i, _)| {
+            let inside = s.sql[..i].chars().next_back().is_some_and(word);
+            let rest = &s.sql[i + 2..];
+            let name = &rest[..rest.find(|c| !word(c)).unwrap_or(rest.len())];
+            inside || keys.iter().any(|k| k == name)
+        });
+        if !settled {
+            return None;
+        }
+        // It may fail where the formula wouldn't have used it (a branch not taken), so the
+        // failure waits until it is read.
+        let rel = if frame.rel == "k" {
+            // The top frame comes last: this is the same rows.
+            self.domain().ok()?
+        } else {
+            frame.rel.clone()
+        };
+        let (sql, from) = self.render(s, &rel);
+        let value = tried(&sql).ok()?;
+        let mut select: Vec<String> = keys.iter().map(|k| format!("f.{k} AS {k}")).collect();
+        select.push(format!("any_value({value}) AS v"));
+        let mut sql = format!("SELECT {} FROM {from}", select.join(", "));
+        if !keys.is_empty() {
+            let by: Vec<String> = keys.iter().map(|k| format!("f.{k}")).collect();
+            sql.push_str(&format!(" GROUP BY {}", by.join(", ")));
+        }
+        let n = self.add_cte(sql, keys);
+        self.ctes[n].name = format!("once{n}");
+        Some(Scalar {
+            sql: format!(
+                "(CASE WHEN \u{1}{n}\u{1} IS NULL THEN error('A part of this formula can''t be worked out.') ELSE \u{1}{n}\u{1}.v END)"
+            ),
+            ty: s.ty,
+        })
+    }
+
+    fn any_scalar(
         &mut self,
         b: &Bound,
         ctx: &Ctx,
@@ -6353,11 +6467,7 @@ pub fn compile(model: &Model, catalog: &dyn Catalog, q: &VisualQuery) -> Result<
 
     // CTEs in creation order (which respects their dependencies), the key domain
     // first, and the frame `k` last.
-    let mut with: Vec<String> = c
-        .ctes
-        .iter()
-        .map(|x| format!("{} AS ({})", x.name, x.sql))
-        .collect();
+    let mut with: Vec<String> = c.ctes.iter().map(CteDef::with).collect();
     with.push(format!("k AS ({k_sql})"));
     // Materialised: DuckDB 2.0 pushes the blank-row filter below into this query and
     // then evaluates some CASE expressions over cross-joined CTEs wrongly (an IF took
@@ -6556,11 +6666,7 @@ pub fn calculated_column(
     };
     let v = c.scalar(&bound, &Ctx::default(), &frame, &[binding])?;
     let (sql, from) = c.render(&v, "crow");
-    let with: Vec<String> = c
-        .ctes
-        .iter()
-        .map(|x| format!("{} AS ({})", x.name, x.sql))
-        .collect();
+    let with: Vec<String> = c.ctes.iter().map(CteDef::with).collect();
     Ok((
         format!(
             "WITH {} SELECT f.rid AS rid, {sql} AS v FROM {from}",
@@ -6653,11 +6759,7 @@ pub fn calculated_table(
         select.push(format!("f.{n} AS {}", ident(&name)));
         shape.push((name, ty));
     }
-    let with: Vec<String> = c
-        .ctes
-        .iter()
-        .map(|x| format!("{} AS ({})", x.name, x.sql))
-        .collect();
+    let with: Vec<String> = c.ctes.iter().map(CteDef::with).collect();
     Ok((
         format!(
             "WITH {} SELECT {} FROM {from} WHERE {cond_sql}",

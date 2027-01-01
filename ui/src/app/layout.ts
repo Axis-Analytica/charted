@@ -4,6 +4,7 @@
 import type { Layout } from "../bridge/generated/Layout";
 import { msg } from "../i18n";
 import { useApp } from "../state/app";
+import { useReport, type View } from "../state/report";
 
 /** The built-in profiles' names (the core names them; translated when shown). */
 export const BUILTIN_NAMES = [msg("Standard"), msg("Report + model"), msg("Two report pages")];
@@ -28,11 +29,26 @@ import { activeLayout, frontOf, type PaneId, paneOf, spotsAt } from "./layoutMod
 export const useLayout = () => useApp((s) => activeLayout(s.state?.workspace));
 export const useWorkspace = () => useApp((s) => s.state?.workspace ?? null);
 
+let under: Promise<unknown> = Promise.resolve();
+/** Resolves once the layout changes asked for so far are there, or were refused. */
+export const layoutSettled = () => under;
+
 /** Changes the active profile's layout (one layout-undo step). */
 export function setLayout(change: (l: Layout) => Layout): Promise<boolean> {
   const l = activeLayout(useApp.getState().state?.workspace);
-  return useApp.getState().rpc({ type: "setLayout", layout: change(l) });
+  const done = useApp.getState().rpc({ type: "setLayout", layout: change(l) });
+  under = Promise.allSettled([under, done]);
+  return done;
 }
+
+/** The view that Undo, Redo and the like are about: the one last used of those shown. */
+export function activeView(split: Layout["split"] = activeLayout(useApp.getState().state?.workspace).split, { view, active } = useReport.getState()): View {
+  return active === split?.view ? active : view;
+}
+export const useActiveView = (): View => {
+  const { split } = useLayout();
+  return useReport((s) => activeView(split, s));
+};
 
 /** The tabbed column a narrow window puts the panes at the sides in (null when there is
  * room for them), and its tab in front: the window's own, not the layout's. */

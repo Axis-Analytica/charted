@@ -66,6 +66,8 @@ section for the area you are about to change. The layout of the code is in
 
 ## DuckDB
 
+- **Reading SQL takes 200 to 400 times the memory of its text**, and DuckDB's `memory_limit` doesn't
+  count it. SQL built from a formula, a query or a table goes through `db::fits` before DuckDB sees it.
 - **One file, one database.** DuckDB lets one process open a file twice, and the two then write over
   each other: the file can't be read later (`field id mismatch, expected: 100`), or gives wrong rows.
   `Database::open` joins a file that is open and waits for one that is closing. Open files only
@@ -150,6 +152,15 @@ section for the area you are about to change. The layout of the code is in
 
 ## DAX compiler
 
+- **SQL that is pasted where a value is used doubles at every step.** Arithmetic writes its
+  operands twice, so 14 variables that build on one another once came to about 290 MB of SQL and
+  took a computer with 24 GB down. `Compiler::scalar` makes a CTE (`once…`) of any value over
+  `SHARED_SQL`; keep new lowering behind it. To try a change to it, set `SHARED_SQL` to 60 and run the
+  formula suites: only two may fail, on the wording of an error (a shared value says "A part of this
+  formula can't be worked out").
+- **DuckDB can lose an error.** It takes an expression with no type of its own (`error(…)`, a CASE of
+  NULLs) for NULL in `coalesce(…, 0)` and as an argument, and doesn't look at the second argument of
+  `*`, `/` or `power` on a row where the first is NULL. Hence the lambdas in `RAISE` and `binary_sql`.
 - **Change the SQL compiler and the interpreter together.** The reference interpreter
   pins the semantics for the random tests. Run a long differential run before
   committing (`CHARTED_DAX_CASES=3000 bin/heavy cargo test -p charted-core --test

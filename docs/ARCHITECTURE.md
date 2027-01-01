@@ -188,6 +188,14 @@ The rows of an applied query are in `.cache` at once, and the query only with th
 `.cache/ahead.json` names those tables; when charted ends in between, they are loaded again from
 the saved queries, and the recovery file has the new ones.
 
+Apply and Refresh load into staging tables, work out and check what the model becomes from
+those, and only then swap the tables, in one transaction (`Session::load_into_model`). Nothing
+after the swap may refuse.
+
+Unsaved work found when a project opens is moved to a file of its own (`.cache/recovery-N.json`)
+until the user restores or discards it, as this session's edits write `recovery.json`. Several
+are offered one after the other, the newest first. Saving ends the offers.
+
 Edits made during a save count as unsaved after it (`History::begin_save` and `end_save`). The
 recovery file they write names both generations, so it holds before and after the save.
 
@@ -304,11 +312,12 @@ One guard decides (`charted_core::shell::QuitGuard`, wired in
   forward and `close-requested` is emitted), let through on the next request, and the
   app quits by itself if the UI doesn't say within five seconds that it heard
   (`quit_question`). **Unverified on a Mac.**
-- **Changes in Transform data that weren't applied** live only in the UI (`query/state.ts`), so
-  the UI tells the guard when there are any (`unapplied`, `QuitGuard::set_unapplied`), and every
-  way out above counts them. `leave.ts` asks about them first (apply, leave without them,
-  cancel), then about saving. The guard is told they may go right before `quit` or `install`,
-  and that they are back if charted stays.
+- **Changes in Transform data that weren't applied** live only in the UI (`query/state.ts`),
+  so the UI tells the guard when there are any (`unapplied`, `QuitGuard::set_unapplied`),
+  and every way out above counts them. `leave.ts` asks about them first (apply and save,
+  leave without them, cancel), then about saving if there is still something to save. The
+  guard is told they may go right before `quit` or `install`, and that they are back if
+  charted stays.
 - **Close project** (⌘W or Ctrl+W from any focus, the File menu): back to Welcome,
   asking first. With no project open the same key closes the window, which quits
   (charted has one window). Under Omarchy it does nothing there, as before.

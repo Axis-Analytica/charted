@@ -42,7 +42,9 @@ export type Step =
   /** Drop a group whose items are all in a menu that stays on the toolbar. */
   | { drop: string }
   /** Move an item into the More menu. */
-  | { more: string };
+  | { more: string }
+  /** Move a whole group's items into the More menu. */
+  | { tuck: string };
 
 export interface PlacedGroup extends ToolbarGroup {
   as: "buttons" | "icons" | "menu";
@@ -55,14 +57,14 @@ export interface Placed {
 /** The toolbar after its first `level` steps, without the hidden items. */
 export function placeToolbar(groups: ToolbarGroup[], steps: readonly Step[], level: number, isHidden: (item: ToolbarItem) => boolean = () => false): Placed {
   const done = steps.slice(0, level);
-  const has = (kind: "icons" | "fold" | "drop" | "more", id: string) => done.some((s) => (s as Record<string, string>)[kind] === id);
+  const has = (kind: "icons" | "fold" | "drop" | "more" | "tuck", id: string) => done.some((s) => (s as Record<string, string>)[kind] === id);
   const more: ToolbarItem[] = [];
   const out: PlacedGroup[] = [];
   for (const g of groups) {
     if (has("drop", g.id)) continue;
     const items = g.items.filter((i) => {
       if (isHidden(i)) return false;
-      if (!has("more", i.id)) return true;
+      if (!has("more", i.id) && !has("tuck", g.id)) return true;
       more.push(i);
       return false;
     });

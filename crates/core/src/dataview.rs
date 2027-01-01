@@ -13,6 +13,7 @@ use charted_model::{ColumnKind, DataType, Id, Table};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use ts_rs::TS;
 
@@ -197,10 +198,24 @@ pub struct Indexes {
     by_sql: HashMap<String, Index>,
     dense: HashMap<String, (bool, u64)>,
     tick: u64,
-    next: u64,
 }
 
 pub type SharedIndexes = Arc<Mutex<Indexes>>;
+
+/// Names of index tables are never used twice: a request that was running when the rows
+/// changed still writes its own.
+static NEXT_INDEX: AtomicU64 = AtomicU64::new(1);
+
+/// Indexes for tables whose rows changed. Requests still running keep the old ones, so what
+/// they find about the old rows isn't taken for the new.
+pub(crate) fn start_again(db: &Database, indexes: &mut SharedIndexes) {
+    let old = std::mem::take(indexes);
+    let mut old = old.lock().unwrap_or_else(|p| p.into_inner());
+    old.dense.clear();
+    for (_, i) in old.by_sql.drain() {
+        let _ = db.execute(&format!("DROP TABLE IF EXISTS {}", i.name));
+    }
+}
 
 /// Prepares the database for view indexes.
 pub fn attach(db: &Database) -> Result<(), CoreError> {
@@ -530,8 +545,8 @@ impl View {
         {
             let _ = self.db.execute(&format!("DROP TABLE IF EXISTS {}", i.name));
         }
-        ix.next += 1;
-        let name = format!("{VIEW_DB}.i{}", ix.next);
+        let next = NEXT_INDEX.fetch_add(1, Ordering::Relaxed);
+        let name = format!("{VIEW_DB}.i{next}");
         self.db
             .execute(&format!("CREATE OR REPLACE TABLE {name} AS {select}"))?;
         let rows = self.db.query_u64(&format!("SELECT count(*) FROM {name}"))?;
@@ -547,6 +562,25 @@ impl View {
     }
 
     /// `limit` rows from `offset`, as Arrow IPC. Fields are named by column id.
+    /// Runs `run` with the view's index. A refresh may drop the index in between: then once
+    /// more with a new one, rather than an error about a table nobody has heard of.
+    fn over_index<T>(
+        &self,
+        run: impl Fn(Option<&(String, u64)>) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        let mut left = 3;
+        loop {
+            let index = self.index()?;
+            let done = run(index.as_ref());
+            left -= 1;
+            let dropped =
+                index.is_some_and(|(name, _)| !self.lock().by_sql.values().any(|i| i.name == name));
+            if done.is_ok() || !dropped || left == 0 {
+                return done;
+            }
+        }
+    }
+
     pub fn rows(
         &self,
         columns: Option<&[Id]>,
@@ -565,7 +599,8 @@ impl View {
         }
         let select = select.join(", ");
         let (lo, hi) = (offset, offset.saturating_add(limit));
-        let query = match self.index()? {
+        self.over_index(|index| {
+        let query = match index {
             None => format!(
                 "SELECT {select} FROM {} t WHERE t.rowid >= {lo} AND t.rowid < {hi} ORDER BY t.rowid",
                 self.source
@@ -577,6 +612,7 @@ impl View {
             ),
         };
         Ok(self.db.arrow(&query)?)
+        })
     }
 
     pub fn count(&self, column: Option<&str>) -> Result<ViewCount, CoreError> {
@@ -858,7 +894,8 @@ impl View {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
-        let (rel, pos) = match self.index()? {
+        self.over_index(|index| {
+        let (rel, pos) = match index {
             None => (format!("{} t", self.source), "t.rowid"),
             Some((index, _)) => (
                 format!(
@@ -895,6 +932,7 @@ impl View {
             column: cols.get(col).map(|c| c.id.clone()).unwrap_or_default(),
             matches,
         }))
+        })
     }
 
     /// Rejects a type change when some values cannot be converted.
@@ -956,5 +994,61 @@ impl View {
             )));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page is read while a refresh drops the row orders of the old rows: it is read
+    /// again, not answered with an error about an index table.
+    #[test]
+    fn a_page_read_while_the_indexes_start_again_is_still_a_page() {
+        let db = Database::open(None, &Default::default()).unwrap();
+        attach(&db).unwrap();
+        db.materialise("t", "SELECT (i * 7919) % 5000 AS a FROM range(5000) r(i)")
+            .unwrap();
+        let table: Table = serde_json::from_value(serde_json::json!({
+            "id": "t", "name": "T", "source": "t", "measures": [],
+            "columns": [{ "id": "a", "name": "a", "dataType": "Int64",
+                "kind": { "kind": "data", "sourceColumn": "a" } }]
+        }))
+        .unwrap();
+        let spec = ViewSpec {
+            table: "t".into(),
+            sort: vec![SortKey {
+                column: "a".into(),
+                descending: false,
+            }],
+            filters: vec![],
+        };
+        let mut indexes = SharedIndexes::default();
+        for i in 0..200 {
+            let view = View::new(db.clone(), indexes.clone(), &table, &spec).unwrap();
+            view.index().unwrap();
+            let (begun, first) = std::sync::mpsc::channel();
+            let reading = std::thread::spawn(move || {
+                (0..20)
+                    .map(|_| {
+                        let _ = begun.send(());
+                        view.rows(None, 0, 10)
+                            .and_then(|_| view.find("4999", None, None, false))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            });
+            first.recv().unwrap();
+            std::thread::sleep(std::time::Duration::from_micros(i * 20));
+            start_again(&db, &mut indexes);
+            let found = reading
+                .join()
+                .unwrap()
+                .unwrap_or_else(|e| panic!("{i}: {e}"));
+            assert!(
+                found
+                    .iter()
+                    .all(|f| f.as_ref().is_some_and(|f| f.row == 4999))
+            );
+        }
     }
 }

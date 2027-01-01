@@ -33,6 +33,10 @@ madeUp: boolean, running: boolean, turns: Array<TurnRecord>,
  */
 draft: Array<string>, 
 /**
+ * Which draft that is: another one as soon as anything in it changes.
+ */
+draftId?: string, 
+/**
  * The project's instructions for the agent (agent.md).
  */
 instructions: string, };

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ProjectSnapshot } from "../bridge/generated/ProjectSnapshot";
 import { useT } from "../i18n";
-import { Button } from "../kit/Button";
+import { X } from "lucide-react";
+import { Button, IconButton } from "../kit/Button";
 import { Banner, Spinner } from "../kit/misc";
 import { useApp } from "../state/app";
 import { toast } from "../state/toasts";
@@ -10,7 +11,8 @@ import { CommandButton } from "../app/commandViews";
 import { useShortcut } from "../app/shortcuts";
 import { TopBar } from "../app/TopBar";
 import { cycleRegion } from "../app/regions";
-import { startViewDrag, ViewDragLayer } from "../app/viewDrag";
+import { startViewDrag, useHeld, ViewDragLayer } from "../app/viewDrag";
+import { shownWith } from "../app/viewDrop";
 import { preloadDaxEditor } from "../dax/LazyDaxEditor";
 import { StatusBar } from "./StatusBar";
 import { AgentBeside } from "../agent/AgentBeside";
@@ -23,7 +25,9 @@ import { canvasPointer, type View, useReport } from "../state/report";
 import { ReportToolbar } from "../report/ReportToolbar";
 import { ReportView } from "../report/ReportView";
 import { ReportSlot } from "../report/slot";
-import { setLayout, useLayout } from "../app/layout";
+import { activeView, setLayout, useLayout } from "../app/layout";
+import { ViewClose } from "../app/viewClose";
+import { forgetUnfinished } from "../state/unfinished";
 import { TablesPanel } from "./TablesPanel";
 import { DataToolbar } from "./data/DataToolbar";
 import { FileCommands } from "../app/FileMenu";
@@ -35,7 +39,9 @@ import { SourceBanner } from "../query/SourceBanner";
 
 export function ProjectView({ project }: { project: ProjectSnapshot }) {
   const { t } = useT();
-  const view = useReport((s) => s.view);
+  const { held } = useHeld();
+  const open = useReport((s) => s.view);
+  const view = held?.view ?? open;
   const setView = (v: View) => useReport.getState().set({ view: v });
   const rpc = useApp((s) => s.rpc);
   const [selected, setSelected] = useState<string | null>(project.model.tables[0]?.id ?? null);
@@ -50,6 +56,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   // Sort, filters and selection belong to the project they were made in.
   useEffect(() => {
     useDataView.getState().reset();
+    forgetUnfinished();
     useReport.getState().set({ page: null, selected: [], formula: null, field: null });
     canvasPointer.at = null;
   }, [project.path]);
@@ -68,8 +75,8 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
     cmd("save", { run: save }),
     // The query editor has its own undo for its draft.
     cmd("refresh", { run: () => void refreshData(project), enabled: () => project.queries.length > 0 }),
-    cmd("undo", { run: undo, enabled: () => !!useApp.getState().state?.project?.undoLabel && useReport.getState().view !== "query" }),
-    cmd("redo", { run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && useReport.getState().view !== "query" }),
+    cmd("undo", { run: undo, enabled: () => !!useApp.getState().state?.project?.undoLabel && activeView() !== "query" }),
+    cmd("redo", { run: redo, enabled: () => !!useApp.getState().state?.project?.redoLabel && activeView() !== "query" }),
     cmd("report-view", { run: () => setView("report"), pressed: () => view === "report" }),
     cmd("data-view", { run: () => setView("data"), pressed: () => view === "data" }),
     cmd("model-view", { run: () => setView("model"), pressed: () => view === "model" }),
@@ -81,8 +88,16 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   useEffect(() => useOpenItems.setState({ table: table?.id ?? null }), [table?.id]);
   const slot = useReport((s) => s.slot);
   const split = useLayout().split;
-  // A second view of the same kind only makes sense for reports (two pages).
-  const second = split && (split.view !== view || view === "report") ? split.view : null;
+  const { second } = held ?? shownWith(view, split);
+  // A view that was just opened is the one in use, until the other is. One that was there
+  // already and only changed sides is as much in use as it was.
+  const before = useRef<(View | null)[]>([]);
+  useEffect(() => {
+    const was = before.current;
+    before.current = [view, second];
+    const { active, set } = useReport.getState();
+    if (!was.includes(view) || (active !== view && active !== second)) set({ active: view });
+  }, [view, second]);
   // The panes, page buttons and shortcuts act on a report view that is shown: the second
   // when it is the only report, the first when there is no second.
   useEffect(() => {
@@ -92,6 +107,11 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
   // A report on screen has the Agent pane among its own.
   const noReport = view !== "report" && second !== "report" ? view : null;
   const views = useRef<HTMLDivElement>(null);
+  const closeSecond = async () => {
+    if (!(await setLayout((l) => ({ ...l, split: undefined })))) return;
+    // The button is gone: the keyboard goes to the view that stays.
+    document.querySelector<HTMLElement>(`[data-view-button="${view}-view"] button`)?.focus();
+  };
   const dragDivider = (e: React.PointerEvent) => {
     const box = views.current?.getBoundingClientRect();
     if (!box || !split) return;
@@ -139,7 +159,7 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
       <div className="workspace">
         <div className="rail">
           {/* Pressed, a button switches the view; dragged onto the page, it opens that view beside. */}
-          <nav aria-label={t("Views")} onPointerDownCapture={(e) => startViewDrag(e, { view, second }, split?.ratio ?? 0.5)}>
+          <nav aria-label={t("Views")} onPointerDownCapture={startViewDrag}>
             {(["report-view", "data-view", "model-view", "query-view"] as const).map((id) => (
               <div key={id} data-view-button={id}>
                 <CommandButton id={id} text />
@@ -193,29 +213,42 @@ export function ProjectView({ project }: { project: ProjectSnapshot }) {
                 </main>
               </div>
             );
-          if (!second)
-            return (
-              <div className="view-area">
-                {toolbar(view, 0)}
-                {render(view, 0)}
-              </div>
-            );
           // Two views side by side (a layout's split), each under its own toolbar. Two
-          // reports share one, which works on the page last used.
+          // reports share one, which works on the page last used. One view is the same tree
+          // without the second, and each has its kind as its key: opening, closing or moving
+          // the other never makes a view anew, which would lose what is being written in it.
           const shared = view === "report" && second === "report";
+          const close = second && (
+            <div className="toolbar-group view-close">
+              <IconButton label={t("Close this view")} icon={<X size={15} />} onPress={() => void closeSecond()} />
+            </div>
+          );
+          // Only a change is written: a pane that takes the keyboard back when it is drawn
+          // again would otherwise go round and round.
+          const use = (kind: View) => useReport.getState().active !== kind && useReport.getState().set({ active: kind });
+          const shown = (kind: View, slot: 0 | 1) => (
+            <div
+              key={slot && kind === view ? `${kind}-2` : kind}
+              className={`view-slot is-${kind} ${slot ? "can-close" : ""}`}
+              style={second ? { flex: `${slot ? 1 - (split?.ratio ?? 0.5) : (split?.ratio ?? 0.5)} 1 0` } : undefined}
+              onPointerDownCapture={() => use(kind)}
+              onFocusCapture={() => use(kind)}
+            >
+              <ViewClose.Provider value={slot ? close : null}>
+                {!shared && toolbar(kind, slot)}
+                {render(kind, slot)}
+              </ViewClose.Provider>
+            </div>
+          );
           return (
             <div className="view-area">
-              {shared && toolbar("report", slot)}
-              <div className="views" ref={views}>
-                <div className={`view-slot is-${view}`} style={{ flex: `${split!.ratio} 1 0` }}>
-                  {!shared && toolbar(view, 0)}
-                  {render(view, 0)}
-                </div>
-                <div className="view-divider" role="separator" aria-orientation="vertical" aria-label={t("Resize the views")} onPointerDown={dragDivider} />
-                <div className={`view-slot is-${second}`} style={{ flex: `${1 - split!.ratio} 1 0` }}>
-                  {!shared && toolbar(second, 1)}
-                  {render(second, 1)}
-                </div>
+              {shared && <ViewClose.Provider value={close}>{toolbar("report", slot)}</ViewClose.Provider>}
+              <div className={second ? "views" : "view-single"} ref={views}>
+                {[
+                  shown(view, 0),
+                  second && <div key="divider" className="view-divider" role="separator" aria-orientation="vertical" aria-label={t("Resize the views")} onPointerDown={dragDivider} />,
+                  second && shown(second, 1),
+                ]}
               </div>
             </div>
           );

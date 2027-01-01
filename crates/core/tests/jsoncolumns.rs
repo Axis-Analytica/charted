@@ -780,7 +780,10 @@ fn a_json_column_moves_out_into_a_table_of_its_own() {
 
     // Both load, and relate by the key.
     fx.app
-        .handle(Request::ApplyQueries { queries: all })
+        .handle(Request::ApplyQueries {
+            queries: all,
+            base: None,
+        })
         .unwrap();
     let get = |app: &App, sql: &str| rows(app.session().unwrap().database().arrow(sql).unwrap());
     assert_eq!(

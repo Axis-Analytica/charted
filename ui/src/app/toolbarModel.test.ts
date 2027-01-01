@@ -28,7 +28,10 @@ describe.each(TOOLBARS)("the toolbar: %s", (_, groups, steps, extra) => {
   });
   it("gives something away at every step", () => {
     const shape = (level: number) => JSON.stringify(placeToolbar(groups, steps, level), (k, v) => (k === "icon" ? undefined : v));
-    for (let level = 1; level <= steps.length; level++) expect(shape(level)).not.toBe(shape(level - 1));
+    // The control at the end of the row is the view's own: the last step is for it.
+    const own = steps.at(-1);
+    const last = own && "icons" in own && own.icons === "end" ? steps.length - 1 : steps.length;
+    for (let level = 1; level <= last; level++) expect(shape(level)).not.toBe(shape(level - 1));
   });
   it("names commands the catalog has, with an icon", () => {
     for (const id of [...all, ...extra]) expect(commandDef(id)?.icon, id).toBeTruthy();

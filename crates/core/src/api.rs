@@ -196,6 +196,12 @@ pub enum Request {
     /// what changed and brings the model's tables in line. Clears undo.
     ApplyQueries {
         queries: Vec<Query>,
+        /// The project's queries when the changes were begun. What the project got since
+        /// is kept, and a query changed on both sides is refused (see `reconcile`).
+        /// Without it `queries` are all there is to be.
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        base: Option<Vec<Query>>,
     },
     /// Loads every query again from its sources. Clears undo.
     Refresh,
@@ -1494,7 +1500,10 @@ impl App {
                     Ok(None)
                 })));
             }
-            Request::ApplyQueries { queries } => self.session_mut()?.apply_queries(queries)?,
+            Request::ApplyQueries { queries, base } => match base {
+                Some(base) => self.session_mut()?.apply_draft(&base, &queries)?,
+                None => self.session_mut()?.apply_queries(queries)?,
+            },
             Request::Refresh => self.session_mut()?.refresh()?,
             Request::CreateDateTable {
                 name,

@@ -49,8 +49,9 @@ impl Turn for Fake {
     fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
         self.draft.lock().unwrap().clone()
     }
-    fn set_draft(&self, q: Option<Vec<charted_compiler::steps::Query>>) {
+    fn set_draft(&self, q: Option<Vec<charted_compiler::steps::Query>>) -> Result<(), String> {
         *self.draft.lock().unwrap() = q;
+        Ok(())
     }
 }
 
@@ -441,6 +442,76 @@ fn query_changes_are_drafted_and_checked() {
         app.lock().unwrap().session().unwrap().project.queries,
         before
     );
+}
+
+#[test]
+fn new_tables_are_drafted_from_other_queries_and_typed_in() {
+    let (_d, app) = sample();
+    let turn = Fake::new("q");
+    let draft = |args: Value| ok(&app, &turn, "draft_query", args).text;
+    let made = draft(json!({ "action": "add_query", "query": "Store sizes", "from": "store" }));
+    assert!(made.contains("Region"), "{made}");
+    let grouped = draft(
+        json!({ "action": "add_step", "query": "Store sizes", "step": {
+        "op": "groupBy", "keys": ["Region"],
+        "aggregates": [{ "name": "Stores", "op": "countRows", "column": null }],
+    } }),
+    );
+    assert!(
+        grouped.contains("gives: Region String, Stores"),
+        "{grouped}"
+    );
+    draft(
+        json!({ "action": "add_query", "query": "Managers", "table": {
+        "columns": [["Area", "String"], ["Manager", "String"]], "rows": [["Europe", "Ada"]],
+    } }),
+    );
+    // Other queries are named, though a step holds their ids.
+    let merged = draft(
+        json!({ "action": "add_step", "query": "Store sizes", "step": {
+        "op": "mergeQueries", "query": "Managers", "left": ["Region"], "right": ["Area"],
+        "kind": "leftOuter", "columns": ["Manager"],
+    } }),
+    );
+    assert!(merged.contains("Manager"), "{merged}");
+    let shown = ok(
+        &app,
+        &turn,
+        "describe_queries",
+        json!({ "query": "Store sizes" }),
+    )
+    .text;
+    assert!(shown.contains("the result of \"Store\""), "{shown}");
+    assert!(shown.contains("\"query\":\"Managers\""), "{shown}");
+
+    for (args, why) in [
+        (
+            json!({ "action": "add_query", "query": "Store", "from": "Sales" }),
+            "already",
+        ),
+        (
+            json!({ "action": "add_query", "query": "X", "from": "Nope" }),
+            "no query",
+        ),
+        (json!({ "action": "add_query", "query": "X" }), "needs from"),
+    ] {
+        let e = err(&app, &turn, "draft_query", args);
+        assert!(e.contains(why), "{e}");
+    }
+
+    // Applied, they are tables of the model.
+    let queries = turn.draft().unwrap();
+    let state = (app.lock().unwrap())
+        .handle(charted_core::Request::ApplyQueries {
+            queries,
+            base: None,
+        })
+        .unwrap();
+    let project = state.project.unwrap();
+    let t = project.model.table_by_name("Store sizes").expect("loaded");
+    let rows = project.tables.iter().find(|s| s.id == t.id).unwrap().rows;
+    assert_eq!((t.columns.len(), rows), (3, 4));
+    assert!(project.model.table_by_name("Managers").is_some());
 }
 
 #[test]
@@ -1020,7 +1091,7 @@ fn power_query_kept_from_power_bi_is_shown_and_takes_no_steps() {
     queries.push(function);
     let app = Mutex::new(app);
     let turn = Fake::new("kept");
-    turn.set_draft(Some(queries));
+    turn.set_draft(Some(queries)).unwrap();
 
     let list = ok(&app, &turn, "describe_queries", json!({})).text;
     assert!(list.contains("charted can't run it"), "{list}");
@@ -1354,7 +1425,7 @@ fn rows_inside_a_kept_power_query_need_data_access() {
     };
     queries.push(kept);
     let mut turn = Fake::new("kept");
-    turn.set_draft(Some(queries));
+    turn.set_draft(Some(queries)).unwrap();
     let ask = |turn: &Fake| {
         ok(
             &app,
@@ -1470,7 +1541,9 @@ fn an_answer_is_not_given_once_data_access_is_off() {
         fn draft(&self) -> Option<Vec<charted_compiler::steps::Query>> {
             None
         }
-        fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) {}
+        fn set_draft(&self, _: Option<Vec<charted_compiler::steps::Query>>) -> Result<(), String> {
+            Ok(())
+        }
     }
     let (_d, app) = sample();
     let args = json!({ "group_by": ["'Product'[Category]"] });
