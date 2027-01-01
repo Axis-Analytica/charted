@@ -3018,6 +3018,62 @@ fn a_picture_goes_to_power_bi_and_back() {
     assert_eq!(back["image"], json!({ "src": GIF, "fit": "cover" }));
 }
 
+/// An image that shows a measure's picture says so in Power BI's own words, and comes back.
+#[test]
+fn a_picture_from_a_measure_goes_to_power_bi_and_back() {
+    const SVG: &str = "\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>\"";
+    let mut m = model("image", json!({ "image": { "src": GIF, "fit": "cover" } }));
+    m.tables = serde_json::from_value(
+        json!([{ "id": "t", "name": "Sales", "source": "sales", "columns": [],
+        "measures": [{ "id": "pic", "name": "Drawn", "expression": SVG,
+            "extras": { "powerbi": { "dataCategory": "ImageUrl" } } }] }]),
+    )
+    .unwrap();
+    let field: Projection = serde_json::from_value(
+        json!({ "field": { "kind": "measure", "table": "t", "measure": "pic" } }),
+    )
+    .unwrap();
+    m.report.pages[0].visuals[0]
+        .roles
+        .insert("picture".into(), vec![field.clone()]);
+    let mut files: Files = charted_tmdl::pbir::report_files(&m).into_iter().collect();
+    let mut v: Value = serde_json::from_str(&files[VISUAL]).unwrap();
+    let objects = &v["visual"]["objects"];
+    let source = &objects["image"][0]["properties"];
+    assert_eq!(source["sourceType"], lit("'imageData'"));
+    let of = source["sourceField"]["expr"]["Measure"].clone();
+    assert_eq!(of["Property"], "Drawn");
+    assert_eq!(of["Expression"]["SourceRef"]["Entity"], "Sales");
+    // The chosen file it is drawn in place of doesn't compete with it.
+    assert!(objects["general"][0]["properties"]["imageUrl"].is_null());
+
+    let read = |files: &Files, m: &Model| {
+        let mut skipped = Vec::new();
+        let r = charted_tmdl::pbir::read_pbir(m, files, &mut skipped).unwrap();
+        (r.pages[0].visuals[0].clone(), skipped)
+    };
+    without_annotations(&mut v);
+    files.insert(VISUAL.into(), v.to_string());
+    let (back, skipped) = read(&files, &m);
+    assert_eq!(back.roles["picture"], vec![field.clone()]);
+    assert!(skipped.is_empty(), "{skipped:?}");
+
+    // Bound in place of an address, as older images are, it is the same picture.
+    v["visual"]["objects"] =
+        json!({ "general": props(json!({ "imageUrl": { "expr": { "Measure": of } } })) });
+    files.insert(VISUAL.into(), v.to_string());
+    assert_eq!(read(&files, &m).0.roles["picture"], vec![field]);
+
+    // A field that isn't there is said, and the image comes in empty.
+    let (none, skipped) = read(&files, &Model::default());
+    assert!(none.roles.is_empty());
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert!(
+        skipped[0].reason.contains("isn't in the model"),
+        "{skipped:?}"
+    );
+}
+
 #[test]
 fn changes_made_in_power_bi_win() {
     let own = json!({

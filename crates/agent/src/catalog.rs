@@ -73,7 +73,7 @@ pub fn roles_summary() -> String {
     catalog()
         .visuals
         .iter()
-        .filter(|v| !v.decor && !v.roles.is_empty())
+        .filter(|v| !v.roles.is_empty())
         .map(|v| {
             format!(
                 "{}: {}",

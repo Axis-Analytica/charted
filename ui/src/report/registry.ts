@@ -68,7 +68,8 @@ export interface VisualDef {
   roles: RoleDef[];
   objects: ObjectDef[];
   size: { width: number; height: number };
-  /** Shows no data (text, images, shapes): no fields, no interactions. */
+  /** Shows no data by itself (text, images, shapes): no fields, no interactions. An image
+   * with a field does (`isDataVisual`). */
   decor?: boolean;
 }
 
@@ -87,7 +88,7 @@ export const VISUAL_KEYWORDS: Record<string, string[]> = {
   matrix: ["pivot", "crosstab", "grid", "table"],
   slicer: ["filter", "dropdown", "list", "picker", "date range"],
   textbox: ["text", "label", "heading", "title"],
-  image: ["picture", "logo", "photo"],
+  image: ["picture", "logo", "photo", "svg"],
   shape: ["rectangle", "line", "box", "decoration"],
 };
 
@@ -624,7 +625,9 @@ VISUALS.push(
     type: "image",
     label: "Image",
     icon: Image,
-    roles: [],
+    // A measure that writes a picture, drawn in place of a chosen file. A ticked field only
+    // goes here when it is one (`roleFor`): a tick isn't to replace a logo.
+    roles: [{ name: "picture", label: msg("Picture from data"), kind: "value", max: 1, autoMax: 0 }],
     decor: true,
     objects: [
       {

@@ -808,7 +808,9 @@ fn visual(model: &Model, p: &Page, v: &Visual, notes: &mut Notes) {
     };
     // Roles Power BI's visual doesn't have.
     for (role, fields) in roles.iter().filter(|(_, f)| !f.is_empty()) {
-        if !theirs.iter().any(|(r, _)| r == role) {
+        // Power BI has an image's picture as a setting of it.
+        let set = (visual_type.as_str(), role.as_str()) == ("image", "picture");
+        if !set && !theirs.iter().any(|(r, _)| r == role) {
             let names = fields.iter().map(|f| field_name(model, f)).collect();
             match (visual_type.as_str(), role.as_str()) {
                 ("card", "delta") => say(DELTA, names),

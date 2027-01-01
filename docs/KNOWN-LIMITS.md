@@ -84,6 +84,11 @@ file is the full list.
   those fields too, open.
 - A picture in a table or a matrix must be in the value itself (`data:image/…`, up to about
   5 MB). One at a web address is never fetched. Cards, slicers and charts show the text.
+- **Pictures that measures write** keep the colors written in them: they don't follow a later
+  change of theme, and can't use its fonts. The quick measures put only whole numbers in them,
+  as a decimal gets a comma where the computer's language has one. An image that shows a measure
+  goes to Power BI by the names in Microsoft's theme schema (`image.sourceType`, `sourceField`).
+  It wasn't opened there yet. **(unverified)**
 - The axis of column, bar and combo charts is always one of categories: a sort by value
   reorders numbers and dates there. Power BI may keep them in order. **(unverified)**
 - Highlights apply to column, bar, pie, donut and scatter charts. Line charts filter,

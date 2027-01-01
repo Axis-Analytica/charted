@@ -370,7 +370,11 @@ fn fits(kind: &Value, x: &Value) -> bool {
             "number" => number.is_some() || x["expr"].get("Aggregation").is_some(),
             "number/string" => number.is_some() || text.is_some(),
             "integer" => number.is_some_and(|n| n.fract() == 0.0),
-            "string" => text.is_some() || x["expr"].get("ResourcePackageItem").is_some(),
+            "string" => {
+                // A field too: an image's picture from a measure.
+                let other = ["ResourcePackageItem", "Measure", "Aggregation"];
+                text.is_some() || other.iter().any(|k| x["expr"].get(k).is_some())
+            }
             "fill" => x.pointer("/solid/color/expr").is_some(),
             "image" => x["image"]["url"]["expr"]
                 .get("ResourcePackageItem")

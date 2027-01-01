@@ -72,6 +72,7 @@ BI. Six of charted's own exports were first compared on screen on 26 and 27 Dece
 | Page navigator | `fill` by state, `layout.orientation`, `pages.showHiddenPages` | In files |
 | Shapes | `shape.tileShape` and `roundEdge` without a selector, colours by `default` | In files. `'oval'` and `'rectangleRounded'` are Schema |
 | Pictures | `general.imageUrl`, a registered resource; `imageScaling` | In files, Drawn. `'Fit'` (stretch) is Schema |
+| A picture from a measure | `image.sourceType` `'imageData'` with `image.sourceField`, a `Measure` or `Aggregation`, and no `query` | Schema. Microsoft's page on the image visual says it can be bound to the model, and a public guide (data-goblin's power-bi-agentic-development) names the same two. Not opened in Power BI yet |
 | Text boxes | `general.paragraphs` | In files, Drawn |
 
 ## Seen in Power BI Desktop, 26 and 27 December 2026

@@ -360,7 +360,7 @@ pub fn report_visual_query(
         .get("smallMultiples")
         .is_some_and(|ps| !ps.is_empty());
     q.limit = Some(match v.visual_type.as_str() {
-        "card" | "multiRowCard" | "gauge" => 1,
+        "card" | "multiRowCard" | "gauge" | "image" => 1,
         _ if multiples => 10_000,
         "lineChart"
         | "areaChart"

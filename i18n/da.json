@@ -2336,5 +2336,14 @@
   "Back to your idea": "Tilbage til din idé",
   "These are the model's tables. Rename, add and take away what you like, or go on as it is: the page finds its fields by the names of tables and columns.": "Dette er modellens tabeller. Omdøb, tilføj og fjern, hvad du vil, eller fortsæt med den, som den er: siden finder sine felter ud fra navnene på tabeller og kolonner.",
   "Every visual of the page finds its fields in these tables.": "Alle visualiseringer på siden finder deres felter i disse tabeller.",
-  "%1 of the page's %2 visuals find all their fields. The others keep their place, for you to fill.": "%1 af sidens %2 visualiseringer finder alle deres felter. De andre beholder deres plads, så du kan udfylde dem."
+  "%1 of the page's %2 visuals find all their fields. The others keep their place, for you to fill.": "%1 af sidens %2 visualiseringer finder alle deres felter. De andre beholder deres plads, så du kan udfylde dem.",
+  "Sparkline": "Minigraf",
+  "Progress bar": "Statuslinje",
+  "Bar with a target mark": "Søjle med mærke for målet",
+  "Arrow: up or down on last year": "Pil: op eller ned i forhold til sidste år",
+  "Pictures in tables": "Billeder i tabeller",
+  "A point for each": "Et punkt for hver",
+  "Draws a picture in each row of a table or matrix. Its height is under Grid, Image height.": "Tegner et billede i hver række i en tabel eller matrix. Højden er under Gitter, Billedhøjde.",
+  "Picture from data": "Billede fra data",
+  "\"%1\" doesn't hold a picture. Its value has to start with data:image/.": "\"%1\" indeholder ikke et billede. Værdien skal begynde med data:image/."
 }

@@ -10,6 +10,7 @@ use std::fmt::Write;
 use super::{Cx, Done, Fail, Res, ToolDef, fail, opt_str, schema, str_arg, str_list};
 use crate::catalog;
 use crate::names::{self, format_projection, quote_name, quote_table};
+use crate::pictures;
 
 pub fn defs() -> Vec<ToolDef> {
     vec![
@@ -48,7 +49,7 @@ pub fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "query_visual",
-            description: "The numbers a visual shows (by id or title), as rows named after its fields, to check your work. Without data access only visuals that aggregate (a measure or SUM/COUNT…) answer, up to 50 rows.".into(),
+            description: "The numbers a visual shows (by id or title), as rows named after its fields, to check your work. For a picture (a measure of data category ImageUrl) it says whether it draws, and if not, why. Without data access only visuals that aggregate (a measure or SUM/COUNT…) answer, up to 50 rows.".into(),
             input_schema: schema(
                 json!({ "visual": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 100 } }),
                 &["visual"],
@@ -608,6 +609,10 @@ fn joins(m: &Model, src: &str, seen: &mut std::collections::HashSet<String>) -> 
 /// limit is on rows, and one text can hold a whole column.
 fn refuse_lists(m: &Model, q: &VisualQuery) -> Res<()> {
     for p in q.groups.iter().chain(&q.values) {
+        // What it holds isn't given, only whether it draws.
+        if pictures::is_picture(m, p) {
+            continue;
+        }
         let mut seen = Default::default();
         let list = match &p.field {
             FieldRef::Measure { table, measure } => (m.table(table))
@@ -643,7 +648,7 @@ fn aggregates(p: &Projection) -> bool {
 fn query_visual(cx: &Cx, args: &Value) -> Res<Done> {
     let data = cx.turn.data();
     let limit = limit(args, data);
-    let (db, sql, sort_note) = cx.with_model(|m, s| {
+    let (db, sql, sort_note, drawn) = cx.with_model(|m, s| {
         let (_, v) = names::find_visual(m, None, str_arg(args, "visual")?)?;
         if !data && !v.roles.values().flatten().any(aggregates) {
             return fail(format!(
@@ -664,9 +669,32 @@ fn query_visual(cx: &Cx, args: &Value) -> Res<Done> {
                 ..Default::default()
             },
         )?;
-        Ok((s.database().clone(), sql, sort_note(m, &v.id)))
+        // Columns are told apart by position: two fields can have one name.
+        let (q, _) = visualq::report_visual_query(m, &v.id, false, &[])?;
+        let shown: Vec<&Projection> = q.groups.iter().chain(&q.values).collect();
+        let at: Vec<usize> = (0..shown.len())
+            .filter(|&i| pictures::is_picture(m, shown[i]))
+            .collect();
+        let drawn = (!at.is_empty() && !v.is_slicer()).then(|| {
+            let names = shown.iter().map(|p| visualq::projection_name(m, p));
+            (at, names.collect::<Vec<_>>())
+        });
+        Ok((s.database().clone(), sql, sort_note(m, &v.id), drawn))
     })?;
-    let mut text = rows_text(db.json_rows(&sql, Some(limit))?, limit);
+    let mut text = match drawn {
+        None => rows_text(db.json_rows(&sql, Some(limit))?, limit),
+        Some((at, names)) => {
+            let columns: Vec<String> = (0..names.len()).map(|i| format!("c{i}")).collect();
+            let sql = format!("SELECT * FROM ({sql}) AS p({})", columns.join(", "));
+            let pictures: Vec<String> = at.iter().map(|i| columns[*i].clone()).collect();
+            let rows = pictures::told(db.json_rows(&sql, Some(limit))?, &pictures)?;
+            format!(
+                "columns c0… are: {}\n{}",
+                names.join(", "),
+                rows_text(rows, limit)
+            )
+        }
+    };
     if let Some(note) = sort_note {
         text = format!("{note}\n{text}");
     }
@@ -730,7 +758,7 @@ fn resolve_all(m: &Model, list: &[String]) -> Res<Vec<Projection>> {
 fn query_fields(cx: &Cx, args: &Value) -> Res<Done> {
     let data = cx.turn.data();
     let limit = limit(args, data);
-    let (db, sql, header) = cx.with_model(|m, s| {
+    let (db, sql, header, pictures) = cx.with_model(|m, s| {
         let groups = resolve_all(m, &str_list(args, "group_by"))?;
         let mut values = resolve_all(m, &str_list(args, "values"))?;
         if let Some(g) = groups.iter().find(|p| p.aggregation.is_some() || matches!(p.field, FieldRef::Measure { .. })) {
@@ -762,10 +790,14 @@ fn query_fields(cx: &Cx, args: &Value) -> Res<Done> {
         if !data {
             refuse_lists(m, &q)?;
         }
+        let pictures: Vec<String> = (q.values.iter().enumerate())
+            .filter(|(_, p)| pictures::is_picture(m, p))
+            .map(|(i, _)| format!("v{i}"))
+            .collect();
         let c = visualq::compile(m, s.schema(), &q)?;
-        Ok((s.database().clone(), c.sql, header))
+        Ok((s.database().clone(), c.sql, header, pictures))
     })?;
-    let rows = db.json_rows(&sql, Some(limit))?;
+    let rows = pictures::told(db.json_rows(&sql, Some(limit))?, &pictures)?;
     Done::read(format!(
         "columns g0…, v0… are: {}\n{}",
         header.join(", "),

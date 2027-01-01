@@ -345,7 +345,7 @@
 .calc-group-pick { width: 100%; border: 0; border-radius: var(--radius-sm); padding: 3px 6px; background: transparent; color: var(--fg); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calc-group-pick:hover { background: var(--bg-hover); }
 .calc-group-pick[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg-strong); }
-.quick-dax { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); white-space: pre-wrap; font-size: 12px; color: var(--fg-strong); }
+.quick-dax { max-height: 220px; overflow: auto; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-sunken); white-space: pre-wrap; font-size: 12px; color: var(--fg-strong); }
 
 /* Selections: rows of tables and matrices */
 .table-visual tbody tr { cursor: default; }

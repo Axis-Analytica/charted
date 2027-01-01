@@ -1,6 +1,7 @@
 // Report view state (not undoable): the current page, the selection, pane tabs, the
 // formula bar.
 // Edits go through `commit` as model changes; the helpers here build those changes.
+import { isPicture } from "../report/visuals/pictures";
 import { START_PAGE } from "./startPage";
 import { create } from "zustand";
 import { hierarchy } from "./drill";
@@ -178,6 +179,8 @@ export function projectionFor(model: Model, field: FieldRef, role: RoleDef): Pro
   if (isFieldParameter(model, field)) return { field, aggregation: null, displayName: null };
   const col = columnOf(model, field);
   const numeric = col && (col.dataType === "Int64" || col.dataType === "Double" || col.dataType === "Decimal");
+  // A picture is one value's, never a count of them.
+  if (role.name === "picture" && col) return { field, aggregation: "min", displayName: null };
   const summarise = col && (role.kind === "value" || (role.kind === "any" && numeric && col.summarizeBy !== "None" && !col.isKey && !col.sortBy));
   return { field, aggregation: summarise && col ? defaultAggregation(col) : null, displayName: null };
 }
@@ -186,6 +189,8 @@ export function projectionFor(model: Model, field: FieldRef, role: RoleDef): Pro
 export function roleFor(model: Model, v: Visual, field: FieldRef): RoleDef | undefined {
   const def = visualDef(v.visualType);
   if (!def) return undefined;
+  const picture = def.roles.find((r) => r.name === "picture");
+  if (picture && isPicture(model, projectionFor(model, field, picture))) return picture;
   const limit = (r: RoleDef) => r.autoMax ?? r.max;
   const free = (r: RoleDef) => limit(r) === undefined || (v.roles[r.name]?.length ?? 0) < limit(r)!;
   // A field parameter usually offers measures: it goes where values go.

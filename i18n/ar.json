@@ -2416,5 +2416,14 @@
   "Back to your idea": "العودة إلى فكرتك",
   "These are the model's tables. Rename, add and take away what you like, or go on as it is: the page finds its fields by the names of tables and columns.": "هذه جداول النموذج. أعد التسمية وأضف واحذف ما تشاء، أو تابع كما هو: تجد الصفحة حقولها بأسماء الجداول والأعمدة.",
   "Every visual of the page finds its fields in these tables.": "تجد كل مرئيات الصفحة حقولها في هذه الجداول.",
-  "%1 of the page's %2 visuals find all their fields. The others keep their place, for you to fill.": "تجد %1 من %2 من مرئيات الصفحة كل حقولها. تحتفظ البقية بمكانها لتملأها."
+  "%1 of the page's %2 visuals find all their fields. The others keep their place, for you to fill.": "تجد %1 من %2 من مرئيات الصفحة كل حقولها. تحتفظ البقية بمكانها لتملأها.",
+  "Sparkline": "خط بياني مصغّر",
+  "Progress bar": "شريط التقدم",
+  "Bar with a target mark": "شريط مع علامة للهدف",
+  "Arrow: up or down on last year": "سهم: صعود أو هبوط مقارنة بالعام الماضي",
+  "Pictures in tables": "صور في الجداول",
+  "A point for each": "نقطة لكل",
+  "Draws a picture in each row of a table or matrix. Its height is under Grid, Image height.": "يرسم صورة في كل صف من جدول أو مصفوفة. ارتفاعها ضمن الشبكة، ارتفاع الصورة.",
+  "Picture from data": "صورة من البيانات",
+  "\"%1\" doesn't hold a picture. Its value has to start with data:image/.": "لا يحتوي \"%1\" على صورة. يجب أن تبدأ قيمته بـ data:image/."
 }

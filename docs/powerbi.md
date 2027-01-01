@@ -102,8 +102,8 @@ Some files can't be opened, and charted says which kind it is and what to do:
 - **Open levels.** A matrix opens with the rows open that were open in Power BI, and with
   as many column levels. Charts, scatter charts too, show the levels that were shown. All
   of it goes back on export.
-- **Pictures from a measure or a column** (data category *Image URL*) are drawn in tables
-  and matrices when the value holds the picture (`data:image/…`). charted fetches none from
+- **Pictures from a measure or a column** (data category *Image URL*) are drawn in tables,
+  matrices and images when the value holds the picture (`data:image/…`). charted fetches none from
   the web: the address shows instead, and the report says so.
 - **The order of a line or area chart** over numbers or dates is theirs, whatever the sort,
   unless its axis is set to *Categorical*, as in Power BI.

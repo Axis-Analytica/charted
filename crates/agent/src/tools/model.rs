@@ -20,14 +20,15 @@ pub fn defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "measure",
-            description: "Adds, updates (expression, format, description, folder, hidden), renames or removes a measure. DAX is checked first; a measure that doesn't check isn't saved. format is a format string like \"#,0\", \"$#,0.00\" or \"0.0%\".".into(),
+            description: "Adds, updates (expression, format, description, folder, hidden, data_category), renames or removes a measure. DAX is checked first; a measure that doesn't check isn't saved. format is a format string like \"#,0\", \"$#,0.00\" or \"0.0%\". data_category ImageUrl makes a text measure that starts with data:image/ a picture in tables and matrices.".into(),
             input_schema: schema(
                 json!({
                     "action": { "type": "string", "enum": ["add", "update", "rename", "remove"] },
                     "table": { "type": "string", "description": "Its home table (add; others find it by name)" },
                     "name": { "type": "string" }, "new_name": { "type": "string" },
                     "expression": { "type": "string" }, "format": { "type": "string" },
-                    "description": { "type": "string" }, "folder": { "type": "string" }, "hidden": { "type": "boolean" }
+                    "description": { "type": "string" }, "folder": { "type": "string" }, "hidden": { "type": "boolean" },
+                    "data_category": { "type": "string", "description": "ImageUrl, WebUrl, …; empty for none" }
                 }),
                 &["action", "name"],
             ),
@@ -297,7 +298,7 @@ fn measure(cx: &Cx, args: &Value) -> Res<Done> {
             }
             let expr = str_arg(args, "expression")?.trim().to_string();
             check_measure(m, s, &expr, None)?;
-            let me = Measure {
+            let mut me = Measure {
                 id: new_id(),
                 name: name.clone(),
                 expression: expr.clone(),
@@ -308,6 +309,10 @@ fn measure(cx: &Cx, args: &Value) -> Res<Done> {
                 hidden: opt_bool(args, "hidden").unwrap_or(false),
                 extras: Default::default(),
             };
+            // A formula that writes a picture is one, unless the call says otherwise.
+            let category = opt_str(args, "data_category")
+                .or_else(|| expr.contains("data:image/").then_some("ImageUrl"));
+            me.set_data_category(category.map(str::to_string));
             Ok((
                 vec![Change::AddMeasure {
                     table: t.id.clone(),
@@ -354,6 +359,9 @@ fn measure(cx: &Cx, args: &Value) -> Res<Done> {
                 }
                 if let Some(h) = opt_bool(args, "hidden") {
                     me.hidden = h;
+                }
+                if let Some(v) = args.get("data_category") {
+                    me.set_data_category(v.as_str().map(str::to_string));
                 }
             }
             let shown = quote_name(&me.name);

@@ -1325,7 +1325,8 @@ pub(super) fn write(
             put(At::Visual, ("shape", "tileShape"), kind);
         }
         "image" => {
-            if let Some(src) = text("image", "src") {
+            let field = v.roles.get("picture").is_some_and(|ps| !ps.is_empty());
+            if let Some(src) = text("image", "src").filter(|_| !field) {
                 put(At::Visual, IMAGE_URL, as_resource(src, pictures));
             }
         }
@@ -1454,8 +1455,42 @@ pub(super) enum Picture<'a> {
     Field,
 }
 
+/// Says that an image shows the picture in a field's value. The names are those of
+/// Microsoft's published theme schema; no file with them was seen yet.
+pub(super) fn write_picture_field(visual: &mut Value, written: &mut Objects, expr: Value) {
+    let of_data = json!({ "expr": text_literal("imageData") });
+    put(visual, written, At::Visual, SOURCE_TYPE, of_data);
+    put(
+        visual,
+        written,
+        At::Visual,
+        SOURCE_FIELD,
+        json!({ "expr": expr }),
+    );
+}
+
+const SOURCE_TYPE: (&str, &str) = ("image", "sourceType");
+const SOURCE_FIELD: (&str, &str) = ("image", "sourceField");
+
+/// The field an image visual takes its picture from: as its source, or in place of an
+/// address.
+pub(super) fn picture_field(vis: &Value) -> Option<&Value> {
+    let own = |(o, p): (&str, &str)| property(vis, At::Visual, o, p);
+    let kind = own(SOURCE_TYPE).and_then(literal);
+    let from = match kind.as_deref() {
+        Some("imageData") => own(SOURCE_FIELD),
+        Some("image") => None,
+        _ => own(IMAGE_URL).or_else(|| own(("image", "sourceUrl"))),
+    };
+    let expr = from?.get("expr")?;
+    (expr.get("Literal").is_none() && expr.get("ResourcePackageItem").is_none()).then_some(expr)
+}
+
 /// The picture an image visual shows, if it says one.
 pub(super) fn picture(vis: &Value) -> Option<Picture<'_>> {
+    if picture_field(vis).is_some() {
+        return Some(Picture::Field);
+    }
     let url = match property(vis, At::Visual, "image", "sourceFile") {
         Some(f) => f.pointer("/image/url")?,
         None => property(vis, At::Visual, IMAGE_URL.0, IMAGE_URL.1)
@@ -1850,7 +1885,14 @@ fn covered(entry: &Value, at: At, ours: &str, p: (&str, &str), v: &Value, look: 
         (At::Visual, "textbox") => p == PARAGRAPHS,
         // A picture that can't be brought in has a line of its own.
         (At::Visual, "image") => {
-            p == IMAGE_URL || matches!(p, ("image", "sourceFile" | "sourceUrl" | "sourceType"))
+            p == IMAGE_URL
+                || matches!(
+                    p,
+                    (
+                        "image",
+                        "sourceFile" | "sourceUrl" | "sourceType" | "sourceField"
+                    )
+                )
         }
         (At::Visual, "actionButton") => p == ("text", "show") || p == ("icon", "show"),
         // Drawn so always: a total's look is its header's too, and a row's its header's.

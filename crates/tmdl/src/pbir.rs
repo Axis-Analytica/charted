@@ -594,6 +594,10 @@ fn visual_json(
     // Formatting in Power BI's own objects, and what was written of it, so that an import
     // can tell what someone changed in Power BI from what is charted's own.
     let mut written = format::write(v, page, theme, shown, &mut visual, pictures);
+    let picture = v.roles.get("picture").and_then(|ps| ps.first());
+    if let Some((expr, ..)) = picture.and_then(|p| field_expr(model, p)) {
+        format::write_picture_field(&mut visual, &mut written, expr);
+    }
     fields::write(model, v, theme, &mut visual);
     let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
     written.insert(BY_FIELD.into(), by_field.json());
@@ -1092,7 +1096,7 @@ impl<'a> Reading<'a> {
         let url = match at {
             None => return Ok(None),
             Some(format::Picture::Field) => {
-                return Err("its picture comes from the data, which charted's images don't".into());
+                return Err("its picture comes from a field that isn't in the model".into());
             }
             Some(format::Picture::Resource(name, shared)) => {
                 parts::resource(name, shared, self.packages, self.files)
@@ -1125,14 +1129,14 @@ impl<'a> Reading<'a> {
     }
 
     /// Counts the fields of a visual that hold pictures. charted draws those of tables and
-    /// matrices, when the value holds the picture itself, as measures that write SVG do.
+    /// matrices, and an image's own, when the value holds the picture itself, as measures that write SVG do.
     fn pictures_from_data(
         &mut self,
         model: &Model,
         ours: &str,
         roles: &BTreeMap<String, Vec<Projection>>,
     ) {
-        let drawn = matches!(ours, "table" | "matrix");
+        let drawn = matches!(ours, "table" | "matrix" | "image");
         let fields = roles.values().flatten();
         let found: std::collections::BTreeSet<(String, bool)> = fields
             .filter_map(|p| picture_field(model, &p.field))
@@ -1348,6 +1352,13 @@ fn import_visual(
             code: SkipCode::VisualFields,
         });
     }
+    // A picture from the data is a setting of an image in Power BI, not one of its fields.
+    if ours == "image"
+        && let Some(p) =
+            format::picture_field(vis).and_then(|f| projection(model, f, &BTreeMap::new()))
+    {
+        roles.insert("picture".into(), vec![p]);
+    }
     reading.pictures_from_data(model, ours, &roles);
     let mut objects = serde_json::Map::new();
     format::read(vis, ours, &reading.look, &mut objects);
@@ -1376,7 +1387,7 @@ fn import_visual(
         // Laid out for a font this computer may not have.
         format::set(&mut objects, ("text", "fit"), json!(true));
     }
-    if ours == "image" {
+    if ours == "image" && !roles.contains_key("picture") {
         match reading.picture(vis) {
             Ok(None) => {}
             Ok(Some(src)) => format::set(&mut objects, ("image", "src"), json!(src)),

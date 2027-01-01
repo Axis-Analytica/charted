@@ -16,6 +16,14 @@ afterwards from the Git history and the docs.
 - Made-up rows keep to the sizes a schema gives: `CHECK (Price BETWEEN 2 AND 9)`, or
   `CHECK (Price >= 2 AND Price <= 9)`. A table whose key lists its values has one row for each,
   and its prices rise in the order of the list.
+- Small pictures drawn by measures: *New quick measure* makes a sparkline, a progress bar, a bar
+  with a target mark, or an arrow for up or down on last year, in a color of your choice. Put
+  one in a table or a matrix beside what it is about. They are ordinary DAX measures that write
+  SVG, which Power BI draws in its tables too.
+- An image can show the picture a measure writes, so one large graphic of your own design
+  follows slicers and clicks in other visuals. Drag the measure to *Picture from data*.
+- The agent designs such pictures on request. It is told whether each one draws, and if not,
+  why, and never what is in it while it may not see data.
 - The whole interface can be made larger or smaller, from 80% to 200%: with Ctrl+=, Ctrl+- and
   Ctrl+0 while the keyboard is in a pane, a list, the data grid or a dialog, or in *Settings*.
   On the report page and the model diagram those keys zoom just that, as before. This computer

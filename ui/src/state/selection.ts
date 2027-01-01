@@ -56,8 +56,9 @@ export function canHighlight(type: string): boolean {
 }
 
 /** Visuals that show data and so take part in interactions. */
-export function isDataVisual(type: string): boolean {
-  return !["textbox", "image", "shape", "actionButton", "pageNavigator"].includes(type);
+export function isDataVisual(v: Pick<Visual, "visualType" | "roles">): boolean {
+  if (v.visualType === "image") return !!v.roles.picture?.length;
+  return !["textbox", "shape", "actionButton", "pageNavigator"].includes(v.visualType);
 }
 
 /** What a selection in `source` does to `target` (matches `Page::interaction` in the core). */
@@ -87,7 +88,7 @@ export function selectionFilters(s: DataSelection): QueryFilter[] {
  * highlight, or nothing. */
 export function selectionEffect(s: DataSelection | null, page: Page, visual: Visual): { filters: QueryFilter[]; highlight: QueryFilter[] } {
   const none = { filters: [], highlight: [] };
-  if (!s || s.page !== page.id || s.source === visual.id || !isDataVisual(visual.visualType)) return none;
+  if (!s || s.page !== page.id || s.source === visual.id || !isDataVisual(visual)) return none;
   if (!page.visuals.some((v) => v.id === s.source)) return none;
   const kind = interaction(page, s.source, visual.id);
   if (kind === "none") return none;

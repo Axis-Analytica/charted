@@ -49,7 +49,7 @@ import { ActionButton, PageNavigator } from "./visuals/Buttons";
 import { Card } from "./visuals/Card";
 import { fmt, projectionFormat } from "./visuals/common";
 import { Cartesian } from "./visuals/Cartesian";
-import { ImageVisual, placeImage, Shape, TextBox } from "./visuals/Decor";
+import { DataPicture, ImageVisual, placeImage, Shape, TextBox } from "./visuals/Decor";
 import type { Interact } from "./visuals/interact";
 import { Matrix, useExpansion } from "./visuals/Matrix";
 import { Pie } from "./visuals/Pie";
@@ -93,7 +93,7 @@ const CARTESIAN = [
   "lineStackedColumnComboChart",
 ];
 /** Visuals of one row of values (no grouping), shown even when blank. */
-const SINGLE = ["card", "multiRowCard", "gauge"];
+const SINGLE = ["card", "multiRowCard", "gauge", "image"];
 
 /** The visual's own choice of points, as the renderers use it. */
 function useInteract(visual: Visual, page: Page, model: Model, onMenu: (m: MenuPoint) => void, standalone?: boolean): Interact {
@@ -152,7 +152,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
   const setPoint = useCallback((m: MenuPoint) => void (clicked.current = m), []);
   const def = visualDef(visual.visualType);
   const isTable = visual.visualType === "table";
-  const decor = !!def?.decor;
+  const decor = !isDataVisual(visual);
   // With its field parameters' picked fields (the core works them out): what the query
   // returns and what is drawn. Wells, sorting and the title keep the visual as built.
   const expanded = useApp((s) => s.state?.project?.expandedRoles?.[visual.id]);
@@ -194,7 +194,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
     return () => window.removeEventListener("mousedown", close, true);
   }, [menu]);
 
-  const sortable = isDataVisual(visual.visualType) && ![...SINGLE, "slicer", "matrix", "kpi"].includes(visual.visualType) ? Object.entries(visual.roles).flatMap(([role, ps]) => (ps ?? []).map((p, index) => ({ role, index, name: projectionName(model, p, t) }))) : [];
+  const sortable = isDataVisual(visual) && ![...SINGLE, "slicer", "matrix", "kpi"].includes(visual.visualType) ? Object.entries(visual.roles).flatMap(([role, ps]) => (ps ?? []).map((p, index) => ({ role, index, name: projectionName(model, p, t) }))) : [];
   // A scale has only its own order: to be sorted, the axis becomes one of categories.
   const sortBy = (role: string, index: number, descending: boolean) =>
     useApp.getState().edit(
@@ -214,7 +214,8 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
       case "textbox":
         return <TextBox visual={shown} page={page} />;
       case "image":
-        return <ImageVisual visual={shown} page={page} />;
+        if (decor) return <ImageVisual visual={shown} page={page} />;
+        break;
       case "shape":
         return <Shape visual={shown} />;
       case "actionButton":
@@ -240,6 +241,8 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
     if (!data) return null;
     if (data.rows === 0 && !SINGLE.includes(visual.visualType)) return <div className="visual-message">{t("No data")}</div>;
     switch (visual.visualType) {
+      case "image":
+        return <DataPicture visual={shown} model={model} data={data} />;
       case "card":
         return <Card visual={shown} model={model} data={data} />;
       case "table":
@@ -324,7 +327,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
           <Spinner size={12} />
         </span>
       )}
-      {source && isDataVisual(visual.visualType) && isDataVisual(source.visualType) && <InteractionPicker page={page} source={source} target={visual} />}
+      {source && isDataVisual(visual) && isDataVisual(source) && <InteractionPicker page={page} source={source} target={visual} />}
       {interact.hover && (
         <PageTooltip
           model={model}
@@ -417,7 +420,7 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
                   </button>
                 </div>
               )}
-              {visual.visualType === "image" && (
+              {visual.visualType === "image" && decor && (
                 <button type="button" role="menuitem" onClick={() => (setMenu(false), placeImage(page, visual, t("Choose an image")))}>
                   <ImagePlus size={13} /> {t("Change image…")}
                 </button>

@@ -10543,7 +10543,14 @@
   {
    "type": "image",
    "label": "Image",
-   "roles": [],
+   "roles": [
+    {
+     "name": "picture",
+     "label": "Picture from data",
+     "kind": "value",
+     "max": 1
+    }
+   ],
    "size": {
     "width": 240,
     "height": 160
