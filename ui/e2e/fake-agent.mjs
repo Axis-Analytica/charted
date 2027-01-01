@@ -14,6 +14,8 @@
 //   layout — floats the Fields pane, puts the model beside the report, hides Align left
 //   rules  — says which project instructions it was given, and remembers one more
 //   look   — takes a picture of the page the user is on (needs data access)
+//   Start from this idea — asks a question and suggests tables, and remembers it was asked;
+//           "yes, build it" in the same chat then makes them, with a measure and a page
 //   CREATE TABLE — starts from the pasted schema, with one measure and a page of three visuals
 //           on its first table with a number (the agent trial's rehearsal, demo/trial)
 //   fail   — exits with an error
@@ -87,6 +89,20 @@ if (/connection test/i.test(prompt)) {
   await tool("arrange_page", { page: "Rehearsal" });
   const look = await tool("screenshot_page", { page: "Rehearsal" });
   said = `Built the page **Rehearsal** on made-up rows, and ${look.error ? "couldn't look at it" : "looked at it"}.`;
+} else if (/Start from this idea/.test(prompt)) {
+  said = "How many shops are there? I'd assume **two**.\n\n- **Sales**: one row for each sale\n- **Shop**: one row for each shop";
+} else if (/^yes, build it/i.test(prompt)) {
+  if (!flag("--resume")) said = "I don't know what to build: this is a new chat.";
+  else {
+    const text = `CREATE TABLE Shop (Shop VARCHAR(20) PRIMARY KEY CHECK (Shop IN ('Harbor', 'Station')));
+CREATE TABLE Sales (SaleID INT PRIMARY KEY, SaleDate DATE, Shop VARCHAR(20) REFERENCES Shop (Shop), Amount DECIMAL(9,2) CHECK (Amount BETWEEN 3 AND 40));`;
+    await tool("start_from_schema", { action: "check", text });
+    await tool("start_from_schema", { action: "create", text });
+    await tool("measure", { action: "add", table: "Sales", name: "Takings", expression: "SUM('Sales'[Amount])", format: "#,0" });
+    await tool("page", { action: "add", name: "Café" });
+    const r = await tool("add_visual", { page: "Café", type: "barChart", title: "Takings by shop", fields: { category: ["'Shop'[Shop]"], values: ["[Takings]"] } });
+    said = r.error ? r.text : "Built the page **Café** on made-up rows.";
+  }
 } else if (/^what is open/i.test(prompt)) {
   said = /\n\n\((The user is[^\n]*)\)/.exec(prompt)?.[1] ?? "I was told nothing.";
 } else if (/\bwhere\b/i.test(prompt)) {

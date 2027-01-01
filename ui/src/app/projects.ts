@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { beforeSwitch, replaceProject } from "./leave";
 import { sampleOf } from "../gallery/samples";
 import { useGallery } from "../gallery/state";
+import { useIdeaStart } from "../ideas/state";
 import { useSchemaStart } from "../schema/state";
 import { useNewProject } from "./NewProject";
 
@@ -16,6 +17,9 @@ export const newProject = () => beforeSwitch(() => useNewProject.getState().set(
 
 /** A new project whose tables come from a pasted schema, with made-up rows. */
 export const startFromSchema = () => beforeSwitch(() => useSchemaStart.getState().show());
+
+/** A new project from some words about it: an agent's, or a ready-made model. */
+export const startFromIdea = () => beforeSwitch(() => useIdeaStart.getState().show());
 
 export const openPath = (path: string) => beforeSwitch(() => replaceProject({ type: "openProject", path }, t("Opening project…")));
 

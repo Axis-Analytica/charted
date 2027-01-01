@@ -314,6 +314,101 @@ fn a_template_keeps_what_the_schema_has_and_says_what_it_lacks() {
     assert_eq!(told(&app), ["Tables with made-up rows"]);
 }
 
+#[test]
+fn start_from_an_idea_has_the_same_models() {
+    let text = include_str!("../../../ui/src/ideas/ideas.ts");
+    let there: Vec<&str> = (text.split("{ id: \"").skip(1))
+        .filter_map(|s| s.split('"').next())
+        .collect();
+    for id in &there {
+        assert!(gallery::model(id, gallery::For::Template).is_ok(), "{id}");
+    }
+    for idea in gallery::ideas::IDEAS {
+        assert!(there.contains(&idea.id), "{} can't be chosen", idea.id);
+    }
+}
+
+/// The ready-made models of *Start from an idea*: nothing may be lost on the way from their
+/// schema to the page, and every visual has something believable to show.
+#[test]
+fn every_ready_made_model_becomes_a_page_that_is_filled() {
+    let show = std::env::var_os("CHARTED_SHOW_GALLERY").is_some();
+    for idea in gallery::ideas::IDEAS {
+        let id = idea.id;
+        assert!(!ids().any(|x| x == id), "{id} is a sample's too");
+        for today in [day(2026, 1, 5), day(2026, 7, 14)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut app = App::new(dir.path().join("state"));
+            let schema = schema_of(&app, id);
+            let fit = fits(&app, id, &schema);
+            assert_eq!((fit.visuals, fit.whole), (6, 6), "{id}: {fit:?}");
+            assert!(fit.missing.is_empty() && fit.measures.is_empty(), "{fit:?}");
+
+            charted_core::madeup::on_day(today, || start(&mut app, dir.path(), id, schema));
+            let session = app.session().unwrap();
+            let p = session.snapshot().unwrap();
+            assert!(p.warnings.is_empty(), "{id}: {:?}", p.warnings);
+            assert_eq!(p.made_up.len(), p.model.tables.len(), "{id}");
+            assert!(!p.dirty, "{id}");
+            assert_eq!(app.all_made_up(), Ok(()), "{id}");
+            assert!(p.model.relationships.iter().all(|r| r.active), "{id}");
+            assert_eq!(told(&app), ["Tables with made-up rows"], "{id}");
+
+            let page = &p.model.report.pages[0];
+            assert_eq!(p.model.report.pages.len(), 1, "{id}");
+            let data: Vec<(String, Vec<Vec<String>>)> = (page.visuals.iter())
+                .filter(|v| !v.roles.is_empty() && v.visual_type != "slicer")
+                .map(|v| (v.visual_type.clone(), rows(&app, page, v)))
+                .collect();
+            if show {
+                for (kind, rows) in &data {
+                    println!("== {id} {kind}");
+                    for r in rows.iter().take(14) {
+                        println!("   {}", r.join(" | "));
+                    }
+                }
+            }
+            let n = |s: &String| s.parse::<f64>().unwrap_or(f64::NAN);
+            let [headline, months, most, table, other] = &data[..] else {
+                panic!("{id}: {} visuals with data", data.len())
+            };
+            assert!(
+                headline.1[1].iter().all(|c| n(c).is_finite()),
+                "{id}: {:?}",
+                headline.1[1]
+            );
+            // Subscriptions start from none three years ago, and add up.
+            let most_change = if id == "subscriptions" { 2.5 } else { 0.4 };
+            assert!(
+                n(&headline.1[1][1]).abs() < most_change,
+                "{id}: {:?}",
+                headline.1[1]
+            );
+            assert_eq!(months.1.len(), 13, "{id}: a whole year");
+            assert!(
+                months.1[1..]
+                    .iter()
+                    .all(|m| n(&m[1]) > 0.0 && n(&m[2]) > 0.0),
+                "{id}: {:?}",
+                months.1
+            );
+            for (kind, rows) in [most, other] {
+                let v: Vec<f64> = rows[1..].iter().map(|r| n(&r[1])).collect();
+                assert!((3..=12).contains(&v.len()), "{id}: {kind} of {}", v.len());
+                assert!(rows[1..].iter().all(|r| !r[0].is_empty()), "{id}: {rows:?}");
+                let high = v.iter().copied().fold(f64::MIN, f64::max);
+                let low = v.iter().copied().fold(f64::MAX, f64::min);
+                assert!(low > 0.0 && high > low, "{id}: {rows:?}");
+            }
+            assert!((3..=13).contains(&table.1.len()), "{id}: {:?}", table.1);
+            // A measure that looks back over all dates is still that of its row.
+            let parts: f64 = table.1[1..].iter().map(|r| n(&r[1])).sum();
+            let all = n(&headline.1[1][0]);
+            assert!((parts / all - 1.0).abs() < 0.001, "{id}: {parts} of {all}");
+        }
+    }
+}
+
 /// What a page shows is what such a company could have: this is what a template is judged
 /// by before there is any real data in it.
 fn is_believable(app: &App, id: &str, case: &str) {

@@ -213,6 +213,12 @@ impl<'a> Maker<'a> {
                 if self.dates[i] {
                     return days;
                 }
+                // The schema names them all.
+                let listed = (t.columns.iter().enumerate())
+                    .find(|(k, c)| !c.values.is_empty() && self.single(i, *k));
+                if let Some((_, c)) = listed {
+                    return c.values.len();
+                }
                 let about = words::about(&t.name);
                 let known = [PEOPLE, COMPANIES, PLACES, PRODUCTS]
                     .iter()
@@ -577,6 +583,9 @@ impl<'a> Maker<'a> {
             .map(|l| self.counts[l.to])
             .fold(count, usize::min);
         let mut columns: Vec<Vec<Cell>> = vec![Vec::with_capacity(count); names.len()];
+        // A list of names the schema gives goes from the cheapest to the dearest.
+        let listed = (table.columns.iter().enumerate())
+            .any(|(i, c)| !c.values.is_empty() && self.single(t, i));
         let mut rows = 0;
         let mut tries = 0;
         while rows < count && tries < count * 6 + 100 {
@@ -711,14 +720,43 @@ impl<'a> Maker<'a> {
                     if let Some(p) = known(price) {
                         row.price = p;
                     }
+                    let urgent = text(&["priority", "severity", "urgency"]).map(str::to_string);
+                    // An amount the schema gives the size of decides the price, and so the
+                    // cost and the profit beside it.
+                    let sized = open.iter().find(|c| {
+                        let w = &names[**c];
+                        let about = |of: &[&str]| w.iter().any(|x| of.contains(&x.as_str()));
+                        usual(&table.columns[**c]).is_some()
+                            && !likes.iter().any(|l| l.column == **c)
+                            && !agree::is_plan(w)
+                            && (about(MONEY) || about(&["price"]))
+                            && !about(&["discount", "tax", "vat", "cost", "costs"])
+                    });
+                    if let Some(c) = sized {
+                        let of = usual(&table.columns[*c]).expect("it has a size");
+                        let at = match listed {
+                            true => rows as f64 / (count.max(2) - 1) as f64,
+                            false => row.dear + 0.1 * row.tilt,
+                        };
+                        let n = between(of, at);
+                        cells.insert(*c, number_cell(&table.columns[*c], n));
+                        let many = names[*c].iter().any(|x| MONEY.contains(&x.as_str()));
+                        row.discount = 0.0;
+                        row.price = match has_quantity && many {
+                            true => n / row.quantity as f64,
+                            false => n,
+                        };
+                    }
                     let years = (row.when - self.first) as f64 / 365.25;
                     let share = 0.55 + 0.08 * row.tilt + 0.05 * dear;
                     let share = share + (0.004 - 0.012 * row.tilt) * years;
                     row.cost = known(cost)
                         .filter(|c| *c < row.price)
                         .unwrap_or(row.price * share);
-                    let urgent = text(&["priority", "severity", "urgency"]);
-                    self.time_taken(&mut row, limit, urgent);
+                    self.time_taken(&mut row, limit, urgent.as_deref());
+                }
+                if cells.contains_key(i) {
+                    continue;
                 }
                 if let Some(l) = likes.iter().find(|l| l.column == *i)
                     && let Some(of) = cells.get(&l.of).cloned()
@@ -810,6 +848,10 @@ impl<'a> Maker<'a> {
             // The first of a list is the usual one.
             let at = self.rng.random::<f64>().powf(1.6) * c.values.len() as f64;
             return Cell::Text(c.values[(at as usize).min(c.values.len() - 1)].clone());
+        }
+        if let Some(of) = usual(c) {
+            let at = self.rng.random();
+            return number_cell(c, between(of, at));
         }
         match c.data_type {
             DataType::Boolean => Cell::Bool(
@@ -1333,6 +1375,8 @@ struct Row {
     first: String,
     last: String,
     price: f64,
+    /// How dear it is among the rows, from 0 to 1.
+    dear: f64,
     /// What one costs the seller.
     cost: f64,
     quantity: i64,
@@ -1375,6 +1419,7 @@ impl Row {
             first: pick(r, FIRST_SYLLABLES) + &pick(r, FIRST_ENDINGS),
             last: pick(r, LAST_STARTS) + &pick(r, LAST_ENDS),
             price,
+            dear,
             cost: price * 0.55,
             quantity: [1, 1, 1, 2, 2, 3, 4, 5, 6, 10][((many * 10.0) as usize).min(9)],
             discount: [0.0, 0.0, 0.0, 0.0, 0.05, 0.1, 0.15, 0.25][r.random_range(0..8)],
@@ -1444,6 +1489,31 @@ fn period_start(w: &[String], day: i64) -> i64 {
     }
 }
 
+/// The size of a number, where the schema's check says what is usual. One that only keeps
+/// out mistakes (`quantity BETWEEN 0 AND 100000`) says nothing about that.
+fn usual(c: &SchemaColumn) -> Option<(f64, f64)> {
+    c.range.filter(|(least, most)| {
+        c.data_type.is_numeric() && (most - least <= 100.0 || *least > 0.0 && *most <= least * 50.0)
+    })
+}
+
+/// A number of that size: more small ones than large ones, as most amounts are.
+fn between((least, most): (f64, f64), at: f64) -> f64 {
+    let at = at.clamp(0.0, 1.0);
+    if least > 0.0 {
+        least * (most / least).powf(at)
+    } else {
+        least + (most - least) * at
+    }
+}
+
+fn number_cell(c: &SchemaColumn, n: f64) -> Cell {
+    match c.data_type {
+        DataType::Int64 => Cell::Int(n.round() as i64),
+        _ => Cell::Num((n * 100.0).round() / 100.0),
+    }
+}
+
 /// What runs from one day to another.
 const LASTS: &[&str] = &[
     "lease",
@@ -1502,7 +1572,14 @@ fn limit_unit(names: &[Vec<String>], table: &SchemaTable) -> f64 {
 }
 
 /// How many: of an item, or of all the orders of a day.
-const QUANTITY: &[&str] = &["quantity", "qty", "units", "orders", "transactions"];
+const QUANTITY: &[&str] = &[
+    "quantity",
+    "qty",
+    "units",
+    "orders",
+    "transactions",
+    "nights",
+];
 /// Words for how long something may take.
 const LIMIT: &[&str] = &[
     "due", "sla", "limit", "allowed", "promised", "max", "maximum",
@@ -1536,6 +1613,10 @@ const PEOPLE: &[&str] = &[
     "assignee",
     "buyer",
     "candidate",
+    "supporter",
+    "donor",
+    "volunteer",
+    "subscriber",
 ];
 const COMPANIES: &[&str] = &[
     "supplier",

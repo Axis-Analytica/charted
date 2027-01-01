@@ -73,6 +73,13 @@ pub fn number(name: &str) -> Col {
     c
 }
 
+/// Money in a currency nobody has named.
+pub fn amount(name: &str, data_type: DataType) -> Col {
+    let mut c = column(name, data_type);
+    c.0.format_string = Some("#,0.00".into());
+    c
+}
+
 pub fn dollars(name: &str) -> Col {
     let mut c = column(name, DataType::Double);
     c.0.format_string = Some("\\$#,0.00".into());

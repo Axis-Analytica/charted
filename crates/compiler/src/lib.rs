@@ -13,7 +13,7 @@ pub mod quote;
 pub mod steps;
 pub mod visual;
 
-use charted_model::{DataType, Model};
+use charted_model::{Cardinality, DataType, Model};
 
 /// Whether `ALLSELECTED` of `requested` columns of `table` still sees a filter on
 /// `filter_columns` of `filter_table`.
@@ -49,8 +49,10 @@ pub fn allselected_keeps_filter(
 }
 
 /// Whether a filter on these columns of a table replaces every filter on the table, as
-/// DAX does for the date column of a marked date table and for date columns used in
-/// relationships (an empty list stands for every column).
+/// DAX does for the date column of a marked date table, and for a date column that is the
+/// key a relationship leads to (an empty list stands for every column). The date of a
+/// table that refers to a calendar is not one: filtering the day of a sale leaves the
+/// filter on its shop.
 pub fn replaces_date_table(model: &Model, table: &str, columns: &[String]) -> bool {
     let Some(t) = model.table(table) else {
         return false;
@@ -65,7 +67,9 @@ pub fn replaces_date_table(model: &Model, table: &str, columns: &[String]) -> bo
             ) && (t.is_date_table
                 || model.relationships.iter().any(|r| {
                     // Having an automatic date table says nothing of the column.
-                    r.from_column == c.id && !model.is_auto_date(&r.to_table) || r.to_column == c.id
+                    let one = r.from_cardinality == Cardinality::One;
+                    r.to_column == c.id
+                        || one && r.from_column == c.id && !model.is_auto_date(&r.to_table)
                 }))
         })
 }
@@ -91,4 +95,35 @@ pub fn sqltype(t: DataType) -> Option<&'static str> {
         DataType::Binary => "BLOB",
         DataType::Unknown => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_date_a_relationship_leads_to_clears_its_table() {
+        let column = |id: &str| serde_json::json!({ "id": id, "name": id, "dataType": "Date", "kind": { "kind": "data", "sourceColumn": id } });
+        let table = |id: &str, c: &str| serde_json::json!({ "id": id, "name": id, "source": id, "columns": [column(c)] });
+        let model = |from: &str| -> Model {
+            serde_json::from_value(serde_json::json!({
+                "name": "m",
+                "tables": [table("Calendar", "Day"), table("Sales", "Sold")],
+                "relationships": [{
+                    "id": "r", "fromTable": "Sales", "fromColumn": "Sold", "toTable": "Calendar",
+                    "toColumn": "Day", "fromCardinality": from, "toCardinality": "One",
+                    "crossFilter": "Single", "active": true
+                }]
+            }))
+            .unwrap()
+        };
+        let many = model("Many");
+        assert!(replaces_date_table(&many, "Calendar", &["Day".into()]));
+        assert!(!replaces_date_table(&many, "Sales", &["Sold".into()]));
+        assert!(replaces_date_table(
+            &model("One"),
+            "Sales",
+            &["Sold".into()]
+        ));
+    }
 }

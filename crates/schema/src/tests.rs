@@ -752,6 +752,67 @@ fn values_that_a_column_can_have_are_short_and_told_apart() {
     assert_eq!(values, [vec!["new", "old"], vec!["a"]]);
 }
 
+#[test]
+fn a_check_on_a_number_says_how_large_it_is() {
+    let r = read(
+        "CREATE TABLE a (
+            b decimal(9,2) CHECK (b BETWEEN 2.5 AND 9), c int CHECK ((c >= 1) AND (c <= 7)),
+            d int CHECK (d BETWEEN -5 AND 5), e int CHECK (e > 0), f int CHECK (f < b AND f > 1),
+            g text CHECK (g BETWEEN 1 AND 2), h int CHECK (h BETWEEN 1 AND 2 OR h > 50),
+            i int CHECK (i BETWEEN 9 AND 2), j int CHECK (j NOT BETWEEN 1 AND 2));",
+    );
+    let ranges: Vec<_> = (r.schema.tables[0].columns.iter())
+        .map(|c| c.range)
+        .collect();
+    let none = [None; 6];
+    let some = [Some((2.5, 9.0)), Some((1.0, 7.0)), Some((-5.0, 5.0))];
+    assert_eq!(ranges, [&some[..], &none[..]].concat());
+}
+
+#[test]
+fn rows_have_the_sizes_a_schema_gives() {
+    let s = clean(
+        "CREATE TABLE item (item varchar(20) PRIMARY KEY CHECK (item IN ('Tea', 'Soup', 'Roast')),
+            price decimal(9,2) CHECK (price BETWEEN 3 AND 12));
+         CREATE TABLE sale (id int PRIMARY KEY, day date, item varchar(20) REFERENCES item (item),
+            quantity int, amount decimal(9,2));
+         CREATE TABLE job (id int PRIMARY KEY, day date, cost decimal(9,2),
+            amount decimal(9,2) CHECK (amount BETWEEN 50 AND 900),
+            guests int CHECK (guests BETWEEN 1 AND 6),
+            stock int CHECK (stock BETWEEN 0 AND 1000000));",
+    );
+    let rows = rows::make(&s, 24, 20_000);
+    holds_together(&s, &rows);
+    let numbers = |table: &str, name: &str| -> Vec<f64> {
+        (column(&s, &rows, table, name).iter())
+            .map(|c| match c {
+                Cell::Int(n) => *n as f64,
+                Cell::Num(n) => *n,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    // The cheapest first, as they are listed.
+    assert_eq!(numbers("item", "price"), [3.0, 6.0, 12.0]);
+    let (many, amounts) = (numbers("sale", "quantity"), numbers("sale", "amount"));
+    for (n, amount) in many.iter().zip(&amounts) {
+        assert!(*amount <= 12.0 * n && *amount >= 3.0 * n * 0.75 - 0.01);
+    }
+    let (amounts, costs) = (numbers("job", "amount"), numbers("job", "cost"));
+    for (amount, cost) in amounts.iter().zip(&costs) {
+        assert!(
+            (50.0..=900.0).contains(amount) && cost < amount,
+            "{amount} {cost}"
+        );
+    }
+    let small = amounts.iter().filter(|a| **a < 300.0).count();
+    assert!(small * 2 > amounts.len(), "more small ones than large ones");
+    let guests: HashSet<i64> = numbers("job", "guests").iter().map(|n| *n as i64).collect();
+    assert_eq!(guests, (1..=6).collect());
+    // A check that only keeps mistakes out says nothing of what is usual.
+    assert!(numbers("job", "stock").iter().all(|n| *n <= 480.0));
+}
+
 // Numbers that are compared.
 
 /// Their sum by a text or key of the same row, or all of them under "".

@@ -509,8 +509,13 @@ fn constraint(
 }
 
 /// `CHECK (status IN ('a', 'b'))`, and PostgreSQL's own way to write it back
-/// (`status = ANY (ARRAY['a'::text, …])`): the values a column can have.
+/// (`status = ANY (ARRAY['a'::text, …])`): the values a column can have. And
+/// `CHECK (price BETWEEN 2 AND 9)`, or `price >= 2 AND price <= 9`: how large a number is.
 fn check(list: &[Token], table: &mut crate::SchemaTable) {
+    if let Some((at, range)) = range(list, table) {
+        table.columns[at].range = Some(range);
+        return;
+    }
     if list
         .iter()
         .any(|t| t.is_any(&["and", "or", "not", "like", "between"]))
@@ -543,6 +548,46 @@ fn check(list: &[Token], table: &mut crate::SchemaTable) {
     if c.data_type == DataType::String {
         c.values = sqltypes::distinct(values.into_iter());
     }
+}
+
+/// The one numeric column a check is about, and the least and the most it allows.
+fn range(list: &[Token], table: &crate::SchemaTable) -> Option<(usize, (f64, f64))> {
+    if list.iter().any(|t| t.is_any(&["or", "not", "in", "any"])) {
+        return None;
+    }
+    let mut column = None;
+    let mut numbers = Vec::new();
+    for (i, t) in list.iter().enumerate() {
+        match &t.tok {
+            Tok::Number(n) => {
+                let n: f64 = n.parse().ok()?;
+                let minus = i > 0 && list[i - 1].sym('-');
+                numbers.push(if minus { -n } else { n });
+            }
+            _ => {
+                let Some(n) = t.name() else { continue };
+                let Some(c) = table.columns.iter().position(|c| same(n, &c.name)) else {
+                    continue;
+                };
+                if column.is_some_and(|x| x != c) {
+                    return None;
+                }
+                column = Some(c);
+            }
+        }
+    }
+    let first = |c: char| list.iter().position(|t| t.sym(c));
+    let upwards = match (first('>'), first('<')) {
+        (Some(more), Some(less)) => more < less,
+        (None, None) => list.iter().any(|t| t.is("between")),
+        _ => false,
+    };
+    let (column, [least, most]) = (column?, <[f64; 2]>::try_from(numbers).ok()?);
+    let fits = upwards
+        && least < most
+        && (most - least).is_finite()
+        && table.columns[column].data_type.is_numeric();
+    fits.then_some((column, (least, most)))
 }
 
 /// Words that follow a column's type.
@@ -679,6 +724,7 @@ fn column(
         unique: false,
         required: false,
         values: Vec::new(),
+        range: None,
     };
     match read {
         Some(t) => {

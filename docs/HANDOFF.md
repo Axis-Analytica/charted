@@ -26,7 +26,9 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
     as one template file (`.pbit`), which Power BI Desktop opens with its sample rows; real
     rows go into it only when a person says so ([powerbi.md](powerbi.md#a-template-pbit)).
   - **Start from a schema** (`crates/schema`, `crates/core/src/madeup.rs`): pasted table
-    definitions become a model with made-up rows, marked as such.
+    definitions become a model with made-up rows, marked as such. **Start from an idea**
+    (`crates/core/src/gallery/ideas.rs`, `ui/src/ideas/`) does it from a few words, by way of a
+    ready-made model or the agent.
   - **The app.** A labelled toolbar with one catalog of commands, draggable panes, zoom,
     right-click menus, a colour picker, *Show SQL*, and full export of a visual's rows.
   - **DAX.** 226 functions, FORMAT and IFERROR, tables in variables, many-to-many
@@ -45,7 +47,7 @@ Power BI files (`.pbix`, `.pbit`, PBIP) and exports Power BI projects.
 - **What hasn't been tried.** The release workflow since 27 December (Linux packages, signing,
   the update list): run it by hand first. Windows by hand. On a Mac, everything since 24 December has run
   in a headless browser and in tests only, not in the real app. Claude Code or Codex starting
-  from a schema. Any export since then in Power BI.
+  from a schema or an idea. Any export since then in Power BI.
 
 ## What is next
 

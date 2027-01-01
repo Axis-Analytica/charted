@@ -572,6 +572,7 @@ impl Column {
                 unique: false,
                 required: false,
                 values: read.map(|t| t.values).unwrap_or_default(),
+                range: None,
             },
             line,
             out,

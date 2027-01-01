@@ -28,7 +28,8 @@ How it is built: [GOTCHAS.md](../GOTCHAS.md), "Platform" (`dragDropEnabled`).
 
 1. Start charted with no project. The Welcome screen shows three cards that look
    equally important: *Start from a schema…*, *Get data…* and *Open a Power BI project…*.
-   Under them are the sample, then the recent projects with *New project…* and *Open
+   Above them is a line to type an idea in
+   (*Start from an idea…*). Under them are the sample, then the recent projects with *New project…* and *Open
    project…* beside the heading. Screenshot in Pine and in Evergreen (Themes is in the
    command palette, ⌘K or Ctrl+K).
 2. The sample's row shows a small drawn report page (cards, a line chart, bars, a donut, a

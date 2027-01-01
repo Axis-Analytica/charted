@@ -136,6 +136,11 @@ file is the full list.
   blank key to match nothing, not even another blank. Grouping by a column across one leaves
   out rows without a match, which the total has. A model where such a relationship gives
   filters two paths to a table shows an error in the visuals that need it.
+- A filter on a date in `CALCULATE` clears the other filters on its table when the table is a
+  marked date table, or the date is the key a relationship leads to. That is how SQLBI
+  describes Power BI ([Mark as date table](https://www.sqlbi.com/articles/mark-as-date-table/)).
+  For a date on the many side, which charted leaves alone, and for a one-to-one relationship
+  it hasn't been tried in Power BI. **(unverified)**
 - Row-level security follows the single direction of a relationship, also where it filters
   both ways.
 - The relationship dialog has no "Assume referential integrity" or "Apply security
@@ -388,7 +393,13 @@ formatter (`ui/src/format`), where `#.##` of 5 is `5` and `#,0.0,,` scales.
   of the year: compared without a date filter, they are ahead by the months to come.
 - What a made-up number should be near is taken from the columns' names, which are read in
   English, and from the relationships.
-- Made-up rows ignore defaults, computed columns and checks other than a list of values.
+- Made-up rows ignore defaults, computed columns and checks other than a list of values and the
+  least and most of a number.
+- The ready-made models of *Start from an idea* have English names for their tables, columns
+  and pages, whatever the language of the window. Words are matched one by one against a list
+  for each model, so an idea that is put another way may find none.
+- An agent that starts from an idea has been run only with the tests' stand-in, not with Claude
+  Code or Codex. **(unverified)**
 - *Export Power BI project* writes made-up rows as ordinary data. The export report names
   the tables; the exported files don't mark them. Nor does a page exported to PDF.
 

@@ -16,6 +16,7 @@
 mod cycles;
 pub(crate) mod draft;
 mod foods;
+pub mod ideas;
 mod supplies;
 mod support;
 pub mod template;
@@ -97,10 +98,13 @@ pub fn sample(id: &str) -> Result<&'static Sample, CoreError> {
         .ok_or_else(|| CoreError::Invalid(format!("there's no sample called \"{id}\"")))
 }
 
-/// The model and report of a sample, without any data.
+/// The model and report of a sample, or of a ready-made model ([`ideas`]), without any data.
 pub fn model(id: &str, purpose: For) -> Result<Model, CoreError> {
     if id == HARBOR {
         return Ok(crate::sample::model(purpose));
+    }
+    if let Some(idea) = ideas::idea(id) {
+        return Ok(idea.draft().model);
     }
     Ok((sample(id)?.draft)(purpose).model)
 }

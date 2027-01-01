@@ -8,6 +8,14 @@ afterwards from the Git history and the docs.
 
 ### Added
 
+- *Start from an idea*: say in a few words what a business does and what you'd like to know, on the
+  Welcome screen. With an agent, it asks a question or two, suggests the tables, and then makes
+  them with rows, measures and a first page. Without one, charted names the closest of 16
+  ready-made models, from a café to a charity: you see its tables, change what you like, and get
+  a page that is already filled. The rows are made up and marked so.
+- Made-up rows keep to the sizes a schema gives: `CHECK (Price BETWEEN 2 AND 9)`, or
+  `CHECK (Price >= 2 AND Price <= 9)`. A table whose key lists its values has one row for each,
+  and its prices rise in the order of the list.
 - The whole interface can be made larger or smaller, from 80% to 200%: with Ctrl+=, Ctrl+- and
   Ctrl+0 while the keyboard is in a pane, a list, the data grid or a dialog, or in *Settings*.
   On the report page and the model diagram those keys zoom just that, as before. This computer
@@ -316,6 +324,11 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A measure that filters the date of a table of sales or subscriptions could show the total of
+  all rows in every row, as in "running at the end of the month":
+  `CALCULATE ( COUNTROWS ( Subscriptions ), ALL ( 'Date' ), Subscriptions[Start] <= LastDay )`. Where
+  a relationship to a calendar used that date, its filter cleared every other filter on the table.
+  Only a calendar's own date does that now.
 - A formula with a long chain of variables that build on one another could take all the
   computer's memory and bring it down. charted now works out each long part once, so such a
   formula takes little memory. Anything that would still be too large is refused, and says so.
