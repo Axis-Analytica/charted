@@ -2,7 +2,7 @@
 // draw at the size (the desktop shell does, with the web view's own zoom), so these look at
 // what is set and said, and give the window the room and the pixels each size leaves.
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { coreRpc, workPage } from "./sample";
+import { coreRpc, overviewPage, workPage } from "./sample";
 
 const shots = process.env.CHARTED_SHOTS;
 const size = async (page: Page) => ((await coreRpc(page, { type: "state" })) as { interfaceSize: number }).interfaceSize;
@@ -143,4 +143,19 @@ test("there is a way back at every size, in the smallest window", async ({ brows
     if (shots) await small.screenshot({ path: `${shots}/size-${width}-${scale}-settings.png` });
     await small.context().close();
   }
+});
+
+test("charts are redrawn for the pixels a size gives them", async ({ page }) => {
+  await open(page);
+  await overviewPage(page);
+  const canvas = page.locator(".report-center .cartesian canvas").first();
+  await expect(canvas).toBeVisible();
+  const sharp = () => canvas.evaluate((c: HTMLCanvasElement) => Math.round((c.width / c.clientWidth) * 10) / 10);
+  const zoom = await page.context().newCDPSession(page);
+  const before = await sharp();
+  // As the desktop app's web view at 200%: half the room, twice the pixels.
+  await zoom.send("Emulation.setDeviceMetricsOverride", { width: 750, height: 450, deviceScaleFactor: 2, mobile: false });
+  await expect.poll(sharp).toBeCloseTo(before * 2, 0);
+  await zoom.send("Emulation.clearDeviceMetricsOverride");
+  await workPage(page);
 });
