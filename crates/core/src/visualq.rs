@@ -367,6 +367,7 @@ pub fn report_visual_query(
         | "stackedAreaChart"
         | "hundredPercentStackedAreaChart"
         | "scatterChart"
+        | "map"
         | "kpi" => 10_000,
         "table" | "matrix" | "slicer" => 5_000,
         _ => 1_000,
@@ -1012,7 +1013,12 @@ pub fn visual_title(model: &Model, v: &charted_model::Visual) -> String {
     let drill = charted_model::drill_role(&v.visual_type)
         .and_then(|r| Some((r, v.roles.get(r)?.len())))
         .filter(|(_, n)| *n > 1);
+    // Places are named, not where they are.
+    let placed = v.visual_type == "map" && v.roles.get("location").is_some_and(|p| !p.is_empty());
     for (role, ps) in &v.roles {
+        if placed && matches!(role.as_str(), "latitude" | "longitude") {
+            continue;
+        }
         for (i, p) in ps.iter().enumerate() {
             if let Some((r, n)) = drill {
                 let (start, depth, _) = v.drill_levels(n);

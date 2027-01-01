@@ -1368,6 +1368,11 @@ pub(super) fn write(
 const PARAGRAPHS: (&str, &str) = ("general", "paragraphs");
 
 /// A text box's paragraphs.
+/// A setting of the visual itself.
+pub(super) fn property_of<'a>(vis: &'a Value, object: &str, name: &str) -> Option<&'a Value> {
+    property(vis, At::Visual, object, name)
+}
+
 pub(super) fn property_of_text(vis: &Value) -> Option<&Value> {
     property(vis, At::Visual, PARAGRAPHS.0, PARAGRAPHS.1)
 }
@@ -1798,6 +1803,9 @@ impl Notes {
                         if (off && name != "show")
                             || (at == At::Visual && by.has(object, i, name))
                             || covered(e, at, ours, (object, name), v, look)
+                            || (at == At::Visual
+                                && ours == "map"
+                                && super::maps::carried(vis, pbi, e, (object, name)))
                             || is_default(e, at, pbi, (object, name), v, look)
                         {
                             continue;

@@ -55,6 +55,14 @@
 .visual-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .visual-body > * { flex: 1; min-width: 0; }
 .visual-placeholder { display: grid; place-items: center; color: var(--fg-faint); opacity: 0.6; }
+.map-visual { display: flex; flex-direction: column; position: relative; }
+.map-canvas { flex: 1; min-height: 0; }
+.map-canvas.is-empty { opacity: 0.35; }
+.map-foot { display: flex; align-items: center; gap: 12px; padding: 2px 4px 0; color: var(--fg-muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.map-legend { display: flex; align-items: center; gap: 6px; }
+.map-legend i { width: 96px; height: 6px; border-radius: 3px; }
+.map-note { overflow: hidden; text-overflow: ellipsis; color: var(--fg-faint); }
+.map-none { position: absolute; inset: 0; color: var(--fg-muted); }
 .visual-message { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; text-align: center; color: var(--fg-faint); font-size: 12px; }
 .visual-message.is-error { color: var(--danger); }
 .visual-error-detail { max-width: 100%; color: var(--fg-muted); font-size: 11px; overflow-wrap: anywhere; }

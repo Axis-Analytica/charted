@@ -75,9 +75,10 @@ Some files can't be opened, and charted says which kind it is and what to do:
 |---|---|
 | Other M (databases, APIs, custom functions, steps charted doesn't know) | The table comes in with its columns but no data (from a `.pbix`, with the rows it holds), and the M is [kept for the export](#power-query-charted-cant-run). The report names the M function. |
 | Tables with several partitions, or one that isn't M (an entity, a policy range, a query on a data source) | The same: no data here, and the partitions are kept for the export. |
-| Visual types charted doesn't have (custom visuals, R and Python visuals, maps, and others) | Left out; the report lists each one by page. |
+| Visual types charted doesn't have (custom visuals, R and Python visuals, and others) | Left out; the report lists each one by page. |
 | Other formatting: shadows, padding, analytics lines, a legend's title, settings for one series' labels, chart colours by rule, colours taken from a field, icons in cells | charted's own look; the report counts the settings by kind. |
 | The new card and the button and list slicers | They come in as a multi-row card and a slicer (the button slicer as tiles); the report says how many. The card's reference labels come along when each value has as many. They go back as the older card and slicer, without the labels. |
+| Power BI's maps: Azure, filled, shape and the older map | They come in as charted's map, with the location, coordinates, value and a filled map's two outer colours; the report says how many. Streets, a legend, heat maps, layers and a shape map's own shapes stay behind. They go back as an Azure map. |
 | Fields a visual uses that aren't in the model, have no matching role in charted (tooltips), or are worked out by the visual itself (*Show value as*, visual calculations) | Left out of that visual; the report names them and says which it is. |
 | Relative dates that leave today out or count from another day, and the choices of a slicer with several fields | The filter comes in without filtering; the report lists each one. |
 | Bookmarks that show or hide visuals | The bookmark comes in without that part; the report lists them. |
@@ -189,7 +190,7 @@ shows nothing extra.
 On the command line, `charted export pbip` prints the same list, and `--check` prints it
 without writing files.
 
-**Settings.** A test exports every visual with every setting the Format pane has. Of the 1574 settings on 30 types of visual, 1526 are carried, 2 are carried but for some of their values, and 46 are named in the export report.
+**Settings.** A test exports every visual with every setting the Format pane has. Of the 1606 settings on 31 types of visual, 1549 are carried, 2 are carried but for some of their values, and 55 are named in the export report.
 Carried means written in Power BI's own terms, in words Microsoft's theme schema has;
 charted's annotations don't count. It doesn't mean compared on screen: see
 [how far the export has been checked](#how-far-the-export-has-been-checked).

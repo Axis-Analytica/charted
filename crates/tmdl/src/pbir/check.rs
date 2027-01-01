@@ -81,6 +81,8 @@ enum Only {
     Always,
     With(&'static str, &'static str),
     Role(&'static str),
+    /// On a map with bubbles.
+    Bubbles,
     /// Not on visuals that came from Power BI.
     Here,
 }
@@ -240,6 +242,66 @@ const LOST: &[Lost] = &[
             "An axis of its own for each small chart",
             "The small charts share one axis in Power BI.",
             "In Power BI, turn off the shared y-axis in the visual's format settings.",
+        ),
+    },
+    Lost {
+        types: &["map"],
+        object: "map",
+        names: &["area", "zoom"],
+        when: When::Changed,
+        only: Only::Always,
+        text: (
+            "The area the map shows",
+            "Power BI's map goes to where its places are by itself.",
+            "Move and zoom the map in Power BI, if you want another view.",
+        ),
+    },
+    Lost {
+        types: &["map"],
+        object: "map",
+        names: &["bubbleSize"],
+        when: When::Changed,
+        only: Only::Always,
+        text: (
+            "The size of the bubbles",
+            "Power BI uses its own size: it counts in other units.",
+            "Set it in Power BI, under Bubble layer.",
+        ),
+    },
+    Lost {
+        types: &["map"],
+        object: "fill",
+        names: &["legend"],
+        when: When::Changed,
+        only: Only::Always,
+        text: (
+            "The map's color scale",
+            "Power BI has its own.",
+            "Turn it on or off in Power BI, under Legend.",
+        ),
+    },
+    Lost {
+        types: &["map"],
+        object: "fill",
+        names: &["low"],
+        when: When::Changed,
+        only: Only::Bubbles,
+        text: (
+            "The color of the lowest value",
+            "On a map with bubbles, they all have one color.",
+            "Show the places as filled shapes to see both colors.",
+        ),
+    },
+    Lost {
+        types: &["map"],
+        object: "dataLabels",
+        names: &["show", "values", "fontSize", "color", "fontFamily"],
+        when: When::Changed,
+        only: Only::With("dataLabels", "show"),
+        text: (
+            "The labels of the places",
+            "Power BI's map has the names of places in the map under it.",
+            "Turn them on in Power BI, under Category labels.",
         ),
     },
     Lost {
@@ -829,6 +891,7 @@ fn visual(model: &Model, p: &Page, v: &Visual, notes: &mut Notes) {
             Only::Always => true,
             Only::With(o, name) => truth(get(o, name)),
             Only::Role(r) => roles.get(r).is_some_and(|r| !r.is_empty()),
+            Only::Bubbles => !super::maps::filled(v),
             Only::Here => made_here(id),
         };
         let differs = |name: &&&str| {

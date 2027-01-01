@@ -61,6 +61,7 @@ import { Funnel } from "./visuals/Funnel";
 import { Gauge } from "./visuals/Gauge";
 import { Kpi } from "./visuals/Kpi";
 import { MultiRowCard } from "./visuals/MultiRowCard";
+import { MapVisual } from "./visuals/Map";
 import { Treemap } from "./visuals/Treemap";
 import { Waterfall } from "./visuals/Waterfall";
 import { PageTooltip, tipFilters, tooltipPageFor, usePageTip } from "./tooltipPages";
@@ -271,6 +272,8 @@ export function VisualContainer({ visual, page, model, signature, selected, regi
         return <Scaled render={(k) => <Funnel key={k} visual={shown} model={model} data={data} interact={interact} />} />;
       case "treemap":
         return <Scaled render={(k) => <Treemap key={k} visual={shown} model={model} data={data} interact={interact} />} />;
+      case "map":
+        return <Scaled render={(k) => <MapVisual key={k} visual={shown} model={model} data={data} interact={interact} />} />;
       case "gauge":
         return <Scaled render={(k) => <Gauge key={k} visual={shown} model={model} data={data} />} />;
       case "kpi":

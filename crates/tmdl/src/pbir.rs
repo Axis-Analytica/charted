@@ -40,6 +40,7 @@ mod fields;
 mod format;
 mod lines;
 mod look;
+mod maps;
 mod parts;
 mod seen;
 mod text;
@@ -146,6 +147,17 @@ const TYPES: &[(&str, &str, Roles)] = &[
             ("values", "Values"),
         ],
     ),
+    // The map Microsoft's samples of 2026 have. Coordinates go by the axes' letters.
+    (
+        "map",
+        "azureMap",
+        &[
+            ("location", "Category"),
+            ("latitude", "Y"),
+            ("longitude", "X"),
+            ("values", "Size"),
+        ],
+    ),
     (
         "gauge",
         "gauge",
@@ -194,6 +206,9 @@ const ALIASES: &[(&str, &str)] = &[
     ("basicShape", "shape"),
     ("advancedSlicerVisual", "slicer"),
     ("listSlicer", "slicer"),
+    ("map", "map"),
+    ("filledMap", "map"),
+    ("shapeMap", "map"),
 ];
 
 /// A visual type's name in Power BI.
@@ -567,7 +582,12 @@ fn visual_json(
                 Some(x)
             })
             .collect();
-        query_state.insert((*theirs).into(), json!({ "projections": projections }));
+        // A filled map has its value among the tooltips, and the colour says it.
+        let theirs = match maps::filled(v) && *ours == "values" {
+            true => "Tooltips",
+            false => theirs,
+        };
+        query_state.insert(theirs.into(), json!({ "projections": projections }));
     }
     let mut visual = json!({ "visualType": pbi_type });
     // A synced slicer's group (charted keeps one choice across the group's copies).
@@ -597,6 +617,11 @@ fn visual_json(
     let picture = v.roles.get("picture").and_then(|ps| ps.first());
     if let Some((expr, ..)) = picture.and_then(|p| field_expr(model, p)) {
         format::write_picture_field(&mut visual, &mut written, expr);
+    }
+    if v.visual_type == "map" {
+        let value = v.roles.get("values").and_then(|ps| ps.first());
+        let value = value.and_then(|p| field_expr(model, p)).map(|(e, ..)| e);
+        maps::write(v, value, &mut visual);
     }
     fields::write(model, v, theme, &mut visual);
     let by_field = fields::read(model, &visual, &v.visual_type, &Look::default());
@@ -1212,6 +1237,10 @@ const SHOWN_AS: &[(&str, &str, &str)] = &[
     ("cardVisual", "New card", "multi-row card"),
     ("advancedSlicerVisual", "Button slicer", "slicer"),
     ("listSlicer", "List slicer", "slicer"),
+    ("azureMap", "Azure map", "map without streets"),
+    ("map", "Map", "map without streets"),
+    ("filledMap", "Filled map", "map without streets"),
+    ("shapeMap", "Shape map", "map"),
 ];
 
 /// A visual from its PBIR (or older `config`) description.
@@ -1273,10 +1302,10 @@ fn import_visual(
     {
         for (theirs, st) in state {
             // The new card ("cardVisual") calls its values "Data".
-            let theirs = if theirs == "Data" {
-                "Values"
-            } else {
-                theirs.as_str()
+            let theirs = match theirs.as_str() {
+                "Data" => "Values",
+                other if ours == "map" => maps::well(vis, pbi_type, other),
+                other => other,
             };
             let ours_role = roles_map
                 .iter()
@@ -1369,6 +1398,9 @@ fn import_visual(
     reading.look = look;
     reading.notes.fills(lost);
     format::defaults(vis, pbi_type, ours, &reading.look, &mut objects);
+    if ours == "map" {
+        maps::read(vis, pbi_type, &reading.look, &mut objects);
+    }
     let mut by_field = fields::read(model, vis, ours, &reading.look);
     if pbi_type == "cardVisual" {
         let labels = fields::reference_labels(model, vis, &reading.look, &mut by_field);

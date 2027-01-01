@@ -3018,6 +3018,125 @@ fn a_picture_goes_to_power_bi_and_back() {
     assert_eq!(back["image"], json!({ "src": GIF, "fit": "cover" }));
 }
 
+/// A map's fields, settings and colours are in Power BI's own words, and come back.
+#[test]
+fn a_map_goes_to_power_bi_and_back() {
+    let field = |c: &str, a: Value| -> Projection {
+        serde_json::from_value(
+            json!({ "field": { "kind": "column", "table": "t", "column": c }, "aggregation": a }),
+        )
+        .unwrap()
+    };
+    let column = |id: &str, name: &str, ty: &str| json!({ "id": id, "name": name, "dataType": ty, "kind": { "kind": "data", "sourceColumn": name } });
+    let map = |objects: Value, roles: &[(&str, Projection)]| {
+        let mut m = model("map", objects);
+        m.tables = serde_json::from_value(json!([{ "id": "t", "name": "Shops", "source": "shops", "measures": [], "columns": [
+            column("c", "Country", "String"), column("a", "Lat", "Double"), column("o", "Long", "Double"), column("u", "Units", "Int64"),
+        ] }]))
+        .unwrap();
+        for (r, p) in roles {
+            m.report.pages[0].visuals[0]
+                .roles
+                .insert((*r).into(), vec![p.clone()]);
+        }
+        m
+    };
+    let through = |m: &Model| {
+        let mut files: Files = charted_tmdl::pbir::report_files(m).into_iter().collect();
+        let mut v: Value = serde_json::from_str(&files[VISUAL]).unwrap();
+        without_annotations(&mut v);
+        files.insert(VISUAL.into(), v.to_string());
+        let mut skipped = Vec::new();
+        let r = charted_tmdl::pbir::read_pbir(m, &files, &mut skipped).unwrap();
+        (v["visual"].clone(), r.pages[0].visuals[0].clone(), skipped)
+    };
+    let units = || field("u", json!("sum"));
+    let country = || field("c", Value::Null);
+
+    // Filled: the value is among the tooltips and says the colour.
+    let roles = [("location", country()), ("values", units())];
+    let (vis, back, skipped) = through(&map(
+        json!({ "fill": { "low": "#eeeeee", "high": "#112233" } }),
+        &roles,
+    ));
+    assert_eq!(vis["visualType"], "azureMap");
+    let wells = vis["query"]["queryState"].as_object().unwrap();
+    assert_eq!(wells.keys().collect::<Vec<_>>(), ["Category", "Tooltips"]);
+    let shown = |v: &Value, o: &str| v["objects"][o][0]["properties"]["show"].clone();
+    assert_eq!(shown(&vis, "filledMap"), lit("true"));
+    assert_eq!(shown(&vis, "bubbleLayer"), lit("false"));
+    let rule =
+        &vis["objects"]["dataPoint"][0]["properties"]["fill"]["solid"]["color"]["expr"]["FillRule"];
+    assert_eq!(
+        rule["FillRule"]["linearGradient2"]["max"]["color"]["Literal"]["Value"],
+        "'#112233'"
+    );
+    assert!(rule["Input"]["Aggregation"].is_object());
+    assert_eq!(back.visual_type, "map");
+    for (r, p) in &roles {
+        assert_eq!(back.roles[*r], vec![p.clone()], "{r}");
+    }
+    let (fill, show) = (&back.objects["fill"], &back.objects["map"]["show"]);
+    assert_eq!(
+        (&fill["low"], &fill["high"]),
+        (&json!("#eeeeee"), &json!("#112233"))
+    );
+    assert_eq!(show, "filled");
+    // Only that it isn't quite Power BI's map.
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(skipped[0].name, "Azure map");
+
+    // Places with coordinates: bubbles, by size.
+    let roles = [
+        ("latitude", field("a", Value::Null)),
+        ("location", country()),
+        ("longitude", field("o", Value::Null)),
+        ("values", units()),
+    ];
+    let (vis, back, _) = through(&map(json!({ "fill": { "high": "#112233" } }), &roles));
+    let wells = vis["query"]["queryState"].as_object().unwrap();
+    assert_eq!(wells.len(), 4);
+    let of = |w: &str| wells[w]["projections"][0]["queryRef"].clone();
+    assert_eq!(
+        (of("X"), of("Y"), of("Size")),
+        (
+            json!("Shops.Long"),
+            json!("Shops.Lat"),
+            json!("Sum(Shops.Units)")
+        )
+    );
+    assert_eq!(shown(&vis, "bubbleLayer"), lit("true"));
+    // One colour for every bubble, and no rule.
+    let fill = &vis["objects"]["dataPoint"][0]["properties"]["fill"]["solid"]["color"];
+    assert_eq!(*fill, lit("'#112233'"));
+    assert_eq!(back.objects["fill"], json!({ "high": "#112233" }));
+    for (r, p) in &roles {
+        assert_eq!(back.roles[*r], vec![p.clone()], "{r}");
+    }
+    assert_eq!(back.objects["map"]["show"], "bubbles");
+
+    // The older maps, with their value where each has it.
+    let m = map(json!({}), &[]);
+    let proj = |p: &str| json!({ "projections": [{ "field": { "Column": { "Expression": { "SourceRef": { "Entity": "Shops" } }, "Property": p } } }] });
+    let sum = json!({ "projections": [{ "field": { "Aggregation": { "Expression": { "Column": { "Expression": { "SourceRef": { "Entity": "Shops" } }, "Property": "Units" } }, "Function": 0 } } }] });
+    for (pbi, well, show) in [
+        ("map", "Size", "bubbles"),
+        ("filledMap", "Tooltips", "filled"),
+        ("shapeMap", "Value", "filled"),
+    ] {
+        let mut files: Files = charted_tmdl::pbir::report_files(&m).into_iter().collect();
+        let mut v: Value = serde_json::from_str(&files[VISUAL]).unwrap();
+        without_annotations(&mut v);
+        v["visual"] = json!({ "visualType": pbi, "query": { "queryState": { "Category": proj("Country"), well: sum } } });
+        files.insert(VISUAL.into(), v.to_string());
+        let r = charted_tmdl::pbir::read_pbir(&m, &files, &mut Vec::new()).unwrap();
+        let back = &r.pages[0].visuals[0];
+        assert_eq!(back.visual_type, "map", "{pbi}");
+        assert_eq!(back.roles["values"], vec![units()], "{pbi}");
+        assert_eq!(back.objects["map"]["show"], show, "{pbi}");
+    }
+}
+
 /// An image that shows a measure's picture says so in Power BI's own words, and comes back.
 #[test]
 fn a_picture_from_a_measure_goes_to_power_bi_and_back() {

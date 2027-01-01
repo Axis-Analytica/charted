@@ -8645,6 +8645,262 @@
    ]
   },
   {
+   "type": "map",
+   "label": "Map",
+   "roles": [
+    {
+     "name": "location",
+     "label": "Location",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "latitude",
+     "label": "Latitude",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "longitude",
+     "label": "Longitude",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "values",
+     "label": "Value",
+     "kind": "value",
+     "max": 1
+    }
+   ],
+   "size": {
+    "width": 520,
+    "height": 320
+   },
+   "decor": false,
+   "objects": [
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "map",
+     "props": [
+      {
+       "name": "area",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "world",
+        "US",
+        "AU",
+        "BR",
+        "CA",
+        "CN",
+        "IN",
+        "ID",
+        "RU",
+        "ZA"
+       ]
+      },
+      {
+       "name": "show",
+       "type": "select",
+       "default": "filled",
+       "options": [
+        "filled",
+        "bubbles"
+       ]
+      },
+      {
+       "name": "bubbleSize",
+       "type": "number",
+       "default": 28,
+       "min": 6,
+       "max": 80
+      },
+      {
+       "name": "zoom",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "fill",
+     "props": [
+      {
+       "name": "low",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "high",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "legend",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "dataLabels",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "values",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
    "type": "treemap",
    "label": "Treemap",
    "roles": [

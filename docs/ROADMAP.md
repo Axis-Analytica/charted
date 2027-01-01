@@ -32,7 +32,7 @@ at what to build next:
 - **Model:** hierarchies, calculated tables, calculation groups, field parameters and
   row-level security roles appear in most projects. All were built in v1.1 and v1.4.
 - **Visuals:** the new card and the button slicer map. Action buttons and KPIs were
-  built in v1.2 and v1.3. Maps don't map yet.
+  built in v1.2 and v1.3. Maps followed after v1.7 (see the changelog).
 
 ## v1.1: modelling and DAX (done)
 

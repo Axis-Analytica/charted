@@ -22,11 +22,12 @@ file is the full list.
 - An encrypted `.pbix`, one connected to a published model, or one with a model from before 2018 doesn't open. charted says which it is and what to do.
 - One exported project, Harbor & Pine, was refreshed in Power BI Desktop from its CSV and Parquet files, and its four headline numbers equal charted's. Six templates opened there with their sample rows and look close to charted's ([what differed](pbir-shapes.md#seen-in-power-bi-desktop-26-and-27-december-2026)). A template's real source hasn't been tried, and other numbers weren't compared. The model part of an export has been published to the Power BI Service and queried there.
 - A project started from a schema exports its made-up rows as ordinary data, with nothing in the files that says so. Whoever has access puts the real source in place in Power BI, table by table.
-- Left out on import, and listed in the import report: custom visuals, R and Python visuals, maps, perspectives, translations and dynamic format strings.
+- Left out on import, and listed in the import report: custom visuals, R and Python visuals, perspectives, translations and dynamic format strings.
 
 ### How it looks
 
 - Three Microsoft samples and one real report were compared with the Power BI Service in December 2026. The look comes close; expect differences in fonts, spacing and default colours.
+- Maps show countries, the states of nine countries, and places with a latitude and a longitude. There are no streets, no zooming by hand and no looking up of addresses or cities by name. Power BI's maps come in as this one.
 - Shadows, padding, analytics lines, chart colours that follow a rule and icons in table cells don't come across.
 - Fonts your computer doesn't have are replaced by similar ones.
 
@@ -62,6 +63,18 @@ file is the full list.
 
 ## Report
 
+- The map knows countries and the states of the US, Australia, Brazil, Canada, China, India,
+  Indonesia, Russia and South Africa. Places within any other country, and cities, postcodes and
+  addresses anywhere, need a latitude and a longitude. A place it doesn't find is counted
+  under the map; point there for the names. When two values are one place ("US" and "USA"),
+  the first is drawn and the other is counted there too.
+- The map's outlines are Natural Earth's at 1:50 million, simplified: fine for a country, too
+  coarse for a city. Islands and countries of a few pixels can't be seen filled; show bubbles.
+  A place goes with the country whose ISO 3166 code it has, so Crimea is drawn with Ukraine,
+  Taiwan and Kosovo on their own, and Somaliland and Northern Cyprus with Somalia and Cyprus.
+  Antarctica is left out. There is no choice of other borders.
+- Letters that are both states and countries (CA, IN, GA) are states unless the column's name
+  says country; *Map → Area* settles it.
 - Data reduction beyond row limits: the top 60 series are applied in the UI for the
   legend role; categories are capped by `LIMIT`.
 - Field well chips cannot be reordered with the keyboard (drag works). **(unverified)**

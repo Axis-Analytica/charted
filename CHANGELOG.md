@@ -16,6 +16,11 @@ afterwards from the Git history and the docs.
 - Made-up rows keep to the sizes a schema gives: `CHECK (Price BETWEEN 2 AND 9)`, or
   `CHECK (Price >= 2 AND Price <= 9)`. A table whose key lists its values has one row for each,
   and its prices rise in the order of the list.
+- A map: countries, or the states of nine countries, colored by a value or with a bubble each, and
+  places with a latitude and a longitude. It knows places by name, by code and in the language
+  charted is in, says which it didn't find, and a click on one filters the page. The shapes are
+  part of charted (from Natural Earth), so nothing is fetched and no place leaves the computer.
+  Power BI's maps come in as this one, and it goes back as an Azure map.
 - Eight more themes: Clay, Lagoon, Blush, Honey and Ink are light; Midnight, Plum and Carbon are dark.
 - Small pictures drawn by measures: *New quick measure* makes a sparkline, a progress bar, a bar
   with a target mark, or an arrow for up or down on last year, in a color of your choice. Put

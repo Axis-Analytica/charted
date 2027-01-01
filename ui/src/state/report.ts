@@ -139,8 +139,11 @@ export function visualTitle(model: Model, v: Visual, translate?: (s: string, ...
   const values: string[] = [];
   // A hierarchy is named by the levels shown.
   const h = hierarchy(v);
+  // Places are named, not where they are.
+  const placed = v.visualType === "map" && !!v.roles.location?.length;
   for (const [role, ps] of Object.entries(v.roles))
     (ps ?? []).forEach((p, i) => {
+      if (placed && (role === "latitude" || role === "longitude")) return;
       if (h && role === h.role && !h.shown.includes(i)) return;
       (isGrouping(p) ? groups : values).push(projectionName(model, p, t));
     });
@@ -185,12 +188,24 @@ export function projectionFor(model: Model, field: FieldRef, role: RoleDef): Pro
   return { field, aggregation: summarise && col ? defaultAggregation(col) : null, displayName: null };
 }
 
+/** Whether a column has latitudes or longitudes, by its name. */
+function coordinate(model: Model, field: FieldRef): "latitude" | "longitude" | null {
+  const c = columnOf(model, field);
+  if (!c || !["Int64", "Double", "Decimal"].includes(c.dataType)) return null;
+  const words = c.name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+  if (words.some((w) => w === "lat" || w === "latitude")) return "latitude";
+  return words.some((w) => ["lon", "lng", "long", "longitude"].includes(w)) ? "longitude" : null;
+}
+
 /** The role a field goes to when added without a target (checkbox, Enter, drop on the visual). */
 export function roleFor(model: Model, v: Visual, field: FieldRef): RoleDef | undefined {
   const def = visualDef(v.visualType);
   if (!def) return undefined;
   const picture = def.roles.find((r) => r.name === "picture");
   if (picture && isPicture(model, projectionFor(model, field, picture))) return picture;
+  const named = coordinate(model, field);
+  const at = named && def.roles.find((r) => r.name === named);
+  if (at && !v.roles[at.name]?.length) return at;
   const limit = (r: RoleDef) => r.autoMax ?? r.max;
   const free = (r: RoleDef) => limit(r) === undefined || (v.roles[r.name]?.length ?? 0) < limit(r)!;
   // A field parameter usually offers measures: it goes where values go.
