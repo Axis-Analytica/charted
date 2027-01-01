@@ -316,6 +316,11 @@ afterwards from the Git history and the docs.
 
 ### Fixed
 
+- A measure that filters the date of a table of sales or subscriptions could show the total of
+  all rows in every row, as in "running at the end of the month":
+  `CALCULATE ( COUNTROWS ( Subscriptions ), ALL ( 'Date' ), Subscriptions[Start] <= LastDay )`. Where
+  a relationship to a calendar used that date, its filter cleared every other filter on the table.
+  Only a calendar's own date does that now.
 - A formula with a long chain of variables that build on one another could take all the
   computer's memory and bring it down. charted now works out each long part once, so such a
   formula takes little memory. Anything that would still be too large is refused, and says so.

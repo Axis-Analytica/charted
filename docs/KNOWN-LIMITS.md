@@ -136,6 +136,11 @@ file is the full list.
   blank key to match nothing, not even another blank. Grouping by a column across one leaves
   out rows without a match, which the total has. A model where such a relationship gives
   filters two paths to a table shows an error in the visuals that need it.
+- A filter on a date in `CALCULATE` clears the other filters on its table when the table is a
+  marked date table, or the date is the key a relationship leads to. That is how SQLBI
+  describes Power BI ([Mark as date table](https://www.sqlbi.com/articles/mark-as-date-table/)).
+  For a date on the many side, which charted leaves alone, and for a one-to-one relationship
+  it hasn't been tried in Power BI. **(unverified)**
 - Row-level security follows the single direction of a relationship, also where it filters
   both ways.
 - The relationship dialog has no "Assume referential integrity" or "Apply security

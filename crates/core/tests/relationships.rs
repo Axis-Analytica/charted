@@ -875,3 +875,68 @@ fn lookupvalues_alternate_is_worked_out_where_the_function_stands() {
     let (sql, _) = visual::calculated_table(&f.model, &schema, &table).unwrap();
     assert_eq!(arrow_values(f.db.arrow(&sql).unwrap()), vec![vec![n(30.)]]);
 }
+
+/// Subscriptions with the day each began, which refers to a calendar of two months.
+fn begun() -> Fixture {
+    let day = |month: u32, day: u32| t(&format!("2026-{month:02}-{day:02}"));
+    let tables: Vec<FixtureTable> = vec![
+        (
+            "Calendar".into(),
+            vec![
+                ("Day".into(), DataType::Date),
+                ("Month".into(), DataType::String),
+            ],
+            vec![
+                vec![day(1, 5), t("Jan")],
+                vec![day(1, 31), t("Jan")],
+                vec![day(2, 9), t("Feb")],
+                vec![day(2, 28), t("Feb")],
+            ],
+        ),
+        (
+            "Sales".into(),
+            vec![
+                ("Plan".into(), DataType::String),
+                ("Begun".into(), DataType::Date),
+            ],
+            vec![
+                vec![t("Basic"), day(1, 5)],
+                vec![t("Basic"), day(2, 9)],
+                vec![t("Full"), day(1, 5)],
+            ],
+        ),
+    ];
+    let (mut model, db, data) = load(&tables);
+    model.relationships = vec![rel("day", ("Sales", "Begun"), ("Calendar", "Day"), true)];
+    Fixture { model, db, data }
+}
+
+/// What runs at the end of each month: the filter on the day a subscription began leaves the
+/// one on its plan, though a relationship uses that day. Only the calendar's own day, which
+/// the relationship leads to, clears its table. It cleared Sales too, so that every plan had
+/// the 3 of all of them.
+#[test]
+fn a_date_that_refers_to_a_calendar_keeps_the_other_filters() {
+    let f = begun();
+    let running = "VAR LastDay = MAX ( Calendar[Day] ) RETURN CALCULATE ( COUNTROWS ( Sales ), ALL ( Calendar ), Sales[Begun] <= LastDay )";
+    gives(&f, running, by(&[]), "3");
+    gives(
+        &f,
+        running,
+        by(&[("Sales", "Plan")]),
+        "\"Basic\" | 2\n\"Full\" | 1",
+    );
+    gives(
+        &f,
+        running,
+        by(&[("Calendar", "Month"), ("Sales", "Plan")]),
+        "\"Feb\" | \"Basic\" | 2\n\"Feb\" | \"Full\" | 1\n\"Jan\" | \"Basic\" | 1\n\"Jan\" | \"Full\" | 1",
+    );
+    // The calendar's day still clears the month.
+    gives(
+        &f,
+        "VAR LastDay = MAX ( Calendar[Day] ) RETURN CALCULATE ( COUNTROWS ( Sales ), Calendar[Day] <= LastDay )",
+        by(&[("Calendar", "Month")]),
+        "\"Feb\" | 3\n\"Jan\" | 2",
+    );
+}

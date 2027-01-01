@@ -336,8 +336,10 @@ pub fn support_markdown() -> String {
          - **FILTER as a CALCULATE filter** may test measures and values from the outer \
            context, as running totals do: \
            `FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= MAX ( 'Date'[Date] ) )`. \
-           A filter on the date column of a marked date table (or on a date column used in a \
-           relationship) replaces every filter on that table, as in Power BI. As a table, \
+           A filter on the date column of a marked date table (or on a date column that is \
+         the key a relationship leads to) replaces every filter on that table, as SQLBI \
+         describes it for Power BI (what hasn't been tried there is in \
+         [KNOWN-LIMITS.md](KNOWN-LIMITS.md)). As a table, \
            ALLSELECTED returns the rows visible without the visual's own grouping.\n\
          - **DATESINPERIOD and DATESBETWEEN** take any date expression for their ends \
            (`MAX ( 'Date'[Date] )`, `EOMONTH ( MAX ( 'Date'[Date] ), -1 )`, `TODAY ()`, a \
