@@ -68,6 +68,11 @@ impl Agent {
 impl Fx {
     /// A project of a customer list from a file.
     fn new() -> Self {
+        // The socket is named after the process, and these tests are one: in the runtime
+        // directory (Linux) they would take each other's. Without it each has its own.
+        static OWN: std::sync::Once = std::sync::Once::new();
+        // SAFETY: every test starts here, and waits until this is done.
+        OWN.call_once(|| unsafe { std::env::remove_var("XDG_RUNTIME_DIR") });
         let tmp = tempfile::tempdir().unwrap();
         let app = Arc::new(Mutex::new(App::new(tmp.path().join("state"))));
         let host = Host::start(app.clone(), |_| {}).unwrap();
