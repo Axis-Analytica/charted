@@ -53,7 +53,7 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         "query Targets",
         "role Regional managers: Orders",
         "measure Orders[Avg Order]",
-        "visual Overview: map",
+        "visual Map",
     ] {
         assert!(
             skipped.iter().any(|s| s == expected),
@@ -85,9 +85,9 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         (report.tables, report.loaded, report.relationships),
         (6, 2, 2)
     );
-    // The KPI (v1.2) comes across; the map doesn't.
+    // The KPI (v1.2) comes across, and the map, as one without streets.
     assert!(!skipped.iter().any(|s| s.contains("kpi")), "{skipped:#?}");
-    assert_eq!((report.pages, report.visuals), (2, 7));
+    assert_eq!((report.pages, report.visuals), (2, 8));
     assert!(
         report.notes.iter().any(|n| n.contains("orders.csv")),
         "{:?}",
@@ -195,7 +195,7 @@ fn imports_contoso_with_a_report_of_what_it_skipped() {
         .iter()
         .map(|v| v.visual_type.as_str())
         .collect();
-    assert_eq!(types, ["card", "columnChart", "table", "slicer"]);
+    assert_eq!(types, ["card", "columnChart", "table", "slicer", "map"]);
 
     // The data: Total Sales by category, as the CSV adds up.
     let product = m.table_by_name("Product").unwrap();
