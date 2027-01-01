@@ -235,6 +235,6 @@ mod tests {
                 .is_err()
         );
         assert!(line.check_format(&serde_json::json!({"nope": {}})).is_err());
-        assert_eq!(catalog().themes.len(), 10);
+        assert_eq!(catalog().themes.len(), 18);
     }
 }
