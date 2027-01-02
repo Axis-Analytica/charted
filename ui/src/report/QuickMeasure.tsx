@@ -11,7 +11,10 @@ import { useApp } from "../state/app";
 import { newId, useReport } from "../state/report";
 import { withoutAutoDates } from "./fieldTree";
 import { uniqueName } from "./FormulaBar";
-import { CALCS, type Calc, type FieldOption, fieldOptions, type Picks, quickMeasure } from "./quickMeasures";
+import { ColorPicker } from "./ColorPicker";
+import { readHex } from "./colorChoice";
+import { axisFor, CALCS, type Calc, type FieldOption, fieldOptions, type Picks, quickMeasure } from "./quickMeasures";
+import { palette } from "./visuals/common";
 
 export function QuickMeasureDialog({ model }: { model: Model }) {
   const home = useReport((s) => s.quick);
@@ -41,6 +44,9 @@ function QuickMeasure({ model, home }: { model: Model; home: string }) {
     category: columns.find((r) => !r.numeric && !r.date)?.ref ?? columns[0]?.ref ?? "",
     text: "",
     weight: "",
+    axis: axisFor(dates[0]?.ref ?? "", fields),
+    // The report's own first colour, so that the picture goes with its charts.
+    color: readHex(palette(document.querySelector('[data-testid="report-page"]'))[0]!) ?? "#4E79A7",
   }));
   const def = CALCS.find((c) => c.calc === calc)!;
   // A weighted average weighs a column by another of its table.
@@ -48,7 +54,7 @@ function QuickMeasure({ model, home }: { model: Model; home: string }) {
   const weights = numeric.filter((r) => r.table === fields.find((x) => x.ref === value)?.table && r.ref !== value);
   const p: Picks = { ...picks, value, weight: weights.some((r) => r.ref === picks.weight) ? picks.weight : (weights[0]?.ref ?? "") };
   const result = quickMeasure(calc, p, fields);
-  const missing = ((def.value || def.weighted) && !p.value) || (def.date && !p.date) || (def.category && !p.category) || (def.text && !p.text.trim()) || (def.weighted && !p.weight) || (def.column && !p.column);
+  const missing = (def.target && !p.second) || (def.axis && !p.axis) || ((def.value || def.weighted) && !p.value) || (def.date && !p.date) || (def.category && !p.category) || (def.text && !p.text.trim()) || (def.weighted && !p.weight) || (def.column && !p.column);
   const pick = (k: keyof Picks) => (e: { target: { value: string } }) => setPicks((s) => ({ ...s, [k]: e.target.value }));
   const select = (k: keyof Picks, label: string, options: FieldOption[]) => (
     <label className="field">
@@ -67,7 +73,7 @@ function QuickMeasure({ model, home }: { model: Model; home: string }) {
     const table = model.tables.find((x) => x.id === home) ?? model.tables[0];
     if (!table || missing) return;
     const id = newId();
-    const measure: Measure = { id, name: uniqueName(model, result.name), expression: result.expression, language: "Dax", description: null, formatString: result.format, displayFolder: null, hidden: false };
+    const measure: Measure = { id, name: uniqueName(model, result.name), expression: result.expression, language: "Dax", description: null, formatString: result.format, displayFolder: null, hidden: false, ...(def.picture ? { extras: { powerbi: { dataCategory: "ImageUrl" } } } : {}) };
     if (await commit("New quick measure", [{ op: "addMeasure", table: table.id, measure, index: null }])) set({ quick: null, formula: id, field: { kind: "measure", table: table.id, measure: id } });
   };
 
@@ -107,6 +113,7 @@ function QuickMeasure({ model, home }: { model: Model; home: string }) {
         {def.weighted && select("value", t("Value"), numeric)}
         {def.weighted && select("weight", t("Weight"), weights)}
         {def.second && select("second", t("Second value"), values)}
+        {def.target && select("second", t("Target"), values)}
         {def.column && select("column", t("Column"), columns)}
         {def.category && select("category", t("Category"), columns)}
         {def.text && (
@@ -116,6 +123,14 @@ function QuickMeasure({ model, home }: { model: Model; home: string }) {
           </label>
         )}
         {def.date && (dates.length ? select("date", t("Date"), dates) : <p className="pane-hint">{t("This needs a date column. Model view → New date table makes one.")}</p>)}
+        {def.axis && dates.length > 0 && select("axis", t("A point for each"), columns)}
+        {def.color && (
+          <div className="field">
+            <span className="field-label">{t("Color")}</span>
+            <ColorPicker label={t("Color")} value={p.color} onChange={(c) => setPicks((s) => ({ ...s, color: readHex(c) ?? s.color }))} />
+          </div>
+        )}
+        {def.picture && <p className="pane-hint">{t("Draws a picture in each row of a table or matrix. Its height is under Grid, Image height.")}</p>}
         {def.table && (
           <label className="field">
             <span className="field-label">{t("Table")}</span>

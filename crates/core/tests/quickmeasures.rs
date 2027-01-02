@@ -273,3 +273,111 @@ fn quick_measures_compute_what_they_say() {
     let r = &s.by(vec![], vec![filtered])[0];
     assert!(close(num(r, "v0"), vals[0]), "{r:?} vs {first}");
 }
+
+/// The measures that draw pictures, as `ui/src/report/quickMeasures.ts` writes them
+/// (`picture-measures.json`, which its own test keeps in step): each picture says what the
+/// numbers say, and has only whole numbers in it, so that a computer whose decimals have a
+/// comma makes the same one.
+#[test]
+fn quick_measures_that_draw_pictures() {
+    let made: HashMap<String, String> =
+        serde_json::from_str(include_str!("picture-measures.json")).unwrap();
+    let mut s = Sample::new();
+    let (category, month) = (s.col("Product", "Category"), s.col("Date", "YearMonth"));
+    let total = s.measure("Total", "SUM ( Sales[Amount] )");
+    let goal = s.measure(
+        "Goal",
+        "DIVIDE ( CALCULATE ( [Total], ALL ( Product[Category] ) ), 6 )",
+    );
+    let before = s.measure(
+        "Before",
+        "CALCULATE ( [Total], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )",
+    );
+    let mut picture = |name: &str| {
+        assert!(
+            charted_dax::refused_names(&made[name]).is_empty(),
+            "{name}: Power BI refuses a variable's name"
+        );
+        s.measure(name, &made[name])
+    };
+    let values = vec![
+        picture("sparkline"),
+        picture("progress"),
+        picture("bullet"),
+        picture("trend"),
+        total.clone(),
+        goal,
+        before,
+    ];
+    let all = s.by(vec![category.clone()], values.clone());
+    assert_eq!(all.len(), 6);
+    let between = |s: &str, from: &str| -> String {
+        let at = s.find(from).unwrap_or_else(|| panic!("no {from} in {s}")) + from.len();
+        s[at..].split('\'').next().unwrap().to_string()
+    };
+    for r in &all {
+        for v in ["v0", "v1", "v2", "v3"] {
+            assert!(r[v].starts_with("data:image/svg+xml;utf8,<svg "), "{r:?}");
+            assert!(r[v].ends_with("</svg>"), "{r:?}");
+        }
+        let share = num(r, "v4") / num(r, "v5");
+        let wide = |v: &str, y: &str| between(&r[v], &format!("<rect y='{y}' width='"));
+        // The track comes first, then what is filled.
+        let filled = |v: &str, y: &str| {
+            let second = r[v].rfind(&format!("<rect y='{y}'")).unwrap();
+            between(&r[v][second..], "width='").parse::<f64>().unwrap()
+        };
+        assert_eq!(wide("v1", "70"), "1000");
+        assert_eq!(filled("v1", "70"), (share.min(1.0) * 1000.0).floor());
+        assert_eq!(filled("v2", "80"), (share * 800.0).min(1000.0).floor());
+        let up = num(r, "v4") > num(r, "v6");
+        assert_eq!(r["v3"].contains("M12 4"), up, "{r:?}");
+        assert_eq!(r["v3"].contains("M12 20"), !up, "{r:?}");
+    }
+
+    // The line has a point for each month with sales, over time, and its highest and
+    // lowest are those of the months.
+    let only = QueryFilter {
+        field: category,
+        filter: FilterKind::Basic {
+            values: vec![Some("Camping".into())],
+            exclude: false,
+        },
+    };
+    let months: Vec<f64> = (s.ask(vec![month], vec![total], vec![only]).iter())
+        .filter(|r| !num(r, "v0").is_nan())
+        .map(|r| num(r, "v0"))
+        .collect();
+    let camping = all.iter().find(|r| r["g0"] == "Camping").unwrap();
+    let points: Vec<(i64, i64)> = between(&camping["v0"], "points='")
+        .split(' ')
+        .map(|p| {
+            let (x, y) = p.split_once(',').unwrap();
+            (x.parse().unwrap(), y.parse().unwrap())
+        })
+        .collect();
+    assert_eq!(points.len(), months.len());
+    assert!(points.windows(2).all(|w| w[0].0 < w[1].0), "{points:?}");
+    assert_eq!((points[0].0, points[points.len() - 1].0), (30, 970));
+    let (low, high) = (
+        months.iter().cloned().fold(f64::MAX, f64::min),
+        months.iter().cloned().fold(f64::MIN, f64::max),
+    );
+    for ((_, y), v) in points.iter().zip(&months) {
+        let at = 210.0 - ((v - low) / (high - low) * 180.0).floor();
+        assert!((*y as f64 - at).abs() <= 1.0, "{y} for {v}, not {at}");
+    }
+
+    // Nothing to show is no picture, rather than an empty one.
+    let none = QueryFilter {
+        field: s.col("Product", "Category"),
+        filter: FilterKind::Basic {
+            values: vec![Some("No such thing".into())],
+            exclude: false,
+        },
+    };
+    let r = &s.ask(vec![], values[..4].to_vec(), vec![none])[0];
+    for v in ["v0", "v1", "v2", "v3"] {
+        assert!(r[v].is_empty(), "{v}: {}", r[v]);
+    }
+}

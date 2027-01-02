@@ -15,6 +15,7 @@ charted-engine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true
+roxmltree = "0.21"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

@@ -104,7 +104,7 @@ function Open({ asked, model, page }: { asked: Asked; model: Model; page: Page }
   }, [key]);
 
   const name = (v: Visual) => visualTitle(model, v, t) || t(visualDef(v.visualType)?.label ?? "Visual");
-  const contexts = page.visuals.filter((v) => isDataVisual(v.visualType) && v.visualType !== "slicer" && Object.values(v.roles).some((r) => r?.length));
+  const contexts = page.visuals.filter((v) => isDataVisual(v) && v.visualType !== "slicer" && Object.values(v.roles).some((r) => r?.length));
   const text = (keys: (string | null)[]) => keys.map((k) => (k === null ? t("(Blank)") : k === "" ? "\"\"" : k)).join(" / ");
   const points = found?.points ?? [];
   const at = point ? points.findIndex((p) => samePoint(p, point.keys) && point.fields.length === found?.fields.length) : -1;

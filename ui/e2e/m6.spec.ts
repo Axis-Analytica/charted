@@ -262,7 +262,7 @@ test("import a Power BI project, see what didn't come across, export and import 
   const report = page.getByRole("dialog", { name: "Imported Contoso.pbip" });
   await expect(report).toBeVisible({ timeout: 30_000 });
   await expect(report).toContainText("6 tables (2 with data)");
-  for (const s of ["Regional managers", "Sql.Database", "map"]) await expect(report).toContainText(s);
+  for (const s of ["Regional managers", "Sql.Database", "map without streets"]) await expect(report).toContainText(s);
   // Every line says what to do next.
   const lines = await report.locator(".import-report-table tr").count();
   expect(lines).toBeGreaterThan(0);
@@ -277,8 +277,10 @@ test("import a Power BI project, see what didn't come across, export and import 
   // Its first page (the test server starts reports on their second).
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(visuals(page)).toHaveCount(4);
+  await expect(visuals(page)).toHaveCount(5);
   await expect(visuals(page).filter({ has: page.locator(".card-value") }).locator(".card-value")).toHaveText(/\$/);
+  // Its map comes too. The regions are North, South and West, which are nowhere.
+  await expect(visuals(page).locator(".map-visual")).toContainText("None of these places is on the map.");
   await shot(page, "m6-06-imported");
   // Its hierarchy came across (v1.1).
   await page.locator(".fields-pane").getByLabel("Search fields").fill("Category Hierarchy");
@@ -290,11 +292,11 @@ test("import a Power BI project, see what didn't come across, export and import 
   const dates = page.locator(".fields-pane .field-hierarchy", { hasText: "LaunchDate · Date Hierarchy" });
   await expect(dates.locator(".field-row.is-level .field-name")).toHaveText(["Year", "Quarter", "Month", "Day"]);
   await dates.getByRole("checkbox", { name: "Use Year" }).click();
-  await expect(visuals(page)).toHaveCount(5);
+  await expect(visuals(page)).toHaveCount(6);
   await expect(visuals(page).last()).toContainText(/20\d\d/);
   await shot(page, "m6-06b-date-hierarchy");
   await page.getByRole("button", { name: "Undo Add visual" }).click();
-  await expect(visuals(page)).toHaveCount(4);
+  await expect(visuals(page)).toHaveCount(5);
   await page.locator(".fields-pane").getByLabel("Search fields").fill("");
   await page.getByRole("button", { name: "Model view" }).click();
   await expect(page.locator(".model-card").first()).toBeVisible({ timeout: 30_000 });
@@ -333,7 +335,7 @@ test("import a Power BI project, see what didn't come across, export and import 
   await page.getByRole("button", { name: "Open a bundle or Power BI project…" }).click();
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
-  await expect(visuals(page)).toHaveCount(4);
+  await expect(visuals(page)).toHaveCount(5);
 });
 
 test("Power Query charted can't run is shown, kept and safe from edits", async ({ page }) => {

@@ -939,6 +939,7 @@ dependencies = [
  "insta",
  "libc",
  "proptest",
+ "roxmltree",
  "serde",
  "serde_json",
  "tempfile",

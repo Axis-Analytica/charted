@@ -23,7 +23,11 @@ export type Calc =
   | "yoyPercent"
   | "ratio"
   | "difference"
-  | "percentDifference";
+  | "percentDifference"
+  | "sparkline"
+  | "progress"
+  | "bullet"
+  | "trend";
 
 /** A calculation and what it asks for. */
 export interface CalcDef {
@@ -42,6 +46,13 @@ export interface CalcDef {
   text?: boolean;
   /** A numeric column and its weight, from one table. */
   weighted?: boolean;
+  /** What the value should reach. */
+  target?: boolean;
+  /** What a line has a point for (a month column, say). */
+  axis?: boolean;
+  color?: boolean;
+  /** Draws a picture (SVG), so its data category is "Image URL". */
+  picture?: boolean;
 }
 
 export const CALCS: CalcDef[] = [
@@ -64,6 +75,10 @@ export const CALCS: CalcDef[] = [
   { calc: "ratio", label: msg("Ratio (divide)"), group: msg("Mathematical operations"), value: true, second: true },
   { calc: "difference", label: msg("Difference"), group: msg("Mathematical operations"), value: true, second: true },
   { calc: "percentDifference", label: msg("Percentage difference"), group: msg("Mathematical operations"), value: true, second: true },
+  { calc: "sparkline", label: msg("Sparkline"), group: msg("Pictures in tables"), value: true, date: true, axis: true, color: true, picture: true },
+  { calc: "progress", label: msg("Progress bar"), group: msg("Pictures in tables"), value: true, target: true, color: true, picture: true },
+  { calc: "bullet", label: msg("Bar with a target mark"), group: msg("Pictures in tables"), value: true, target: true, color: true, picture: true },
+  { calc: "trend", label: msg("Arrow: up or down on last year"), group: msg("Pictures in tables"), value: true, date: true, picture: true },
 ];
 
 export interface FieldOption {
@@ -103,7 +118,22 @@ export interface Picks {
   category: string;
   text: string;
   weight: string;
+  axis: string;
+  /** "#RRGGBB" */
+  color: string;
 }
+
+/** The column a line over `date` has a point for: its table's months of a year, or each date. */
+export function axisFor(date: string, fields: FieldOption[]): string {
+  const table = fields.find((f) => f.ref === date)?.table;
+  return fields.find((f) => f.table === table && f.kind === "column" && /year.?month|month.?year/i.test(f.short))?.ref ?? date;
+}
+
+/** Text in a DAX string that starts an SVG of this size. `#` and `%` are written as %23 and
+ * %25: it is an address. Only whole numbers go in: a decimal is written with a comma where
+ * the computer's language has one, and SVG doesn't read that. */
+const svg = (width: number, height: number, scale: number) => `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}' viewBox='0 0 ${width * scale} ${height * scale}'>`;
+const TRACK = "fill='%23888888' fill-opacity='0.25'";
 
 /** The measure a calculation makes: its name, DAX and format string. */
 export function quickMeasure(calc: Calc, p: Picks, fields: FieldOption[]): { name: string; expression: string; format: string | null } {
@@ -115,6 +145,7 @@ export function quickMeasure(calc: Calc, p: Picks, fields: FieldOption[]): { nam
   const prior = `CALCULATE ( ${V}, SAMEPERIODLASTYEAR ( ${p.date} ) )`;
   const out = (name: string, expression: string, format: string | null = null) => ({ name: name.replace(/[[\]]/g, ""), expression, format });
   const pct = "0.0%";
+  const ink = p.color.replace("#", "%23");
   switch (calc) {
     case "sum":
       return out(`Total ${label(p.value)}`, V);
@@ -154,5 +185,41 @@ export function quickMeasure(calc: Calc, p: Picks, fields: FieldOption[]): { nam
       return out(`${label(p.value)} - ${label(p.second)}`, `${V} - ${v(p.second)}`);
     case "percentDifference":
       return out(`${label(p.value)} vs ${label(p.second)} %`, `DIVIDE ( ${V} - ${v(p.second)}, ${v(p.second)} )`, pct);
+    case "sparkline":
+      return out(
+        `${label(p.value)} sparkline`,
+        `VAR Points = FILTER ( ADDCOLUMNS ( VALUES ( ${p.axis} ), "@When", CALCULATE ( MIN ( ${p.date} ) ), "@Value", CALCULATE ( ${V} ) ), NOT ISBLANK ( [@Value] ) )
+VAR FromDate = MINX ( Points, [@When] )
+VAR ToDate = MAXX ( Points, [@When] )
+VAR Low = MINX ( Points, [@Value] )
+VAR High = MAXX ( Points, [@Value] )
+VAR Newest = MAXX ( FILTER ( Points, [@When] = ToDate ), [@Value] )
+VAR LinePoints = CONCATENATEX ( Points, ( 30 + INT ( DIVIDE ( [@When] - FromDate, ToDate - FromDate, 1 ) * 940 ) ) & "," & ( 210 - INT ( DIVIDE ( [@Value] - Low, High - Low, 0.5 ) * 180 ) ), " ", [@When], ASC )
+RETURN IF ( NOT ISEMPTY ( Points ), "${svg(100, 24, 10)}<polyline fill='none' stroke='${ink}' stroke-width='16' stroke-linejoin='round' stroke-linecap='round' points='" & LinePoints & "'/><circle r='26' fill='${ink}' cx='970' cy='" & ( 210 - INT ( DIVIDE ( Newest - Low, High - Low, 0.5 ) * 180 ) ) & "'/></svg>" )`,
+      );
+    case "progress":
+      return out(
+        `${label(p.value)} progress`,
+        `VAR Reached = DIVIDE ( ${V}, ${v(p.second)} )
+VAR Filled = INT ( MIN ( 1, MAX ( 0, Reached ) ) * 1000 )
+RETURN IF ( NOT ISBLANK ( Reached ), "${svg(100, 24, 10)}<rect y='70' width='1000' height='100' rx='50' ${TRACK}/><rect y='70' width='" & Filled & "' height='100' rx='50' fill='${ink}'/></svg>" )`,
+      );
+    case "bullet":
+      // The mark is at the same place in every row, so the rows compare.
+      return out(
+        `${label(p.value)} against ${label(p.second)}`,
+        `VAR Reached = DIVIDE ( ${V}, ${v(p.second)} )
+VAR Filled = INT ( MIN ( 1000, MAX ( 0, Reached * 800 ) ) )
+RETURN IF ( NOT ISBLANK ( Reached ), "${svg(100, 24, 10)}<rect y='40' width='1000' height='160' ${TRACK}/><rect y='80' width='" & Filled & "' height='80' fill='${ink}'/><rect x='790' y='20' width='20' height='200' fill='%23888888'/></svg>" )`,
+      );
+    case "trend":
+      // The shape says it too, not the colour alone.
+      return out(
+        `${label(p.value)} up or down`,
+        `VAR PriorYear = ${prior}
+VAR Change = ${V} - PriorYear
+VAR Arrow = SWITCH ( TRUE (), Change > 0, "<path d='M12 4 L21 19 L3 19 Z' fill='%232E9E5B'/>", Change < 0, "<path d='M12 20 L21 5 L3 5 Z' fill='%23D64550'/>", "<rect x='4' y='10' width='16' height='4' fill='%23888888'/>" )
+RETURN IF ( NOT ISBLANK ( PriorYear ) && NOT ISBLANK ( ${V} ), "${svg(24, 24, 1)}" & Arrow & "</svg>" )`,
+      );
   }
 }

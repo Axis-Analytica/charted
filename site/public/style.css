@@ -230,3 +230,11 @@ footer.site li a { display: inline-block; padding: .25rem 0; }
 .themes .t-graphite { background: #1e2126; color: #eef0f3; border-color: #30343c; } .t-graphite::before { background: #6ea0ff; }
 .themes .t-ember { background: #201915; color: #f6eee8; border-color: #3a2d25; } .t-ember::before { background: #ff8a3d; }
 .themes .t-orchid { background: #ffffff; color: #1d1630; border-color: #e2dbef; } .t-orchid::before { background: #6b3fd0; }
+.themes .t-clay { background: #fffaf7; color: #2a1710; border-color: #e6d3c8; } .t-clay::before { background: #a8482a; }
+.themes .t-lagoon { background: #f8fdfe; color: #0c2229; border-color: #c5dfe3; } .t-lagoon::before { background: #00718f; }
+.themes .t-blush { background: #fffbfc; color: #2c111b; border-color: #eed5dc; } .t-blush::before { background: #b02a5c; }
+.themes .t-honey { background: #fffcf2; color: #251c08; border-color: #e3d6b2; } .t-honey::before { background: #835400; }
+.themes .t-ink { background: #ffffff; color: #0a0a0a; border-color: #c9c9c9; } .t-ink::before { background: #111111; }
+.themes .t-midnight { background: #14172d; color: #eceefb; border-color: #2b3056; } .t-midnight::before { background: #8f96ff; }
+.themes .t-plum { background: #221427; color: #f8ecf8; border-color: #452c4b; } .t-plum::before { background: #e88bd0; }
+.themes .t-carbon { background: #101212; color: #f2f5f4; border-color: #2c3030; } .t-carbon::before { background: #b6e34a; }

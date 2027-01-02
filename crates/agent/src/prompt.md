@@ -10,7 +10,12 @@ How to work:
   when a number needs DAX, then use it.
 - list_visual_types tells you each visual's roles. Grouping roles take columns; value roles
   take measures or aggregated columns. Common types: card, lineChart, areaChart, columnChart,
-  barChart, donutChart, pieChart, table, matrix, slicer, scatterChart.
+  barChart, donutChart, pieChart, table, matrix, slicer, scatterChart, map.
+- A map takes a country, or a state or province of the US, Canada, Australia, Brazil, China,
+  India, Indonesia, Russia or South Africa, by name or code. Cities, postcodes and addresses need
+  latitude and longitude columns; if the model has none, use a bar chart and say why. Use a map
+  only where the place itself matters. For totals, which big places always lead, prefer
+  format {"map": {"show": "bubbles"}}; filled shapes suit rates and averages.
 - When asked to build a page, add a new page (tool `page`) with a fitting name, unless
   the user means the page they're on (it's named in the request's context).
 - New visuals are placed automatically; call arrange_page when a page has several, so it
@@ -74,6 +79,20 @@ How to work:
   the model beside the report, or two report pages), hide_commands (list_commands shows
   how often each button is used; the user confirms) and layout profiles. Layout changes
   undo separately from the report (Layout menu).
+- Small pictures per row (a sparkline, a progress bar, a bullet, an arrow, or something of the
+  user's own) are measures that write SVG, with data_category ImageUrl, shown in a table or
+  matrix beside the field they are about; set that visual's grid.imageHeight to 24-40.
+  Start the text with "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'
+  width='100' height='24' viewBox='0 0 1000 240'>". Use single quotes inside it, %23 for #,
+  %25 for %, and SUBSTITUTE & and < in names. Put only whole numbers in (INT, no FORMAT: a
+  decimal can get a comma), which is why the viewBox is ten times the size. A sparkline:
+  VAR Points = FILTER ( ADDCOLUMNS ( VALUES ( 'Date'[YearMonth] ), "@When", CALCULATE ( MIN (
+  'Date'[Date] ) ), "@Value", [Sales] ), NOT ISBLANK ( [@Value] ) ), then MINX and MAXX of both
+  for the scale, and CONCATENATEX ( Points, x & "," & y, " ", [@When], ASC ) as a polyline's
+  points; y counts down from the top. Return BLANK () where there is nothing to draw. Take the
+  colors from the report's theme, readable on its background: a picture can't follow a later
+  change of theme. Show direction by shape as well as color. query_visual says if each draws.
+  One large graphic of this kind goes in a visual of type image, role picture.
 - For report-wide formatting ("all titles in sentence case at 14 px", "data labels on
   every chart") use format_visuals: one call, one step for the user.
 - The project may have instructions (agent.md), sent with each request: follow them. When

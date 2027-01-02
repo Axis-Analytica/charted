@@ -72,6 +72,9 @@ BI. Six of charted's own exports were first compared on screen on 26 and 27 Dece
 | Page navigator | `fill` by state, `layout.orientation`, `pages.showHiddenPages` | In files |
 | Shapes | `shape.tileShape` and `roundEdge` without a selector, colours by `default` | In files. `'oval'` and `'rectangleRounded'` are Schema |
 | Pictures | `general.imageUrl`, a registered resource; `imageScaling` | In files, Drawn. `'Fit'` (stretch) is Schema |
+| A map | `azureMap`: `Category`, `Size`, or `Tooltips` for the value of a filled one; `filledMap.show` and `bubbleLayer.show`; a filled one's colours a `linearGradient2` in `dataPoint.fill`, for every point | In files: 51 maps in Microsoft's samples, four of them `azureMap` in the samples of 2026. `minColor` and `maxColor` for the theme's own colours are in its filled maps, not seen in an `azureMap`. Not opened in Power BI yet |
+| A map's coordinates | `Y` for the latitude and `X` for the longitude, columns that aren't summarised | In none of Microsoft's files. 45 of 54 `azureMap` visuals with coordinates in public projects on GitHub have them so. Not opened in Power BI yet |
+| A picture from a measure | `image.sourceType` `'imageData'` with `image.sourceField`, a `Measure` or `Aggregation`, and no `query` | Schema. Microsoft's page on the image visual says it can be bound to the model, and a public guide (data-goblin's power-bi-agentic-development) names the same two. Not opened in Power BI yet |
 | Text boxes | `general.paragraphs` | In files, Drawn |
 
 ## Seen in Power BI Desktop, 26 and 27 December 2026

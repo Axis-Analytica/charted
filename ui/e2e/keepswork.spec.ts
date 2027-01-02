@@ -642,10 +642,14 @@ test("undo stays with the view that was last used when the two change places", a
 test("Enter in the visuals' search adds the one that was named", async ({ page }) => {
   await openSample(page);
   await newPage(page, "Search here");
-  for (const typed of ["KPI", "stacked column"]) {
+  for (const [n, typed] of ["KPI", "stacked column"].entries()) {
     await besideVisuals(page);
     await page.getByRole("textbox", { name: "Search visuals" }).fill(typed);
     await page.keyboard.press("Enter");
+    // A new visual is selected once it is there, and a pick then changes its type. So it has
+    // to be there before the next round lets go of it.
+    await expect(page.locator(".visual")).toHaveCount(n + 1);
+    await expect(page.locator(".visual.is-selected")).toHaveCount(1);
   }
   const types = async () => (await core(page)).model.report.pages.find((p) => p.name === "Search here")!.visuals.map((v) => v.visualType);
   await expect.poll(types).toEqual(["kpi", "stackedColumnChart"]);

@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod host;
 pub mod layout;
 pub mod names;
+pub mod pictures;
 pub mod provider;
 pub mod settings;
 pub mod stream;

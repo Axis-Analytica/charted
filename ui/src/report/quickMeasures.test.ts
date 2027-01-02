@@ -1,11 +1,12 @@
 // The quick measure templates write the DAX crates/core/tests/quickmeasures.rs checks on
 // the sample (keep the two in step).
 import { describe, expect, it } from "vitest";
-import { type FieldOption, type Picks, quickMeasure } from "./quickMeasures";
+import { readFileSync, writeFileSync } from "node:fs";
+import { axisFor, CALCS, type FieldOption, type Picks, quickMeasure } from "./quickMeasures";
 
 const field = (ref: string, kind: "measure" | "column", table: string, numeric = true, date = false): FieldOption => ({ ref, label: ref, short: ref.replace(/^.*\[|\]$/g, ""), kind, numeric, date, table });
 const fields = [field("[Total]", "measure", "Sales"), field("Sales[UnitPrice]", "column", "Sales"), field("Sales[Quantity]", "column", "Sales"), field("'Date'[Date]", "column", "Date", false, true), field("Product[Category]", "column", "Product", false)];
-const picks: Picks = { value: "[Total]", second: "[Total]", column: "Product[Category]", table: "Sales", date: "'Date'[Date]", category: "Product[Category]", text: "Bikes", weight: "Sales[Quantity]" };
+const picks: Picks = { value: "[Total]", second: "[Total]", column: "Product[Category]", table: "Sales", date: "'Date'[Date]", category: "Product[Category]", text: "Bikes", weight: "Sales[Quantity]", axis: "'Date'[YearMonth]", color: "#107C41" };
 
 describe("quick measures", () => {
   it("write the DAX the core checks", () => {
@@ -28,5 +29,23 @@ describe("quick measures", () => {
     expect(m.name).toBe("Total YoY %");
     expect(m.format).toBe("0.0%");
     expect(quickMeasure("filtered", { ...picks, text: 'Say "hi"' }, fields).expression).toContain('"Say ""hi"""');
+  });
+
+  // crates/core/tests/quickmeasures.rs runs the very formulas of this file on the sample.
+  // After a change: CHARTED_UPDATE_CATALOG=1 pnpm -C ui exec vitest run quickMeasures
+  it("write the pictures the core draws", () => {
+    const file = new URL("../../../crates/core/tests/picture-measures.json", import.meta.url);
+    const made = Object.fromEntries(CALCS.filter((c) => c.picture).map((c) => [c.calc, quickMeasure(c.calc, { ...picks, second: "[Goal]" }, fields).expression]));
+    const text = `${JSON.stringify(made, null, 2)}\n`;
+    if (process.env.CHARTED_UPDATE_CATALOG) writeFileSync(file, text);
+    expect(readFileSync(file, "utf8").replace(/\r\n/g, "\n")).toBe(text);
+    // An address: a bare # would end it, and a bare % is no character.
+    for (const dax of Object.values(made)) for (const s of dax.match(/"(?:[^"]|"")*"/g) ?? []) expect(s).not.toMatch(/#|%(?![0-9A-F]{2})/);
+  });
+
+  it("give a line a point for each month, or for each date", () => {
+    const month = field("'Date'[YearMonth]", "column", "Date", false);
+    expect(axisFor("'Date'[Date]", [...fields, month])).toBe("'Date'[YearMonth]");
+    expect(axisFor("'Date'[Date]", fields)).toBe("'Date'[Date]");
   });
 });

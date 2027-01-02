@@ -74,6 +74,8 @@ fn visual(def: &VisualDef, objects: Value) -> Visual {
         let field = match (r.name.as_str(), r.kind.as_str()) {
             ("series" | "legend", _) if def.roles.len() > 2 => return None,
             ("delta" | "reference", _) if !beside => return None,
+            // With coordinates a map has bubbles, whatever it is set to.
+            ("latitude" | "longitude", _) => return None,
             ("delta" | "reference", _) => measure("m2"),
             ("category" | "trend", _) => of("day"),
             (_, "value") => measure("m1"),
@@ -151,6 +153,7 @@ fn with(ty: &str, object: &str, name: &str) -> Value {
         (_, "analytics", "constantValue" | "labels") => {
             json!({ "analytics": { "constant": true } })
         }
+        ("map", "dataLabels", _) => json!({ "dataLabels": { "show": true } }),
         ("card", "delta", _) => json!({ "delta": {} }),
         ("multiRowCard", "reference", _) => json!({ "reference": {} }),
         _ => json!({}),
@@ -319,10 +322,14 @@ fn dictionary() -> Value {
 
 /// Properties the theme schema leaves out because no theme sets them. All are in files
 /// Power BI wrote.
-const IN_FILES: &[(&str, &str)] = &[
-    ("general", "paragraphs"),
-    ("general", "filter"),
-    ("visualLink", "type"),
+const IN_FILES: &[(&str, &str, &str)] = &[
+    ("*", "general", "paragraphs"),
+    ("*", "general", "filter"),
+    ("*", "visualLink", "type"),
+    // Of maps the schema has only what every visual has.
+    ("azureMap", "filledMap", "show"),
+    ("azureMap", "bubbleLayer", "show"),
+    ("azureMap", "dataPoint", "fill"),
 ];
 
 /// What a visual says that Power BI doesn't know, by Microsoft's theme schema.
@@ -334,7 +341,8 @@ fn unknown<'a>(dictionary: &'a Value, file: &'a Value) -> impl Iterator<Item = S
         for (object, entries) in v[place].as_object().into_iter().flatten() {
             for e in entries.as_array().unwrap() {
                 for (name, x) in e["properties"].as_object().unwrap() {
-                    if IN_FILES.contains(&(object.as_str(), name.as_str())) {
+                    let known = |t: &&str| IN_FILES.contains(&(*t, object.as_str(), name.as_str()));
+                    if ["*", ty].iter().any(known) {
                         continue;
                     }
                     let get = |t: &str| dictionary[t][object].get(name);
@@ -370,7 +378,11 @@ fn fits(kind: &Value, x: &Value) -> bool {
             "number" => number.is_some() || x["expr"].get("Aggregation").is_some(),
             "number/string" => number.is_some() || text.is_some(),
             "integer" => number.is_some_and(|n| n.fract() == 0.0),
-            "string" => text.is_some() || x["expr"].get("ResourcePackageItem").is_some(),
+            "string" => {
+                // A field too: an image's picture from a measure.
+                let other = ["ResourcePackageItem", "Measure", "Aggregation"];
+                text.is_some() || other.iter().any(|k| x["expr"].get(k).is_some())
+            }
             "fill" => x.pointer("/solid/color/expr").is_some(),
             "image" => x["image"]["url"]["expr"]
                 .get("ResourcePackageItem")

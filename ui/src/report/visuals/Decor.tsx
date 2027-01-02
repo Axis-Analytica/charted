@@ -1,8 +1,9 @@
 // Visuals without data: a text box (markdown; double-click to edit), an image (stored
-// in the report) and a shape.
+// in the report, or the picture a measure writes) and a shape.
 import { textFont } from "../../design/fontNames";
 import { ImagePlus } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
+import type { Model } from "../../bridge/generated/Model";
 import type { Page } from "../../bridge/generated/Page";
 import type { Visual } from "../../bridge/generated/Visual";
 import { errorMessage, transport } from "../../bridge";
@@ -10,10 +11,12 @@ import { useT } from "../../i18n";
 import { Markdown } from "../../kit/Markdown";
 import { useApp } from "../../state/app";
 import { toast } from "../../state/toasts";
-import { editVisual } from "../../state/report";
+import { editVisual, projectionName } from "../../state/report";
 import { clear } from "../backdrop";
 import { isPlain, ShotContext } from "../plainShot";
 import { prop, visualDef } from "../registry";
+import type { VisualData } from "../data";
+import { pictureSource } from "./pictures";
 import { useFit } from "./useFit";
 
 const setObject = (page: Page, visual: Visual, object: string, values: Record<string, unknown>, label: string) =>
@@ -106,6 +109,20 @@ export function ImageVisual({ visual, page }: { visual: Visual; page: Page }) {
   // Said, so that the agent takes it for a picture and not for an empty space.
   if (plain) return <div className="image-empty">{t("A picture")}</div>;
   return <img className="image-visual" src={src} alt={prop<string>(visual.objects, def, "image", "alt")} style={{ objectFit: fit as "contain" | "cover" | "fill" }} draggable={false} />;
+}
+
+/** The picture in a field's value: a custom graphic that a measure writes, at any size. */
+export function DataPicture({ visual, model, data }: { visual: Visual; model: Model; data: VisualData }) {
+  const { t } = useT();
+  const def = visualDef("image");
+  const field = visual.roles.picture![0]!;
+  const value = data.columns.get("picture:0")?.get(0) as unknown;
+  if (value === null || value === undefined || value === "") return <div className="visual-message">{t("No data")}</div>;
+  const src = pictureSource(value);
+  const name = projectionName(model, field, t);
+  if (!src) return <div className="visual-message">{t("\"%1\" doesn't hold a picture. Its value has to start with data:image/.", name)}</div>;
+  const fit = prop<"contain" | "cover" | "fill">(visual.objects, def, "image", "fit");
+  return <img className="image-visual" src={src} alt={prop<string>(visual.objects, def, "image", "alt") || name} style={{ objectFit: fit }} decoding="async" draggable={false} />;
 }
 
 export function Shape({ visual }: { visual: Visual }) {

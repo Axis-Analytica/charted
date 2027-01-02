@@ -19,6 +19,14 @@ pub const NAMED: &[&str] = &[
     "graphite",
     "ember",
     "orchid",
+    "clay",
+    "lagoon",
+    "blush",
+    "honey",
+    "ink",
+    "midnight",
+    "plum",
+    "carbon",
 ];
 
 /// A theme id as stored: lower case, a known one. "default" (or nothing) clears the

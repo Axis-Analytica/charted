@@ -1003,6 +1003,14 @@ fn named_themes_for_the_report_and_the_app() {
         "Graphite",
         "Ember",
         "Orchid",
+        "Clay",
+        "Lagoon",
+        "Blush",
+        "Honey",
+        "Ink",
+        "Midnight",
+        "Plum",
+        "Carbon",
         "Classic",
     ] {
         assert!(listed.contains(name), "{name} is listed: {listed}");
@@ -1559,4 +1567,115 @@ fn an_answer_is_not_given_once_data_access_is_off() {
         "{}",
         o.text
     );
+}
+
+/// With data access off, a picture a measure writes is said to draw or not, and never what
+/// is in it: a line lists a value for every month. Without that the agent can't check its
+/// own work, as it may not look at the page either.
+#[test]
+fn a_picture_is_checked_and_not_read_without_data_access() {
+    let (_d, app) = sample();
+    let turn = Fake::new("pictures");
+    let add = |name: &str, expression: &str, more: Value| {
+        let mut args =
+            json!({ "action": "add", "table": "Sales", "name": name, "expression": expression });
+        for (k, v) in more.as_object().unwrap() {
+            args[k] = v.clone();
+        }
+        ok(&app, &turn, "measure", args);
+    };
+    let category = |name: &str| {
+        let app = app.lock().unwrap();
+        let m = &app.session().unwrap().project.model;
+        let mut all = m.tables.iter().flat_map(|t| &t.measures);
+        let me = all.find(|x| x.name == name).unwrap();
+        me.data_category().map(str::to_string)
+    };
+    // The quick measures' own pictures, which charted's users make without an agent.
+    let made: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../../core/tests/picture-measures.json")).unwrap();
+    add("Total", "SUM ( Sales[Amount] )", json!({}));
+    add("Goal", "[Total] * 2", json!({}));
+    for (name, dax) in &made {
+        // A formula that writes a picture is one without being told.
+        add(name, dax, json!({}));
+        assert_eq!(category(name).as_deref(), Some("ImageUrl"));
+        let args = json!({ "values": [format!("[{name}]")], "group_by": ["Product[Category]"] });
+        let text = ok(&app, &turn, "query_fields", args).text;
+        assert_eq!(text.matches("picture: draws").count(), 6, "{name}: {text}");
+        assert!(!text.contains("svg"), "{text}");
+    }
+
+    // A list called a picture is still a list, and isn't given, here or through a visual.
+    add(
+        "Roster",
+        "CONCATENATEX ( TOPN ( 60, Customer, Customer[CustomerKey], ASC ), Customer[Customer], \"; \" )",
+        json!({ "data_category": "ImageUrl" }),
+    );
+    add(
+        "Broken",
+        "\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><text>\" & [Roster] & \"</svg>\"",
+        json!({}),
+    );
+    ok(
+        &app,
+        &turn,
+        "page",
+        json!({ "action": "add", "name": "Pictures" }),
+    );
+    ok(
+        &app,
+        &turn,
+        "add_visual",
+        json!({ "page": "Pictures", "type": "table", "title": "Drawn",
+            "fields": { "columns": ["Product[Category]", "[Total]", "[sparkline]", "[Roster]", "[Broken]"] } }),
+    );
+    let seen = ok(&app, &turn, "query_visual", json!({ "visual": "Drawn" })).text;
+    let by_field = ok(
+        &app,
+        &turn,
+        "query_fields",
+        json!({ "values": ["[Roster]", "[Broken]"] }),
+    )
+    .text;
+    for text in [&seen, &by_field] {
+        assert!(text.contains("doesn't start with data:image/"), "{text}");
+        assert!(text.contains("not well-formed XML"), "{text}");
+        assert!(!text.contains("Northworth"), "{text}");
+    }
+    assert!(
+        seen.contains("picture: draws") && seen.contains("Camping"),
+        "{seen}"
+    );
+
+    // What uses a picture's text isn't a picture, and is refused as before.
+    add("Around", "\"All: \" & [Roster]", json!({}));
+    assert_eq!(category("Around"), None);
+    let o = tools::call(
+        &app,
+        &turn,
+        "query_fields",
+        &json!({ "values": ["[Around]"] }),
+    );
+    assert!(
+        o.is_error && o.text.contains("data access is off"),
+        "{}",
+        o.text
+    );
+
+    // The category is taken off again like any other property.
+    ok(
+        &app,
+        &turn,
+        "measure",
+        json!({ "action": "update", "name": "sparkline", "data_category": "" }),
+    );
+    assert_eq!(category("sparkline"), None);
+    let o = tools::call(
+        &app,
+        &turn,
+        "query_fields",
+        &json!({ "values": ["[sparkline]"] }),
+    );
+    assert!(o.is_error, "{}", o.text);
 }

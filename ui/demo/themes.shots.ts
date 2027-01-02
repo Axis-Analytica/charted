@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 
 const out = process.env.CHARTED_THEMES_OUT ?? `${process.env.CHARTED_THEMES_TMP ?? "/tmp/charted-themes"}/shots`;
-const THEMES = ["Pine", "Evergreen", "Harbor", "Paper", "Graphite", "Ember", "Orchid"];
+const THEMES = ["Pine", "Evergreen", "Harbor", "Paper", "Graphite", "Ember", "Orchid", "Clay", "Lagoon", "Blush", "Honey", "Ink", "Midnight", "Plum", "Carbon"];
 
 const gallery = (page: Page) => page.getByRole("dialog", { name: "Themes" });
 

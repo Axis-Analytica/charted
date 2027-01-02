@@ -64,7 +64,7 @@ export function openMenuByKey(root: Element | null) {
 }
 
 /** Whether there are data behind a visual to show as a table or export. */
-export const showsData = (v: Visual) => isDataVisual(v.visualType) && Object.values(v.roles).some((r) => r && r.length > 0);
+export const showsData = (v: Visual) => isDataVisual(v) && Object.values(v.roles).some((r) => r && r.length > 0);
 
 export const focusVisual = (v: Visual, table: boolean) => useReport.getState().set({ focus: { visual: v.id, table } });
 

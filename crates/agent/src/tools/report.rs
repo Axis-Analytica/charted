@@ -113,7 +113,7 @@ pub fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "set_theme",
-            description: "Sets this report's theme: a built-in by name (Pine, Evergreen, Harbor, Paper, Graphite, Ember, Orchid, Classic, Daylight, Nightfall; list_visual_types lists them), \"app\" to follow charted's own theme again (the default), or custom colours; and/or its fonts (alone, fonts change only the current theme's fonts; list_visual_types lists them). To change the look of charted itself, use set_app_theme.".into(),
+            description: "Sets this report's theme: a built-in by name (Pine, Evergreen, Harbor, Paper, Graphite, Ember, Orchid, Clay, Lagoon, Blush, Honey, Ink, Midnight, Plum, Carbon, Classic, Daylight, Nightfall; list_visual_types lists them), \"app\" to follow charted's own theme again (the default), or custom colours; and/or its fonts (alone, fonts change only the current theme's fonts; list_visual_types lists them). To change the look of charted itself, use set_app_theme.".into(),
             input_schema: schema(
                 json!({
                     "builtin": { "type": "string" },

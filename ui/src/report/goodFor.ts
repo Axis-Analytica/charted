@@ -22,6 +22,7 @@ export const GOOD_FOR: Record<string, string> = {
   scatterChart: msg("Whether two numbers move together, and what stands out"),
   waterfallChart: msg("What took a number from start to end"),
   funnel: msg("How many are left after each step"),
+  map: msg("Where something happens, when the place matters"),
   treemap: msg("Shares of a whole with many parts"),
   gauge: msg("How close one number is to its target"),
   kpi: msg("A number, its target and where it is heading"),

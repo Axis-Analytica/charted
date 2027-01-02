@@ -8645,6 +8645,262 @@
    ]
   },
   {
+   "type": "map",
+   "label": "Map",
+   "roles": [
+    {
+     "name": "location",
+     "label": "Location",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "latitude",
+     "label": "Latitude",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "longitude",
+     "label": "Longitude",
+     "kind": "grouping",
+     "max": 1
+    },
+    {
+     "name": "values",
+     "label": "Value",
+     "kind": "value",
+     "max": 1
+    }
+   ],
+   "size": {
+    "width": 520,
+    "height": 320
+   },
+   "decor": false,
+   "objects": [
+    {
+     "name": "title",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "text",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 13,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "bold",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "italic",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "align",
+       "type": "select",
+       "default": "left",
+       "options": [
+        "left",
+        "center",
+        "right"
+       ]
+      },
+      {
+       "name": "background",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleShow",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "subtitle",
+       "type": "text",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontSize",
+       "type": "number",
+       "default": 12,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "subtitleColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "subtitleFontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "map",
+     "props": [
+      {
+       "name": "area",
+       "type": "select",
+       "default": "auto",
+       "options": [
+        "auto",
+        "world",
+        "US",
+        "AU",
+        "BR",
+        "CA",
+        "CN",
+        "IN",
+        "ID",
+        "RU",
+        "ZA"
+       ]
+      },
+      {
+       "name": "show",
+       "type": "select",
+       "default": "filled",
+       "options": [
+        "filled",
+        "bubbles"
+       ]
+      },
+      {
+       "name": "bubbleSize",
+       "type": "number",
+       "default": 28,
+       "min": 6,
+       "max": 80
+      },
+      {
+       "name": "zoom",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "fill",
+     "props": [
+      {
+       "name": "low",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "high",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "legend",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "name": "dataLabels",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "name": "values",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "fontSize",
+       "type": "number",
+       "default": 11,
+       "min": 6,
+       "max": 96
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "fontFamily",
+       "type": "font",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "name": "background",
+     "props": [
+      {
+       "name": "show",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "color",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "transparency",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      },
+      {
+       "name": "border",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "name": "borderColor",
+       "type": "color",
+       "default": ""
+      },
+      {
+       "name": "radius",
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 100
+      }
+     ]
+    }
+   ]
+  },
+  {
    "type": "treemap",
    "label": "Treemap",
    "roles": [
@@ -10543,7 +10799,14 @@
   {
    "type": "image",
    "label": "Image",
-   "roles": [],
+   "roles": [
+    {
+     "name": "picture",
+     "label": "Picture from data",
+     "kind": "value",
+     "max": 1
+    }
+   ],
    "size": {
     "width": 240,
     "height": 160
@@ -11579,6 +11842,174 @@
    "tableAccent": "#6b3fd0",
    "good": "#1a7663",
    "bad": "#b3261e"
+  },
+  {
+   "name": "Clay",
+   "dataColors": [
+    "#a8482a",
+    "#2195b2",
+    "#892f75",
+    "#119d60",
+    "#2653a8",
+    "#b57f2f",
+    "#7670c7",
+    "#436d20"
+   ],
+   "background": "#fffdfb",
+   "foreground": "#2a1710",
+   "foregroundNeutralSecondary": "#6d5548",
+   "backgroundLight": "#faf1ec",
+   "backgroundNeutral": "#e6d3c8",
+   "tableAccent": "#a8482a",
+   "good": "#22683f",
+   "bad": "#a3221f"
+  },
+  {
+   "name": "Lagoon",
+   "dataColors": [
+    "#00779b",
+    "#a87000",
+    "#b66eb5",
+    "#1c6e28",
+    "#5e83e6",
+    "#883474",
+    "#479b52",
+    "#a93121"
+   ],
+   "background": "#fbfeff",
+   "foreground": "#0c2229",
+   "foregroundNeutralSecondary": "#48646c",
+   "backgroundLight": "#e9f5f6",
+   "backgroundNeutral": "#c5dfe3",
+   "tableAccent": "#00718f",
+   "good": "#0c6b52",
+   "bad": "#ad2a22"
+  },
+  {
+   "name": "Blush",
+   "dataColors": [
+    "#b02a5c",
+    "#1f91c8",
+    "#a55313",
+    "#049a77",
+    "#3853a7",
+    "#928e2e",
+    "#a55fa4",
+    "#137628"
+   ],
+   "background": "#ffffff",
+   "foreground": "#2c111b",
+   "foregroundNeutralSecondary": "#705560",
+   "backgroundLight": "#fcf1f4",
+   "backgroundNeutral": "#eed5dc",
+   "tableAccent": "#b02a5c",
+   "good": "#1a6e4c",
+   "bad": "#a8261c"
+  },
+  {
+   "name": "Honey",
+   "dataColors": [
+    "#8a5a00",
+    "#0398ac",
+    "#683f94",
+    "#918b1f",
+    "#a255a2",
+    "#227538",
+    "#3c6fbb",
+    "#c36551"
+   ],
+   "background": "#fffefa",
+   "foreground": "#251c08",
+   "foregroundNeutralSecondary": "#655a3c",
+   "backgroundLight": "#faf4e0",
+   "backgroundNeutral": "#e3d6b2",
+   "tableAccent": "#835400",
+   "good": "#2f6a2c",
+   "bad": "#a52f1c"
+  },
+  {
+   "name": "Ink",
+   "dataColors": [
+    "#1f4fbf",
+    "#139b6c",
+    "#8552b5",
+    "#904e1e",
+    "#0989a9",
+    "#b5345a",
+    "#9f8710",
+    "#246b23"
+   ],
+   "background": "#ffffff",
+   "foreground": "#0a0a0a",
+   "foregroundNeutralSecondary": "#4a4a4a",
+   "backgroundLight": "#f3f3f3",
+   "backgroundNeutral": "#c9c9c9",
+   "tableAccent": "#111111",
+   "good": "#0b6b43",
+   "bad": "#b01c1c"
+  },
+  {
+   "name": "Midnight",
+   "dataColors": [
+    "#7c83f2",
+    "#ad5406",
+    "#ce74bb",
+    "#197e53",
+    "#30a9d4",
+    "#a78803",
+    "#8c5ca5",
+    "#0ab276"
+   ],
+   "background": "#12142a",
+   "foreground": "#eceefb",
+   "foregroundNeutralSecondary": "#a6abd0",
+   "backgroundLight": "#1b1e3b",
+   "backgroundNeutral": "#2b3056",
+   "tableAccent": "#8f96ff",
+   "good": "#5fd0a0",
+   "bad": "#f7938f"
+  },
+  {
+   "name": "Plum",
+   "dataColors": [
+    "#d065b4",
+    "#807700",
+    "#936edf",
+    "#cf8128",
+    "#1e74b5",
+    "#20b489",
+    "#b8564a",
+    "#2fa1cc"
+   ],
+   "background": "#1f1222",
+   "foreground": "#f8ecf8",
+   "foregroundNeutralSecondary": "#c2a8c6",
+   "backgroundLight": "#2c1b30",
+   "backgroundNeutral": "#452c4b",
+   "tableAccent": "#e88bd0",
+   "good": "#74d0a4",
+   "bad": "#ff9a90"
+  },
+  {
+   "name": "Carbon",
+   "dataColors": [
+    "#7fa61f",
+    "#c03917",
+    "#00adca",
+    "#984db7",
+    "#af7b09",
+    "#d667a9",
+    "#098248",
+    "#5174e2"
+   ],
+   "background": "#0c0d0d",
+   "foreground": "#f2f5f4",
+   "foregroundNeutralSecondary": "#a5adab",
+   "backgroundLight": "#171919",
+   "backgroundNeutral": "#2c3030",
+   "tableAccent": "#b6e34a",
+   "good": "#6fd39a",
+   "bad": "#ff8f85"
   },
   {
    "name": "Classic",

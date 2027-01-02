@@ -73,7 +73,7 @@ pub fn roles_summary() -> String {
     catalog()
         .visuals
         .iter()
-        .filter(|v| !v.decor && !v.roles.is_empty())
+        .filter(|v| !v.roles.is_empty())
         .map(|v| {
             format!(
                 "{}: {}",
@@ -235,6 +235,6 @@ mod tests {
                 .is_err()
         );
         assert!(line.check_format(&serde_json::json!({"nope": {}})).is_err());
-        assert_eq!(catalog().themes.len(), 10);
+        assert_eq!(catalog().themes.len(), 18);
     }
 }

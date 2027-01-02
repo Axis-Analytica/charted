@@ -12,6 +12,7 @@ import {
   Gauge,
   Layers,
   LayoutDashboard,
+  MapPinned,
   Rows3,
   Rows4,
   SquareStack,
@@ -254,6 +255,80 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
       size: { width: 420, height: 300 },
     },
     {
+      type: "map",
+      label: msg("Map"),
+      icon: MapPinned,
+      roles: [
+        { name: "location", label: msg("Location"), kind: "grouping", max: 1 },
+        // Groupings, so that each place has its own point and not one average. A column
+        // goes here by its name (`roleFor`).
+        { name: "latitude", label: msg("Latitude"), kind: "grouping", max: 1, autoMax: 0 },
+        { name: "longitude", label: msg("Longitude"), kind: "grouping", max: 1, autoMax: 0 },
+        { name: "values", label: "Value", kind: "value", max: 1 },
+      ],
+      objects: [
+        b.title,
+        {
+          name: "map",
+          label: msg("Map"),
+          props: [
+            {
+              name: "area",
+              label: msg("Area"),
+              type: "select",
+              default: "auto",
+              options: [
+                { value: "auto", label: msg("Automatic") },
+                { value: "world", label: msg("World") },
+                { value: "US", label: msg("United States") },
+                { value: "AU", label: msg("Australia") },
+                { value: "BR", label: msg("Brazil") },
+                { value: "CA", label: msg("Canada") },
+                { value: "CN", label: msg("China") },
+                { value: "IN", label: msg("India") },
+                { value: "ID", label: msg("Indonesia") },
+                { value: "RU", label: msg("Russia") },
+                { value: "ZA", label: msg("South Africa") },
+              ],
+            },
+            {
+              name: "show",
+              label: msg("Show places as"),
+              type: "select",
+              default: "filled",
+              options: [
+                { value: "filled", label: msg("Filled shapes") },
+                { value: "bubbles", label: msg("Bubbles") },
+              ],
+            },
+            { name: "bubbleSize", label: msg("Largest bubble"), type: "number", default: 28, min: 6, max: 80 },
+            { name: "zoom", label: msg("Zoom to the data"), type: "bool", default: true },
+          ],
+        },
+        {
+          name: "fill",
+          label: msg("Colors"),
+          props: [
+            { name: "low", label: msg("Lowest value"), type: "color", default: "" },
+            { name: "high", label: msg("Highest value"), type: "color", default: "" },
+            { name: "legend", label: msg("Show scale"), type: "bool", default: true },
+          ],
+        },
+        {
+          name: "dataLabels",
+          label: "Data labels",
+          toggle: "show",
+          props: [
+            { name: "show", label: "Show", type: "bool", default: false },
+            { name: "values", label: "Show values", type: "bool", default: true },
+            ...b.labelLook,
+          ],
+        },
+        b.background,
+      ],
+      size: { width: 520, height: 320 },
+    },
+    {
       type: "treemap",
       label: "Treemap",
       icon: LayoutDashboard,
@@ -400,6 +475,7 @@ export function extendRegistry(visuals: VisualDef[], keywords: Record<string, st
     lineStackedColumnComboChart: ["combo", "line", "stacked", "column", "dual axis"],
     waterfallChart: ["bridge", "variance", "increase", "decrease", "cascade"],
     funnel: ["pipeline", "conversion", "stages"],
+    map: ["geography", "country", "state", "region", "choropleth", "filled map", "location", "latitude", "world"],
     treemap: ["hierarchy", "rectangles", "share", "nested"],
     gauge: ["dial", "speedometer", "target", "progress", "radial"],
     kpi: ["indicator", "goal", "target", "trend", "status"],
