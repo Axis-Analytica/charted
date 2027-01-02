@@ -53,7 +53,7 @@ already have. Free, open source, and no account.
 </table>
 
 **Make it yours.** Drag panes to any edge, put the model beside the page, hide the buttons you
-don't use, pick one of seven themes, and save it as a layout.
+don't use, pick one of 15 themes, and save it as a layout.
 
 <table>
   <tr>
@@ -148,7 +148,7 @@ Tarballs for other systems are on the
 
 Compare a few totals before you rely on them, and keep your original file.
 
-**Not there yet:** saving a `.pbix`, custom visuals, maps, R and Python visuals, DirectQuery and
+**Not there yet:** saving a `.pbix`, custom visuals, street-level maps, R and Python visuals, DirectQuery and
 live connections, and publishing. Many-to-many relationships filter, but that hasn't been compared
 with Power BI yet. A table from a source charted can't read, such as SQL Server, has rows only if the `.pbix` held
 them. More in [what comes across](docs/powerbi.md) and [known limits](docs/KNOWN-LIMITS.md).
