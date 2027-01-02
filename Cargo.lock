@@ -4560,9 +4560,9 @@ dependencies = [
 
 [[package]]
 name = "rust_xlsxwriter"
-version = "0.101.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49aa1d1558e9465f5053bf9fb5361fe75db827c6a4423d5e5fe72096622f8908"
+checksum = "aa9eb129d2e27b0ae98885cabe9e6389acfd98c31181294552828b0c6907a248"
 dependencies = [
  "tempfile",
  "zip",
